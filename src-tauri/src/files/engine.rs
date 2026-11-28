@@ -54,7 +54,7 @@ async fn ask(files: &FilesState, device: &str, kind: &str, data: serde_json::Val
 }
 
 /// 붙은 기기(원본·받는 쪽)에 지금 상태를 내려 보낸다. 호스트만 한다.
-pub fn broadcast(files: &FilesState, t: &Transfer, _force: bool) {
+pub fn broadcast(files: &FilesState, t: &Transfer) {
     let Some(link) = files.link() else { return };
     if !link.host.enabled() {
         return;
@@ -136,7 +136,7 @@ pub async fn run(files: Arc<FilesState>, id: String, resume: bool) {
         }
     };
     if let Some(t) = t {
-        broadcast(&files, &t, true);
+        broadcast(&files, &t);
         files.cleanup_if_final(&t);
     }
 }
@@ -154,7 +154,7 @@ async fn drive(files: &Arc<FilesState>, id: &str, resume: bool, cancel: &Arc<std
             t.error = None;
         })
         .ok_or("file-transfer-unknown")?;
-    broadcast(files, &t, true);
+    broadcast(files, &t);
 
     // 받는 쪽에 알리고 이어 받을 자리를 받는다.
     let resume_at: Vec<u64> = if resume { t.progress.clone() } else { Vec::new() };
@@ -212,7 +212,7 @@ async fn drive(files: &Arc<FilesState>, id: &str, resume: bool, cancel: &Arc<std
             t.done_bytes = t.progress.iter().sum();
         });
         if let Some(t) = t.filter(|_| last_broadcast.elapsed() >= BROADCAST_EVERY) {
-            broadcast(files, &t, false);
+            broadcast(files, &t);
             last_broadcast = Instant::now();
         }
     }

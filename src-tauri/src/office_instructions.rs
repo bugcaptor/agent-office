@@ -80,9 +80,9 @@ pub fn guide(g: &Guide) -> Option<String> {
     Some(out.trim_end().to_string())
 }
 
-/// persona와 안내문들 중 있는 것만 빈 줄로 잇는다. 모두 없으면 None.
-pub fn appended_prompt(persona: Option<&str>, office: Option<&str>, doc_view: Option<&str>) -> Option<String> {
-    let parts: Vec<&str> = [persona, office, doc_view]
+/// persona와 사무실 안내문 중 있는 것만 빈 줄로 잇는다. 모두 없으면 None.
+pub fn appended_prompt(persona: Option<&str>, office: Option<&str>) -> Option<String> {
+    let parts: Vec<&str> = [persona, office]
         .into_iter()
         .flatten()
         .map(str::trim)
@@ -276,13 +276,11 @@ mod tests {
 
     #[test]
     fn appended_prompt_joins_only_present_parts() {
-        assert_eq!(appended_prompt(None, None, None), None);
-        assert_eq!(appended_prompt(Some(" \n "), None, None), None);
-        assert_eq!(appended_prompt(Some("persona"), None, None).as_deref(), Some("persona"));
-        assert_eq!(appended_prompt(None, Some("office"), None).as_deref(), Some("office"));
-        assert_eq!(appended_prompt(Some("persona\n"), Some("office"), None).as_deref(), Some("persona\n\noffice"));
-        assert_eq!(appended_prompt(Some("persona"), None, Some("docs")).as_deref(), Some("persona\n\ndocs"));
-        assert_eq!(appended_prompt(Some("p"), Some("o"), Some("d")).as_deref(), Some("p\n\no\n\nd"));
+        assert_eq!(appended_prompt(None, None), None);
+        assert_eq!(appended_prompt(Some(" \n "), None), None);
+        assert_eq!(appended_prompt(Some("persona"), None).as_deref(), Some("persona"));
+        assert_eq!(appended_prompt(None, Some("office")).as_deref(), Some("office"));
+        assert_eq!(appended_prompt(Some("persona\n"), Some("office")).as_deref(), Some("persona\n\noffice"));
     }
 
     #[test]

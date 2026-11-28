@@ -168,7 +168,9 @@ mod tests {
     };
     use crate::observer::claude::ClaudeAdapter;
     use crate::observer::{ObserverAdapter, ObserverSessionContext, WrapperArg};
-    use std::path::{Path, PathBuf};
+    #[cfg(windows)]
+    use std::path::Path;
+    use std::path::PathBuf;
 
     #[cfg(windows)]
     const HOOK_BODY: &str = r#"{"hook_event_name":"UserPromptSubmit","prompt":"한글 & $marker"}"#;

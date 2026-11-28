@@ -110,10 +110,6 @@ impl Transfer {
     pub fn public(&self) -> Transfer {
         Transfer { sources: Vec::new(), cleanup: None, ..self.clone() }
     }
-
-    pub fn file_count(&self) -> usize {
-        self.files.len()
-    }
 }
 
 /// 보낼 수 있는 곳 하나.

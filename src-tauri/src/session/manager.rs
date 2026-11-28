@@ -503,14 +503,11 @@ impl SessionManager {
             peer: peer_shim.as_deref(),
             help: help_shim.as_deref(),
         });
-        let doc_view_instructions: Option<String> = None;
-
-        // 덧붙일 지시문 = persona + 사무실 안내문 + 문서 뷰어 안내문(있는 것만, 빈 줄로). env 이름
+        // 덧붙일 지시문 = persona + 사무실 안내문(있는 것만, 빈 줄로). env 이름
         // `AGENT_OFFICE_PERSONA`는 래퍼 함수 호환과 IDE 페르소나 경로 때문에 유지한다.
         if let Some(appended) = crate::office_instructions::appended_prompt(
             personality_prompt,
             office_instructions.as_deref(),
-            doc_view_instructions.as_deref(),
         ) {
             let personality_prompt = appended.as_str();
             plan.env.push((
@@ -561,7 +558,6 @@ impl SessionManager {
         if let Some(office) = crate::office_instructions::appended_prompt(
             None,
             office_instructions.as_deref(),
-            doc_view_instructions.as_deref(),
         ) {
             plan.env.push(("AGENT_OFFICE_OFFICE_PROMPT".into(), office));
             merge_wrapper_args(

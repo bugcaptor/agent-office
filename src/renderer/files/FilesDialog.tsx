@@ -10,6 +10,7 @@ import type { FileTarget, FileTransfer } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useEscapeToClose } from "../shared/useEscapeToClose";
+import { folderName } from "../workpanels/sessionRows";
 import {
   direction,
   dismissArrival,
@@ -27,11 +28,6 @@ import "./files.css";
 function errorText(t: (k: string, o?: Record<string, unknown>) => string, code: string): string {
   const { key, detail } = fileErrorKey(code);
   return t(`errors.${key}`, { defaultValue: code, detail });
-}
-
-function baseName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
 }
 
 export function FilesDialog() {
@@ -188,7 +184,7 @@ export function FilesDialog() {
               <ul>
                 {paths.map((p) => (
                   <li key={p}>
-                    <span title={p}>{baseName(p)}</span>
+                    <span title={p}>{folderName(p) || p}</span>
                     <small>{p}</small>
                     <button className="files-x" aria-label={t("remove")} onClick={() => setPaths((old) => old.filter((x) => x !== p))}>
                       ×

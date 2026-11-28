@@ -50,8 +50,6 @@ const STEER_POLL_MS: u64 = 2_000;
 const STEER_WATCH_MS: u64 = 30 * 60_000;
 /// 작업 중단(웹·앱 Esc) 뒤 이 안에 Claude가 대기 글을 입력창으로 되돌렸으면 턴을 끊고 바로 보낸다.
 const INTERRUPT_WINDOW_MS: u64 = 15_000;
-/// 전사 끝에서 읽을 바이트.
-const TRANSCRIPT_TAIL_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -222,8 +220,7 @@ impl ChatQueue {
         if !steerable(turn.as_ref(), true, !ctx.observer.permissions().list(session_id).is_empty()) {
             return false;
         }
-        let (manager, agent) = (ctx.manager.clone(), agent_id.to_string());
-        let claude = tokio::task::spawn_blocking(move || claude_in_foreground(&manager, &agent)).await.unwrap_or(false);
+        let claude = foreground_cli_now(ctx, agent_id).await == Some("claude");
         self.claude_fg.lock().unwrap().insert(agent_id.to_string(), (crate::types::now_ms(), claude));
         claude
     }
@@ -453,7 +450,7 @@ impl ChatQueue {
             let Some(path) = ctx.agent_session_lookup.latest_session(&agent_id).and_then(|s| s.transcript_path) else {
                 continue;
             };
-            let Ok(Some(tail)) = tokio::task::spawn_blocking(move || read_tail(&path)).await else { continue };
+            let Ok(Some((tail, _))) = tokio::task::spawn_blocking(move || crate::turn_halt::read_tail(&path)).await else { continue };
             let ops = queue_ops(&tail);
             let turn = ctx.turns.get(&session_id);
             let live = ctx.manager.session_id_for(&agent_id).filter(|_| ctx.manager.is_running(&agent_id));
@@ -648,23 +645,6 @@ fn judge_steered(steered: &[Steered], ops: &[QueueOp], popped_seen: u64, now: u6
         verdict.settled.retain(|t| !hit.iter().any(|s| &s.text == t));
     }
     verdict
-}
-
-/// 파일 끝 `TRANSCRIPT_TAIL_BYTES`(첫 줄은 잘렸을 수 있어 버린다).
-fn read_tail(path: &str) -> Option<String> {
-    use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(path).ok()?;
-    let len = f.metadata().ok()?.len();
-    let start = len.saturating_sub(TRANSCRIPT_TAIL_BYTES);
-    f.seek(SeekFrom::Start(start)).ok()?;
-    let mut buf = Vec::with_capacity((len - start) as usize);
-    f.read_to_end(&mut buf).ok()?;
-    let mut text = String::from_utf8_lossy(&buf).into_owned();
-    if start > 0 {
-        let cut = text.find('\n').map_or(text.len(), |i| i + 1);
-        text.drain(..cut);
-    }
-    Some(text)
 }
 
 /// 지금 에이전트가 무엇을 하는가 — "생각 중"과 "멈춤"을 가르는 재료. 판정은 화면이 한다

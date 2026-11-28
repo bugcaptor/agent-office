@@ -20,7 +20,7 @@ const T = {
     history: "보낸·받은 기록", empty: "아직 주고받은 파일이 없습니다.",
     fromWho: (w) => `${w}에게서`, toWho: (w) => `${w}에게`, relay: (a, b) => `${a} → ${b} (중계)`, files: (n) => `파일 ${n}개`,
     state: { preparing: "준비 중(목록·해시)", sending: (p) => `보내는 중 ${p}%`, done: "완료", failed: "멈춤", cancelled: "취소됨" },
-    cancel: "취소", resume: "이어 보내기", forget: "지우기", download: "내려받기", more: (n) => `외 ${n}개`, savedAt: "저장 위치",
+    cancel: "취소", resume: "이어 보내기", forget: "지우기", more: (n) => `외 ${n}개`, savedAt: "저장 위치",
     uploadFailed: "올리지 못했습니다",
   },
   en: {
@@ -35,7 +35,7 @@ const T = {
     history: "Sent and received", empty: "No files sent or received yet.",
     fromWho: (w) => `from ${w}`, toWho: (w) => `to ${w}`, relay: (a, b) => `${a} → ${b} (relay)`, files: (n) => `${n} file(s)`,
     state: { preparing: "Preparing (list and hashes)", sending: (p) => `Sending ${p}%`, done: "Done", failed: "Stopped", cancelled: "Cancelled" },
-    cancel: "Cancel", resume: "Resume", forget: "Remove", download: "Download", more: (n) => `+${n} more`, savedAt: "Saved at",
+    cancel: "Cancel", resume: "Resume", forget: "Remove", more: (n) => `+${n} more`, savedAt: "Saved at",
     uploadFailed: "Upload failed",
   },
 }[L];

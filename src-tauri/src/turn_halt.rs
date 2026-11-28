@@ -59,7 +59,7 @@ fn user_interrupt(v: &serde_json::Value) -> bool {
 }
 
 /// 파일 끝 `TAIL_BYTES`(첫 줄은 잘렸을 수 있어 버린다)와 파일 길이.
-fn read_tail(path: &str) -> Option<(String, u64)> {
+pub(crate) fn read_tail(path: &str) -> Option<(String, u64)> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
     let start = len.saturating_sub(TAIL_BYTES);

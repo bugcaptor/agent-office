@@ -48,7 +48,7 @@ pub struct PeerEnv {
 }
 
 impl PeerEnv {
-    fn from_process() -> Self {
+    pub(crate) fn from_process() -> Self {
         let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
         Self {
             app_data: var("AGENT_OFFICE_APP_DATA").map(PathBuf::from).or_else(crate::control::client::default_app_data),

@@ -441,8 +441,6 @@
         let manager = with_office(manager, &scratch, true);
         manager.create(req("a1", Some(false))).unwrap();
 
-        let shim = scratch.join("bin").join("office-task");
-        let md = scratch.join("bin").join("office-md");
         let appended = env_value(&control, "AGENT_OFFICE_PERSONA").expect("안내문만으로도 주입");
         assert_eq!(appended, office_guide(&scratch, true));
         assert!(env_value(&control, "AGENT_OFFICE_CODEX_PERSONA").unwrap().starts_with("developer_instructions=\"# Agent Office"));
@@ -2355,7 +2353,6 @@
                 WrapperArg::Env("AGENT_OFFICE_PI_EXT".into()),
             ],
         );
-        drop(rec);
 
         cleanup(&ctl, &dir);
     }
@@ -2444,7 +2441,6 @@
             );
             assert!(spec.prefix_args.is_empty());
         }
-        drop(rec);
 
         cleanup(&ctl, &dir);
     }

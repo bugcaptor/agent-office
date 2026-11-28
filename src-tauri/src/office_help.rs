@@ -15,14 +15,8 @@ pub fn shim_path() -> PathBuf {
 }
 
 pub fn run(args: Vec<String>) -> i32 {
-    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
-    let data = var("AGENT_OFFICE_APP_DATA").map(PathBuf::from).or_else(crate::control::client::default_app_data);
-    let env = crate::peer::cli::PeerEnv {
-        app_data: data.clone(),
-        agent_id: var("AGENT_OFFICE_AGENT_ID").map(|v| v.to_string_lossy().into_owned()),
-        in_session: var("AGENT_OFFICE_SESSION").is_some(),
-    };
-    run_with(&args, data.as_deref(), &env, &mut std::io::stdout(), &mut std::io::stderr())
+    let env = crate::peer::cli::PeerEnv::from_process();
+    run_with(&args, env.app_data.as_deref(), &env, &mut std::io::stdout(), &mut std::io::stderr())
 }
 
 /// 이 머신에서 지금 켜진 기능.

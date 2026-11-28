@@ -760,7 +760,7 @@ pub mod fake {
 mod tests {
     use super::fake::FakePtyFactory;
     use super::{PortablePtyFactory, PtyFactory, PtySpawnOptions, CWD_MISSING};
-    use std::io::{Read, Write};
+    use std::io::Read;
 
     #[cfg(windows)]
     static PROCESS_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

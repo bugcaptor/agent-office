@@ -257,7 +257,7 @@ impl FilesState {
                     if t.cleanup.is_none() {
                         t.cleanup = old.cleanup.take();
                     }
-                    // 받는 쪽이 먼저 알게 된 저장 경로는 호스트 갱신이 늦어도 지운다.
+                    // 받는 쪽이 먼저 알게 된 저장 경로는 호스트 갱신이 늦어도 지킨다.
                     if t.saved.is_empty() {
                         t.saved = std::mem::take(&mut old.saved);
                     }
@@ -607,7 +607,7 @@ impl FilesState {
                 t.state = TransferState::Cancelled;
                 t.error = None;
             }) {
-                engine::broadcast(&me, &t, true);
+                engine::broadcast(&me, &t);
                 me.cleanup_if_final(&t);
             }
         });
