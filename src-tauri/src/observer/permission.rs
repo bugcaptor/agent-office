@@ -95,7 +95,7 @@ struct Entry {
 
 /// 답을 돌려줄 곳.
 enum Reply {
-    /// Claude forwarder가 기다리는 훅 연결.
+    /// Claude forwarder·pi 확장이 기다리는 요청 연결.
     Hook(oneshot::Sender<String>),
     /// agy `ask_question`: 터미널 대화상자에 키로 넣는다. `call_id`는 agy `toolCall.id`.
     Keys { call_id: Option<String> },

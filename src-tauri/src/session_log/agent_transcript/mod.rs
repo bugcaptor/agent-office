@@ -55,9 +55,9 @@ pub const BACKFILL_SEARCH_MAX_BYTES: u64 = 32 * 1024 * 1024;
 // ── 구조화된 채팅 항목 ────────────────────────────────────────────────
 //
 // `TranscriptSource::parse`가 JSONL 한 줄을 이 항목들로 바꾸고,
-// `format_items`가 그것을 로그 줄로 되돌린다. 포맷 결합(claude/codex JSONL
-// 스키마)이 한 곳에만 남는다는 것이 이 분리의 목적이다(예전에는 웹 원격
-// 채팅 뷰도 같은 항목을 썼다).
+// `format_items`가 그것을 로그 줄로 되돌린다. 포맷 결합(claude/codex/agy/pi JSONL
+// 스키마)이 한 곳에만 남는다는 것이 이 분리의 목적이며, 웹 상태판·앱 대화 보기
+// (`webdash::log`)도 같은 항목을 쓴다.
 
 /// 항목의 화자.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +133,11 @@ impl ImagePaths {
     pub fn get(&self, call_id: &str) -> Option<String> {
         self.0.lock().unwrap().iter().find(|(id, _)| id == call_id).map(|(_, p)| p.clone())
     }
+}
+
+/// JSON 객체에서 문자열 필드를 꺼낸다. 없거나 문자열이 아니면 빈 문자열.
+pub(crate) fn str_of<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
+    v.get(key).and_then(serde_json::Value::as_str).unwrap_or("")
 }
 
 /// 그림 항목들에 차례로 출처를 붙인다(이미 있는 것은 건너뛴다). 남는 출처는 버린다.

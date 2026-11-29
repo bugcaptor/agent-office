@@ -720,13 +720,6 @@ impl InjectGate {
         revision
     }
 
-    /// 사람이 이 터미널에 마지막으로 친 시각(epoch ms, 없으면 0). 터미널 응답(xterm 질의 답 등)은 넣지 않는다.
-    pub fn human_input_at(&self, agent_id: &str) -> u64 {
-        let gate = self.get_agent_gate(agent_id);
-        let at = gate.inner.lock().human_input_at_ms;
-        at
-    }
-
     /// TUI 대화상자 조작 키를 하나씩 간격을 두고 넣는다(agy `ask_question` 웹 답).
     /// `since_ms` 뒤에 사람이 이 터미널에 무엇이든 쳤으면 대화상자 상태를 알 수 없으니 보내지 않고
     /// (`ask-terminal-touched`), 보내는 도중에 치거나 세션이 바뀌면 남은 키를 버린다. 첫 검사만 결과로 돌려주고

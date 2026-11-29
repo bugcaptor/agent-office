@@ -1,6 +1,7 @@
     use super::*;
     use crate::notification::hub::{NotificationHub, SystemClock};
     use crate::observer::claude::ClaudeAdapter;
+    #[cfg(windows)]
     use crate::observer::server::ObserverServerState;
     use crate::observer::ObserverRuntime;
     use crate::session::pty_factory::PortablePtyFactory;

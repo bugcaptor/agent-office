@@ -396,12 +396,12 @@ pub fn kilo_running_subagents(body: &[u8]) -> Option<u32> {
     Some(running as u32)
 }
 
-/// Kilo 플러그인이 `tool`(5초 스로틀 partial)·`stop` body에 실어 보낸 top-level
-/// `tokens`를 읽는다. 플러그인이 이미
-/// `SessionEventTokens` 와이어 모양(camelCase, 순수 입력·output+reasoning·
-/// byModel)으로 정규화해 보내므로 그대로 역직렬화하고, 유효 카운트가 하나도
-/// 없으면 None으로 접는다. 부재/파손이면 None — 관찰은 계속되고 사용량만 빠진다.
-pub fn kilo_turn_tokens(body: &[u8]) -> Option<SessionEventTokens> {
+/// Kilo 플러그인(`tool`·`stop`)·Pi 확장(`stop`)이 body에 실어 보낸 top-level
+/// `tokens`를 읽는다. 확장·플러그인이 이미 `SessionEventTokens` 와이어 모양
+/// (camelCase, 순수 입력·output+reasoning·byModel)으로 정규화해 보내므로 그대로
+/// 역직렬화하고, 유효 카운트가 하나도 없으면 None으로 접는다. 부재/파손이면 None —
+/// 관찰은 계속되고 사용량만 빠진다.
+pub fn turn_tokens(body: &[u8]) -> Option<SessionEventTokens> {
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
     let tokens = value.get("tokens")?.clone();
     serde_json::from_value::<SessionEventTokens>(tokens)
@@ -1586,10 +1586,10 @@ mod tests {
     // 스파이크 실측(2026-09-11): 플러그인이 step-finish 파트를 합산해 보내는
     // `tokens`는 SessionEventTokens 와이어 모양 그대로다.
     #[test]
-    fn kilo_turn_tokens_reads_the_normalized_tokens_object() {
-        use super::kilo_turn_tokens;
+    fn turn_tokens_reads_the_normalized_tokens_object() {
+        use super::turn_tokens;
         let body = br#"{"message":"Kilo finished a task","running":0,"tokens":{"input":23691,"output":3,"cacheRead":0,"cacheWrite":0,"model":"deepseek/deepseek-v4.1-flash","byModel":[{"input":23691,"output":3,"cacheRead":0,"cacheWrite":0,"model":"deepseek/deepseek-v4.1-flash"}]}}"#;
-        let tokens = kilo_turn_tokens(body).expect("tokens present");
+        let tokens = turn_tokens(body).expect("tokens present");
         assert_eq!(tokens.input, Some(23691));
         assert_eq!(tokens.output, Some(3));
         assert_eq!(tokens.cache_read, Some(0));
@@ -1602,19 +1602,19 @@ mod tests {
 
         // tool body(partial)에도 같은 모양으로 실린다 — 다른 필드는 무시.
         let tool = br#"{"tool_name":"bash","tool_input":{"command":"ls"},"tokens":{"input":10,"output":5}}"#;
-        let tokens = kilo_turn_tokens(tool).expect("tokens present");
+        let tokens = turn_tokens(tool).expect("tokens present");
         assert_eq!(tokens.input, Some(10));
         assert_eq!(tokens.output, Some(5));
         assert_eq!(tokens.by_model, None);
 
         // 부재·전부 0·파손은 None(사용량 레코드를 만들지 않는다).
-        assert_eq!(kilo_turn_tokens(br#"{"message":"x","running":0}"#), None);
+        assert_eq!(turn_tokens(br#"{"message":"x","running":0}"#), None);
         assert_eq!(
-            kilo_turn_tokens(br#"{"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}"#),
+            turn_tokens(br#"{"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}"#),
             None
         );
-        assert_eq!(kilo_turn_tokens(br#"{"tokens":"nope"}"#), None);
-        assert_eq!(kilo_turn_tokens(b"not json"), None);
+        assert_eq!(turn_tokens(br#"{"tokens":"nope"}"#), None);
+        assert_eq!(turn_tokens(b"not json"), None);
     }
 
     #[test]

@@ -10,8 +10,9 @@
 //      ingest_agy_source`)가 한다 — 이 스크립트는 이벤트 이름 → source
 //      매핑만 한다.
 //   2. 훅 실패/부재에도 agy는 정상 종료한다(S2 실측) — 그래도 매 호출 첫
-//      줄에 무해 출력(`{}`)을 먼저 찍는다. Stop의 `{"decision":""}`도
-//      `{}`와 동등하게 취급되므로 세 이벤트 모두 같은 출력으로 통일한다.
+//      줄에 무해 출력을 먼저 찍는다. PreInvocation·PostToolUse·Stop은 `{}`로
+//      통일하고(Stop의 `{"decision":""}`과 동등), decision이 필수인
+//      PreToolUse(`ask_question` 전용)만 `{"decision":"allow"}`를 찍는다.
 //   3. cwd는 쿼리 문자열이 아니라 **헤더**(`X-Agent-Office-Cwd`)로 얹는다.
 //      POSIX sh에는 표준 percent-encoding 도구가 없어 쿼리 문자열에 실으면
 //      공백·비ASCII 경로에서 깨진다 — curl -H는 인코딩이 필요 없다.

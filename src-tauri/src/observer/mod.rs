@@ -284,15 +284,14 @@ impl ObserverRuntime {
             "tool" => ObserverEvent::Tool {
                 text: event::pi_tool_activity_text(body),
                 assistant: event::pi_assistant_text(body),
-                // pi는 전사/rollout 경로가 없어 사용량을 뽑을 곳이 없다(claude
-                // 어댑터 한정 중간 갱신 기능).
+                // pi 확장은 tool 단계 중간 사용량을 보내지 않고 stop에서 턴 전체를 합산한다.
                 tokens: None,
             },
             "stop" => ObserverEvent::Stop {
                 message: event::message(body),
                 running: None,
-                // 확장이 턴 안 assistant 메시지 usage를 모델별로 모아 kilo와 같은 `tokens` 모양으로 싣는다.
-                tokens: event::kilo_turn_tokens(body),
+                // 확장이 턴 안 assistant 메시지 usage를 모델별로 모아 `tokens`로 싣는다.
+                tokens: event::turn_tokens(body),
             },
             _ => return,
         };
@@ -317,7 +316,7 @@ impl ObserverRuntime {
                 // Kilo는 전사/rollout 파일이 없어 플러그인이 `step-finish`
                 // 파트를 합산해 body에 실어 보낸다.
                 // 5초 스로틀을 통과한 도구 이벤트에만 실리고, 나머지는 None.
-                tokens: event::kilo_turn_tokens(body),
+                tokens: event::turn_tokens(body),
             },
             "hook" => ObserverEvent::Attention {
                 message: event::message(body),
@@ -327,7 +326,7 @@ impl ObserverRuntime {
             "stop" => ObserverEvent::Stop {
                 message: event::message(body),
                 running: event::kilo_running_subagents(body),
-                tokens: event::kilo_turn_tokens(body),
+                tokens: event::turn_tokens(body),
             },
             _ => return,
         };

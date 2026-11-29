@@ -100,26 +100,8 @@ pub fn ensure_agy_hooks_merged(hooks_file: &Path, hook_script: &Path) -> io::Res
 
     root.insert(AGENT_OFFICE_KEY.to_string(), build_agent_office_entry(hook_script));
 
-    if let Some(parent) = hooks_file.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let bytes = serde_json::to_vec_pretty(&Value::Object(root))?;
-    write_atomic(hooks_file, &bytes)
-}
-
-/// tmp→rename 원자 쓰기(persistence::agy_resume_store::AgyResumeStore::save_file과
-/// 같은 패턴). 이 파일은 **사용자 소유**의 전역 설정 파일이라, 쓰는 도중
-/// 앱이 죽거나(다른 프로세스가 동시에 읽는 등) 부분 쓰기가 보이는 사고를
-/// 특히 더 피해야 한다.
-fn write_atomic(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("hooks.json");
-    let tmp = file.with_file_name(format!("{name}.tmp-{}", uuid::Uuid::new_v4()));
-    std::fs::write(&tmp, bytes)?;
-    if let Err(e) = std::fs::rename(&tmp, file) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(())
+    crate::persistence::durable::write_atomic(hooks_file, &bytes)
 }
 
 /// 프로덕션 경로: `~/.gemini/config/hooks.json`.

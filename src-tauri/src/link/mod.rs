@@ -287,15 +287,6 @@ pub(crate) mod fake {
         fn status(&self, _status: &LinkStatus) {}
         fn remote(&self, _office: &RemoteOffice) {}
     }
-
-    #[derive(Default)]
-    pub struct RecordingLinkEvents(pub Mutex<Vec<LinkStatus>>);
-    impl LinkEvents for RecordingLinkEvents {
-        fn status(&self, status: &LinkStatus) {
-            self.0.lock().unwrap().push(status.clone());
-        }
-        fn remote(&self, _office: &RemoteOffice) {}
-    }
 }
 
 #[cfg(test)]

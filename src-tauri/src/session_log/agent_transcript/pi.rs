@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-use super::{ItemImage, ItemRole, TranscriptItem, TranscriptSource};
+use super::{str_of, ItemImage, ItemRole, TranscriptItem, TranscriptSource};
 
 /// 이보다 오래 조용한 세션 파일에는 붙지 않는다(Codex 소스와 같은 창).
 const LIVE_WINDOW: Duration = Duration::from_secs(30 * 60);
@@ -88,10 +88,6 @@ impl TranscriptSource for PiSource {
     fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
         serde_json::from_str::<Value>(raw).map(|v| parse_entry(&v, &self.paths)).unwrap_or_default()
     }
-}
-
-fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
-    v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
 fn parse_entry(v: &Value, paths: &super::ImagePaths) -> Vec<TranscriptItem> {
@@ -214,17 +210,17 @@ fn args_text(args: &Value) -> String {
 }
 
 /// pi 설정 폴더(`PI_CODING_AGENT_DIR`, 없으면 `~/.pi/agent`)의 sessions.
-fn default_sessions_root() -> Option<PathBuf> {
+fn default_sessions_root() -> PathBuf {
     let agent_dir = match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => Path::new(&crate::session::manager::home_dir()).join(".pi").join("agent"),
     };
-    Some(agent_dir.join("sessions"))
+    agent_dir.join("sessions")
 }
 
 /// pi 소스를 만든다. 세션 폴더가 아직 없어도 만든다 — 처음 띄운 pi가 곧 만든다.
 pub fn source() -> Option<Box<dyn TranscriptSource>> {
-    Some(Box::new(PiSource::new(default_sessions_root()?)))
+    Some(Box::new(PiSource::new(default_sessions_root())))
 }
 
 #[cfg(test)]

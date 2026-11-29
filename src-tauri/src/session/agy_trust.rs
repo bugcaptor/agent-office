@@ -105,15 +105,13 @@ mod tests {
 
     #[test]
     fn adds_the_folder_once_and_keeps_other_settings() {
+        use std::os::unix::fs::PermissionsExt;
+
         let file = scratch();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         let before = json!({ "model": "Gemini", "permissions": { "allow": ["command(ls)"] }, "trustedWorkspaces": ["/a"] });
         std::fs::write(&file, serde_json::to_vec_pretty(&before).unwrap()).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
-        }
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
 
         assert!(ensure_trusted(&file, "/a/b").unwrap());
         assert!(!ensure_trusted(&file, "/a/b").unwrap(), "already trusted");
@@ -122,11 +120,7 @@ mod tests {
         assert_eq!(after["trustedWorkspaces"], json!(["/a", "/a/b"]));
         assert_eq!(after["model"], "Gemini");
         assert_eq!(after["permissions"]["allow"][0], "command(ls)");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-        }
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 

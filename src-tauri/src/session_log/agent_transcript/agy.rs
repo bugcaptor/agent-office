@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{ItemRole, TranscriptItem, TranscriptSource};
+use super::{str_of, ItemRole, TranscriptItem, TranscriptSource};
 use crate::persistence::agy_resume_store::AgyResumeStore;
 
 pub struct AgySource {
@@ -37,10 +37,6 @@ impl TranscriptSource for AgySource {
     fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
         serde_json::from_str::<Value>(raw).map(|v| parse_step(&v)).unwrap_or_default()
     }
-}
-
-fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
-    v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
 fn parse_step(v: &Value) -> Vec<TranscriptItem> {
