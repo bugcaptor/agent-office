@@ -259,7 +259,8 @@ pub(crate) fn cli_of_command(command: &str) -> Option<&'static str> {
     for token in command.split_whitespace().take(2) {
         let base = token.rsplit(['/', '\\']).next().unwrap_or(token);
         let base = base.strip_suffix(".exe").unwrap_or(base).to_ascii_lowercase();
-        for cli in ["claude", "codex", "agy"] {
+        // pi는 node가 process.title을 `pi`로 바꿔 명령줄이 `pi`로 보인다.
+        for cli in ["claude", "codex", "agy", "pi"] {
             if base == cli || base.starts_with(&format!("{cli}-")) {
                 return Some(cli);
             }
@@ -1557,6 +1558,8 @@ mod tests {
         assert_eq!(cli_of_command("node /opt/homebrew/bin/codex -m gpt-5"), Some("codex"));
         assert_eq!(cli_of_command("/Users/me/.local/bin/agy --dangerously-skip-permissions"), Some("agy"));
         assert_eq!(cli_of_command("agyx"), None);
+        assert_eq!(cli_of_command("pi      "), Some("pi"));
+        assert_eq!(cli_of_command("pip install x"), None);
         assert_eq!(cli_of_command("/opt/codex/codex-aarch64-apple-darwin"), Some("codex"));
         assert_eq!(cli_of_command("C:\\tools\\Codex.exe"), Some("codex"));
         assert_eq!(cli_of_command("npm test"), None);

@@ -104,7 +104,9 @@ export function createImeBridge(deps: ImeBridgeDeps): ImeBridge {
   let terminalOutputBuffer = "";
   let pasteInProgress = false;
   const PENDING_TTL_MS = 5_000;
-  const PENDING_LIMIT = 16;
+  // pi 1.7.0은 시작할 때 색 질의 18개(OSC 10·11 + OSC 4;0~15)를 연달아 보낸다. 16으로 막으면
+  // 마지막 두 응답이 사람 입력으로 잡혀 업무 보내기 첫 프롬프트가 거절됐다. 팔레트 전체(256)와 전경·배경·커서까지 받는다.
+  const PENDING_LIMIT = 260;
   const clearPending = () => {
     pendingCpr = 0;
     pendingStatus = 0;

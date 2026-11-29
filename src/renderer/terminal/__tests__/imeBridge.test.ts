@@ -287,6 +287,18 @@ describe("imeBridge · xterm 자동 제어 응답 출처", () => {
     expect(h.sources).toEqual(["terminalResponse", "terminalResponse"]);
   });
 
+  it("pi 1.7.0 시작 질의(DA·OSC 10·11·OSC 4 16색)의 응답 전부를 자동 응답으로 분리한다", () => {
+    const h = harness({ isMac: false });
+    const palette = Array.from({ length: 16 }, (_, i) => `\x1b]4;${i};?\x07`).join("");
+    h.bridge.observeTerminalOutput(`\x1b[>7u\x1b[?u\x1b]7501;?\x1b\\\x1b[c\x1b]10;?\x07\x1b]11;?\x07${palette}\x1b[c`);
+    h.emitData("\x1b[?1;2c");
+    h.emitData("\x1b]10;rgb:ffff/ffff/ffff\x1b\\");
+    h.emitData("\x1b]11;rgb:0000/0000/0000\x1b\\");
+    for (let i = 0; i < 16; i++) h.emitData(`\x1b]4;${i};rgb:1111/2222/3333\x1b\\`);
+    h.emitData("\x1b[?1;2c");
+    expect(h.sources).toEqual(Array(20).fill("terminalResponse"));
+  });
+
   it("오래된 미결 질의와 RIS 이후에는 같은 응답 모양도 사람 입력으로 둔다", () => {
     const h = harness({ isMac: false });
     h.bridge.observeTerminalOutput("\x1b[6n");
