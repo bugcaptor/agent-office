@@ -40,6 +40,7 @@
 
 - 호출은 **선택한 로컬 CLI 계정의 구독 사용량/크레딧을 소비**합니다. 실패해도 다른 provider·모델로 재시도하지 않습니다.
 - Agent Office는 **전역 Claude/Codex 설정을 수정하거나 승인을 대신하지 않습니다.** Codex hook은 Codex `/hooks` 화면에서 직접 검토·신뢰해야 합니다. Windows에서 Claude 관찰 훅을 사용하려면 Claude Code 2.1.139 이상이 필요합니다.
+- 예외로 Antigravity(agy)는 전역 파일 두 곳에 씁니다. `~/.gemini/config/hooks.json`에는 앱 훅 묶음(`agent-office` 키, `ask_question` 전용 `PreToolUse` 포함)을 넣습니다. 업무 보내기·웹 직접 입력·토의처럼 앱이 agy를 띄워 첫 프롬프트를 넣을 때는 그 폴더를 `~/.gemini/antigravity-cli/settings.json`의 신뢰 목록(`trustedWorkspaces`)에 미리 넣습니다 — 처음 여는 폴더면 agy의 "이 폴더를 신뢰합니까" 대화상자(기본값 Yes)가 첫 프롬프트를 받아 버리기 때문입니다.
 - 관찰 래퍼는 Windows PowerShell·PowerShell 7·Git Bash·zsh를 지원합니다(WSL 제외). 설정 변경은 **새로 만드는 터미널부터** 적용됩니다.
 - 연동이 꺼져 있거나 실패해도 세션 관리·캐릭터·테마 등 나머지 기능은 계속 동작합니다.
 

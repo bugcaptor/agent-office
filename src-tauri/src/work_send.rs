@@ -240,6 +240,17 @@ impl WorkSendRuntime {
                     return Err(format!("automation-agy-model-unavailable:{model}"));
                 }
             }
+            // 처음 여는 폴더면 agy의 폴더 신뢰 대화상자가 첫 프롬프트를 먹는다(`session/agy_trust.rs`).
+            // 사람이 이 폴더에 띄우라고 시킨 것이므로 미리 신뢰 목록에 넣는다. 못 넣으면 예전처럼 띄운다.
+            // 시험은 실제 홈의 agy 설정을 건드리지 않는다.
+            if cfg!(not(test)) {
+                if let Some(cwd) = sink.cwd_of(&request.agent_id) {
+                    let file = crate::session::agy_trust::default_settings_file();
+                    if let Err(e) = crate::session::agy_trust::ensure_trusted(&file, &cwd) {
+                        eprintln!("agent-office: agy 폴더 신뢰 등록 실패({cwd}): {e}");
+                    }
+                }
+            }
         }
         check()?;
         let transition = CliTransition::new(root);

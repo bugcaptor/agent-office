@@ -1,5 +1,6 @@
 pub mod agy_hook;
 pub mod agy_hooks_file;
+pub mod agy_trust;
 #[cfg(any(windows, test))]
 pub mod bash_wrapper;
 pub mod env_capture;
