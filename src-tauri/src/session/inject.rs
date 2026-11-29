@@ -25,6 +25,8 @@ pub const DEFAULT_HUMAN_HOLD_MAX_MS: u64 = 120_000;
 /// 텍스트 주입 후 Enter(CR)를 보내기까지의 대기(ms). 텍스트와 CR이 한 이벤트로
 /// 뭉쳐 claude TUI가 Enter를 삼키는 것을 막고, 입력이 렌더될 틈을 준다.
 pub const INJECT_SUBMIT_DELAY_MS: u64 = 150;
+/// 대화상자 조작 키 사이 간격. agy 1.5.19 질문 대화상자에서 150ms 간격으로 실측했다.
+const DIALOG_KEY_GAP_MS: u64 = 150;
 
 /// 임베디드 개행을 공백으로 바꾼다. 개행을 그대로 쓰면 claude 등 TUI가 각
 /// 개행을 조기 제출로 처리해 프롬프트 앞부분이 유실된다(실사용 관측).
@@ -240,6 +242,8 @@ struct AgentGateInner {
     human_input_epoch: u64,
     /// CR 여부와 관계 없이 사람이 입력한 모든 조각의 단조 revision.
     human_input_revision: u64,
+    /// 사람이 마지막으로 무엇이든 친 시각(epoch ms, 0이면 없음).
+    human_input_at_ms: u64,
     /// 이 agent의 자동화 실행 세대. 전환 제출은 이 값을 매번 확인한다.
     generation: u64,
     /// 2분 상한을 지나 미제출 조각 위로 자동 제출한 횟수(실행 이력용).
@@ -681,6 +685,7 @@ impl InjectGate {
         }
 
         inner.human_input_revision = inner.human_input_revision.wrapping_add(1);
+        inner.human_input_at_ms = now_ms();
 
         if inner.holder.is_some() && inner.queue_human_while_held {
             // 관문이 잠겨 있는 동안은 모았다가 CR 뒤에 내보낸다
@@ -713,6 +718,39 @@ impl InjectGate {
         let gate = self.get_agent_gate(agent_id);
         let revision = gate.inner.lock().human_input_revision;
         revision
+    }
+
+    /// 사람이 이 터미널에 마지막으로 친 시각(epoch ms, 없으면 0). 터미널 응답(xterm 질의 답 등)은 넣지 않는다.
+    pub fn human_input_at(&self, agent_id: &str) -> u64 {
+        let gate = self.get_agent_gate(agent_id);
+        let at = gate.inner.lock().human_input_at_ms;
+        at
+    }
+
+    /// TUI 대화상자 조작 키를 하나씩 간격을 두고 넣는다(agy `ask_question` 웹 답).
+    /// `since_ms` 뒤에 사람이 이 터미널에 무엇이든 쳤으면 대화상자 상태를 알 수 없으니 보내지 않고
+    /// (`ask-terminal-touched`), 보내는 도중에 치거나 세션이 바뀌면 남은 키를 버린다. 첫 검사만 결과로 돌려주고
+    /// 나머지는 뒤에서 보낸다.
+    pub fn type_dialog_keys(&self, agent_id: &str, session_id: &str, since_ms: u64, keys: Vec<String>) -> Result<(), String> {
+        let gate = self.get_agent_gate(agent_id);
+        let touched = move |inner: &AgentGateInner| inner.human_input_at_ms != 0 && inner.human_input_at_ms >= since_ms;
+        if touched(&gate.inner.lock()) {
+            return Err("ask-terminal-touched".into());
+        }
+        if !self.sink.is_running(agent_id) || self.sink.session_id_for(agent_id).as_deref() != Some(session_id) {
+            return Err("ask-gone".into());
+        }
+        let sink = self.sink.clone();
+        let (agent_id, session_id) = (agent_id.to_string(), session_id.to_string());
+        std::thread::spawn(move || {
+            for key in keys {
+                if touched(&gate.inner.lock()) || !sink.write_for_session(&agent_id, &session_id, &key) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(DIALOG_KEY_GAP_MS));
+            }
+        });
+        Ok(())
     }
 
     pub fn forced_submission_count(&self, agent_id: &str) -> u64 {
@@ -839,6 +877,30 @@ mod tests {
         assert_eq!(gate.human_input_epoch("a1"), 0);
         assert_eq!(gate.human_input_revision("a1"), 0);
         assert_eq!(gate.pending_reason("a1"), None);
+    }
+
+    #[test]
+    fn dialog_keys_go_out_one_by_one_unless_a_human_touched_the_terminal_after_the_dialog_opened() {
+        let sink = Arc::new(RecordingSink::default());
+        sink.set_running("a1", true);
+        sink.set_session("a1", "s1");
+        let gate = InjectGate::new(sink.clone(), Arc::new(BotPromptArms::new()));
+        let keys = vec!["\x1b[B".to_string(), "\r".to_string()];
+
+        assert_eq!(gate.type_dialog_keys("a1", "s0", 0, keys.clone()), Err("ask-gone".into()), "other session");
+        gate.type_dialog_keys("a1", "s1", now_ms(), keys.clone()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while sink.recorded_writes().len() < 2 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let writes = sink.recorded_writes();
+        assert_eq!(writes.iter().map(|w| w.1.as_str()).collect::<Vec<_>>(), ["\x1b[B", "\r"]);
+        assert!(writes[1].2 >= writes[0].2 + DIALOG_KEY_GAP_MS - 20, "keys are spaced out");
+
+        let asked_at = now_ms();
+        gate.note_human("a1", "x");
+        assert_eq!(gate.type_dialog_keys("a1", "s1", asked_at, keys), Err("ask-terminal-touched".into()));
+        assert_eq!(sink.recorded_writes().len(), 3, "only the human key");
     }
 
     #[tokio::test]

@@ -137,6 +137,7 @@
       "work-send-cli-returned": "CLI가 끝났습니다",
       "work-send-session-changed": "세션이 바뀌었습니다",
       "ask-gone": "이미 답했거나 사라진 요청입니다",
+      "ask-terminal-touched": "질문이 뜬 뒤 터미널을 이미 조작해 여기서는 답할 수 없습니다. 터미널에서 답하세요",
       "ask-unanswered": "모든 질문에 답하세요",
       "ask-invalid": "답을 보낼 수 없는 질문입니다",
       "ask-no-rule": "다시 묻지 않기를 고를 수 없는 요청입니다",

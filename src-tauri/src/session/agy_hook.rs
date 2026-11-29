@@ -42,14 +42,15 @@ use std::path::{Path, PathBuf};
 ///   `AGENT_OFFICE_SESSION`과 `AGENT_OFFICE_AGY_SESSION_START`가 모두 있으면
 ///   미리 직렬화해 둔 `injectSteps` JSON을 그대로 출력해 캐릭터 성격·사무실
 ///   안내문을 세션 시작 시 1회 주입한다. 없으면 `{}`만 출력하고 즉시 종료한다.
-/// - `PreInvocation` / `PostToolUse` / `Stop`: 관찰 이벤트를 로컬 훅 서버로
-///   보낸다. `AGENT_OFFICE_HOOK_URL`/`AGENT_OFFICE_SESSION`이 없으면(=
+/// - `PreInvocation` / `PreToolUse`(`ask_question`만) / `PostToolUse` / `Stop`: 관찰 이벤트를 로컬 훅 서버로
+///   보낸다. `PreToolUse`는 결정이 필수라 env와 무관하게 먼저 `{"decision":"allow"}`를 찍는다
+///   (hooks.json이 `ask_question`에만 건다 — 질문 대화상자를 웹에 알릴 뿐 막지 않는다). `AGENT_OFFICE_HOOK_URL`/`AGENT_OFFICE_SESSION`이 없으면(=
 ///   agent-office 밖에서 agy를 실행 중) 즉시 종료한다.
 const AGY_HOOK_SH: &str = r#"#!/bin/sh
 # agent-office-agy-hook.sh — agent-office가 생성. 편집 금지(부팅 시 덮어씀).
 # Antigravity CLI(agy) 훅 이벤트를 처리한다:
 #   - SessionStart: 세션 시작 시 1회 캐릭터 성격·사무실 안내문(systemMessage) 주입.
-#   - PreInvocation/PostToolUse/Stop: 관찰 이벤트를 agent-office 로컬 훅 서버로 전달.
+#   - PreInvocation/PreToolUse/PostToolUse/Stop: 관찰 이벤트를 agent-office 로컬 훅 서버로 전달.
 
 # SessionStart는 관찰이 꺼진 세션에서도 Claude·Codex처럼 프롬프트를 주입한다.
 # agent-office 밖(AGENT_OFFICE_SESSION 없음)이거나 주입할 프롬프트가 없으면
@@ -63,11 +64,15 @@ if [ "$AGENT_OFFICE_AGY_EVENT" = "SessionStart" ]; then
   exit 0
 fi
 
-# 실측: PreToolUse의 decision은
-# 실행을 게이트하고 Stop의 decision=="continue"는 루프를 멈추지 못하게
-# 만든다 — 그래서 관찰 대상 세 이벤트(PreInvocation/PostToolUse/Stop) 모두
-# 무해한 `{}`를 stdin을 읽기도 전에 먼저 찍는다.
-printf '{}'
+# 실측: Stop의 decision=="continue"는 루프를 멈추지 못하게 만든다 — 그래서
+# PreInvocation/PostToolUse/Stop은 무해한 `{}`를 stdin을 읽기도 전에 먼저 찍는다.
+# PreToolUse는 decision이 필수라 `{}`면 도구가 거부된다(1.5.19 실측: "tool call denied by
+# pre-tool hook"). hooks.json이 `ask_question`에만 걸므로 agent-office 밖에서도 늘 허용을 찍는다.
+if [ "$AGENT_OFFICE_AGY_EVENT" = "PreToolUse" ]; then
+  printf '{"decision":"allow"}'
+else
+  printf '{}'
+fi
 
 # agent-office 밖(env 없음)에서는 stdin을 마저 읽지 않고 바로 종료 — 완전 no-op.
 if [ -z "$AGENT_OFFICE_HOOK_URL" ] || [ -z "$AGENT_OFFICE_SESSION" ]; then
@@ -76,6 +81,7 @@ fi
 
 case "$AGENT_OFFICE_AGY_EVENT" in
   PreInvocation) source=prompt ;;
+  PreToolUse) source=ask ;;
   PostToolUse) source=tool ;;
   Stop) source=stop ;;
   *) exit 0 ;;
@@ -245,12 +251,38 @@ mod tests {
         let printf_pos = AGY_HOOK_SH.rfind("printf '{}'").expect("prints {}");
         let env_check = AGY_HOOK_SH.find("AGENT_OFFICE_HOOK_URL").unwrap();
         assert!(printf_pos < env_check, "harmless output must print before any guard/exit");
+        let allow_pos = AGY_HOOK_SH.find(r#"printf '{"decision":"allow"}'"#).expect("PreToolUse allows");
+        assert!(allow_pos < env_check, "PreToolUse must allow even outside agent-office");
+    }
+
+    /// agy는 결정 없는 PreToolUse 출력(`{}`)을 거부로 본다 — 앱 밖 agy에서도 질문이 막히면 안 된다.
+    #[cfg(unix)]
+    #[test]
+    fn real_sh_allows_pre_tool_use_without_agent_office_env_and_keeps_other_events_empty() {
+        let dir = scratch_dir();
+        let script = write_hook_script(&dir).unwrap();
+        let run = |event: &str| {
+            let out = std::process::Command::new("sh")
+                .arg(&script)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("AGENT_OFFICE_AGY_EVENT", event)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            String::from_utf8(out.stdout).unwrap()
+        };
+        assert_eq!(run("PreToolUse"), r#"{"decision":"allow"}"#);
+        assert_eq!(run("PostToolUse"), "{}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn hook_script_maps_the_three_observed_events() {
+    fn hook_script_maps_the_observed_events() {
         for (event, source) in [
             ("PreInvocation", "source=prompt"),
+            ("PreToolUse", "source=ask"),
             ("PostToolUse", "source=tool"),
             ("Stop", "source=stop"),
         ] {

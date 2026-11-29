@@ -137,6 +137,7 @@
       "work-send-cli-returned": "La CLI s'est arrêtée",
       "work-send-session-changed": "La session a changé",
       "ask-gone": "Déjà répondu ou disparu",
+      "ask-terminal-touched": "Le terminal a été utilisé après l'apparition de la question ; répondez dans le terminal",
       "ask-unanswered": "Répondez à chaque question",
       "ask-invalid": "Cette question n'accepte pas cette réponse",
       "ask-no-rule": "Cette demande n'a pas de règle « ne plus demander »",

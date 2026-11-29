@@ -699,6 +699,15 @@ pub fn run() {
                 inject_sink,
                 bot_arms.clone(),
             ));
+            // agy 질문 대화상자에 웹·대화 보기의 답을 키로 넣는다(`observer/permission.rs`).
+            {
+                let gate = inject_gate.clone();
+                let registry = registry.clone();
+                observer.permissions().set_key_writer(Box::new(move |session_id: &str, asked_at: u64, keys: Vec<String>| {
+                    let agent = registry.resolve_agent(session_id).ok_or("ask-gone")?;
+                    gate.type_dialog_keys(&agent, session_id, asked_at, keys)
+                }));
+            }
 
             let store = ProfileStore::new(data_dir.join("profiles.json"));
             let portrait_store = Arc::new(PngStore::new(data_dir.join("portraits"), MAX_PORTRAIT_BYTES));

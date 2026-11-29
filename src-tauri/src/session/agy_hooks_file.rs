@@ -17,10 +17,14 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 const AGENT_OFFICE_KEY: &str = "agent-office";
+/// `PreToolUse`를 거는 도구: 질문 대화상자 하나만.
+const AGY_ASK_MATCHER: &str = "^ask_question$";
+/// `PreToolUse` 허용 출력(decision은 필수다).
+const AGY_ALLOW: &str = r#"{"decision":"allow"}"#;
 
 /// hook.sh 절대 경로로부터 `"agent-office"` 키에 들어갈 값을 만든다.
-/// 이벤트는 넷이다: SessionStart(평면 배열, 캐릭터 성격·사무실 안내 주입),
-/// PreInvocation(평면 배열), PostToolUse(matcher 묶음), Stop(평면 배열).
+/// 이벤트는 다섯이다: SessionStart(평면 배열, 캐릭터 성격·사무실 안내 주입),
+/// PreInvocation(평면 배열), PreToolUse(`ask_question` matcher 묶음), PostToolUse(matcher 묶음), Stop(평면 배열).
 /// 명령은 `AGENT_OFFICE_AGY_EVENT=<Event> sh '<hook.sh>'` 꼴 — 셸이 이벤트
 /// 이름으로 동작을 고른다(agy_hook.rs).
 pub fn build_agent_office_entry(hook_script: &Path) -> Value {
@@ -35,6 +39,21 @@ pub fn build_agent_office_entry(hook_script: &Path) -> Value {
         ],
         "PreInvocation": [
             { "type": "command", "command": command_for("PreInvocation"), "timeout": 5 },
+        ],
+        // 질문 대화상자만 웹에 알린다(`observer/permission.rs`). 다른 도구엔 걸지 않는다(정규식 앵커).
+        // PreToolUse 훅이 실패하면 agy는 도구를 오류로 끝낸다(1.5.19 실측) — hook.sh가 없어져도
+        // 질문이 막히지 않게 실패하면 허용을 찍는다. 이 이벤트는 전역 파일이라 앱 밖 agy에도 걸린다.
+        "PreToolUse": [
+            {
+                "matcher": AGY_ASK_MATCHER,
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": format!("{} || printf '{}'", command_for("PreToolUse"), AGY_ALLOW),
+                        "timeout": 5,
+                    },
+                ],
+            },
         ],
         "PostToolUse": [
             {
@@ -228,6 +247,14 @@ mod tests {
 
         let post = entry["PostToolUse"][0]["hooks"][0]["command"].as_str().unwrap();
         assert!(post.starts_with("AGENT_OFFICE_AGY_EVENT=PostToolUse sh "));
+
+        // 질문 대화상자만 잡는다(다른 도구마다 훅을 돌리지 않는다).
+        assert_eq!(entry["PreToolUse"][0]["matcher"], "^ask_question$");
+        let ask = entry["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap();
+        assert!(ask.starts_with("AGENT_OFFICE_AGY_EVENT=PreToolUse sh "));
+        // 스크립트가 없어도 질문을 막지 않는다.
+        assert!(ask.ends_with(r#" || printf '{"decision":"allow"}'"#), "{ask}");
+        assert_eq!(entry["PreToolUse"][0]["hooks"][0]["timeout"], 5);
 
         let stop = entry["Stop"][0]["command"].as_str().unwrap();
         assert!(stop.starts_with("AGENT_OFFICE_AGY_EVENT=Stop sh "));

@@ -137,6 +137,7 @@
       "work-send-cli-returned": "CLI 已退出",
       "work-send-session-changed": "会话已变更",
       "ask-gone": "已回答或已消失的请求",
+      "ask-terminal-touched": "问题出现后已在终端中操作，无法在此回答。请在终端中回答",
       "ask-unanswered": "请回答所有问题",
       "ask-invalid": "此问题不能接受该回答",
       "ask-no-rule": "此请求不能选择不再询问",

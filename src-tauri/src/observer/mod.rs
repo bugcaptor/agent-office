@@ -367,6 +367,29 @@ impl ObserverRuntime {
                 event::agy_transcript_path_from_value(&value).as_deref(),
             );
         }
+        // `ask_question` 대화상자: 웹 대기열에 올리고 '답을 기다림'으로 바꾼다. 같은 호출의
+        // PostToolUse(터미널이든 웹이든 답한 뒤)나 턴 경계에서 내린다.
+        let call = value.get("toolCall");
+        let call_name = call.and_then(|c| c.get("name")).and_then(|v| v.as_str());
+        match source {
+            "ask" => {
+                if self.permissions.open_agy_question(session_id, &value).is_some() {
+                    let message = call
+                        .and_then(|c| c.get("args"))
+                        .and_then(permission::agy_questions)
+                        .and_then(|qs| qs.into_iter().next())
+                        .map(|q| q.question);
+                    self.hub.ingest_observer(session_id, ObserverEvent::Attention { message });
+                }
+                return;
+            }
+            "tool" if call_name == Some(permission::AGY_ASK_TOOL) => {
+                let id = call.and_then(|c| c.get("id")).and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+                self.permissions.settle_agy_call(session_id, id);
+            }
+            "prompt" | "stop" => self.permissions.settle_agy_call(session_id, None),
+            _ => {}
+        }
         let event = match source {
             // 턴 시작 판정(스파이크 실측 1): invocationNum은 0부터 세고,
             // 같은 턴 안에서 반복되는 PreInvocation은 1, 2…로 오르므로 0이
@@ -1260,6 +1283,29 @@ mod tests {
         assert_eq!(notifications.len(), 1);
         assert_eq!(notifications[0].session_id, "s1");
         assert_eq!(notifications[0].message, "Antigravity finished a task");
+    }
+
+    #[test]
+    fn ingest_agy_ask_question_waits_for_an_answer_until_the_call_ends() {
+        let (runtime, recorded) = agy_runtime();
+        runtime.permissions().set_enabled(true);
+        let ask = br#"{"hookEventName":"PreToolUse","toolCall":{"id":"c1","name":"ask_question","args":{"questions":[{"question":"Color?","options":["Red","Blue"],"is_multi_select":false}]}}}"#;
+        runtime.ingest_agy_source("s1", "ask", ask, None);
+        assert_eq!(runtime.permissions().list("s1").len(), 1);
+        let notifications = recorded.notifications();
+        assert_eq!(notifications.len(), 1);
+        assert_eq!(notifications[0].message, "Color?");
+
+        // 다른 도구가 끝나도 질문은 남고, 같은 호출의 PostToolUse에서 내린다.
+        runtime.ingest_agy_source("s1", "tool", br#"{"toolCall":{"id":"c0","name":"run_command","args":{}}}"#, None);
+        assert_eq!(runtime.permissions().list("s1").len(), 1);
+        runtime.ingest_agy_source("s1", "tool", br#"{"toolCall":{"id":"c1","name":"ask_question","args":{}}}"#, None);
+        assert!(runtime.permissions().list("s1").is_empty());
+
+        // 턴이 끝나면 남은 질문도 내린다.
+        runtime.ingest_agy_source("s1", "ask", ask, None);
+        runtime.ingest_agy_source("s1", "stop", br#"{}"#, None);
+        assert!(runtime.permissions().list("s1").is_empty());
     }
 
     #[test]

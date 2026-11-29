@@ -137,6 +137,7 @@
       "work-send-cli-returned": "The CLI exited",
       "work-send-session-changed": "The session changed",
       "ask-gone": "Already answered or gone",
+      "ask-terminal-touched": "The terminal was used after this question appeared, so it can't be answered here. Answer it in the terminal",
       "ask-unanswered": "Answer every question",
       "ask-invalid": "This question can't take that answer",
       "ask-no-rule": "This request has no 'don't ask again' rule",

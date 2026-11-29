@@ -137,6 +137,7 @@
       "work-send-cli-returned": "CLI が終了しました",
       "work-send-session-changed": "セッションが変わりました",
       "ask-gone": "すでに回答済みか、なくなったリクエストです",
+      "ask-terminal-touched": "質問が表示された後にターミナルで操作したため、ここでは回答できません。ターミナルで回答してください",
       "ask-unanswered": "すべての質問に答えてください",
       "ask-invalid": "その回答は送れない質問です",
       "ask-no-rule": "「今後は確認しない」を選べないリクエストです",
