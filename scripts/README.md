@@ -1,42 +1,77 @@
 # scripts
 
-프로젝트 유지보수용 스크립트 모음.
+프로젝트 빌드·설치·유지보수·화면 검증용 스크립트 모음.
+
+| 스크립트 | 용도 |
+| --- | --- |
+| `build-and-run.sh` / `.cmd` / `.ps1` | 클론 직후 의존성 설치 + 개발 실행 또는 설치(`--install`) |
+| `build-bundle.mjs` | Cargo 1.91+ 임시 빌드 디렉터리로 배포 번들 빌드 후 중간 캐시 자동 정리 |
+| `sweep-target.mjs` | `src-tauri/target/`의 오래된 Rust 증분 빌드 캐시 정리(`pretauri` 훅) |
+| `make-signing-cert.sh`, `sign-macos.sh` | macOS 자체 서명 인증서 생성 및 `.app` 서명·설치 |
+| `bump-version.mjs` | 버전이 들어 있는 5개 파일 일괄 갱신 |
+| `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
+| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
+| `render-scenes.mjs` | 10개 풍경 × 4개 테마 배경 및 캐릭터 가독성 PNG 렌더링 |
+
+## 빌드 앤 런 (build-and-run.sh / .cmd / .ps1)
+
+클론 직후 한 번에 실행하는 진입 스크립트. 요구사항(node·cargo) 점검 → 필요 시 `npm install` → 기본은 `npm run tauri dev`.
+
+**macOS / Linux** (`npm start`):
+```bash
+./scripts/build-and-run.sh            # 바로 실행(개발 모드)
+./scripts/build-and-run.sh --install  # macOS: 서명 + /Applications 설치, 그 외: build:bundle
+./scripts/build-and-run.sh --help
+```
+
+**Windows** (`npm run start:win` / `npm run install:win`):
+```powershell
+.\scripts\build-and-run.cmd            # 바로 실행(개발 모드)
+.\scripts\build-and-run.cmd --install  # NSIS 인스톨러 빌드 + %LOCALAPPDATA%\agent-office 설치 + 실행
+```
+
+## 번들 빌드와 캐시 청소 (build-bundle.mjs, sweep-target.mjs)
+
+- **`build-bundle.mjs`** (`npm run build:bundle`): Cargo 1.91+의 `CARGO_BUILD_BUILD_DIR`을 임시 폴더로 지정해 `tauri build`를 실행한다. 번들 빌드에 성공하면 저장소 안의 개발·릴리즈 Rust 중간 캐시(`.fingerprint`, `deps`, `incremental` 등)를 정리하고 앱·인스톨러 산출물만 남긴다.
+- **`sweep-target.mjs`** (`npm run sweep`, `npm run tauri`의 `pretauri` 훅): 개발 빌드 중 쌓이는 오래된 `incremental/` 디렉터리와(설치돼 있으면) `cargo-sweep`으로 `deps/` 잔존물을 정리한다.
+  - `AGENT_OFFICE_SKIP_SWEEP=1`: 이번 빌드에서 청소 건너뛰기
+  - `AGENT_OFFICE_SWEEP_DAYS=N`: 잔존물 기준 일수 (기본 `3`)
+
+## 헤드리스 GUI 확인 (gui-shot.mjs)
+
+Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome과 가짜 백엔드로 띄워 스크린샷을 남긴다. `--script`로 클릭·입력을 재현한다(예: `scripts/gui-steps/terminal.mjs`). 가짜 백엔드와 시나리오는 `src/renderer/guiHarness/`에 있다.
+
+```bash
+npm run gui:shot -- --scenario fresh,office,working --out /tmp/shots
+npm run gui:shot -- --scenario working --script scripts/gui-steps/terminal.mjs
+npm run gui:shot -- --scenario office --serve   # Vite 하네스 서버만 유지
+```
+
+## 웹 상태판 확인 (dash-*-shot.mjs)
+
+`src-tauri/web/`의 정적 파일(`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`)을 가짜 HTTP API 서버로 띄워 헤드리스 Chrome으로 화면과 동작을 검증한다.
+
+```bash
+node scripts/dash-shot.mjs [출력 폴더]         # 캐릭터 목록·상세·스플릿뷰·권한·업무·머신 연동 전반
+node scripts/dash-files-shot.mjs [출력 폴더]   # 파일 탭(업로드·머신 선택·기록·이어 보내기)
+node scripts/dash-notify-shot.mjs [출력 폴더]  # 데스크톱 알림·탭 제목 대기 수
+node scripts/dash-shell-shot.mjs [출력 폴더]   # 셸 캐릭터 화면(명령 제안·실행·출력 블록)
+```
 
 ## 풍경 미리보기 (render-scenes.mjs)
 
 10개 풍경 × 4개 테마의 개별 PNG와 테마별 모음 이미지를 만든다. 실제 `drawTile`의 사각형·색을 CPU 캔버스에 그리며, 좌석에 생성 캐릭터를 올려 배경 위 가독성을 확인한다. 앱의 Pixi 캐시·y-sort·실시간 오버레이까지 재현하는 도구는 아니다.
 
 ```bash
-rtk node scripts/render-scenes.mjs /tmp/agent-office-scenes
-rtk node scripts/render-scenes.mjs /tmp/agent-office-scenes-before --baseline
+node scripts/render-scenes.mjs /tmp/agent-office-scenes
+node scripts/render-scenes.mjs /tmp/agent-office-scenes-before --baseline
 ```
 
 `--baseline`은 풍경 모듈을 Git `HEAD`에서 읽어 커밋 전 배경과 비교한다. 작업 파일은 변경하지 않는다. 출력은 저장소 밖에 두고, 확인할 때는 개별 PNG를 정수 배율로 확대한다.
 
-## 헤드리스 GUI 확인 (gui-shot.mjs)
-
-Tauri 빌드 없이 렌더러를 헤드리스 Chrome과 가짜 백엔드로 띄워 스크린샷을 남긴다. `--script`로 클릭·입력을 재현한다(예: `gui-steps/terminal.mjs`). 가짜 백엔드와 시나리오는 `src/renderer/guiHarness/`에 있다.
-
-```bash
-npm run gui:shot -- --scenario fresh,office,working --out /tmp/shots
-npm run gui:shot -- --scenario working --script scripts/gui-steps/terminal.mjs
-```
-
-## 빌드 앤 런 (build-and-run.sh)
-
-클론 직후 한 번에 실행하는 진입 스크립트(`npm start`로도 호출). 요구사항(node 18+·cargo) 점검 → 필요 시 `npm install` → 기본은 `npm run tauri dev`. `--install`은 macOS에서 자체 서명 인증서 확인(없으면 생성 여부를 물음) 후 `npm run install:mac`으로 서명 설치·실행하고, 그 외 OS는 `npm run build:bundle` 후 산출물 경로를 안내한다.
-
-```bash
-./scripts/build-and-run.sh            # 바로 실행(개발 모드)
-./scripts/build-and-run.sh --install  # 빌드·(macOS 서명)·설치
-./scripts/build-and-run.sh --help
-```
-
 ## macOS 서명 (make-signing-cert.sh, sign-macos.sh)
 
 macOS TCC 권한 프롬프트(사진·미디어 라이브러리·이동식 볼륨)가 **빌드할 때마다** 다시 뜨는 것을 막는다. 배경과 원리는 [docs/macos-signing.md](../docs/macos-signing.md)가 정본이고, 여기서는 조작법만 다룬다.
-
-한 줄 요약: 서명이 없으면(애드혹) designated requirement가 cdhash 고정이라 빌드마다 바뀌고, TCC에 저장된 권한 결정이 그때마다 무효화된다. 안정적인 인증서로 서명하면 사라진다.
 
 ### 사용법
 
@@ -44,7 +79,7 @@ macOS TCC 권한 프롬프트(사진·미디어 라이브러리·이동식 볼�
 npm run cert:mac       # 자체 서명 인증서 생성 — 최초 1회
 npm run install:mac    # 빌드 + 서명 + /Applications 에 설치
 npm run build:mac      # 빌드 + 서명 (설치는 안 함, .app만)
-npm run build:mac:dmg  # 배포용 DMG 빌드 (설치는 안 함) — 릴리스에 올릴 산출물
+npm run build:mac:dmg  # 배포용 DMG 빌드 (설치는 안 함) — 릴리스 산출물
 
 tccutil reset All com.bugcaptor.agent-office   # 최초 1회, 애드혹 시절 잔재 청소
 ```
@@ -60,15 +95,11 @@ tccutil reset All com.bugcaptor.agent-office   # 최초 1회, 애드혹 시절 �
 
 ### 아이덴티티 선택 순서
 
-`sign-macos.sh`는 이 순서로 서명 인증서를 고른다:
-
 1. 환경변수 `APPLE_SIGNING_IDENTITY`
 2. 자체 서명 `Agent Office Local Signing` (`make-signing-cert.sh`가 만든 것)
-3. `Apple Development` (Xcode 무료 인증서)
+3. `Apple Development` (Xcode 무료 인증서 — 이 경우에만 DR을 팀 ID `subject.OU` 기준으로 덮어씀)
 
-인증서 종류마다 codesign이 만드는 자동 DR이 달라서, **Apple Development일 때만** DR을 팀 ID(`subject.OU`) 기준으로 덮어쓴다. 자체 서명과 Developer ID는 자동 DR이 이미 안정적이라 건드리지 않는다. 표는 정본 문서 §3 참고.
-
-인증서는 이름이 아니라 **SHA-1 해시로 지정**해 서명하므로, 키체인 신뢰 설정이 없어도 동작한다.
+인증서는 이름이 아니라 **SHA-1 해시로 지정**해 서명하므로, 로컬 서명은 키체인 신뢰 설정이 없어도 동작한다. 단, 릴리스 DMG(`npm run build:mac:dmg`)는 이름 조회를 쓰므로 신뢰 설정이 필요하다.
 
 ### 환경변수
 
@@ -82,49 +113,16 @@ tccutil reset All com.bugcaptor.agent-office   # 최초 1회, 애드혹 시절 �
 | `AGENT_OFFICE_TEAM_ID` | Apple Development용 팀 ID | 인증서 OU에서 자동 추출 |
 | `APPLE_SIGNING_IDENTITY` | 서명 아이덴티티 직접 지정 | (자동 선택) |
 
-### 참고
+- `--install`은 기존 설치본을 `rm -rf` 후 `ditto`로 교체한다(`cp -R`은 서명을 깨뜨림).
+- universal(Intel+Apple Silicon) DMG: `npm run build:mac:dmg -- --target universal-apple-darwin`.
 
-- `--install`은 기존 설치본을 `rm -rf` 후 **`ditto`** 로 갈아끼운다. `cp -R`은 확장속성을 흘려 서명을 깨뜨린다. 앱이 실행 중이면 경고하지만 진행하며, 실행 중인 인스턴스는 옛 코드를 계속 쓰므로 종료 후 재실행해야 한다.
-- `npm run build:mac`은 `--bundles app`으로 `.app`을 만든다.
-- **릴리스 DMG**(`npm run build:mac:dmg`)는 이름 기반 조회를 쓰므로 인증서에 신뢰 설정이 걸려 있어야 한다. universal(Intel+Apple Silicon) 빌드가 필요하면 `npm run build:mac:dmg -- --target universal-apple-darwin`. 아키텍처 선택·굽고 나서 확인·릴리스 노트 문구까지 전체 절차는 정본 문서 §6 참고.
-- 인증서를 잃으면 DR이 바뀌어 사용자가 프롬프트에 한 번 더 답하게 된다. 현재 방침은 **백업 대신 재발급**이며, 그 근거와 백업으로 전환할 조건은 정본 문서 §5에 있다.
-- 이 과정 전체가 macOS 전용이다. TCC는 윈도우에 대응물이 없고, `bundle.macOS` 설정은 다른 플랫폼 빌드에서 무시된다.
+## 버전 올리기 (bump-version.mjs)
 
-## bump-version.mjs
-
-버전이 들어있는 5개 파일을 한 번에 갱신한다:
-`package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`.
-
-### 사용법
+버전이 들어 있는 5개 파일(`package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`)을 한 번에 갱신한다. 커밋은 하지 않는다.
 
 ```bash
-node scripts/bump-version.mjs [major|minor|patch]   # 기본값: patch
-node scripts/bump-version.mjs <x.y.z>               # 특정 버전 직접 지정
+npm run bump          # patch (1.4.2 → 1.4.3)
+npm run bump:minor    # minor (1.4.2 → 1.5.0)
+npm run bump:major    # major (1.4.2 → 2.0.0)
+node scripts/bump-version.mjs 2.3.4   # 특정 버전 직접 지정
 ```
-
-npm 스크립트로도 실행할 수 있다:
-
-```bash
-npm run bump          # patch
-npm run bump:patch
-npm run bump:minor
-npm run bump:major
-```
-
-### 자리수 규칙
-
-자리수를 올리면 아래 자리수는 0으로 리셋된다.
-
-| 인자 | 예시 |
-| --- | --- |
-| `major` | `1.4.2` → `2.0.0` |
-| `minor` | `1.4.2` → `1.5.0` |
-| `patch` | `1.4.2` → `1.4.3` |
-
-`x.y.z` 형식으로 직접 지정하면 계산 없이 그 버전으로 맞춘다 (예: `node scripts/bump-version.mjs 2.3.4`).
-
-### 참고
-
-- 현재 버전은 `package.json`의 `version`을 기준으로 읽는다.
-- `Cargo.lock`은 `name = "agent-office"` 패키지 블록의 `version`만 교체하므로 의존성 버전은 건드리지 않는다.
-- 스크립트는 버전만 바꾸며 커밋은 하지 않는다. 변경 후 직접 커밋하면 된다.

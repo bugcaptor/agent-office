@@ -1,20 +1,28 @@
 # Agent Office
 
-여러 코딩 에이전트 터미널 세션을 **2D 픽셀 아트 사무실**로 관리하는 데스크톱 앱입니다.
+여러 AI 코딩 에이전트의 터미널 세션을 **2D 픽셀 아트 사무실**로 관리하는 Tauri v2 데스크톱 앱입니다.
 
-Claude Code 같은 에이전트를 여러 개 돌리면 어느 터미널이 무슨 일을 하고 있었는지 놓치기 쉽습니다. Agent Office는 세션 하나를 사무실에서 일하는 캐릭터로 보여줘, 타이쿤 게임 구경하듯 에이전트들을 한눈에 파악하고 오갈 수 있게 합니다.
+Claude Code, Codex, Antigravity(agy), Pi, Kilo 같은 에이전트를 여러 개 돌리면 어느 터미널이 무슨 일을 하고 있는지 놓치기 쉽습니다. Agent Office는 세션 하나를 사무실에서 일하는 캐릭터로 보여 주어, 타이쿤 게임을 보듯 에이전트 상태를 한눈에 파악하고 오갈 수 있게 합니다.
+
+## 주요 기능 한눈에 보기
+
+- **픽셀 오피스 & 터미널**: 캐릭터 1명 = 터미널 세션 1개. 작업 중이면 자리에 앉아 일하고, 응답을 기다리면 느낌표와 알림이 뜨며, 쉬면 탕비실로 이동합니다. 10가지 풍경과 4가지 테마(밝음·미드나이트·벚꽃·Pip-Boy)를 조합할 수 있습니다.
+- **대화 보기 & 작업 도구**: 터미널 보기와 채팅형 대화 보기(이미지·권한/질문 카드·보낼 대기열)를 탭마다 오갈 수 있습니다. 작업 폴더 탐색·Git 상태·마크다운 문서 뷰어·포스트잇 메모·실행 레시피·저장소 일괄 점검을 지원합니다.
+- **업무 보드·자동 진행·예약·팀 토의**: 에이전트에게 업무와 플랜을 맡겨 순서대로 자동 진행하거나 예약 실행할 수 있고, 역할 카드를 맡은 팀원들이 토의해 결정 메모를 남기게 할 수 있습니다.
+- **웹 상태판·셸 캐릭터·머신 연동**: 폰이나 다른 PC 브라우저에서 상태를 보고 조작할 수 있고, 여러 컴퓨터의 Agent Office를 연결해 원격 캐릭터 조작·업무 분배·팀 토의·파일 전송·에이전트 간 대화를 할 수 있습니다.
+- **CLI 제어 & 기록**: `agent-office ctl`로 외부에서 앱을 제어할 수 있으며, 세션 로그·학습자료·캐릭터 일기·세션 활동 분석·이 달의 우수사원·구독 사용량 뱃지를 제공합니다.
 
 ## Quick Start
 
 소스를 받아 직접 빌드해 쓰는 것이 기본 경로입니다.
 
-**요구사항**
+### 요구사항
 
-- [Node 18+](https://nodejs.org)
-- [Rust 툴체인](https://rustup.rs)
+- [Node.js](https://nodejs.org) 20.19+ 또는 22.12+ (Vite 7 기준)
+- [Rust 툴체인](https://rustup.rs) (설치용 번들 빌드는 Cargo 1.91+ 필요)
 - Linux는 Tauri v2 시스템 의존성이 추가로 필요합니다 → [공식 사전 준비 문서](https://v2.tauri.app/start/prerequisites/)
 
-**macOS / Linux**
+### macOS / Linux
 
 ```bash
 git clone https://github.com/bugcaptor/agent-office.git
@@ -22,7 +30,7 @@ cd agent-office
 ./scripts/build-and-run.sh
 ```
 
-의존성 설치까지 알아서 하고 개발 모드(`npm run tauri dev`)로 앱을 띄웁니다. 첫 빌드는 Rust 컴파일 때문에 몇 분 걸립니다. `npm start`로도 같은 스크립트가 돕니다.
+의존성 설치까지 자동으로 처리하고 개발 모드(`npm run tauri dev`)로 앱을 띄웁니다. 첫 빌드는 Rust 컴파일 때문에 몇 분 걸립니다. `npm start`로도 같은 스크립트가 실행됩니다.
 
 계속 쓸 거라면 응용 프로그램으로 설치하세요.
 
@@ -30,9 +38,9 @@ cd agent-office
 ./scripts/build-and-run.sh --install
 ```
 
-macOS에서는 자체 서명 인증서(없으면 만들지 물어봅니다)로 서명해 빌드하고 `/Applications`에 설치한 뒤 실행합니다. Apple 계정은 필요 없습니다. 서명을 해야 하는 이유는, 서명이 없으면 "사진·미디어 라이브러리·이동식 볼륨" 권한 프롬프트가 **빌드할 때마다** 다시 뜨기 때문입니다. 그 프롬프트는 전부 거부해도 기능에 지장이 없고(앱이 아니라 앱이 띄운 CLI 에이전트의 파일 접근이 앱 이름으로 집계되는 것), 자세한 사정은 [docs/macos-signing.md](docs/macos-signing.md)에 있습니다. macOS가 아니면 `npm run build:bundle`로 배포용 산출물(`src-tauri/target/release/`)을 만듭니다.
+macOS에서는 자체 서명 인증서(없으면 만들지 물어봅니다)로 서명해 빌드하고 `/Applications`에 설치한 뒤 실행합니다. Apple 계정은 필요 없습니다. 서명이 없으면 "사진·미디어 라이브러리·이동식 볼륨" 권한 프롬프트가 **빌드할 때마다** 다시 뜹니다. 프롬프트는 전부 거부해도 기능에 지장이 없으며, 자세한 이유는 [docs/macos-signing.md](docs/macos-signing.md)에 있습니다. Linux 등 다른 OS에서는 `npm run build:bundle`로 배포용 산출물(`src-tauri/target/release/`)을 만듭니다.
 
-**Windows**
+### Windows
 
 ```powershell
 git clone https://github.com/bugcaptor/agent-office.git
@@ -40,13 +48,13 @@ cd agent-office
 .\scripts\build-and-run.cmd
 ```
 
-macOS/Linux와 같은 스크립트의 Windows판입니다(의존성 설치 → 개발 모드 실행). Rust는 MSVC 툴체인이 필요합니다 → [Tauri 사전 준비](https://v2.tauri.app/start/prerequisites/). 설치해서 계속 쓰려면:
+의존성 설치 후 개발 모드로 실행합니다(`npm run start:win`과 동일). Rust는 MSVC 툴체인이 필요합니다 → [Tauri 사전 준비](https://v2.tauri.app/start/prerequisites/). 설치해서 계속 쓰려면:
 
 ```powershell
 .\scripts\build-and-run.cmd --install
 ```
 
-NSIS 인스톨러를 빌드해 현재 사용자 계정(`%LOCALAPPDATA%\agent-office`)에 조용히 설치하고 실행합니다. 관리자 권한은 필요 없습니다. 인스톨러 파일만 원하면 `npm run build:win` → `src-tauri\target\release\bundle\nsis\`.
+NSIS 인스톨러를 빌드해 현재 사용자 계정(`%LOCALAPPDATA%\agent-office`)에 조용히 설치하고 실행합니다(관리자 권한 불필요). 인스톨러 파일만 원하면 `npm run build:win` → `src-tauri\target\release\bundle\nsis\`.
 
 <details>
 <summary><b>또는 — macOS DMG를 받아 설치</b></summary>
@@ -65,28 +73,34 @@ DMG를 열어 `agent-office.app`을 **응용 프로그램** 폴더로 끌어다 
 
 ## 첫 실행 / 첫 에이전트
 
-처음 켜면 **동의 화면**이 뜹니다. Claude/Codex 연동을 켤지 묻는 것인데 **전부 꺼진 상태가 기본**이고 나중에 하단 ⚙ 설정에서 언제든 바꿀 수 있습니다. 잘 모르겠으면 그냥 넘어가세요 — 세션 관리·캐릭터·테마 같은 핵심 기능은 연동 없이도 전부 동작합니다.
+처음 켜면 **동의 화면**이 뜹니다. 작업 라벨 요약·캐릭터 일기·에이전트 관찰 연동을 켤지 묻는 화면이며 **전부 꺼진 상태가 기본**입니다. 나중에 하단 ⚙ 설정에서 언제든 바꿀 수 있으므로, 잘 모르겠으면 그냥 넘어가도 세션 관리·캐릭터·테마 같은 핵심 기능은 전부 동작합니다.
 
-캐릭터를 만들려면 화면 하단 왼쪽의 **`＋ New Agent`**를 누르고 **이름**(예: `builder`)과 **시작 폴더**를 넣은 뒤 저장합니다. 나머지는 선택 사항입니다. 저장하면 캐릭터가 사무실로 출근하고 터미널 세션이 바로 시작됩니다.
+캐릭터를 만들려면 화면 하단 왼쪽의 **`＋ New Agent`**를 누르고 **이름**(예: `builder`)과 **시작 폴더**를 넣은 뒤 저장합니다. 저장하면 캐릭터가 사무실로 출근하고 터미널 세션이 시작됩니다.
 
 | 하고 싶은 것 | 방법 |
 | --- | --- |
 | 터미널 열기 | 캐릭터를 **클릭** |
-| 각종 동작 (폴더 보기·재시작·일기·퇴근 등) | 상단 세션 탭을 **우클릭** ([메뉴 전체](docs/guide.md#터미널-탭-우클릭-메뉴)) |
-| 캐릭터 더 만들기 | 다시 **`＋ New Agent`** |
-| 퇴근시킨 캐릭터 부르기 | 하단 **`🏠 출근`** |
-| 테마 바꾸기 | 하단 오른쪽 테마 버튼 (밝음·미드나이트·벚꽃) |
+| 대화 보기로 전환 | 터미널 상단 오른쪽 **`💬`** 버튼 |
+| 각종 동작 (폴더 보기·재시작·일기·메모·파일 보내기·퇴근 등) | 상단 세션 탭을 **우클릭** ([메뉴 전체](docs/guide.md#터미널-탭-우클릭-메뉴)) |
+| 캐릭터 더 만들기 | 하단 **`＋ New Agent`** |
+| 퇴근시킨 캐릭터 부르기 / 전체 출퇴근 | 하단 **`🏠 출근`** / **`전체 출퇴근`** |
+| 풍경·테마 바꾸기 | 하단 오른쪽 **`🎨`** 버튼 (풍경 10종 × 테마 4종) |
 
-에이전트가 응답을 기다리면 캐릭터 머리 위에 느낌표가 뜨고 오른쪽에 알림이 쌓입니다. 알림을 클릭하면 그 터미널로 바로 갑니다.
+에이전트가 응답을 기다리면 캐릭터 머리 위에 느낌표가 뜨고 오른쪽에 알림이 쌓입니다. 알림을 클릭하면 그 터미널로 바로 이동합니다.
 
-> 💡 캐릭터 외형이 마음에 안 든다면 [예쁜 캐릭터를 쉽게 만드는 법](docs/guide.md#예쁜-캐릭터를-쉽게-만드는-법)을 참고하세요. 이미지 생성 AI로 만든 그림을 올릴 수 있습니다.
+> 💡 캐릭터 외형이 마음에 안 든다면 [예쁜 캐릭터를 쉽게 만드는 법](docs/guide.md#예쁜-캐릭터를-쉽게-만드는-법)을 참고하세요. 이미지 생성 AI나 로컬 Codex CLI로 만든 그림을 올릴 수 있습니다.
 
-## 더 알아보기
+## 문서 안내
 
-- [docs/guide.md](docs/guide.md) — **사용 안내**. 주요 기능, Claude/Codex 연동, 사용 팁, 빌드·테스트·환경변수
-- [docs/macos-signing.md](docs/macos-signing.md) — macOS 코드 서명과 권한 프롬프트가 반복되는 이유
-- [docs/README.md](docs/README.md) — 코드 지도
+| 문서 | 내용 |
+| --- | --- |
+| [docs/guide.md](docs/guide.md) | **기본 사용 안내 & 개발자 절** — 주요 기능, AI 연동(옵트인), 터미널·대화 보기, 오피스 꾸미기, 단축키, 작업 규칙·빌드·테스트 |
+| [docs/work-and-cli.md](docs/work-and-cli.md) | **업무·팀 토의·CLI 제어** — 업무 수신함(`office-task`), 플랜·자동 진행, 예약, 팀 토의, 외부 CLI 제어(`ctl`) |
+| [docs/remote-and-link.md](docs/remote-and-link.md) | **웹 상태판·셸 캐릭터·머신 연동** — 브라우저 원격 보기·조작, 로컬 LLM 셸 캐릭터, 머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`) |
+| [docs/macos-signing.md](docs/macos-signing.md) | **macOS 코드 서명** — 권한 프롬프트가 반복되는 이유, 자체 서명 인증서 관리, DMG 배포 절차 |
+| [docs/README.md](docs/README.md) | **코드 지도** — 렌더러·Rust 경계 및 모듈 위치 안내 |
+| [scripts/README.md](scripts/README.md) | **스크립트 안내** — 빌드, macOS 서명, 헤드리스 GUI·웹 상태판 스크린샷, 버전 올리기 |
 
 ## 라이선스
 
-MIT — [LICENSE](LICENSE) 참조. 번들 폰트(Galmuri11, Neo둥근모)는 각자 SIL Open Font License 1.1을 따릅니다(`src/renderer/styles/fonts/LICENSE-*.txt`).
+MIT — [LICENSE](LICENSE) 참조. 번들 폰트(Galmuri11, Neo둥근모)는 각자 SIL Open Font License 1.1을 따릅니다([src/renderer/styles/fonts/README.md](src/renderer/styles/fonts/README.md)).
