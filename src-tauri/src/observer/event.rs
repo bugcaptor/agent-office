@@ -170,6 +170,13 @@ pub fn message(body: &[u8]) -> Option<String> {
     (!message.trim().is_empty()).then(|| message.to_string())
 }
 
+/// pi 질문 중계 body(`{tool_name, tool_input:{questions:[{question}]}}`)의 첫 질문 — 알림 문구.
+pub fn ask_title(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let question = value.pointer("/tool_input/questions/0/question")?.as_str()?.trim();
+    (!question.is_empty()).then(|| question.chars().take(MAX_PROMPT_TEXT_CHARS).collect())
+}
+
 pub fn agent_id(body: &[u8]) -> Option<String> {
     let value: serde_json::Value = serde_json::from_slice(body).ok()?;
     let agent_id = value.get("agent_id")?.as_str()?;

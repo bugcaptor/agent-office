@@ -291,8 +291,8 @@ impl ObserverRuntime {
             "stop" => ObserverEvent::Stop {
                 message: event::message(body),
                 running: None,
-                // pi는 전사/rollout 경로가 없어 사용량을 뽑을 곳이 없다.
-                tokens: None,
+                // 확장이 턴 안 assistant 메시지 usage를 모델별로 모아 kilo와 같은 `tokens` 모양으로 싣는다.
+                tokens: event::kilo_turn_tokens(body),
             },
             _ => return,
         };
@@ -1212,6 +1212,24 @@ mod tests {
         let notifications = recorded.notifications();
         assert_eq!(notifications.len(), 1);
         assert_eq!(notifications[0].message, "Kilo finished a task");
+    }
+
+    /// pi 확장은 턴 안 assistant usage를 모아 `stop`에 kilo와 같은 `tokens` 모양으로 싣는다(실측 body).
+    #[test]
+    fn ingest_pi_stop_emits_turn_usage() {
+        let (runtime, recorded) = agy_runtime();
+        runtime.ingest_pi_source("s1", "prompt", br#"{"prompt":"hi","cwd":"/w"}"#);
+        runtime.ingest_pi_source(
+            "s1",
+            "stop",
+            br#"{"message":"Pi finished a task","tokens":{"input":6,"output":111,"cacheRead":8345,"cacheWrite":8477,"model":"claude-haiku-5-5","byModel":[{"input":6,"output":111,"cacheRead":8345,"cacheWrite":8477,"model":"claude-haiku-5-5"}]}}"#,
+        );
+        runtime.ingest_pi_source("s1", "stop", br#"{"message":"Pi finished a task"}"#);
+        let usages = recorded.usages();
+        assert_eq!(usages.len(), 1);
+        assert_eq!(usages[0].tokens.output, Some(111));
+        assert_eq!(usages[0].tokens.cache_write, Some(8477));
+        assert_eq!(usages[0].tokens.model.as_deref(), Some("claude-haiku-5-5"));
     }
 
     /// 스파이크 실측 1: invocationNum이 0일 때만 턴을 연다 — 같은 턴 안의

@@ -14,8 +14,14 @@
 //   tool_execution_start→ source=tool   {"tool_name": ..., "tool_input": {...}}
 //   message_end(assistant, 5s 스로틀)
 //                       → source=tool   {"assistant": "..."}
-//   agent_settled       → source=stop   {"message":"Pi finished a task"}
+//   agent_settled       → source=stop   {"message":"Pi finished a task","tokens":{…}}
 //   session_shutdown    → source=stop   {"message":"Pi session ended"} (열린 턴일 때만)
+//
+// pi 1.7.0에서 더한 것(실측):
+//   - 질문 도구 `ask_user_question`(Claude AskUserQuestion 모양)과 다른 확장의
+//     `ctx.ui.select/confirm/input` 감싸기 → `/permission?agent=pi` 장기 대기로 웹·대화
+//     보기의 답을 받고, 터미널 대화상자와 경주해 진 쪽은 AbortSignal로 거둔다.
+//   - 턴 사용량: assistant `message_end`의 usage를 모델별로 모아 stop의 `tokens`로.
 //
 // v1 대비 바뀐 것(1·2는 v0.84.2 코드/실측 근거, 3은 앱 재시작 회귀):
 //
@@ -109,13 +115,272 @@ export default function agentOffice(pi: any) {
   };
 
   // 핸들러 예외가 pi 턴을 깨지 않도록 등록·호출 양쪽을 감싼다.
-  const on = (ev: string, fn: (e: any) => void) => {
+  const on = (ev: string, fn: (e: any, ctx: any) => void) => {
     try {
-      pi.on(ev, (e: any) => {
-        try { fn(e); } catch { /* 관찰 실패는 삼킨다 */ }
+      pi.on(ev, (e: any, ctx: any) => {
+        try { fn(e, ctx); } catch { /* 관찰 실패는 삼킨다 */ }
       });
     } catch { /* 미래 pi에서 이벤트가 사라져도 생존 */ }
   };
+
+  // ── 질문·대화상자 중계 ────────────────────────────────────────────
+  // 앱의 `/permission`(권한 중계 대기열, observer/permission.rs)에 Claude AskUserQuestion과 같은
+  // 모양으로 올려 웹 상태판·앱 대화 보기의 답을 기다린다. 터미널 대화상자도 함께 띄워 먼저 답한
+  // 쪽이 이긴다 — 진 쪽은 AbortSignal로 거둔다(fetch를 끊으면 앱 대기열에서도 내려간다).
+  // 앱이 없거나 웹에서 닫으면(빈 답) 터미널 대화상자로만 계속 기다린다.
+  const permissionUrl = (hook: string) => hook.replace(/\/hook$/, "/permission");
+  const askApp = async (tool_name: string, tool_input: unknown, signal: AbortSignal): Promise<any> => {
+    await chain; // 앞서 보낸 tool·내레이션 POST가 '답을 기다림'을 덮어쓰지 않게 순서를 지킨다
+    const targets = [url as string];
+    const retry = portFileUrl();
+    if (retry && retry !== url) targets.push(retry);
+    for (const target of targets) {
+      if (signal.aborted) return undefined;
+      try {
+        const res = await fetch(`${permissionUrl(target)}?session=${session}&agent=pi`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tool_name, tool_input }),
+          signal,
+        });
+        const text = (await res.text()).trim();
+        return text ? JSON.parse(text)?.hookSpecificOutput?.decision : undefined;
+      } catch {
+        if (signal.aborted) return undefined;
+      }
+    }
+    return undefined;
+  };
+
+  const anySignal = (a: AbortSignal | undefined, b: AbortSignal): AbortSignal => {
+    if (!a) return b;
+    const any = (AbortSignal as any).any;
+    if (typeof any === "function") return any([a, b]);
+    const c = new AbortController();
+    const stop = () => c.abort();
+    a.addEventListener("abort", stop, { once: true });
+    b.addEventListener("abort", stop, { once: true });
+    return c.signal;
+  };
+
+  const NEVER = new Promise<never>(() => {});
+  const relay = async <T,>(
+    tool_name: string,
+    tool_input: unknown,
+    terminal: ((signal: AbortSignal) => Promise<T>) | undefined,
+    fromWeb: (decision: any) => T,
+    cancelled: T,
+    outer?: AbortSignal,
+  ): Promise<T> => {
+    if (outer?.aborted) return cancelled;
+    const web = new AbortController();
+    const term = new AbortController();
+    const stop = () => { web.abort(); term.abort(); };
+    outer?.addEventListener?.("abort", stop, { once: true });
+    try {
+      const fromApp = askApp(tool_name, tool_input, web.signal).then((d) => ({ web: true as const, d, v: cancelled }));
+      const fromTerm = terminal
+        ? terminal(term.signal).then((v) => ({ web: false as const, d: undefined, v }), () => ({ web: false as const, d: undefined, v: cancelled }))
+        : NEVER;
+      const first = await Promise.race([fromApp, fromTerm]);
+      if (first.web && first.d && !outer?.aborted) {
+        term.abort();
+        post("tool", {}); // 답을 받았다 — 다시 작업 중
+        return fromWeb(first.d);
+      }
+      if (first.web) {
+        if (!terminal || outer?.aborted) return cancelled;
+        return (await fromTerm).v;
+      }
+      web.abort();
+      post("tool", {});
+      return first.v;
+    } finally {
+      outer?.removeEventListener?.("abort", stop);
+    }
+  };
+
+  const answerOf = (d: any, question: string): string | undefined =>
+    d?.behavior === "allow" ? String(d?.updatedInput?.answers?.[question] ?? "").trim() || undefined : undefined;
+  const asQuestion = (question: string, labels: string[]) => ({
+    questions: [{ question, options: labels.map((label) => ({ label })), multiSelect: false }],
+  });
+
+  // 다른 확장이 띄우는 select·confirm·input도 중계한다. pi의 ctx.ui는 모든 확장이 같은 객체를
+  // 보므로(runner.uiContext) 그 객체의 세 함수를 감싼다. 원래 함수는 ORIG에 두고 질문 도구가 쓴다.
+  // pi가 UI 객체를 바꾸면(세션 교체·reload) 다음 이벤트에서 새 객체를 다시 감싼다.
+  const ORIG = Symbol.for("agent-office.pi.ui");
+  const patchUI = (ctx: any) => {
+    let ui: any;
+    try {
+      if (!ctx?.hasUI) return;
+      ui = ctx.ui;
+    } catch { return; }
+    if (!ui || ui[ORIG]) return;
+    const orig = { select: ui.select, confirm: ui.confirm, input: ui.input };
+    if (![orig.select, orig.confirm, orig.input].every((f) => typeof f === "function")) return;
+    const opt = (opts: any, signal: AbortSignal) => ({ ...(opts ?? {}), signal: anySignal(opts?.signal, signal) });
+    ui[ORIG] = orig;
+    ui.select = (title: string, options: string[], opts?: any) => {
+      const labels = (options ?? []).map(String);
+      const q = String(title ?? "");
+      return relay("AskUserQuestion", asQuestion(q, labels),
+        (s) => orig.select.call(ui, title, options, opt(opts, s)),
+        (d) => { const a = answerOf(d, q); return a !== undefined && labels.includes(a) ? a : undefined; },
+        undefined, opts?.signal);
+    };
+    ui.confirm = (title: string, message: string, opts?: any) => {
+      const q = [String(title ?? ""), String(message ?? "")].filter((s) => s.trim()).join("\n\n");
+      return relay("AskUserQuestion", asQuestion(q, ["Yes", "No"]),
+        (s) => orig.confirm.call(ui, title, message, opt(opts, s)),
+        (d) => /^(y|yes|ok|예|네|응)\b/i.test(answerOf(d, q) ?? ""),
+        false, opts?.signal);
+    };
+    ui.input = (title: string, placeholder?: string, opts?: any) => {
+      const q = String(title ?? "");
+      return relay("AskUserQuestion", asQuestion(q, []),
+        (s) => orig.input.call(ui, title, placeholder, opt(opts, s)),
+        (d) => answerOf(d, q), undefined, opts?.signal);
+    };
+  };
+
+  // 질문 도구. pi에는 기본 질문 도구가 없어 앱이 Claude AskUserQuestion과 같은 모양으로 단다.
+  const QUESTION_TOOL = "ask_user_question";
+  const askInTerminal = async (ui: any, questions: any[], signal: AbortSignal) => {
+    const o = ui[ORIG] ?? ui;
+    const opts = { signal };
+    const answers: Record<string, string> = {};
+    for (const q of questions) {
+      if (signal.aborted) return undefined;
+      const labels: string[] = (q.options ?? []).map((x: any) => String(x?.label ?? "")).filter(Boolean);
+      const title = q.header ? `[${q.header}] ${q.question}` : q.question;
+      let answer: string | undefined;
+      if (labels.length && !q.multiSelect) {
+        const OTHER = "✎ Type my own answer";
+        const picked = await o.select.call(ui, title, [...labels, OTHER], opts);
+        answer = picked === OTHER ? await o.input.call(ui, title, "Your answer", opts) : picked;
+      } else if (labels.length) {
+        const list = labels.map((l, i) => `${i + 1}) ${l}`).join("   ");
+        const raw: string | undefined = await o.input.call(ui, `${title}\n${list}`, "Numbers separated by commas, or your own answer", opts);
+        answer = raw && /^[\d,\s]+$/.test(raw)
+          ? raw.split(/[,\s]+/).map(Number).filter((n) => labels[n - 1]).map((n) => labels[n - 1]).join(", ")
+          : raw;
+      } else {
+        answer = await o.input.call(ui, title, "Your answer", opts);
+      }
+      if (!answer || !String(answer).trim()) return undefined;
+      answers[q.question] = String(answer).trim();
+    }
+    return answers;
+  };
+  try {
+    pi.registerTool({
+      name: QUESTION_TOOL,
+      label: "Ask user",
+      description:
+        "Ask the user one to four questions, each with a few options, and wait for the answers. The user answers in the terminal or from the Agent Office web dashboard and can always type their own answer instead of picking an option.",
+      promptSnippet: "Ask the user questions with options and wait for the answers",
+      promptGuidelines: [
+        "Use ask_user_question when you need the user's decision or a missing detail to continue, instead of guessing.",
+      ],
+      parameters: {
+        type: "object",
+        properties: {
+          questions: {
+            type: "array",
+            minItems: 1,
+            maxItems: 4,
+            items: {
+              type: "object",
+              properties: {
+                question: { type: "string", description: "The complete question" },
+                header: { type: "string", description: "Very short label, at most 12 characters" },
+                options: {
+                  type: "array",
+                  description: "Two to four choices",
+                  items: {
+                    type: "object",
+                    properties: { label: { type: "string" }, description: { type: "string" } },
+                    required: ["label"],
+                  },
+                },
+                multiSelect: { type: "boolean", description: "Allow picking more than one option" },
+              },
+              required: ["question", "options"],
+            },
+          },
+        },
+        required: ["questions"],
+      },
+      executionMode: "sequential",
+      async execute(_id: string, params: any, signal: AbortSignal | undefined, _onUpdate: unknown, ctx: any) {
+        const questions = (Array.isArray(params?.questions) ? params.questions : [])
+          .filter((q: any) => q && typeof q.question === "string" && q.question.trim())
+          .slice(0, 4)
+          .map((q: any) => ({
+            question: q.question.trim(),
+            ...(typeof q.header === "string" && q.header.trim() ? { header: q.header.trim() } : {}),
+            options: (Array.isArray(q.options) ? q.options : [])
+              .map((o: any) => (typeof o === "string" ? { label: o } : o))
+              .filter((o: any) => o && typeof o.label === "string" && o.label.trim())
+              .map((o: any) => ({ label: o.label.trim(), ...(typeof o.description === "string" && o.description.trim() ? { description: o.description.trim() } : {}) })),
+            multiSelect: q.multiSelect === true,
+          }));
+        if (!questions.length) throw new Error("ask_user_question needs at least one question");
+        patchUI(ctx);
+        let ui: any;
+        try { ui = ctx?.hasUI ? ctx.ui : undefined; } catch { ui = undefined; }
+        const answers = await relay<Record<string, string> | undefined>(
+          "AskUserQuestion",
+          { questions },
+          ui ? (s) => askInTerminal(ui, questions, s) : undefined,
+          (d) => (d?.behavior === "allow" && d?.updatedInput?.answers && typeof d.updatedInput.answers === "object" ? d.updatedInput.answers : undefined),
+          undefined,
+          signal,
+        );
+        if (!answers) {
+          return { content: [{ type: "text", text: "The user dismissed the question without answering." }], details: { answers: null } };
+        }
+        const text = questions.map((q: any) => `${q.question}\n→ ${answers[q.question] ?? ""}`).join("\n\n");
+        return { content: [{ type: "text", text: `The user answered:\n\n${text}` }], details: { answers } };
+      },
+    });
+  } catch { /* 도구를 달 수 없는 pi — 관찰은 그대로 */ }
+
+  // 턴 사용량: assistant 메시지 usage를 모델별로 모아 stop에 싣는다(SessionEventTokens 모양 —
+  // input은 캐시 뺀 입력, pi usage와 같은 뜻).
+  type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+  let usage = new Map<string, Usage>();
+  const addUsage = (message: any) => {
+    const u = message?.usage;
+    if (!u) return;
+    const n = (v: any) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+    const model = String(message?.model ?? "");
+    const row = usage.get(model) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    row.input += n(u.input);
+    row.output += n(u.output);
+    row.cacheRead += n(u.cacheRead);
+    row.cacheWrite += n(u.cacheWrite);
+    usage.set(model, row);
+  };
+  const takeUsage = () => {
+    const rows = [...usage].map(([model, r]) => ({ ...r, ...(model ? { model } : {}) }));
+    usage = new Map();
+    const sum = (k: keyof Usage) => rows.reduce((a, r) => a + r[k], 0);
+    if (!rows.length || !rows.some((r) => r.input || r.output || r.cacheRead || r.cacheWrite)) return undefined;
+    const top = rows.reduce((a, r) => (r.input + r.output + r.cacheRead > a.input + a.output + a.cacheRead ? r : a));
+    return {
+      input: sum("input"),
+      output: sum("output"),
+      cacheRead: sum("cacheRead"),
+      cacheWrite: sum("cacheWrite"),
+      ...(top.model ? { model: top.model } : {}),
+      byModel: rows,
+    };
+  };
+
+  on("session_start", (_e, ctx) => patchUI(ctx));
+  on("turn_start", (_e, ctx) => patchUI(ctx));
 
   // assistant 메시지 content에서 텍스트 블록만 이어 붙인다(toolCall/thinking 제외).
   const assistantText = (content: any): string => {
@@ -140,16 +405,20 @@ export default function agentOffice(pi: any) {
     if (endFallback) { clearTimeout(endFallback); endFallback = undefined; }
     if (!runOpen) return; // 이미 정산됨 — 중복 완료 알림 금지
     runOpen = false;
-    post("stop", { message });
+    const tokens = takeUsage();
+    post("stop", { message, ...(tokens ? { tokens } : {}) });
   };
 
-  on("before_agent_start", (e) => {
+  on("before_agent_start", (e, ctx) => {
+    patchUI(ctx);
     runOpen = true;
     lastNarrationAt = 0;
+    usage = new Map();
     post("prompt", { prompt: e?.prompt ?? "", cwd: process.cwd() });
   });
 
-  on("tool_execution_start", (e) => {
+  on("tool_execution_start", (e, ctx) => {
+    patchUI(ctx);
     post("tool", { tool_name: e?.toolName ?? "", tool_input: e?.args ?? {} });
   });
 
@@ -157,6 +426,7 @@ export default function agentOffice(pi: any) {
     if (!runOpen) return;
     const message = e?.message;
     if (!message || message.role !== "assistant") return;
+    addUsage(message);
     const now = Date.now();
     if (now - lastNarrationAt < NARRATION_INTERVAL_MS) return;
     const text = assistantText(message.content);
@@ -346,6 +616,31 @@ mod tests {
         assert!(PI_EXTENSION_TS.contains("url = retry"));
         // forwarder의 parse_local_hook_url과 같은 루프백 평문 제약.
         assert!(PI_EXTENSION_TS.contains("127.0.0.1"));
+    }
+
+    /// 질문 도구와 대화상자 중계: 앱 `/permission`에 AskUserQuestion 모양으로 올리고, 터미널과
+    /// 경주해 진 쪽을 AbortSignal로 거두고, 다른 확장의 select·confirm·input도 감싼다.
+    #[test]
+    fn extension_source_relays_questions_and_dialogs_to_the_app() {
+        assert!(PI_EXTENSION_TS.contains("name: QUESTION_TOOL"));
+        assert!(PI_EXTENSION_TS.contains("const QUESTION_TOOL = \"ask_user_question\""));
+        assert!(PI_EXTENSION_TS.contains("/permission"));
+        assert!(PI_EXTENSION_TS.contains("&agent=pi`"));
+        assert!(PI_EXTENSION_TS.contains("\"AskUserQuestion\""));
+        assert!(PI_EXTENSION_TS.contains("hookSpecificOutput?.decision"));
+        for f in ["ui.select = ", "ui.confirm = ", "ui.input = "] {
+            assert!(PI_EXTENSION_TS.contains(f), "must wrap {f}");
+        }
+        assert!(PI_EXTENSION_TS.contains("term.abort()"));
+        assert!(PI_EXTENSION_TS.contains("web.abort()"));
+    }
+
+    /// 턴 사용량: assistant usage를 모아 stop body의 `tokens`(kilo와 같은 모양)로 보낸다.
+    #[test]
+    fn extension_source_reports_turn_tokens_on_stop() {
+        assert!(PI_EXTENSION_TS.contains("addUsage(message)"));
+        assert!(PI_EXTENSION_TS.contains("post(\"stop\", { message, ...(tokens ? { tokens } : {}) })"));
+        assert!(PI_EXTENSION_TS.contains("byModel: rows"));
     }
 
     #[test]

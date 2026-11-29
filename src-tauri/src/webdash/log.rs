@@ -243,6 +243,7 @@ pub fn production_sources(
         sources.extend(agent_transcript::claude::source(lookup.clone()));
         sources.extend(agent_transcript::codex::source());
         sources.extend(agent_transcript::agy::source(agy_store.clone()));
+        sources.extend(agent_transcript::pi::source());
         sources
     })
 }

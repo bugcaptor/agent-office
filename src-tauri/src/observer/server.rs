@@ -109,7 +109,9 @@ async fn handle_permission(
     body: Bytes,
 ) -> axum::response::Response {
     let empty = || (axum::http::StatusCode::OK, "").into_response();
-    if query.provider.as_deref().and_then(ObserverProvider::parse) != Some(ObserverProvider::Claude) {
+    // pi 확장(`session/pi_extension.rs`)의 질문 도구·대화상자 중계도 같은 계약으로 기다린다.
+    let pi = query.agent.as_deref() == Some("pi");
+    if !pi && query.provider.as_deref().and_then(ObserverProvider::parse) != Some(ObserverProvider::Claude) {
         return empty();
     }
     let relay = runtime.permissions().clone();
@@ -117,8 +119,15 @@ async fn handle_permission(
         return empty();
     };
     let _withdraw = Withdraw(relay, id);
-    // 터미널에서 답해도 Claude는 이 훅을 끝내지 않는다. 답했는지는 출력으로 본다.
-    runtime.hub.watch_answer(&query.session);
+    if pi {
+        // pi는 이 요청 말고는 '답을 기다림'을 알리지 않는다. 터미널에서 먼저 답하면 확장이 연결을
+        // 끊고(대기열에서 내려감) tool 이벤트로 작업 중으로 돌린다.
+        let message = super::event::ask_title(&body);
+        runtime.hub.ingest_observer(&query.session, super::event::ObserverEvent::Attention { message });
+    } else {
+        // 터미널에서 답해도 Claude는 이 훅을 끝내지 않는다. 답했는지는 출력으로 본다.
+        runtime.hub.watch_answer(&query.session);
+    }
     match tokio::time::timeout(PERMISSION_MAX_WAIT, rx).await {
         Ok(Ok(decision)) => {
             // 웹에서 허용·거부했으면 Claude는 바로 이어 간다. 다음 도구가 끝날 때(PostToolUse)까지
@@ -408,6 +417,57 @@ mod tests {
         assert!(relay.list("s1").is_empty());
         // 터미널에서 답한 경우는 PostToolUse의 도구 신호가 작업 중을 알린다. 웹 답 신호는 더 없다.
         assert_eq!(resumed(&events), 1);
+        state.shutdown();
+    }
+
+    /// pi 확장의 질문 도구·대화상자 중계: 같은 `/permission`에서 기다리고, 올라오면 '답을 기다림'을
+    /// 알리고, 웹 답은 AskUserQuestion 결정으로 돌아간다. 터미널에서 먼저 답하면 확장이 연결을 끊고
+    /// 대기열에서 내려간다.
+    #[tokio::test]
+    async fn permission_route_relays_pi_questions_and_drops_them_when_the_extension_hangs_up() {
+        use crate::observer::permission::AskDecision;
+        let (runtime, events) = fixture();
+        let state = ObserverServerState::default();
+        let port = state.ensure(runtime.clone()).await.unwrap();
+        runtime.permissions().set_enabled(true);
+        let url = format!("http://127.0.0.1:{port}/permission?session=s1&agent=pi");
+        let body = r#"{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Color?","options":[{"label":"Red"},{"label":"Blue"}],"multiSelect":false}]}}"#;
+        let client = reqwest::Client::new();
+        let relay = runtime.permissions().clone();
+        let next_id = || async {
+            loop {
+                if let Some(a) = relay.list("s1").pop() {
+                    break a.id;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+
+        let waiting = tokio::spawn({
+            let (client, url) = (client.clone(), url.clone());
+            async move { client.post(&url).body(body).send().await.unwrap().text().await.unwrap() }
+        });
+        let id = next_id().await;
+        let attention = events.notifications();
+        assert_eq!(attention.last().map(|n| n.message.as_str()), Some("Color?"));
+        let answers = std::collections::HashMap::from([("Color?".to_string(), "Blue".to_string())]);
+        relay.answer(&id, AskDecision::Allow { answers: Some(answers), always: false }).unwrap();
+        let out: serde_json::Value = serde_json::from_str(&waiting.await.unwrap()).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["decision"]["updatedInput"]["answers"]["Color?"], "Blue");
+        assert!(events.activities().iter().any(|e| e.kind == ActivityKind::Resume));
+
+        // 터미널에서 먼저 답함 = 확장이 요청을 끊는다 → 대기열에서 사라진다.
+        let waiting = tokio::spawn({
+            let (client, url) = (client.clone(), url.clone());
+            async move { client.post(&url).body(body).send().await }
+        });
+        next_id().await;
+        waiting.abort();
+        let start = std::time::Instant::now();
+        while !relay.list("s1").is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(5), "hung-up pi ask must leave the relay");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         state.shutdown();
     }
 

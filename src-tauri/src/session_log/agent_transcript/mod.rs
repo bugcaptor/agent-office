@@ -18,6 +18,7 @@
 pub mod agy;
 pub mod claude;
 pub mod codex;
+pub mod pi;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};

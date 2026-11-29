@@ -87,6 +87,7 @@ impl SessionLogHandle {
             sources.extend(agent_transcript::claude::source(lookup));
         }
         sources.extend(agent_transcript::codex::source());
+        sources.extend(agent_transcript::pi::source());
         Self::spawn_with_sources(root, agent_id, session_id, cwd, rows, enabled, sources)
     }
 
