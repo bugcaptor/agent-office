@@ -1,5 +1,6 @@
 pub mod agy_hook;
 pub mod agy_hooks_file;
+#[cfg(any(windows, test))]
 pub mod bash_wrapper;
 pub mod env_capture;
 pub mod handoff_v1;
@@ -17,4 +18,5 @@ pub mod shells;
 #[cfg(windows)]
 pub mod win_process;
 pub mod wrapper_script;
+#[cfg(any(not(windows), test))]
 pub mod zsh_wrapper;

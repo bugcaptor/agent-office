@@ -887,10 +887,6 @@
         fn bashrc(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
             Err(std::io::Error::other("injected manager bash shim failure"))
         }
-
-        fn zdotdir(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
-            Err(std::io::Error::other("injected manager zsh shim failure"))
-        }
     }
 
     #[cfg(windows)]

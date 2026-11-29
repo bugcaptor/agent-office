@@ -15,8 +15,10 @@ use std::path::{Path, PathBuf};
 
 /// es.exe stdout을 무제한으로 버퍼링하지 않기 위한 상한. 이 이상 나오면
 /// 인덱스가 통째로 어긋났거나(잘못된 쿼리) 비정상 상황으로 보고 폴백한다.
+#[cfg(windows)]
 const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 /// es.exe 응답 타임아웃. 로컬 인덱스 조회이므로 수 초 안에 끝나야 정상이다.
+#[cfg(windows)]
 const TIMEOUT_SECS: u64 = 3;
 
 /// root 아래 마크다운 후보(절대경로)를 es.exe로 찾는다. `-path`는 부분일치라

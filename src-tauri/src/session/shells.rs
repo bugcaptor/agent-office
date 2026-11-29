@@ -36,12 +36,17 @@ pub struct ResolvedShell {
 /// 탐지/해석이 의존하는 부작용을 감싸는 트레잇 -- 테스트는 `FakeProbe`를
 /// 주입해 실제 파일시스템/프로세스 없이 로직만 검증한다.
 pub trait ShellProbe: Send + Sync {
+    #[cfg(windows)]
     fn exists(&self, path: &str) -> bool;
+    #[cfg(windows)]
     fn program_files(&self) -> Option<String>;
+    #[cfg(windows)]
     fn program_files_x86(&self) -> Option<String>;
+    #[cfg(windows)]
     fn system_root(&self) -> Option<String>;
     /// 프로브용 명령 실행 결과의 stdout(예: `wsl -l -q`). 실행/디코드
     /// 실패 시 None.
+    #[cfg(windows)]
     fn command_stdout(&self, program: &str, args: &[&str]) -> Option<String>;
 }
 
@@ -51,27 +56,30 @@ pub trait ShellProbe: Send + Sync {
 pub struct RealProbe;
 
 impl ShellProbe for RealProbe {
+    #[cfg(windows)]
     fn exists(&self, path: &str) -> bool {
         std::fs::metadata(path).is_ok()
     }
+    #[cfg(windows)]
     fn program_files(&self) -> Option<String> {
         std::env::var("ProgramFiles").ok()
     }
+    #[cfg(windows)]
     fn program_files_x86(&self) -> Option<String> {
         std::env::var("ProgramFiles(x86)").ok()
     }
+    #[cfg(windows)]
     fn system_root(&self) -> Option<String> {
         std::env::var("SystemRoot").ok()
     }
+    #[cfg(windows)]
     fn command_stdout(&self, program: &str, args: &[&str]) -> Option<String> {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         let mut cmd = std::process::Command::new(program);
         cmd.args(args);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
+        cmd.creation_flags(CREATE_NO_WINDOW);
         let output = cmd.output().ok()?;
         if !output.status.success() {
             return None;
@@ -81,13 +89,16 @@ impl ShellProbe for RealProbe {
 }
 
 pub(crate) trait ObserverShimWriter: Send + Sync {
+    #[cfg(windows)]
     fn bashrc(&self, wrappers: &[CommandWrapperSpec]) -> std::io::Result<std::path::PathBuf>;
+    #[cfg(not(windows))]
     fn zdotdir(&self, wrappers: &[CommandWrapperSpec]) -> std::io::Result<std::path::PathBuf>;
 }
 
 struct RealObserverShimWriter;
 
 impl ObserverShimWriter for RealObserverShimWriter {
+    #[cfg(windows)]
     fn bashrc(&self, wrappers: &[CommandWrapperSpec]) -> std::io::Result<std::path::PathBuf> {
         crate::session::bash_wrapper::write_observer_shim(
             &std::env::temp_dir().join("agent-office"),
@@ -95,6 +106,7 @@ impl ObserverShimWriter for RealObserverShimWriter {
         )
     }
 
+    #[cfg(not(windows))]
     fn zdotdir(&self, wrappers: &[CommandWrapperSpec]) -> std::io::Result<std::path::PathBuf> {
         crate::session::zsh_wrapper::write_observer_shim(
             &std::env::temp_dir().join("agent-office").join("zdotdir"),
@@ -108,6 +120,7 @@ impl ObserverShimWriter for RealObserverShimWriter {
 /// NUL과 교차하는 패턴) 이를 감지해 UTF-16LE로 디코드하고, 아니면 평범한
 /// UTF-8(lossy)로 취급한다. `where`류 명령은 보통 순수 UTF-8/ANSI라
 /// 그대로 통과한다.
+#[cfg(any(windows, test))]
 pub fn decode_probe_stdout(bytes: &[u8]) -> String {
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
         return utf16le_to_string(&bytes[2..]);
@@ -120,6 +133,7 @@ pub fn decode_probe_stdout(bytes: &[u8]) -> String {
 
 /// NUL이 홀수(리틀엔디안 UTF-16의 상위 바이트) 위치에 몰려 나타나는지로
 /// UTF-16LE 여부를 어림잡는다. BOM이 없는 `wsl -l -q` 출력 대비.
+#[cfg(any(windows, test))]
 fn looks_like_utf16le(bytes: &[u8]) -> bool {
     if bytes.len() < 4 || !bytes.len().is_multiple_of(2) {
         return false;
@@ -138,6 +152,7 @@ fn looks_like_utf16le(bytes: &[u8]) -> bool {
     odd_total > 0 && odd_zero * 2 >= odd_total
 }
 
+#[cfg(any(windows, test))]
 fn utf16le_to_string(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes
         .chunks_exact(2)
@@ -308,6 +323,7 @@ pub fn resolve_observed(selected: Option<&str>, wrappers: &[CommandWrapperSpec])
     resolve_observed_with_shims(selected, wrappers, &RealProbe, &RealObserverShimWriter)
 }
 
+#[cfg(all(windows, test))]
 fn resolve_observed_with(
     selected: Option<&str>,
     wrappers: &[CommandWrapperSpec],
@@ -411,16 +427,24 @@ pub(crate) fn resolve_observed_with_shims(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
     use crate::observer::{CommandWrapperSpec, WrapperArg};
+    #[cfg(windows)]
     use std::collections::{HashMap, HashSet};
+    #[cfg(windows)]
     use std::path::PathBuf;
 
     #[derive(Default)]
     struct FakeProbe {
+        #[cfg(windows)]
         files: HashSet<String>,
+        #[cfg(windows)]
         program_files: Option<String>,
+        #[cfg(windows)]
         program_files_x86: Option<String>,
+        #[cfg(windows)]
         system_root: Option<String>,
+        #[cfg(windows)]
         stdout: HashMap<(String, Vec<String>), Option<String>>,
     }
 
@@ -428,6 +452,10 @@ mod tests {
         fn new() -> Self {
             Self::default()
         }
+    }
+
+    #[cfg(windows)]
+    impl FakeProbe {
         fn with_file(mut self, path: &str) -> Self {
             self.files.insert(path.to_string());
             self
@@ -455,18 +483,23 @@ mod tests {
     }
 
     impl ShellProbe for FakeProbe {
+        #[cfg(windows)]
         fn exists(&self, path: &str) -> bool {
             self.files.contains(path)
         }
+        #[cfg(windows)]
         fn program_files(&self) -> Option<String> {
             self.program_files.clone()
         }
+        #[cfg(windows)]
         fn program_files_x86(&self) -> Option<String> {
             self.program_files_x86.clone()
         }
+        #[cfg(windows)]
         fn system_root(&self) -> Option<String> {
             self.system_root.clone()
         }
+        #[cfg(windows)]
         fn command_stdout(&self, program: &str, args: &[&str]) -> Option<String> {
             let key = (
                 program.to_string(),
@@ -476,6 +509,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     fn decode_ps_script(encoded: &str) -> String {
         use base64::Engine;
         let bytes = base64::engine::general_purpose::STANDARD
@@ -488,6 +522,7 @@ mod tests {
         String::from_utf16(&utf16).expect("valid UTF-16LE")
     }
 
+    #[cfg(windows)]
     fn observer_wrappers() -> Vec<CommandWrapperSpec> {
         vec![
             CommandWrapperSpec {
@@ -533,39 +568,33 @@ mod tests {
         ]
     }
 
+    #[cfg(windows)]
     struct FailingShims;
 
+    #[cfg(windows)]
     impl ObserverShimWriter for FailingShims {
         fn bashrc(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
             Err(std::io::Error::other("injected bash shim failure"))
         }
-
-        fn zdotdir(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
-            Err(std::io::Error::other("injected zsh shim failure"))
-        }
     }
 
+    #[cfg(windows)]
     struct UnexpectedShims;
 
+    #[cfg(windows)]
     impl ObserverShimWriter for UnexpectedShims {
         fn bashrc(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
             panic!("bash shim must not be written")
         }
-
-        fn zdotdir(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
-            panic!("zsh shim must not be written")
-        }
     }
 
+    #[cfg(windows)]
     struct SuccessfulShims;
 
+    #[cfg(windows)]
     impl ObserverShimWriter for SuccessfulShims {
         fn bashrc(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
             Ok(PathBuf::from("observer-bashrc"))
-        }
-
-        fn zdotdir(&self, _wrappers: &[CommandWrapperSpec]) -> std::io::Result<PathBuf> {
-            Ok(PathBuf::from("observer-zdotdir"))
         }
     }
 

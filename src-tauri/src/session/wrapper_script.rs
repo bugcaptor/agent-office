@@ -1,5 +1,6 @@
 use crate::observer::{CommandWrapperSpec, WrapperArg};
 
+#[cfg(any(windows, test))]
 fn ps_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
@@ -10,6 +11,7 @@ pub(crate) fn sh_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\"'\"'"))
 }
 
+#[cfg(any(windows, test))]
 fn ps_arg(value: &WrapperArg) -> String {
     match value {
         WrapperArg::Literal(value) => ps_quote(value),
@@ -78,6 +80,7 @@ fn validate_wrapper(wrapper: &CommandWrapperSpec) {
     }
 }
 
+#[cfg(any(windows, test))]
 pub fn render_powershell(wrappers: &[CommandWrapperSpec]) -> String {
     use std::fmt::Write as _;
 
