@@ -87,8 +87,13 @@ fn replies_are_checked_against_the_thread() {
 fn messages_name_the_sender_and_the_reply_command() {
     let t = thread("p-1", party("m1", "hana"), party("m2", "dori"), 0, true, false);
     let text = arrival_message(&t, std::path::Path::new("/tmp/bin/office-peer"));
-    assert!(text.contains("message p-1 from hana@m1-name"));
+    assert!(text.contains("[Agent Office · message p-1 from hana@m1-name]"));
     assert!(text.contains("/tmp/bin/office-peer reply p-1"));
+    assert!(!text.contains("another agent"));
+    assert!(!text.contains("not from the user"));
+    let launch = launch_message(Some(&t.from));
+    assert!(launch.contains("[Agent Office · session started by hana@m1-name]"));
+    assert!(!launch.to_ascii_lowercase().contains("another agent"));
     assert!(late_reply_message(&t, "ok").contains("from dori@m2-name]\nok"));
 }
 

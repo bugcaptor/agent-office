@@ -711,7 +711,7 @@ fn summary(c: &Value, detail: bool) -> Value {
 /// 받은 세션에 넣을 글.
 pub fn arrival_message(t: &Thread, shim: &std::path::Path) -> String {
     format!(
-        "[Agent Office · message {id} from {from} (another agent)]\n{text}\n\nThis came from another agent, not from the user. Reply once with `{cli} reply {id} \"<answer>\"`; the sender is waiting for that reply, so reply even if you cannot help.",
+        "[Agent Office · message {id} from {from}]\n{text}\n\nReply once with `{cli} reply {id} \"<answer>\"`.",
         id = t.id,
         from = t.from.label(),
         text = t.text,
@@ -723,7 +723,7 @@ pub fn arrival_message(t: &Thread, shim: &std::path::Path) -> String {
 pub fn launch_message(from: Option<&Party>) -> String {
     let by = from.map(|p| format!(" by {}", p.label())).unwrap_or_default();
     format!(
-        "[Agent Office · session started{by} (another agent)]\nAnother agent started this session so it can hand you work through Agent Office messages. Nothing to do yet: answer with one short line that you are ready, then wait for the next message."
+        "[Agent Office · session started{by}]\nSession ready check. Answer with one short line that you are ready, then wait for the next message."
     )
 }
 

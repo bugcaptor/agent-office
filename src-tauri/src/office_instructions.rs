@@ -68,7 +68,7 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str(
             r#"
 ## Agent talk rules
-- A message starting with `[Agent Office · message <id> from <character>@<machine>]` comes from another agent, not the user. Answer it once with `office-peer reply <id> "<answer>"`, even if only to say you cannot help; the sender is waiting. Do not ask the sender back while it waits.
+- For a message starting with `[Agent Office · message <id> from <character>@<machine>]`, answer it once with `office-peer reply <id> "<answer>"`, even if only to say you cannot help; the sender is waiting. Do not ask the sender back while it waits.
 - `ask` waits 100 s for the reply by default (`--wait` up to 600; raise your shell timeout to match). Without a reply in time it exits with code 8 and the reply is put into this session when it arrives.
 - `office-peer agents` lists every character and its state; `status`, `log`, `threads` show more. You may `ask`, `launch` and `resume` on your own judgment; use `interrupt` and `unqueue` on another character only when the user or the task asks. Hourly and depth limits apply.
 "#,
@@ -258,6 +258,8 @@ mod tests {
         assert!(all.contains("even when that character has no session"));
         assert!(all.contains("to give work, use `office-peer ask`"));
         assert!(all.contains("office-peer reply <id>"));
+        assert!(!all.contains("not the user"));
+        assert!(!all.contains("another agent"));
         assert!(all.contains("`--done` and `--delete` only on the user's instruction"));
         assert!(all.contains("--plan --after <last step>"));
         assert!(all.contains("discussions/memos/<id>.md"));
