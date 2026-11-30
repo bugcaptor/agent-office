@@ -27,7 +27,7 @@ const MAX_CHARACTERS: usize = 200;
 /// 머신 하나에서 받는 저장소 상한.
 const MAX_REPOS: usize = 1000;
 /// 명단에 남기는 키(끊긴 동안 보일 모습).
-const ROSTER_KEYS: &[&str] = &["agentId", "name", "role", "cwd", "clockedOut", "portrait", "appearance", "shellAssist", "label"];
+const ROSTER_KEYS: &[&str] = &["agentId", "name", "role", "cwd", "clockedOut", "portrait", "appearance", "shellAssist", "label", "repo"];
 
 /// 오피스 씬이 보는 원격 캐릭터 하나.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -54,6 +54,10 @@ pub struct RemoteCharacter {
     /// 답을 기다림(권한 요청이 걸렸거나 턴이 사람을 기다림).
     pub needs_human: bool,
     pub clocked_out: bool,
+    /// 캐릭터 작업 폴더의 저장소(웹 상태판 `repo`와 같은 키). git 저장소가 아니거나 모르면 None.
+    /// 원격 대화 보기 머리의 저장소 메모 단추가 쓴다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo: Option<crate::repo_memo::screen::RepoRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -171,6 +175,10 @@ fn office_character(device_id: &str, online: bool, c: &Value) -> RemoteCharacter
         needs_human: online && session_state.is_some() && (asks || waiting),
         session_state,
         clocked_out: c.get("clockedOut").and_then(Value::as_bool).unwrap_or(false),
+        repo: c
+            .get("repo")
+            .and_then(|v| serde_json::from_value::<crate::repo_memo::screen::RepoRef>(v.clone()).ok())
+            .filter(|r| !r.key.is_empty() && matches!(r.kind.as_str(), "remote" | "local")),
     }
 }
 

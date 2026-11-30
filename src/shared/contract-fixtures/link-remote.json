@@ -31,7 +31,8 @@
           "portrait": 1700000000002,
           "sessionState": "running",
           "needsHuman": true,
-          "clockedOut": false
+          "clockedOut": false,
+          "repo": { "key": "github.com/acme/app", "name": "acme/app", "kind": "remote" }
         },
         {
           "id": "d-1a2b3c4d:agent-b",

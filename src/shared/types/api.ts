@@ -37,6 +37,7 @@ import type {
 import type { ApiKeyStatus } from './apiKeys';
 import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './shellAssist';
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
+import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
 import type { DiaryEntry, WorkLogItem } from './diary';
@@ -303,6 +304,14 @@ export interface AgentOfficeApi {
   filesPick(folders: boolean): Promise<string[]>;
   /** 받은 파일을 Finder·탐색기에서 보인다. 경로가 없으면 받은 파일 폴더를 연다. */
   filesReveal(path?: string): Promise<void>;
+  /** 저장소 공유 메모: 상태와 저장소 목록(메모가 있는 것 + 캐릭터들이 쓰는 것). */
+  repoMemoOverview(): Promise<RepoMemoOverview>;
+  /** 폴더가 든 저장소(git이 아니면 kind `none`). */
+  repoMemoRepoOf(dir: string): Promise<RepoRef>;
+  /** 저장소 하나의 메모(쓴 적이 없으면 빈 메모). */
+  repoMemoRead(repo: RepoRef): Promise<RepoMemo>;
+  /** 쓰기 하나. 오류는 코드 문자열(`repo-memo-*`, 판이 다르면 `repo-memo-conflict`). */
+  repoMemoWrite(request: RepoMemoWrite): Promise<RepoMemoWritten>;
   /** 셸 캐릭터 LLM 설정(`shell-assist.json`). */
   shellAssistGetConfig(): Promise<ShellAssistConfig>;
   /** 저장하고 다듬은 값을 돌려준다. */

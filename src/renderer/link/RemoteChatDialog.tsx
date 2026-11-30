@@ -16,6 +16,7 @@ export function RemoteChatDialog() {
   const office = useRemoteFloors((s) => s.office);
   const found = chat ? findRemote(office, chat) : null;
   const { t } = useTranslation("files");
+  const { t: tm } = useTranslation("repoMemo");
   const openModal = useAppStore((s) => s.openModal);
   useEffect(() => {
     if (!chat) return;
@@ -43,6 +44,19 @@ export function RemoteChatDialog() {
           >
             {t("menuSend")}
           </button>
+          {found.character.repo && (
+            <button
+              className="pixel-btn remote-chat-memo"
+              title={found.character.repo.key}
+              onClick={() => {
+                const repo = found.character.repo;
+                close();
+                openModal({ kind: "repo-memo", repo });
+              }}
+            >
+              {tm("remoteButton")}
+            </button>
+          )}
         </div>
         <div className="remote-chat-body">
           <ChatView key={chat} agentId={chat} active remote={{ machine: found.machine.name, online: found.machine.online, sessionState: found.character.sessionState, onClose: close }} />

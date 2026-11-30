@@ -32,7 +32,7 @@ const S = {
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
     stalled: "응답 없음", shellChip: "셸 캐릭터",
     machineLocal: (name) => name ? `이 머신 · ${name}` : "이 머신", machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 이 머신 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
-    groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다", repoMemo: "저장소 메모",
+    groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
     remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작은 그 머신에 넘깁니다(업무 보내기는 아직 이 머신 캐릭터만).`,
     remoteOffNote: (m) => `${m}이(가) 끊겼습니다. 마지막으로 본 명단만 보이고, 다시 붙을 때까지 조작할 수 없습니다.`,
     remoteShellNote: "셸 캐릭터 화면은 그 머신의 웹 상태판에서 쓰세요.",
@@ -91,7 +91,7 @@ const S = {
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
     stalled: "No response", shellChip: "Shell",
     machineLocal: (name) => name ? `This machine · ${name}` : "This machine", machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand this machine's characters", machineWaiting: (n) => `${n} waiting`,
-    groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters", repoMemo: "Repository memo",
+    groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
     remoteNote: (m) => `A character on ${m}. Messages, permission answers and session controls go to that machine (sending tasks is for this machine's characters only, for now).`,
     remoteOffNote: (m) => `${m} is offline. Showing the last roster seen; controls come back when it reconnects.`,
     remoteShellNote: "Use the shell character screen on that machine's web dashboard.",
@@ -523,10 +523,10 @@ function machineGroup(id, name, online, list) {
 function repoGroup(g) {
   const ms = new Set(g.list.map((c) => (c.remote && c.machine ? c.machine.id : "local")));
   return { fold: "repo:" + g.key, name: g.name, online: true, kind: "repo " + g.kind, title: S.repoFold, waitAlways: true,
-    sub: [S.repoMachines(ms.size), S.machineCount(g.list.length)].join(" · "), memo: g.kind === "none" ? null : g.key };
+    sub: [S.repoMachines(ms.size), S.machineCount(g.list.length)].join(" · "), memo: g.kind === "none" ? null : { key: g.key, name: g.name, kind: g.kind } };
 }
 /** 구역 머리(머신·저장소 공용) — 눌러서 접고 편다. 접혀 있으면(저장소는 늘) 답을 기다리는 캐릭터 수를 보인다.
- *  저장소 구역은 오른쪽에 저장소 메모 단추 자리(`.group-memo`, `data-repo`=저장소 key)를 둔다 — 메모 기능 전까지 숨김. */
+ *  저장소 구역은 오른쪽에 저장소 메모 단추(`📝 메모 n`, memo.js `groupButton`)를 둔다. 저장소 없음 구역에는 없다. */
 function groupHead(g, list) {
   const folded = foldedGroups.has(g.fold);
   const waiting = folded || g.waitAlways ? list.filter((c) => phaseOf(c)[0] === "human").length : 0;
@@ -537,7 +537,13 @@ function groupHead(g, list) {
       g.kind === "machine" && el("span", { class: "machine-dot" + (g.online ? " on" : "") }), el("b", { text: g.name, title: g.name }),
       waiting > 0 && el("span", { class: "chip human", text: S.machineWaiting(waiting) }),
       el("span", { class: "sub", text: g.sub })),
-    g.memo != null && el("button", { type: "button", class: "group-memo", hidden: true, "data-repo": g.memo, title: S.repoMemo, "aria-label": S.repoMemo, text: "📝" }));
+    g.memo && memoGroupButton(g.memo));
+}
+/** 저장소 메모 단추·칩(memo.js). 메모 화면이 없으면(옛 캐시) 그리지 않는다. */
+function memoGroupButton(repo) { return window.Dash.memo ? window.Dash.memo.groupButton(repo) : null; }
+function memoChip(c) {
+  if (!c || c.office || !window.Dash.memo) return null;
+  return window.Dash.memo.chip(repoOf(c));
 }
 /** 구역 하나: 머리와(펼쳐 있으면) 카드들. */
 function groupSection(g, list, card, lead) {
@@ -746,7 +752,7 @@ function renderPaneHead(c) {
   return el("div", { class: "pane-head" },
     el("div", { class: "row" },
       el("div", { class: "row grow clickable", onclick: () => openAgent(c.agentId) }, avatar(c),
-        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), repoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: sub.filter(Boolean).join(" · ") }))),
+        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), memoChip(c) || repoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: sub.filter(Boolean).join(" · ") }))),
       chips(c),
       el("button", { class: "b", type: "button", title: S.paneDoneHint, text: S.paneDone, onclick: () => dismissPane(c.agentId) })),
     !c.office && goalOf(c) && el("div", { class: "goal", title: goalOf(c), text: goalOf(c) }),
@@ -1021,7 +1027,7 @@ function renderHead(c) {
   // 끊긴 머신의 캐릭터는 조작 단추를 감춘다(눌러도 그 머신에 닿지 않는다).
   const online = !c.remote || !!(c.machine && c.machine.online);
   return headCard(c, "card",
-    el("div", { class: "grow" }, el("div", { class: "name", text: c.name }), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
+    el("div", { class: "grow" }, el("div", { class: "name" }, c.name, memoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
     [], online && !c.shellAssist,
     goalOf(c) && el("div", { class: "goal", text: goalOf(c) }),
     workBox(c),
@@ -1759,6 +1765,7 @@ async function tick() {
     const usageChanged = await refreshUsage().catch(() => false);
     // 알림·제목 대기 수가 어느 탭에서든 맞도록 상태는 늘 받는다.
     changed = await refreshChars();
+    if (view.tab === "chars" && window.Dash.memo) window.Dash.memo.tick();
     if (view.tab === "chars" && syncPanes()) changed = true;
     if (view.tab === "chars" && view.agent && window.Dash.shell && (charOf(view.agent) || {}).shellAssist) {
       const agentId = view.agent;
@@ -1890,7 +1897,7 @@ function boot() {
 }
 
 window.Dash = {
-  L, S, el, errText, toast, copyText, api, act, confirmBtn, fmtTime, firstLine,
+  L, S, el, errText, toast, copyText, api, act, confirmBtn, fmtTime, firstLine, markdownBody,
   store, load, sstore, sload, avatar, phaseOf, waitingMessage, busyShell,
   leaf, cwdOf, placeOf, CLI_NAMES, WIDE, view, openAgent, openTask, render, nowMs, tildePath,
   refreshNow, setHeaderVar, boot, previewSlot,

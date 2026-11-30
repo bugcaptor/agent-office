@@ -1,0 +1,177 @@
+/* src/renderer/repoMemo/repoMemo.css — 저장소 공유 메모 창. */
+.repo-memo-dialog {
+  width: min(760px, calc(100vw - 32px));
+  height: min(760px, calc(100vh - 64px));
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.repo-memo-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--unit) * 2);
+}
+.repo-memo-head h2 {
+  margin: 0;
+  white-space: nowrap;
+}
+.repo-memo-pick {
+  flex: 1;
+  min-width: 0;
+}
+.repo-memo-dialog select,
+.repo-memo-dialog input,
+.repo-memo-dialog textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel-hi);
+  border: 2px solid var(--border-dark);
+  padding: var(--unit) calc(var(--unit) * 2);
+}
+.repo-memo-key {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: calc(var(--unit) * -1);
+}
+.repo-memo-hint,
+.repo-memo-meta {
+  color: var(--text-dim);
+  margin: 0;
+}
+.repo-memo-meta {
+  display: block;
+  font-size: 0.85em;
+}
+.repo-memo-note {
+  margin: 0;
+  padding: var(--unit) calc(var(--unit) * 2);
+  background: var(--bg-panel-hi);
+  border: 1px solid var(--border-dark);
+  color: var(--text-dim);
+}
+.repo-memo-notice {
+  margin: 0;
+  color: var(--accent);
+}
+.repo-memo-notice.error {
+  color: var(--accent-error);
+}
+.repo-memo-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 3);
+  padding-right: calc(var(--unit) * 2);
+  scrollbar-gutter: stable;
+}
+.repo-memo-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit);
+  padding: calc(var(--unit) * 2);
+  background: var(--bg-panel-hi);
+  border: 2px solid var(--border-dark);
+}
+.repo-memo-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--unit) * 2);
+}
+.repo-memo-sec-head h3 {
+  margin: 0;
+}
+.repo-memo-md {
+  overflow-wrap: anywhere;
+}
+.repo-memo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.repo-memo-list > li {
+  border-top: 1px solid var(--border-dark);
+}
+.repo-memo-item-head {
+  display: flex;
+  gap: calc(var(--unit) * 2);
+  align-items: flex-start;
+  width: 100%;
+  padding: calc(var(--unit) * 1.5) var(--unit);
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.repo-memo-item-head:hover {
+  background: var(--bg-panel);
+}
+.repo-memo-caret {
+  color: var(--text-dim);
+  width: 1em;
+  flex: none;
+}
+.repo-memo-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.repo-memo-item-body {
+  padding: 0 var(--unit) calc(var(--unit) * 2) calc(var(--unit) * 5);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.repo-memo-row {
+  display: flex;
+  gap: calc(var(--unit) * 2);
+  flex-wrap: wrap;
+}
+.repo-memo-primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.repo-memo-danger {
+  color: var(--accent-error);
+}
+.repo-memo-armed {
+  background: var(--accent-error);
+  color: var(--bg-base);
+}
+.repo-memo-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit);
+  padding: calc(var(--unit) * 2) 0;
+}
+.repo-memo-edit textarea {
+  min-height: 140px;
+  resize: vertical;
+  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+}
+.repo-memo-edit .repo-memo-ctx-text {
+  min-height: 220px;
+}
+.repo-memo-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--unit) * 2);
+  padding: var(--unit) calc(var(--unit) * 2);
+  border: 2px solid var(--accent-warn);
+  color: var(--text);
+}
+.repo-memo-stale span {
+  flex: 1;
+  min-width: 200px;
+}

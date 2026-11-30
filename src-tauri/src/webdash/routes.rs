@@ -32,6 +32,7 @@ const APP_JS: &str = include_str!("../../web/dash.js");
 const TASKS_JS: &str = include_str!("../../web/tasks.js");
 const SHELL_JS: &str = include_str!("../../web/shell.js");
 const FILES_JS: &str = include_str!("../../web/files.js");
+const MEMO_JS: &str = include_str!("../../web/memo.js");
 /// 토의 발언을 웹으로 보낼 때의 글자 상한.
 const BODY_CHARS: usize = 4000;
 /// 업무 본문 바이트 상한(수신함 `.md` 상한 64 KiB와 맞춤).
@@ -97,6 +98,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/shell/:agent/run", post(shell_run))
         .route("/office-agent/:op", post(office_agent_command))
         .merge(super::files_routes::routes())
+        .merge(super::memo_routes::routes())
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), auth));
     let link = ctx.dash.link_host().map(|host| {
         let dash = Arc::downgrade(&ctx.dash);
@@ -109,6 +111,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/tasks.js", get(tasks_js_asset))
         .route("/shell.js", get(shell_js_asset))
         .route("/files.js", get(files_js_asset))
+        .route("/memo.js", get(memo_js_asset))
         .route("/ca.crt", get(lan_ca))
         .nest("/api", api)
         .with_state(ctx);
@@ -209,6 +212,10 @@ async fn shell_js_asset() -> Response {
 
 async fn files_js_asset() -> Response {
     static_asset(FILES_JS, "text/javascript; charset=utf-8")
+}
+
+async fn memo_js_asset() -> Response {
+    static_asset(MEMO_JS, "text/javascript; charset=utf-8")
 }
 
 // ── 읽기 ─────────────────────────────────────────────────────────────

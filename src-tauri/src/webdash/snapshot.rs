@@ -92,6 +92,47 @@ pub(crate) fn repo_json(found: Option<&FoundRepo>, machine_id: &str, machine_nam
     json!({ "key": id.key, "name": id.name, "kind": id.kind })
 }
 
+/// 저장소를 볼 폴더: 세션이 cd 한 곳, 없으면 프로필, 그것도 없으면 홈(세션이 뜨는 곳).
+fn repo_dirs(ctl: &ControlContext, agents: &[crate::types::AgentProfile]) -> Vec<(String, String)> {
+    agents
+        .iter()
+        .map(|a| {
+            let cwd = ctl.gate.sink().cwd_of(&a.id).or_else(|| a.cwd.clone()).filter(|c| !c.trim().is_empty());
+            (a.id.clone(), cwd.unwrap_or_else(crate::session::manager::home_dir))
+        })
+        .collect()
+}
+
+/// 캐릭터들(이 머신 + 붙은 머신)이 쓰는 저장소: `(캐릭터 이름, 저장소)`. 저장소 메모 목록이 메모 없는 저장소도
+/// 보이게 쓴다. 이 머신 것은 `RepoCache`(60초)로 git을 아낀다.
+pub(crate) async fn character_repos(ctl: &Arc<ControlContext>, dash: &Arc<WebDashState>) -> Vec<(String, crate::repo_memo::screen::RepoRef)> {
+    let agents = ctl.store.load().agents;
+    let cwds = repo_dirs(ctl, &agents);
+    let names: HashMap<String, String> = agents.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
+    let dash2 = dash.clone();
+    let mut out: Vec<(String, crate::repo_memo::screen::RepoRef)> = tokio::task::spawn_blocking(move || {
+        let machine_id = crate::link::files::current().map(|f| f.machine_id.clone()).unwrap_or_default();
+        let machine_name = super::computer_name();
+        cwds.into_iter()
+            .map(|(agent, cwd)| {
+                let found = dash2.repos.get(&cwd);
+                let id = crate::link::repos::RepoId::from_found(found.as_ref().map(|(r, u)| (r.as_str(), u.as_deref())), &machine_id, &machine_name);
+                (names.get(&agent).cloned().unwrap_or(agent), id.into())
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
+    if let Some(remote) = dash.link_remote() {
+        for c in remote.web_view().characters {
+            if let Ok(repo) = serde_json::from_value::<crate::repo_memo::screen::RepoRef>(c["repo"].clone()) {
+                out.push((c["name"].as_str().unwrap_or("").to_string(), repo));
+            }
+        }
+    }
+    out
+}
+
 pub(crate) struct LocalView {
     pub characters: Vec<Value>,
     pub office_agent: Value,
@@ -111,15 +152,7 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
         .filter(|(_, (_, st))| session_state_str(*st) == "running")
         .map(|(agent, _)| agent.clone())
         .collect();
-    // 저장소를 볼 폴더: 세션이 cd 한 곳, 없으면 프로필, 그것도 없으면 홈(세션이 뜨는 곳).
-    let cwds: Vec<(String, String)> = profiles
-        .agents
-        .iter()
-        .map(|a| {
-            let cwd = ctl.gate.sink().cwd_of(&a.id).or_else(|| a.cwd.clone()).filter(|c| !c.trim().is_empty());
-            (a.id.clone(), cwd.unwrap_or_else(crate::session::manager::home_dir))
-        })
-        .collect();
+    let cwds = repo_dirs(ctl, &profiles.agents);
     let (probes, repos) = {
         let (ctl, dash) = (ctl.clone(), dash.clone());
         tokio::task::spawn_blocking(move || {

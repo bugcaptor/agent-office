@@ -13,6 +13,7 @@ import type {
   NotificationEvent,
   NotificationType,
   PersistedState,
+  RepoRef,
   SessionStatus,
   TurnUsageEvent,
 } from "@shared/types";
@@ -75,7 +76,9 @@ export type ModalState =
   /** 머신 간 파일 보내기(기록·보내기). `target`이 있으면 그 머신·캐릭터를 골라 둔다. */
   | { kind: "files"; target?: { machineId?: string; agentId?: string; remoteId?: string }; fromAgent?: string }
   /** 토의 역할 목록 편집. */
-  | { kind: "roles" };
+  | { kind: "roles" }
+  /** 저장소 공유 메모. `repo`가 없으면 창에서 저장소를 고른다. */
+  | { kind: "repo-memo"; repo?: RepoRef };
 
 /**
  * 머리 위 작업 라벨의 에이전트별 소스 상태. 비영속(런타임 전용).

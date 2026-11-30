@@ -1,6 +1,7 @@
 // src/shared/types/link.ts
 //
 // 머신 연동(tailnet·LAN 안의 앱끼리 호스트-클라이언트). Rust `link::*` 미러.
+import type { RepoRef } from './repoMemo';
 
 /** 끔·호스트·클라이언트 중 하나. 클라이언트는 호스트 하나에만 붙고, 호스트는 다른 호스트에 붙지 못한다. */
 export type LinkMode = "off" | "host" | "client";
@@ -99,6 +100,8 @@ export interface RemoteCharacter {
   /** 권한 요청이 걸렸거나 턴이 사람을 기다림. */
   needsHuman: boolean;
   clockedOut: boolean;
+  /** 작업 폴더의 저장소(git이 아니거나 모르면 없다). 원격 대화 보기 머리의 저장소 메모 단추가 쓴다. */
+  repo?: RepoRef;
 }
 
 export interface RemoteMachine {

@@ -10,7 +10,7 @@
 | `make-signing-cert.sh`, `sign-macos.sh` | macOS 자체 서명 인증서 생성 및 `.app` 서명·설치 |
 | `bump-version.mjs` | 버전이 들어 있는 5개 파일 일괄 갱신 |
 | `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
-| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
+| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
 | `render-scenes.mjs` | 10개 풍경 × 4개 테마 배경 및 캐릭터 가독성 PNG 렌더링 |
 
 ## 빌드 앤 런 (build-and-run.sh / .cmd / .ps1)
@@ -49,11 +49,12 @@ npm run gui:shot -- --scenario office --serve   # Vite 하네스 서버만 유�
 
 ## 웹 상태판 확인 (dash-*-shot.mjs)
 
-`src-tauri/web/`의 정적 파일(`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`)을 가짜 HTTP API 서버로 띄워 헤드리스 Chrome으로 화면과 동작을 검증한다.
+`src-tauri/web/`의 정적 파일(`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`)을 가짜 HTTP API 서버로 띄워 헤드리스 Chrome으로 화면과 동작을 검증한다.
 
 ```bash
 node scripts/dash-shot.mjs [출력 폴더]         # 캐릭터 목록·상세·스플릿뷰·권한·업무·머신 연동 전반
 node scripts/dash-files-shot.mjs [출력 폴더]   # 파일 탭(업로드·머신 선택·기록·이어 보내기)
+node scripts/dash-memo-shot.mjs [출력 폴더]    # 저장소 메모 시트(보기·편집·충돌 알림·삭제·컨텍스트·클라이언트 끊김)
 node scripts/dash-notify-shot.mjs [출력 폴더]  # 데스크톱 알림·탭 제목 대기 수
 node scripts/dash-shell-shot.mjs [출력 폴더]   # 셸 캐릭터 화면(명령 제안·실행·출력 블록)
 ```

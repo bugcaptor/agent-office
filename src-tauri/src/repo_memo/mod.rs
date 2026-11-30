@@ -12,6 +12,7 @@
 // 여기 함수들은 `office-memo`(앱 밖 프로세스)와 화면(IPC·웹 상태판, 3단계)이 같이 쓰는 계약이다:
 // `list_repos`·`read`·`write`·`resolve_repo`, 오류는 `MemoError::code()`(`repo-memo-*`) 또는 `MEMO_OFF`·`NO_REPO`.
 pub mod cli;
+pub mod screen;
 pub mod store;
 pub mod sync;
 

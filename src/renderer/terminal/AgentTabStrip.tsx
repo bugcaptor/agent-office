@@ -678,6 +678,22 @@ export function AgentTabStrip() {
               onSelect: () => openModal({ kind: "files", target: { agentId: menu.agentId } }),
             },
             {
+              // 저장소 공유 메모: 이 캐릭터 작업 폴더의 저장소(git이 아니면 창에서 고른다).
+              label: t("repoMemo:menuOpen"),
+              icon: "📝",
+              onSelect: () => {
+                const dir = menuEditorDir;
+                if (!dir) {
+                  openModal({ kind: "repo-memo" });
+                  return;
+                }
+                void tauriApi
+                  .repoMemoRepoOf(dir)
+                  .then((repo) => openModal({ kind: "repo-memo", repo: repo.kind === "none" ? undefined : repo }))
+                  .catch(() => openModal({ kind: "repo-memo" }));
+              },
+            },
+            {
               // 인앱 PTY(터미널 재시작/종료)와 구분되는 외부 OS 터미널 앱.
               label: t("menu.osTerminal"),
               icon: "⌨️",

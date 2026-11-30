@@ -55,6 +55,7 @@ export function BottomBar() {
   const [clockAllMenu, setClockAllMenu] = useState<{ x: number; y: number } | null>(null);
   const [recordMenu, setRecordMenu] = useState<{ x: number; y: number } | null>(null);
   const { t: tf } = useTranslation("files");
+  const { t: tm } = useTranslation("repoMemo");
   const sendingFiles = useFilesStore((s) => activeCount(s.transfers));
 
   return (
@@ -140,6 +141,14 @@ export function BottomBar() {
       >
         {tf("bottomButton")}
         {sendingFiles > 0 && <span className="files-btn-count">↑{sendingFiles}</span>}
+      </button>
+      <button
+        type="button"
+        className="pixel-btn repo-memo-btn"
+        title={tm("bottomTitle")}
+        onClick={() => openModal({ kind: "repo-memo" })}
+      >
+        {tm("bottomButton")}
       </button>
       <button
         type="button"

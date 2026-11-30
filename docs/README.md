@@ -67,12 +67,12 @@
 | 무엇 | 어디 |
 | --- | --- |
 | 웹 상태판 서버·설정·바인드·HTTPS(tailnet / LAN CA) | `webdash/` (`mod.rs`, `net.rs`, `tls.rs`, `lan_tls.rs`, `snapshot.rs` — 캐릭터 스냅숏·포그라운드/저장소(`repo`) 조회 캐시) |
-| 웹 상태판 API·대화 로그·Markdown 정화·파일 라우트 | `webdash/routes.rs`, `webdash/files_routes.rs`, `webdash/log.rs`, `webdash/markdown.rs` |
-| 웹 상태판 정적 페이지(프런트) | `src-tauri/web/` (`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`) |
+| 웹 상태판 API·대화 로그·Markdown 정화·파일 라우트·저장소 메모 라우트 | `webdash/routes.rs`, `webdash/files_routes.rs`, `webdash/memo_routes.rs`, `webdash/log.rs`, `webdash/markdown.rs` |
+| 웹 상태판 정적 페이지(프런트) | `src-tauri/web/` (`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`) |
 | 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `settings/WebDashSection.tsx` |
 | 셸 캐릭터 백엔드(OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs` |
 | 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
-| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`, 앱: `scripts/gui-steps/web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
+| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`, 앱: `scripts/gui-steps/web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
 
 ### 머신 연동·파일 보내기·에이전트 대화
 
@@ -85,8 +85,9 @@
 | 원격 업무 분배·저장소 클론 매칭·원격 토의 | `link/work.rs`, `link/repos.rs`, `link/discuss.rs`, 렌더러 `link/remoteWork.ts`, `link/receivedWork.ts`, `discussion/remoteDiscussion.ts`, `discussion/participants.ts` |
 | 머신 간 파일 보내기(`office-file`·`ctl file`) | `files/` (`mod.rs`, `model.rs`, `manifest.rs`, `receive.rs`, `engine.rs`, `cli.rs`), `link/files.rs`, `control/files.rs`, `ipc/commands/files.rs`, 렌더러 `files/` (`filesStore.ts`, `FilesDialog.tsx`) |
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
-| 저장소 공유 메모(`office-memo`): 저장·화면용 읽기/쓰기 함수·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |
-| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `discussion-machines.mjs`, `files.mjs` |
+| 저장소 공유 메모(`office-memo`): 저장·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |
+| 저장소 메모 화면: 화면 계약(목록·판 지문·판 확인 쓰기), 웹 라우트·시트, 앱 IPC·창 | `repo_memo/screen.rs`, 캐릭터 저장소 `webdash/snapshot.rs`(`character_repos`), `webdash/memo_routes.rs`, `src-tauri/web/memo.js`, `ipc/commands/repo_memo.rs`, 렌더러 `repoMemo/` (`RepoMemoDialog.tsx`, `repoMemoModel.ts`), 타입 `src/shared/types/repoMemo.ts` |
+| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs` |
 
 ### 팀 토의
 

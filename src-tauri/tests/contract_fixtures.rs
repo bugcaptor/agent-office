@@ -784,6 +784,7 @@ fn link_remote_serializes_to_fixture() {
                     session_state: None,
                     needs_human: false,
                     clocked_out: false,
+                    repo: None,
                 }],
                 repos: vec![],
             },
@@ -809,6 +810,11 @@ fn link_remote_serializes_to_fixture() {
                         session_state: Some("running".into()),
                         needs_human: true,
                         clocked_out: false,
+                        repo: Some(agent_office_lib::repo_memo::screen::RepoRef {
+                            key: "github.com/acme/app".into(),
+                            name: "acme/app".into(),
+                            kind: "remote".into(),
+                        }),
                     },
                     RemoteCharacter {
                         id: "d-1a2b3c4d:agent-b".into(),
@@ -821,6 +827,7 @@ fn link_remote_serializes_to_fixture() {
                         session_state: Some("exited".into()),
                         needs_human: false,
                         clocked_out: false,
+                        repo: None,
                     },
                 ],
                 repos: vec!["github.com/acme/app".into()],

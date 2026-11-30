@@ -47,6 +47,8 @@ mod link;
 mod files;
 // 셸 캐릭터 LLM 설정·명령 제안.
 mod shell_assist;
+// 저장소 공유 메모 창.
+mod repo_memo;
 
 // Re-imported here (in addition to each domain file's own scoped `use`s)
 // purely so `commands/tests.rs`'s `use super::*;` keeps resolving the bare
@@ -75,6 +77,7 @@ pub(crate) use web_dash::*;
 pub(crate) use link::*;
 pub(crate) use files::*;
 pub(crate) use shell_assist::*;
+pub(crate) use repo_memo::*;
 
 #[cfg(test)]
 mod tests;

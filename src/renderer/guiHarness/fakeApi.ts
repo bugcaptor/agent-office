@@ -30,6 +30,8 @@ import type {
   ChatLogItem,
   PendingAsk,
   QueuedMessage,
+  RepoMemo,
+  RepoRef,
 } from "@shared/types";
 import memoFixture from "@shared/contract-fixtures/memo-sheet.current.json";
 import webDashStatusFixture from "@shared/contract-fixtures/web-dash-status.json";
@@ -39,6 +41,31 @@ import { loadScenario } from "./scenarios";
 import { sameWorkValue } from "../workpanels/workItemSync";
 
 const harness = window.__guiHarness!;
+
+// 저장소 공유 메모(`repo_memo_*`): 원격 저장소 하나에 항목 둘·컨텍스트 하나. 쓰기는 이 페이지 동안 남는다.
+// gui 스텝은 `window.__guiMemo`로 "다른 곳에서 고침"을 흉내 내고 보낸 쓰기(`writes`)를 본다.
+const MEMO_REPO: RepoRef = { key: "github.com/acme/app", name: "acme/app", kind: "remote" };
+const memoStatus = { enabled: true, client: false, online: true };
+let memoRevs = 0;
+const memoWrites: unknown[] = [];
+const memoState: { context: RepoMemo["context"]; entries: RepoMemo["entries"] } = {
+  context: { text: "**Now**: refactoring login. Next: payments.", updatedAt: "2026-11-30T10:00:00+09:00", updatedBy: "Ada@Studio", rev: "c0" },
+  entries: [
+    { id: "m-1", title: "Build with pnpm only", summary: "npm breaks the lockfile", body: "Run **pnpm i**, then `pnpm build`.", updatedAt: "2026-11-30T09:00:00+09:00", updatedBy: "Bo@studio-pc", rev: "e1" },
+    { id: "m-2", title: "Staging DB is read-only", summary: "Write tests against local docker", body: "", updatedAt: "2026-11-29T18:00:00+09:00", updatedBy: "human@Studio", rev: "e2" },
+  ],
+};
+function memoScreen(): RepoMemo {
+  return { ...memoStatus, ...MEMO_REPO, context: memoState.context, entries: memoState.entries.map((e) => ({ ...e })), rev: JSON.stringify(memoState).length + ":" + memoRevs };
+}
+(window as unknown as { __guiMemo: unknown }).__guiMemo = {
+  writes: memoWrites,
+  /** 다른 곳에서 항목을 고친 것처럼. */
+  touch(id: string, summary: string) {
+    const e = memoState.entries.find((x) => x.id === id);
+    if (e) Object.assign(e, { summary, updatedBy: "Bo@studio-pc", rev: `x${++memoRevs}` });
+  },
+};
 
 /**
  * 계약 픽스처의 시각(2026-07)을 지금 기준으로 옮긴다. 그대로 두면 하루 넘게
@@ -372,6 +399,47 @@ const impl: Partial<AgentOfficeApi> = {
   async filesForget() {},
   async filesPick() { return ["/Users/me/proj/report.pdf"]; },
   async filesReveal() {},
+  async repoMemoOverview() {
+    return {
+      ...memoStatus,
+      repos: [
+        { key: MEMO_REPO.key, name: MEMO_REPO.name, kind: "remote", entries: memoState.entries.length, contextUpdatedAt: memoState.context?.updatedAt ?? null, characters: ["Ada", "Bo"] },
+        { key: "local:m-host:/Users/me/notes", name: "notes · Studio", kind: "local", entries: 0, contextUpdatedAt: null, characters: ["Cleo"] },
+      ],
+    };
+  },
+  async repoMemoRepoOf() { return MEMO_REPO; },
+  async repoMemoRead(repo) {
+    if (repo.key !== MEMO_REPO.key) return { ...memoStatus, key: repo.key, name: repo.name, kind: repo.kind, context: null, entries: [], rev: "empty" };
+    return memoScreen();
+  },
+  async repoMemoWrite(request) {
+    memoWrites.push(request);
+    const current = request.op === "context-set" || request.op === "context-append"
+      ? memoState.context?.rev ?? ""
+      : memoState.entries.find((e) => "id" in request && e.id === request.id)?.rev ?? "";
+    if (request.base !== undefined && !request.force && current !== request.base) throw new Error("repo-memo-conflict: changed elsewhere");
+    const at = new Date().toISOString();
+    const by = "human@Studio";
+    const rev = () => `r${++memoRevs}`;
+    if (request.op === "add") {
+      const id = request.id || `m-${memoRevs + 10}`;
+      memoState.entries = [{ id, title: request.title, summary: request.summary, body: request.body, updatedAt: at, updatedBy: by, rev: rev() }, ...memoState.entries.filter((e) => e.id !== id)];
+      return { id, queued: false, online: true };
+    }
+    if (request.op === "edit") {
+      const e = memoState.entries.find((x) => x.id === request.id);
+      if (!e) throw new Error("repo-memo-not-found: no such entry");
+      Object.assign(e, { title: request.title ?? e.title, summary: request.summary ?? e.summary, body: request.body ?? e.body, updatedAt: at, updatedBy: by, rev: rev() });
+      return { id: e.id, queued: false, online: true };
+    }
+    if (request.op === "delete") {
+      memoState.entries = memoState.entries.filter((e) => e.id !== request.id);
+      return { id: request.id, queued: false, online: true };
+    }
+    memoState.context = { text: request.text, updatedAt: at, updatedBy: by, rev: rev() };
+    return { id: "context", queued: false, online: true };
+  },
   async linkTaskReport() {},
   async linkTaskStates() { return []; },
   async linkRemote() {

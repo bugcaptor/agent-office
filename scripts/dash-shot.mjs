@@ -10,7 +10,7 @@
 // 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·완료로 내리기·사이드 패널),
 // 목록·상세·스플릿 칸의 진행 중 업무 표시와 플랜 진행도, 머신 연동 호스트의 머신별 구역(끊긴 머신 흐림)과
 // 다른 머신 캐릭터 화면(보기만 — 입력·조작 단추 없음, 권한 요청은 그 머신에서 답하라는 카드),
-// 머신별 | 저장소별 묶기 토글(목록·스플릿 칸 순서·사이드 패널, 칸 머리 저장소 칩)과 사이드 패널 스크롤바 여백(넓은·좁은 화면, 다크·라이트).
+// 머신별 | 저장소별 묶기 토글(목록·스플릿 칸 순서·사이드 패널, 구역 머리 `📝 메모 n`·칸 머리 저장소 칩)과 사이드 패널 스크롤바 여백(넓은·좁은 화면, 다크·라이트).
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -21,6 +21,7 @@ const page = await readFile(resolve("src-tauri/web/dash.html"), "utf8");
 const dashCss = await readFile(resolve("src-tauri/web/dash.css"), "utf8");
 const dashJs = await readFile(resolve("src-tauri/web/dash.js"), "utf8");
 const tasksJs = await readFile(resolve("src-tauri/web/tasks.js"), "utf8");
+const memoJs = await readFile(resolve("src-tauri/web/memo.js"), "utf8");
 const now = Date.now();
 let machines = [];
 const characters = [
@@ -119,6 +120,11 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/dash.css") { res.setHeader("content-type", "text/css; charset=utf-8"); return res.end(dashCss); }
   if (url.pathname === "/dash.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(dashJs); }
   if (url.pathname === "/tasks.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(tasksJs); }
+  if (url.pathname === "/memo.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(memoJs); }
+  // 저장소 메모 목록(구역 머리 `📝 메모 n`의 수). 메모 화면 자체는 scripts/dash-memo-shot.mjs가 본다.
+  if (url.pathname === "/api/memos") {
+    return send({ enabled: true, client: false, online: true, repos: [{ key: "github.com/acme/backend-service", name: "acme/backend-service", kind: "remote", entries: 3, contextUpdatedAt: null, characters: [] }] });
+  }
   if (url.pathname === "/api/state") {
     return send({ app: "0.0.0", host: "회사 맥북 프로", rev: `r${rev}`, characters, officeAgent, machines, folders, home: "/Users/me", outputAt: { a: Date.now() - aOutputAgo }, now: Date.now() });
   }
@@ -620,7 +626,8 @@ const backendHead = p.locator(".group-h", { hasText: "acme/backend-service" });
 assert.equal(await backendHead.locator(".sub").textContent(), "머신 2 · 캐릭터 7");
 assert.equal(await backendHead.locator(".chip.human").textContent(), "답 기다림 1", "저장소 머리는 펼쳐 있어도 답 대기 수를 보인다");
 assert.equal(await backendHead.locator(".group-memo").getAttribute("data-repo"), "github.com/acme/backend-service");
-assert.equal(await backendHead.locator(".group-memo").isVisible(), false, "메모 단추 자리는 숨김");
+await backendHead.locator(".group-memo", { hasText: "📝 메모 3" }).waitFor();
+assert.equal(await p.locator(".group-h", { hasText: "acme/agent-office" }).locator(".group-memo").textContent(), "📝 메모 0", "메모가 없는 저장소도 단추(0)");
 assert.equal(await p.locator(".group-h", { hasText: "저장소 없음" }).locator(".group-memo").count(), 0);
 assert.equal(await p.locator(".card", { hasText: "Ada" }).locator(".machine-tag").textContent(), "💻 studio-pc");
 assert.equal(await p.locator(".card", { hasText: "보리" }).locator(".machine-tag").textContent(), "💻 회사 맥북 프로", "섞인 구역에선 이 머신 캐릭터에도 머신 표");
@@ -635,7 +642,7 @@ await p.locator(".card", { hasText: "Ada" }).waitFor();
 await p.getByRole("switch", { name: "스플릿뷰" }).click();
 await p.locator("#panes > .pane").first().waitFor();
 assert.deepEqual(await paneIds(), ["a", "b", "e", "d-1a2b3c4d:r1"], "저장소 구역 순서(acme/agent-office → acme/backend-service)");
-assert.equal(await p.locator('#panes .pane[data-agent="d-1a2b3c4d:r1"] .repo-chip').textContent(), "acme/backend-service");
+assert.equal(await p.locator('#panes .pane[data-agent="d-1a2b3c4d:r1"] .repo-chip').textContent(), "📝 acme/backend-service · 3", "칸 머리 저장소 칩은 메모를 연다");
 await p.screenshot({ path: `${outDir}/split-repo-phone.png` });
 await p.getByRole("button", { name: /다른 캐릭터/ }).click();
 await p.locator("#split.side-open #side .group-h.repo").first().waitFor();
