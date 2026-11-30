@@ -125,7 +125,9 @@ fn run_cli(cli: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         program: &program,
         args,
         cwd: None,
-        envs: &[],
+        // macOS 앱판 실행 파일은 터미널 없이(GUI 앱에서) 불리면 CLI가 아니라 GUI로 뜨려다
+        // "The Tailscale GUI failed to start"로 끝난다. 이 변수로 CLI로 돌게 한다.
+        envs: &[("TAILSCALE_BE_CLI", "1")],
         timeout: CLI_TIMEOUT,
         max_stdout_bytes: Some(8 * 1024 * 1024),
         cancel: None,
