@@ -4,7 +4,13 @@
 // 몫이라 여기서는 "무엇을 조회 대상으로 삼는가(liveAgentCwds)"와 "결과를 맵에
 // 어떻게 반영하는가(nextGitBranches)"만 본다.
 import { describe, expect, it } from "vitest";
-import { liveAgentCwds, nextGitBranches, nextGitUpstreams } from "../gitBranchWatcher";
+import {
+  GIT_UPSTREAM_POLL_INTERVAL_MS,
+  dueUpstreamCwds,
+  liveAgentCwds,
+  nextGitBranches,
+  nextGitUpstreams,
+} from "../gitBranchWatcher";
 import type { GitBranchSource } from "../gitBranchWatcher";
 import type { AgentProfile, AgentTaskLabel, SessionStatus } from "../../store/types";
 
@@ -101,5 +107,20 @@ describe("nextGitUpstreams", () => {
       ["/w/one", "/w/two"]
     );
     expect(next).toEqual({ "/w/one": up(2, 1) });
+  });
+  it("이번에 묻지 않은 결과(upstream 키 없음)는 이전 값을 둔다", () => {
+    const next = nextGitUpstreams({ "/w/one": up(1, 0) }, [{ cwd: "/w/one" }], ["/w/one"]);
+    expect(next).toEqual({ "/w/one": up(1, 0) });
+  });
+});
+
+describe("dueUpstreamCwds", () => {
+  it("처음 보는 폴더와 간격이 지난 폴더만 묻는다", () => {
+    const now = 1_000_000;
+    const checked = new Map([
+      ["/w/recent", now - 1000],
+      ["/w/old", now - GIT_UPSTREAM_POLL_INTERVAL_MS],
+    ]);
+    expect([...dueUpstreamCwds(["/w/recent", "/w/old", "/w/new"], checked, now)]).toEqual(["/w/old", "/w/new"]);
   });
 });

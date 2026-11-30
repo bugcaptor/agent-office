@@ -489,8 +489,9 @@ export interface AgentOfficeApi {
   workdirGitStatus(root: string, opId?: string): Promise<GitStatusResult>;
   /** `root`의 현재 브랜치명만 가볍게 조회한다(라벨의 "프로젝트 (브랜치)" 표시).
    * 폴더 부재·git 부재·비저장소·타임아웃(2초)은 전부 reject가 아니라
-   * `isRepo=false`로 답한다 — 30초 주기 폴링이라 실패는 조용히 넘긴다. */
-  workdirGitBranch(root: string): Promise<GitBranchResult>;
+   * `isRepo=false`로 답한다 — 30초 주기 폴링이라 실패는 조용히 넘긴다.
+   * `withUpstream`이면 추적 브랜치 대비 앞섬·뒤처짐(`upstream`)도 채운다. */
+  workdirGitBranch(root: string, withUpstream?: boolean): Promise<GitBranchResult>;
   /** `root` 기준 `relPath`의 diff를 `mode` 관점으로 조회(이슈 #11 후속).
    * 미추적 파일은 `mode="untracked"`. 타임아웃/취소는 `timedOut`/`canceled`로 표현. */
   workdirDiffFile(

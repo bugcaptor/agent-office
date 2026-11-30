@@ -5,8 +5,10 @@
 // 아니라 정상 응답의 필드(is_repo=false / timed_out=true / canceled=true)로
 // 표현한다.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use super::git_runner::{register_cancel, run_git};
@@ -57,7 +59,9 @@ pub fn collect_git_status(root: &str, op_id: Option<&str>) -> Result<GitStatusRe
 /// 폴더가 없거나·git이 없거나·비저장소거나·타임아웃이면 전부 `is_repo=false`인
 /// 정상 응답이다(에러 반환 없음) -- 폴링 경로라 실패를 에러로 올려봐야 콘솔만
 /// 시끄럽고, 호출부가 할 일은 어느 경우든 "브랜치 생략"으로 같다.
-pub fn collect_git_branch(root: &str) -> GitBranchResult {
+///
+/// `with_upstream`이면 추적 브랜치 대비 앞섬·뒤처짐도 채운다(`collect_upstream`).
+pub fn collect_git_branch(root: &str, with_upstream: bool) -> GitBranchResult {
     let Ok(canon_root) = std::fs::canonicalize(root) else {
         return GitBranchResult::not_repo();
     };
@@ -76,29 +80,74 @@ pub fn collect_git_branch(root: &str) -> GitBranchResult {
         return GitBranchResult::not_repo();
     }
     let mut result = parse_abbrev_ref(&run.stdout);
-    if result.branch.is_some() {
-        result.upstream = collect_upstream(&canon_root);
+    if with_upstream {
+        result.upstream = Some(if result.branch.is_some() { collect_upstream(&canon_root) } else { None });
     }
     result
 }
 
-/// 현재 브랜치의 추적 브랜치 이름과 앞섬·뒤처짐을 조회한다. 둘 다 ref만 보는
-/// 조회라(워킹트리를 훑지 않는다) 브랜치 조회와 같은 짧은 타임아웃을 쓴다.
-/// 추적 브랜치가 없으면 첫 조회가 non-zero로 끝나 None.
+/// 앞섬·뒤처짐 캐시 한 칸: 이 HEAD·추적 브랜치 커밋으로 센 결과.
+struct UpstreamCacheEntry {
+    head: String,
+    upstream_oid: String,
+    value: GitUpstream,
+}
+
+/// 저장소 루트 → 마지막으로 센 앞섬·뒤처짐. 커밋 수 세기(`rev-list`)는 갈라진
+/// 이력이 길면 대용량 저장소에서 무거우므로, 두 커밋 id가 그대로면 다시 세지 않는다.
+fn upstream_cache() -> &'static Mutex<HashMap<PathBuf, UpstreamCacheEntry>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, UpstreamCacheEntry>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// 캐시가 끝없이 자라지 않게 하는 상한(넘으면 비운다). 살아 있는 탭의 작업 폴더 수라 보통 한 자릿수.
+const UPSTREAM_CACHE_MAX: usize = 256;
+
+/// 현재 브랜치의 추적 브랜치 이름과 앞섬·뒤처짐을 조회한다. 먼저 `rev-parse`
+/// 한 번으로 HEAD·추적 브랜치 커밋 id와 이름을 읽고(ref 읽기라 가볍다), 두 id가
+/// 지난번과 같으면 캐시를 돌려준다. 바뀌었을 때만 `rev-list --count`로 센다.
+/// 추적 브랜치가 없으면 `rev-parse`가 non-zero로 끝나 None.
 fn collect_upstream(root: &Path) -> Option<GitUpstream> {
     let ok = |args: &[&str]| {
         let run = run_git(root, args, GIT_BRANCH_TIMEOUT, None);
         (!run.spawn_failed && !run.timed_out && run.success).then_some(run.stdout)
     };
-    let name = ok(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])?;
-    let counts = ok(&["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])?;
-    parse_upstream(&name, &counts)
+    let refs = ok(&["rev-parse", "HEAD", "@{upstream}", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
+    let Some((head, upstream_oid, name)) = refs.as_deref().and_then(parse_upstream_refs) else {
+        upstream_cache().lock().unwrap().remove(root);
+        return None;
+    };
+    if let Some(hit) = upstream_cache().lock().unwrap().get(root) {
+        if hit.head == head && hit.upstream_oid == upstream_oid && hit.value.name == name {
+            return Some(hit.value.clone());
+        }
+    }
+    let counts = ok(&["rev-list", "--left-right", "--count", &format!("{head}...{upstream_oid}")])?;
+    let value = parse_upstream(&name, &counts)?;
+    let mut cache = upstream_cache().lock().unwrap();
+    if cache.len() >= UPSTREAM_CACHE_MAX {
+        cache.clear();
+    }
+    cache.insert(root.to_path_buf(), UpstreamCacheEntry { head, upstream_oid, value: value.clone() });
+    Some(value)
 }
 
-/// `rev-parse --abbrev-ref @{upstream}` 출력과 `rev-list --left-right --count
-/// HEAD...@{upstream}` 출력("앞섬\t뒤처짐")을 묶는다. 어느 쪽이든 모양이 틀리면 None.
-pub fn parse_upstream(name: &[u8], counts: &[u8]) -> Option<GitUpstream> {
-    let name = String::from_utf8_lossy(name).trim().to_string();
+/// `rev-parse HEAD @{upstream} --abbrev-ref --symbolic-full-name @{upstream}` 출력
+/// (HEAD id, 추적 브랜치 id, 추적 브랜치 이름 세 줄)을 나눈다. 모양이 틀리면 None.
+pub fn parse_upstream_refs(stdout: &[u8]) -> Option<(String, String, String)> {
+    let text = String::from_utf8_lossy(stdout);
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let head = lines.next()?.to_string();
+    let upstream_oid = lines.next()?.to_string();
+    let name = lines.next()?.to_string();
+    let hex = |s: &str| s.len() >= 40 && s.chars().all(|c| c.is_ascii_hexdigit());
+    (hex(&head) && hex(&upstream_oid)).then_some((head, upstream_oid, name))
+}
+
+/// 추적 브랜치 이름과 `rev-list --left-right --count A...B` 출력("앞섬\t뒤처짐")을
+/// 묶는다. 어느 쪽이든 모양이 틀리면 None.
+pub fn parse_upstream(name: &str, counts: &[u8]) -> Option<GitUpstream> {
+    let name = name.trim().to_string();
     if name.is_empty() {
         return None;
     }
@@ -366,10 +415,15 @@ mod tests {
 
     #[test]
     fn upstream_counts_parse() {
-        let u = parse_upstream(b"origin/main\n", b"2\t5\n").unwrap();
+        let u = parse_upstream("origin/main\n", b"2\t5\n").unwrap();
         assert_eq!(u, GitUpstream { name: "origin/main".into(), ahead: 2, behind: 5 });
-        assert_eq!(parse_upstream(b"\n", b"0\t0\n"), None);
-        assert_eq!(parse_upstream(b"origin/main", b"garbage"), None);
+        assert_eq!(parse_upstream("\n", b"0\t0\n"), None);
+        assert_eq!(parse_upstream("origin/main", b"garbage"), None);
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let out = format!("{a}\n{b}\norigin/main\n");
+        assert_eq!(parse_upstream_refs(out.as_bytes()), Some((a.clone(), b.clone(), "origin/main".into())));
+        assert_eq!(parse_upstream_refs(format!("{a}\n@{{upstream}}\n").as_bytes()), None);
     }
 
     /// 실제 저장소: 추적 브랜치가 없으면 upstream=None, 클론하면 origin/main 대비 앞섬·뒤처짐이 잡힌다.
@@ -390,9 +444,10 @@ mod tests {
         std::fs::create_dir_all(&origin).unwrap();
         git(&origin, &["init", "-q", "-b", "main"]);
         commit(&origin, "init");
-        let r = collect_git_branch(origin.to_str().unwrap());
+        let r = collect_git_branch(origin.to_str().unwrap(), true);
         assert_eq!(r.branch.as_deref(), Some("main"));
-        assert_eq!(r.upstream, None, "추적 브랜치가 없으면 비운다");
+        assert_eq!(r.upstream, Some(None), "추적 브랜치가 없으면 null");
+        assert_eq!(collect_git_branch(origin.to_str().unwrap(), false).upstream, None, "묻지 않으면 생략");
 
         git(base.path(), &["clone", "-q", "origin", "clone"]);
         let clone = base.path().join("clone");
@@ -400,14 +455,17 @@ mod tests {
         commit(&clone, "mine-2");
         commit(&origin, "theirs");
         git(&clone, &["fetch", "-q"]);
-        let r = collect_git_branch(clone.to_str().unwrap());
-        assert_eq!(r.upstream, Some(GitUpstream { name: "origin/main".into(), ahead: 2, behind: 1 }));
+        let want = |ahead, behind| Some(Some(GitUpstream { name: "origin/main".into(), ahead, behind }));
+        assert_eq!(collect_git_branch(clone.to_str().unwrap(), true).upstream, want(2, 1));
+        assert_eq!(collect_git_branch(clone.to_str().unwrap(), true).upstream, want(2, 1), "캐시 적중");
+        commit(&clone, "mine-3");
+        assert_eq!(collect_git_branch(clone.to_str().unwrap(), true).upstream, want(3, 1), "HEAD가 바뀌면 다시 센다");
     }
 
     /// 없는 폴더는 에러가 아니라 "브랜치 없음" 정상 응답이다(폴링 경로).
     #[test]
     fn collect_git_branch_missing_root_is_not_repo() {
-        let r = collect_git_branch("/definitely/not/a/real/path/agent-office");
+        let r = collect_git_branch("/definitely/not/a/real/path/agent-office", true);
         assert!(!r.is_repo);
         assert_eq!(r.branch, None);
     }

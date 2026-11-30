@@ -105,9 +105,10 @@ pub async fn workdir_git_status(
 /// 타임아웃도 2초로 짧다. 반환은 항상 `Ok`이며, 실패는 `isRepo=false`로 표현한다
 /// (`Result`인 것은 spawn_blocking join 실패를 옮기기 위한 형식일 뿐).
 #[tauri::command(rename_all = "camelCase")]
-pub async fn workdir_git_branch(root: String) -> Result<GitBranchResult, String> {
+pub async fn workdir_git_branch(root: String, with_upstream: Option<bool>) -> Result<GitBranchResult, String> {
     let root = crate::session::manager::expand_tilde(root);
-    run_blocking(move || Ok(collect_git_branch(&root))).await
+    let with_upstream = with_upstream.unwrap_or(false);
+    run_blocking(move || Ok(collect_git_branch(&root, with_upstream))).await
 }
 
 /// `git_diff_file`의 Tauri 커맨드 래퍼.

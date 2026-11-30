@@ -63,8 +63,8 @@ export interface GitBranchResult {
   isRepo: boolean;
   /** 현재 브랜치명(detached HEAD/비저장소면 null). */
   branch: string | null;
-  /** 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. 추적 브랜치가 없으면 null.
-   * 마지막 fetch 기준이다(조회가 fetch하지 않는다). 옛 백엔드는 키를 안 보낸다. */
+  /** 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. `withUpstream`으로 물었을
+   * 때만 키가 있고, 추적 브랜치가 없으면 null. 마지막 fetch 기준이다(조회가 fetch하지 않는다). */
   upstream?: GitUpstream | null;
 }
 

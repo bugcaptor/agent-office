@@ -123,9 +123,11 @@ pub struct GitBranchResult {
     pub is_repo: bool,
     /// 현재 브랜치명(detached HEAD면 None).
     pub branch: Option<String>,
-    /// 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. 추적 브랜치가 없거나
-    /// 조회에 실패하면 None. 마지막 fetch 기준이다(조회가 fetch하지 않는다).
-    pub upstream: Option<GitUpstream>,
+    /// 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. 바깥 None(키 생략)은
+    /// 이번에 묻지 않았음, `Some(None)`(null)은 추적 브랜치 없음·조회 실패다.
+    /// 마지막 fetch 기준이다(조회가 fetch하지 않는다).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<Option<GitUpstream>>,
 }
 
 /// 현재 브랜치와 그 추적 브랜치의 커밋 차이.

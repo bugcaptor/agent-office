@@ -514,8 +514,8 @@ export const tauriApi: AgentOfficeApi = {
     return await invoke(Commands.workdirGitStatus, { root, opId });
   },
 
-  async workdirGitBranch(root) {
-    return await invoke(Commands.workdirGitBranch, { root });
+  async workdirGitBranch(root, withUpstream) {
+    return await invoke(Commands.workdirGitBranch, { root, withUpstream: withUpstream ?? false });
   },
 
   async workdirDiffFile(root, relPath, mode, opId) {

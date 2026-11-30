@@ -9,6 +9,9 @@
 // 왜 폴링인가: 브랜치는 앱 밖(터미널의 `git switch`)에서 바뀌므로 앱이 관측할
 // 이벤트가 없다. 반대로 라벨은 장식이라 실시간성이 필요 없어, 30초면 충분하고
 // 조회 자체도 `.git/HEAD` 한 번 읽기(백엔드 타임아웃 2초)라 부담이 없다.
+// 앞섬·뒤처짐은 커밋 수를 세야 해서 대용량 저장소에서 무거울 수 있다 — 폴더마다
+// 5분에 한 번만 묻고(새 폴더·브랜치 전환은 즉시), 백엔드도 HEAD·추적 브랜치 커밋
+// id가 그대로면 다시 세지 않는다.
 //
 // 갱신 로직은 전부 순수 함수(liveAgentCwds/nextGitBranches)로 빼고, 여기서는
 // 타이머·구독·in-flight 가드만 맡는다. `setInterval`은 전역(persist.ts와 동일
@@ -21,6 +24,11 @@ import type { GitUpstream } from "@shared/types";
 
 /** 브랜치 폴링 간격(ms). 라벨은 장식이라 실시간성이 필요 없다. */
 export const GIT_BRANCH_POLL_INTERVAL_MS = 30_000;
+
+/** 추적 브랜치 대비 앞섬·뒤처짐을 다시 묻는 최소 간격(ms). 커밋 수 세기는 대용량
+ * 저장소에서 무거울 수 있어 브랜치보다 드물게 묻는다(백엔드도 커밋 id가 그대로면
+ * 다시 세지 않는다). 새로 뜬 작업 폴더·브랜치가 바뀐 폴더는 간격과 무관하게 바로 묻는다. */
+export const GIT_UPSTREAM_POLL_INTERVAL_MS = 5 * 60_000;
 
 /** 폴링·가지치기가 보는 스토어 조각(테스트가 통짜 스토어 없이 부를 수 있게). */
 export interface GitBranchSource {
@@ -61,13 +69,27 @@ export function nextGitBranches(
   return nextByCwd(prev, results.map((r) => ({ cwd: r.cwd, value: r.branch })), live);
 }
 
-/** `nextGitBranches`와 같은 규칙으로 cwd→앞섬·뒤처짐 맵을 갱신한다(null이면 키를 지운다). */
+/** `nextGitBranches`와 같은 규칙으로 cwd→앞섬·뒤처짐 맵을 갱신한다(null이면 키를
+ * 지운다). `upstream`이 undefined인 결과는 이번에 묻지 않은 것이라 이전 값을 둔다. */
 export function nextGitUpstreams(
   prev: Record<string, GitUpstream>,
-  results: ReadonlyArray<{ cwd: string; upstream: GitUpstream | null }>,
+  results: ReadonlyArray<{ cwd: string; upstream?: GitUpstream | null }>,
   live: ReadonlyArray<string>
 ): Record<string, GitUpstream> {
-  return nextByCwd(prev, results.map((r) => ({ cwd: r.cwd, value: r.upstream })), live);
+  const asked = results.filter((r) => r.upstream !== undefined);
+  return nextByCwd(prev, asked.map((r) => ({ cwd: r.cwd, value: r.upstream ?? null })), live);
+}
+
+/** 이번 틱에 앞섬·뒤처짐까지 물을 cwd: 한 번도 안 물었거나 간격이 지난 것. */
+export function dueUpstreamCwds(
+  cwds: ReadonlyArray<string>,
+  checkedAt: ReadonlyMap<string, number>,
+  now: number
+): Set<string> {
+  return new Set(cwds.filter((cwd) => {
+    const at = checkedAt.get(cwd);
+    return at === undefined || now - at >= GIT_UPSTREAM_POLL_INTERVAL_MS;
+  }));
 }
 
 function nextByCwd<T>(
@@ -101,14 +123,18 @@ function sameMap<T>(a: Record<string, T>, b: Record<string, T>): boolean {
  * `isRepo=false`로 답하므로, 여기 catch에 걸리는 건 IPC 자체 장애뿐이다).
  */
 async function queryBranches(
-  cwds: ReadonlyArray<string>
-): Promise<Array<{ cwd: string; branch: string | null; upstream: GitUpstream | null }>> {
+  cwds: ReadonlyArray<string>,
+  withUpstream: ReadonlySet<string>
+): Promise<Array<{ cwd: string; branch: string | null; upstream?: GitUpstream | null }>> {
   return await Promise.all(
     cwds.map(async (cwd) => {
+      const ask = withUpstream.has(cwd);
       try {
-        const r = await tauriApi.workdirGitBranch(cwd);
+        const r = await tauriApi.workdirGitBranch(cwd, ask);
         const branch = r.isRepo ? r.branch : null;
-        return { cwd, branch, upstream: branch ? (r.upstream ?? null) : null };
+        // 브랜치가 없으면 앞섬·뒤처짐도 없다(물었든 안 물었든 지운다).
+        if (!branch) return { cwd, branch, upstream: null };
+        return { cwd, branch, ...(ask ? { upstream: r.upstream ?? null } : {}) };
       } catch {
         return { cwd, branch: null, upstream: null };
       }
@@ -127,6 +153,8 @@ async function queryBranches(
 export function installGitBranchWatcher(): () => void {
   let disposed = false;
   let inFlight = false;
+  // cwd → 마지막으로 앞섬·뒤처짐까지 물은 시각.
+  const upstreamCheckedAt = new Map<string, number>();
 
   const refresh = async (): Promise<void> => {
     if (disposed || inFlight) return;
@@ -140,8 +168,23 @@ export function installGitBranchWatcher(): () => void {
     }
     inFlight = true;
     try {
-      const results = await queryBranches(cwds);
+      const due = dueUpstreamCwds(cwds, upstreamCheckedAt, Date.now());
+      const results = await queryBranches(cwds, due);
       if (disposed) return;
+      // 브랜치가 바뀐 폴더(git switch)는 이전 앞섬·뒤처짐이 다른 브랜치 것이라 바로 다시 묻는다.
+      const before = useAppStore.getState().gitBranches;
+      const switched = results
+        .filter((r) => r.branch && !due.has(r.cwd) && before[r.cwd] !== r.branch)
+        .map((r) => r.cwd);
+      if (switched.length) {
+        const again = await queryBranches(switched, new Set(switched));
+        if (disposed) return;
+        for (const r of again) results[results.findIndex((x) => x.cwd === r.cwd)] = r;
+        for (const cwd of switched) due.add(cwd);
+      }
+      const now = Date.now();
+      for (const cwd of due) upstreamCheckedAt.set(cwd, now);
+      for (const cwd of [...upstreamCheckedAt.keys()]) if (!cwds.includes(cwd)) upstreamCheckedAt.delete(cwd);
       // 조회 사이에 탭이 바뀌었을 수 있어 live 목록을 다시 읽는다.
       const state = useAppStore.getState();
       const live = liveAgentCwds(state);
