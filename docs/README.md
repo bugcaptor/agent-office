@@ -66,7 +66,7 @@
 
 | 무엇 | 어디 |
 | --- | --- |
-| 웹 상태판 서버·설정·바인드·HTTPS(tailnet / LAN CA) | `webdash/` (`mod.rs`, `net.rs`, `tls.rs`, `lan_tls.rs`, `snapshot.rs`) |
+| 웹 상태판 서버·설정·바인드·HTTPS(tailnet / LAN CA) | `webdash/` (`mod.rs`, `net.rs`, `tls.rs`, `lan_tls.rs`, `snapshot.rs` — 캐릭터 스냅숏·포그라운드/저장소(`repo`) 조회 캐시) |
 | 웹 상태판 API·대화 로그·Markdown 정화·파일 라우트 | `webdash/routes.rs`, `webdash/files_routes.rs`, `webdash/log.rs`, `webdash/markdown.rs` |
 | 웹 상태판 정적 페이지(프런트) | `src-tauri/web/` (`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`) |
 | 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `settings/WebDashSection.tsx` |

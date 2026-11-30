@@ -100,6 +100,30 @@ fn remote_of(root: &Path) -> Option<String> {
     normalize_remote(&git(root, &["remote", "get-url", &first])?)
 }
 
+/// 폴더가 든 저장소의 최상위와 원격 주소 정규형(원격이 없으면 None). 저장소가 아니면 None(블로킹 — git을 부른다).
+/// 웹 상태판의 저장소별 묶기(`webdash::snapshot`)가 쓴다.
+pub fn repo_of(dir: &Path) -> Option<(PathBuf, Option<String>)> {
+    let root = toplevel(dir)?;
+    let remote = remote_of(&root);
+    Some((root, remote))
+}
+
+/// 정규형 원격 주소의 보일 이름: 호스트를 뗀 마지막 두 경로(`github.com/acme/app` → `acme/app`), 로컬 경로 원격은
+/// 폴더 이름(`/srv/app` → `app`).
+pub fn remote_name(canonical: &str) -> String {
+    let parts: Vec<&str> = canonical.split('/').filter(|p| !p.is_empty()).collect();
+    // 정규형에서 로컬 경로만 `/`·`.`·`~`·드라이브 문자로 시작한다(`normalize_remote`).
+    let b = canonical.as_bytes();
+    let local = matches!(b.first(), Some(b'/' | b'.' | b'~')) || (b.len() > 1 && b[1] == b':');
+    let path = if local { &parts[..] } else { &parts[1.min(parts.len())..] };
+    match path {
+        [] => canonical.to_string(),
+        [one] => one.to_string(),
+        _ if local => path[path.len() - 1].to_string(),
+        _ => path[path.len() - 2..].join("/"),
+    }
+}
+
 /// 폴더가 든 저장소의 원격 주소 정규형과 저장소 최상위에서의 하위 경로(없으면 빈 문자열). 저장소가 아니거나
 /// 원격이 없으면 None(블로킹 — git을 부른다). 토의 작업 폴더를 다른 머신의 클론으로 옮길 때 쓴다.
 pub fn locate(dir: &Path) -> Option<(String, String)> {
@@ -259,6 +283,15 @@ mod tests {
         assert_eq!(normalize_remote("no-colon-or-scheme"), None);
         assert_eq!(normalize_remote("https://github.com/"), None);
         assert_ne!(normalize_remote("git@github.com:acme/App"), normalize_remote("git@github.com:acme/app"), "경로 대소문자는 다른 저장소");
+    }
+
+    #[test]
+    fn remote_names_drop_the_host() {
+        assert_eq!(remote_name("github.com/acme/app"), "acme/app");
+        assert_eq!(remote_name("gitlab.com/group/sub/app"), "sub/app");
+        assert_eq!(remote_name("myhost/app"), "app");
+        assert_eq!(remote_name("/srv/git/app"), "app");
+        assert_eq!(remote_name("C:/repos/app"), "app");
     }
 
     fn git_ok(dir: &Path, args: &[&str]) {

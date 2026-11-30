@@ -32,6 +32,7 @@ const S = {
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
     stalled: "응답 없음", shellChip: "셸 캐릭터",
     machineLocal: (name) => name ? `이 머신 · ${name}` : "이 머신", machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 이 머신 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
+    groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다", repoMemo: "저장소 메모",
     remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작은 그 머신에 넘깁니다(업무 보내기는 아직 이 머신 캐릭터만).`,
     remoteOffNote: (m) => `${m}이(가) 끊겼습니다. 마지막으로 본 명단만 보이고, 다시 붙을 때까지 조작할 수 없습니다.`,
     remoteShellNote: "셸 캐릭터 화면은 그 머신의 웹 상태판에서 쓰세요.",
@@ -90,6 +91,7 @@ const S = {
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
     stalled: "No response", shellChip: "Shell",
     machineLocal: (name) => name ? `This machine · ${name}` : "This machine", machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand this machine's characters", machineWaiting: (n) => `${n} waiting`,
+    groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters", repoMemo: "Repository memo",
     remoteNote: (m) => `A character on ${m}. Messages, permission answers and session controls go to that machine (sending tasks is for this machine's characters only, for now).`,
     remoteOffNote: (m) => `${m} is offline. Showing the last roster seen; controls come back when it reconnects.`,
     remoteShellNote: "Use the shell character screen on that machine's web dashboard.",
@@ -278,11 +280,21 @@ let officeData = null, folders = [], homeDir = "";
 let machines = [], hostName = "";
 // 접어 둔 머신 구역(이 머신은 "local", 다른 머신은 기기 id). 목록·곁 목록이 함께 쓰고 이 브라우저에 남긴다.
 const MACHINE_FOLD_KEY = "agent-office-web-dash-folded-machines";
-const foldedMachines = new Set((() => { try { return JSON.parse(load(MACHINE_FOLD_KEY) || "[]"); } catch (_) { return []; } })());
-function toggleMachineFold(id) {
-  foldedMachines.has(id) ? foldedMachines.delete(id) : foldedMachines.add(id);
-  store(MACHINE_FOLD_KEY, foldedMachines.size ? JSON.stringify([...foldedMachines]) : null);
+// 접힌 구역: 머신 id(`local`·기기 id)와 저장소 구역(`repo:<key>`, 저장소 없음은 `repo:`)을 함께 둔다.
+const foldedGroups = new Set((() => { try { return JSON.parse(load(MACHINE_FOLD_KEY) || "[]"); } catch (_) { return []; } })());
+function toggleGroupFold(id) {
+  foldedGroups.has(id) ? foldedGroups.delete(id) : foldedGroups.add(id);
+  store(MACHINE_FOLD_KEY, foldedGroups.size ? JSON.stringify([...foldedGroups]) : null);
   render();
+}
+// 묶기: 머신별(기본) | 저장소별. 목록·곁 목록·스플릿 칸 순서에 함께 쓴다.
+const GROUP_KEY = "agent-office-web-dash-group";
+let groupBy = load(GROUP_KEY) === "repo" ? "repo" : "machine";
+function setGroupBy(g) {
+  if (g === groupBy) return;
+  groupBy = g;
+  store(GROUP_KEY, g === "repo" ? "repo" : null);
+  render(); refreshNow();
 }
 const OFFICE = "office-agent";
 const logs = new Map();
@@ -341,6 +353,26 @@ function placeOf(c) {
 /** 다른 머신 캐릭터의 머신 표(구역 밖에서 보일 때 — 분할 칸 머리). */
 function machineTag(c) {
   return c.remote && c.machine ? el("span", { class: "machine-tag" + (c.machine.online ? "" : " off"), text: "💻 " + c.machine.name }) : null;
+}
+/** 저장소별 구역 안 카드의 머신 표. 구역에 여러 머신이 섞이니 연동 중이면 이 머신 캐릭터에도 단다. */
+function cardMachineTag(c) {
+  if (groupBy !== "repo" || c.office) return null;
+  if (c.remote) return machineTag(c);
+  return machines.length ? el("span", { class: "machine-tag", text: "💻 " + (hostName || S.machineLocal("")) }) : null;
+}
+/** 캐릭터의 저장소(`repo`: `{key, name, kind}`). git 저장소가 아니거나 모르면 null. */
+function repoOf(c) { const r = c && c.repo; return r && r.key && (r.kind === "remote" || r.kind === "local") ? r : null; }
+const REPO_RANK = { remote: 0, local: 1, none: 2 };
+/** 저장소 구역들: 원격 저장소(이름순) → 원격 없는 로컬 저장소 → 저장소 없음. 구역 안은 받은 순서 그대로. */
+function repoGroups(list) {
+  const map = new Map();
+  for (const c of list) {
+    const r = repoOf(c);
+    const key = r ? r.key : "";
+    if (!map.has(key)) map.set(key, { key, name: r ? r.name : S.repoNone, kind: r ? r.kind : "none", list: [] });
+    map.get(key).list.push(c);
+  }
+  return [...map.values()].sort((a, b) => REPO_RANK[a.kind] - REPO_RANK[b.kind] || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }
 const USAGE_KEYS = ["claude", "codex", "antigravity", "opencode"];
 const USAGE_NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", opencode: "Opencode" };
@@ -476,56 +508,65 @@ function charCard(c) {
   const goal = goalOf(c);
   return el("div", { class: "card clickable" + (c.remote && c.machine && !c.machine.online ? " offline" : ""), onclick: () => openAgent(c.agentId) },
     el("div", { class: "row" }, avatar(c),
-      el("div", { class: "grow" }, el("div", { class: "name", text: c.name }), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
+      el("div", { class: "grow" }, el("div", { class: "name" }, c.name, cardMachineTag(c)), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
       chips(c)),
     goal && el("div", { class: "goal", text: goal }),
     workBox(c),
     wait && el("div", { class: "wait", text: wait }),
     previewSlot(c));
 }
-/** 머신 구역 머리 — 눌러서 접고 편다. 접혀 있으면 답을 기다리는 캐릭터 수를 머리에 보인다. */
-function machineHead(id, name, online, list) {
-  const folded = foldedMachines.has(id);
-  const waiting = folded ? list.filter((c) => phaseOf(c)[0] === "human").length : 0;
-  return el("button", { type: "button", class: "machine-h" + (online ? "" : " off") + (folded ? " folded" : ""), title: S.machineFold,
-    "aria-expanded": folded ? "false" : "true", onclick: () => toggleMachineFold(id) },
-    el("span", { class: "machine-caret", text: folded ? "▸" : "▾" }),
-    el("span", { class: "machine-dot" + (online ? " on" : "") }), el("b", { text: name }),
-    waiting > 0 && el("span", { class: "chip human", text: S.machineWaiting(waiting) }),
-    el("span", { class: "sub", text: online ? S.machineCount(list.length) : S.machineOff }));
+/** 구역 머리 모양: 머신 하나. */
+function machineGroup(id, name, online, list) {
+  return { fold: id, name, online, kind: "machine", title: S.machineFold, sub: online ? S.machineCount(list.length) : S.machineOff };
 }
-/** 머신 구역 하나: 머리와(펼쳐 있으면) 카드들. */
-function machineSection(id, name, online, list, card, lead) {
-  return [machineHead(id, name, online, list), ...(foldedMachines.has(id) ? [] : [...(lead || []), ...list.map(card)])];
+/** 구역 머리 모양: 저장소 하나(`repoGroups`의 항목). 머신 수·캐릭터 수를 보이고 답 대기 수는 펼쳐 있어도 보인다. */
+function repoGroup(g) {
+  const ms = new Set(g.list.map((c) => (c.remote && c.machine ? c.machine.id : "local")));
+  return { fold: "repo:" + g.key, name: g.name, online: true, kind: "repo " + g.kind, title: S.repoFold, waitAlways: true,
+    sub: [S.repoMachines(ms.size), S.machineCount(g.list.length)].join(" · "), memo: g.kind === "none" ? null : g.key };
+}
+/** 구역 머리(머신·저장소 공용) — 눌러서 접고 편다. 접혀 있으면(저장소는 늘) 답을 기다리는 캐릭터 수를 보인다.
+ *  저장소 구역은 오른쪽에 저장소 메모 단추 자리(`.group-memo`, `data-repo`=저장소 key)를 둔다 — 메모 기능 전까지 숨김. */
+function groupHead(g, list) {
+  const folded = foldedGroups.has(g.fold);
+  const waiting = folded || g.waitAlways ? list.filter((c) => phaseOf(c)[0] === "human").length : 0;
+  return el("div", { class: "group-h " + g.kind },
+    el("button", { type: "button", class: "machine-h" + (g.online ? "" : " off") + (folded ? " folded" : ""), title: g.title,
+      "aria-expanded": folded ? "false" : "true", onclick: () => toggleGroupFold(g.fold) },
+      el("span", { class: "machine-caret", text: folded ? "▸" : "▾" }),
+      g.kind === "machine" && el("span", { class: "machine-dot" + (g.online ? " on" : "") }), el("b", { text: g.name, title: g.name }),
+      waiting > 0 && el("span", { class: "chip human", text: S.machineWaiting(waiting) }),
+      el("span", { class: "sub", text: g.sub })),
+    g.memo != null && el("button", { type: "button", class: "group-memo", hidden: true, "data-repo": g.memo, title: S.repoMemo, "aria-label": S.repoMemo, text: "📝" }));
+}
+/** 구역 하나: 머리와(펼쳐 있으면) 카드들. */
+function groupSection(g, list, card, lead) {
+  return [groupHead(g, list), ...(foldedGroups.has(g.fold) ? [] : [...(lead || []), ...list.map(card)])];
 }
 function renderChars() {
   if (!chars) return [el("div", { class: "empty", text: "…" })];
+  // 저장소별: 일반 에이전트를 맨 위에 두고 저장소 구역들(`repoGroups`).
+  if (groupBy === "repo") {
+    const out = [renderListBar(), renderOfficeCard()];
+    for (const g of repoGroups(sortedChars())) out.push(...groupSection(repoGroup(g), g.list, charCard));
+    return out;
+  }
   // 머신 연동 호스트: 이 머신 캐릭터 뒤에 붙은 머신마다 구역을 둔다(`machines`, 이름 순).
   if (machines.length) {
     const mine = sortedChars().filter((c) => !c.remote);
-    const out = [renderListBar(), ...machineSection("local", S.machineLocal(hostName), true, mine, charCard, [renderOfficeCard()])];
+    const out = [renderListBar(), ...groupSection(machineGroup("local", S.machineLocal(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
     for (const m of machines) {
       const list = sortedChars().filter((c) => c.remote && c.machine && c.machine.id === m.id);
-      out.push(...machineSection(m.id, m.name, m.online, list, charCard));
+      out.push(...groupSection(machineGroup(m.id, m.name, m.online, list), list, charCard));
     }
     return out;
   }
-  return [renderListBar(), renderOfficeCard(), ...sortedChars().map((c) => {
-    const [cls] = phaseOf(c);
-    const wait = cls === "human" ? waitingMessage(c) : null;
-    const goal = goalOf(c);
-    return el("div", { class: "card clickable", onclick: () => openAgent(c.agentId) },
-      el("div", { class: "row" }, avatar(c),
-        el("div", { class: "grow" }, el("div", { class: "name", text: c.name }), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
-        chips(c)),
-      goal && el("div", { class: "goal", text: goal }),
-      workBox(c),
-      wait && el("div", { class: "wait", text: wait }),
-      previewSlot(c));
-  })];
+  return [renderListBar(), renderOfficeCard(), ...sortedChars().map(charCard)];
 }
 function renderListBar(extra) {
+  const seg = (g, label) => el("button", { type: "button", "aria-pressed": String(groupBy === g), onclick: () => setGroupBy(g) }, label);
   return el("div", { class: "listbar", id: "listbar" }, extra,
+    el("div", { class: "seg", role: "group", title: S.groupHint, "aria-label": S.groupHint }, seg("machine", S.groupMachine), seg("repo", S.groupRepo)),
     el("button", { class: "switch", type: "button", role: "switch", "aria-checked": String(splitOn), title: S.splitHint, onclick: () => setSplit(!splitOn) }, el("i"), S.split));
 }
 
@@ -663,20 +704,40 @@ function renderSide() {
 function sideCard(c) {
   return el("div", { class: "card clickable" + (c.remote && c.machine && !c.machine.online ? " offline" : ""), onclick: () => openAgent(c.agentId) },
     el("div", { class: "row" }, avatar(c),
-      el("div", { class: "grow" }, el("div", { class: "name", text: c.name }), el("div", { class: "sub", title: cwdOf(c), text: c.office ? S.officeSub : placeOf(c) })),
+      el("div", { class: "grow" }, el("div", { class: "name" }, c.name, cardMachineTag(c)), el("div", { class: "sub", title: cwdOf(c), text: c.office ? S.officeSub : placeOf(c) })),
       chips(c)), workBox(c, true));
 }
 // 머신 연동 호스트: 곁 목록도 이 머신 캐릭터 뒤에 머신마다 구역을 둔다(목록과 같은 순서).
+// 저장소별이면 일반 에이전트를 맨 위에 두고 저장소 구역들.
 function sideCards(others) {
+  if (groupBy === "repo") {
+    const out = others.filter((c) => c.office).map(sideCard);
+    for (const g of repoGroups(others.filter((c) => !c.office))) out.push(...groupSection(repoGroup(g), g.list, sideCard));
+    return out;
+  }
   if (!machines.length) return others.map(sideCard);
   const out = [];
   const mine = others.filter((c) => !c.remote);
-  if (mine.length) out.push(...machineSection("local", S.machineLocal(hostName), true, mine, sideCard));
+  if (mine.length) out.push(...groupSection(machineGroup("local", S.machineLocal(hostName), true, mine), mine, sideCard));
   for (const m of machines) {
     const list = others.filter((c) => c.remote && c.machine && c.machine.id === m.id);
-    if (list.length) out.push(...machineSection(m.id, m.name, m.online, list, sideCard));
+    if (list.length) out.push(...groupSection(machineGroup(m.id, m.name, m.online, list), list, sideCard));
   }
   return out;
+}
+/** 스플릿 칸 순서: 머신별은 칸이 생긴 순서, 저장소별은 일반 에이전트 → 저장소 구역 순서(구역 안은 생긴 순서). */
+function paneChars() {
+  const list = [...panes.keys()].map(charOf).filter(Boolean);
+  if (groupBy !== "repo") return list;
+  const order = new Map(repoGroups(chars || []).map((g, i) => [g.key, i]));
+  const rank = (c) => (c.office ? -1 : order.get(repoOf(c) ? repoOf(c).key : "") ?? order.size);
+  return list.sort((a, b) => rank(a) - rank(b));
+}
+/** 스플릿 칸 머리의 저장소 이름 칩(저장소별일 때). */
+function repoChip(c) {
+  if (groupBy !== "repo" || c.office) return null;
+  const r = repoOf(c);
+  return el("span", { class: "repo-chip" + (r ? "" : " none"), title: r ? r.key : "", text: r ? r.name : S.repoNone });
 }
 function renderPaneHead(c) {
   const [cls] = phaseOf(c);
@@ -685,7 +746,7 @@ function renderPaneHead(c) {
   return el("div", { class: "pane-head" },
     el("div", { class: "row" },
       el("div", { class: "row grow clickable", onclick: () => openAgent(c.agentId) }, avatar(c),
-        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c)), el("div", { class: "sub", title: cwdOf(c), text: sub.filter(Boolean).join(" · ") }))),
+        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), repoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: sub.filter(Boolean).join(" · ") }))),
       chips(c),
       el("button", { class: "b", type: "button", title: S.paneDoneHint, text: S.paneDone, onclick: () => dismissPane(c.agentId) })),
     !c.office && goalOf(c) && el("div", { class: "goal", title: goalOf(c), text: goalOf(c) }),
@@ -700,7 +761,7 @@ function renderPane(c) {
 }
 function renderSplit() {
   if (!chars) return [el("div", { class: "empty", text: "…" })];
-  const list = [...panes.keys()].map(charOf).filter(Boolean);
+  const list = paneChars();
   return [renderSplitBar(),
     el("div", { class: "split" + (sideOpen() ? " side-open" : ""), id: "split" },
       el("div", { class: "backdrop", onclick: toggleSide }), renderSide(),
@@ -710,7 +771,7 @@ function updateSplit(changed, modes) {
   const grid = document.getElementById("panes");
   if (!grid) { render(); return; }
   if (changed) {
-    const want = [...panes.keys()].map(charOf).filter(Boolean);
+    const want = paneChars();
     const have = new Map([...grid.querySelectorAll(":scope > .pane")].map((p) => [p.dataset.agent, p]));
     for (const [id, p] of have) if (!panes.has(id) || !charOf(id)) { p.remove(); have.delete(id); }
     grid.querySelector(":scope > .empty")?.remove();

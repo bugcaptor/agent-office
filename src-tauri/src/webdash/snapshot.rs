@@ -57,6 +57,48 @@ pub(crate) fn probe_shells(ctl: &ControlContext, cache: &ProbeCache, agents: &[S
     out
 }
 
+/// 작업 폴더의 저장소 조회(git)를 다시 하기 전 간격. 저장소·원격은 거의 바뀌지 않아 길게 둔다 — 2.5초 주기
+/// 폴링마다 git을 띄우지 않는다.
+const REPO_TTL: Duration = Duration::from_secs(60);
+
+/// 폴더가 든 저장소: 최상위와 원격 정규형(원격이 없으면 None).
+type FoundRepo = (String, Option<String>);
+
+/// 작업 폴더별 마지막 저장소 조회(`REPO_TTL` 동안 다시 쓴다). 저장소가 아니면 None.
+#[derive(Default)]
+pub(crate) struct RepoCache(Mutex<HashMap<String, (Instant, Option<FoundRepo>)>>);
+
+impl RepoCache {
+    /// 폴더가 든 저장소(블로킹 — 캐시가 없거나 낡으면 git을 부른다).
+    fn get(&self, cwd: &str) -> Option<FoundRepo> {
+        if let Some((_, found)) = self.0.lock().unwrap().get(cwd).filter(|(at, _)| at.elapsed() < REPO_TTL) {
+            return found.clone();
+        }
+        let found = crate::link::repos::repo_of(std::path::Path::new(cwd)).map(|(root, remote)| (root.to_string_lossy().into_owned(), remote));
+        let mut map = self.0.lock().unwrap();
+        // 지운 폴더가 쌓이지 않게 낡은 것은 버린다.
+        map.retain(|_, (at, _)| at.elapsed() < REPO_TTL);
+        map.insert(cwd.to_string(), (Instant::now(), found.clone()));
+        found
+    }
+}
+
+/// 캐릭터의 저장소(웹 상태판 저장소별 묶기): `{ key, name, kind }`.
+/// - `remote`: 원격 정규형이 key, 이름은 호스트를 뗀 경로(`acme/app`).
+/// - `local`: 원격 없는 git 저장소. key는 `local:<machineId>:<최상위>`, 이름은 `폴더 이름 · 머신`.
+/// - `none`: git 저장소가 아니다(key·name 빈 문자열).
+pub(crate) fn repo_json(found: Option<&FoundRepo>, machine_id: &str, machine_name: &str) -> Value {
+    match found {
+        Some((_, Some(remote))) => json!({ "key": remote, "name": crate::link::repos::remote_name(remote), "kind": "remote" }),
+        Some((root, None)) => {
+            let folder = std::path::Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
+            let name = if machine_name.is_empty() { folder } else { format!("{folder} · {machine_name}") };
+            json!({ "key": format!("local:{machine_id}:{root}"), "name": name, "kind": "local" })
+        }
+        None => json!({ "key": "", "name": "", "kind": "none" }),
+    }
+}
+
 pub(crate) struct LocalView {
     pub characters: Vec<Value>,
     pub office_agent: Value,
@@ -76,9 +118,29 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
         .filter(|(_, (_, st))| session_state_str(*st) == "running")
         .map(|(agent, _)| agent.clone())
         .collect();
-    let probes = {
+    // 저장소를 볼 폴더: 세션이 cd 한 곳, 없으면 프로필, 그것도 없으면 홈(세션이 뜨는 곳).
+    let cwds: Vec<(String, String)> = profiles
+        .agents
+        .iter()
+        .map(|a| {
+            let cwd = ctl.gate.sink().cwd_of(&a.id).or_else(|| a.cwd.clone()).filter(|c| !c.trim().is_empty());
+            (a.id.clone(), cwd.unwrap_or_else(crate::session::manager::home_dir))
+        })
+        .collect();
+    let (probes, repos) = {
         let (ctl, dash) = (ctl.clone(), dash.clone());
-        tokio::task::spawn_blocking(move || probe_shells(&ctl, &dash.probes, &running)).await.unwrap_or_default()
+        tokio::task::spawn_blocking(move || {
+            let probes = probe_shells(&ctl, &dash.probes, &running);
+            let machine_id = crate::link::files::current().map(|f| f.machine_id.clone()).unwrap_or_default();
+            let machine_name = super::computer_name();
+            let repos: HashMap<String, Value> = cwds
+                .into_iter()
+                .map(|(agent, cwd)| (agent, repo_json(dash.repos.get(&cwd).as_ref(), &machine_id, &machine_name)))
+                .collect();
+            (probes, repos)
+        })
+        .await
+        .unwrap_or_default()
     };
     let work_items = ctl.work_panels.load_work_items().unwrap_or_default();
     let characters: Vec<Value> = profiles
@@ -109,6 +171,7 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "cli": probe.cli,
                 "atPrompt": probe.at_prompt,
                 "shellAssist": a.shell_assist == Some(true),
+                "repo": repos.get(&a.id).cloned().unwrap_or_else(|| repo_json(None, "", "")),
             })
         })
         .collect();
@@ -145,4 +208,18 @@ pub(crate) fn agent_cwd(ctl: &ControlContext, agent: &str) -> Option<String> {
     };
     // Codex 전사는 작업 폴더로 찾는다. 세션이 cd 했으면 그 폴더가 맞다.
     Some(ctl.gate.sink().cwd_of(agent).or(profile_cwd).unwrap_or_else(crate::session::manager::home_dir))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repo_json_shapes() {
+        let remote = ("/w/app".to_string(), Some("github.com/acme/app".to_string()));
+        assert_eq!(repo_json(Some(&remote), "m1", "mac"), json!({ "key": "github.com/acme/app", "name": "acme/app", "kind": "remote" }));
+        let local = ("/w/notes".to_string(), None);
+        assert_eq!(repo_json(Some(&local), "m1", "mac"), json!({ "key": "local:m1:/w/notes", "name": "notes · mac", "kind": "local" }));
+        assert_eq!(repo_json(None, "m1", "mac")["kind"], "none");
+    }
 }

@@ -186,6 +186,8 @@ pub struct WebDashState {
     remote: std::sync::OnceLock<Arc<crate::link::RemoteView>>,
     /// 터미널 포그라운드 조회 캐시(웹 라우트와 연동 클라이언트가 함께 쓴다).
     pub(crate) probes: snapshot::ProbeCache,
+    /// 작업 폴더별 저장소 조회 캐시(캐릭터 `repo`, 저장소별 묶기).
+    pub(crate) repos: snapshot::RepoCache,
 }
 
 impl WebDashState {
@@ -226,6 +228,7 @@ impl WebDashState {
             link: std::sync::OnceLock::new(),
             remote: std::sync::OnceLock::new(),
             probes: snapshot::ProbeCache::default(),
+            repos: snapshot::RepoCache::default(),
         }
     }
 

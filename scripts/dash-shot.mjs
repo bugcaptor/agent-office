@@ -9,7 +9,8 @@
 // 직접 입력과 보낼 대기열(쌓기·빼기·중단하고 바로 보내기), 로그 위 이 세션 추정 사용량, 스크롤하면 상단에 붙는 이름·위치·비용 한 줄 바(누르면 맨 위로), 화면 테마 토글(브라우저에 저장),
 // 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·완료로 내리기·사이드 패널),
 // 목록·상세·스플릿 칸의 진행 중 업무 표시와 플랜 진행도, 머신 연동 호스트의 머신별 구역(끊긴 머신 흐림)과
-// 다른 머신 캐릭터 화면(보기만 — 입력·조작 단추 없음, 권한 요청은 그 머신에서 답하라는 카드).
+// 다른 머신 캐릭터 화면(보기만 — 입력·조작 단추 없음, 권한 요청은 그 머신에서 답하라는 카드),
+// 머신별 | 저장소별 묶기 토글(목록·스플릿 칸 순서·사이드 패널, 칸 머리 저장소 칩)과 사이드 패널 스크롤바 여백(넓은·좁은 화면, 다크·라이트).
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -590,6 +591,80 @@ assert.equal(await p.locator("#head .btns").count(), 0, "끊긴 머신 캐릭터
 await p.screenshot({ path: `${outDir}/agent-remote-offline.png`, fullPage: true });
 // 업무 탭 담당 고르기에는 이 머신 캐릭터만
 assert.ok(!(await p.evaluate(() => window.Dash.getChars().some((c) => c.remote))));
+
+// 저장소별 묶기: 원격 저장소(이름순) → 원격 없는 로컬 저장소 → 저장소 없음. 같은 저장소면 머신이 달라도 한 구역.
+const repo = (key, name, kind) => ({ key, name, kind });
+const office = repo("github.com/acme/agent-office", "acme/agent-office", "remote");
+const backend = repo("github.com/acme/backend-service", "acme/backend-service", "remote");
+characters[0].repo = office;
+for (const i of [1, 3, 4]) characters[i].repo = backend;
+characters[2].repo = repo("", "", "none");
+characters[5].repo = backend; // studio-pc의 Ada도 같은 저장소
+characters[6].repo = repo("local:m-laptop:/work/web", "web · laptop", "local");
+// 사이드 패널이 넘치게: studio-pc에 같은 저장소 캐릭터를 더 둔다.
+for (let i = 0; i < 6; i++) characters.push({ agentId: `d-1a2b3c4d:x${i}`, name: `조수${i + 1}`, role: "", cwd: "/work/backend-service", clockedOut: false, portrait: null, remote: true,
+  machine: { id: "d-1a2b3c4d", name: "studio-pc", online: true }, session: null, turn: null, asks: [], queue: null, repo: i < 3 ? backend : office });
+machines[0].count = 7;
+rev++;
+await p.setViewportSize({ width: 390, height: 844 });
+await p.locator("button.back").click();
+await p.locator(".listbar .seg").waitFor();
+assert.equal(await p.locator(".listbar .seg button[aria-pressed=true]").textContent(), "머신별");
+await p.locator(".listbar .seg button", { hasText: "저장소별" }).click();
+await p.locator(".group-h.repo").first().waitFor();
+assert.equal(await p.evaluate(() => localStorage.getItem("agent-office-web-dash-group")), "repo");
+const heads = () => p.locator(".group-h .machine-h b").allTextContents();
+assert.deepEqual(await heads(), ["acme/agent-office", "acme/backend-service", "web · laptop", "저장소 없음"]);
+assert.equal(await p.locator("#main > .card").first().locator(".name").textContent(), "일반 에이전트", "일반 에이전트는 저장소별에서도 맨 위");
+const backendHead = p.locator(".group-h", { hasText: "acme/backend-service" });
+assert.equal(await backendHead.locator(".sub").textContent(), "머신 2 · 캐릭터 7");
+assert.equal(await backendHead.locator(".chip.human").textContent(), "답 기다림 1", "저장소 머리는 펼쳐 있어도 답 대기 수를 보인다");
+assert.equal(await backendHead.locator(".group-memo").getAttribute("data-repo"), "github.com/acme/backend-service");
+assert.equal(await backendHead.locator(".group-memo").isVisible(), false, "메모 단추 자리는 숨김");
+assert.equal(await p.locator(".group-h", { hasText: "저장소 없음" }).locator(".group-memo").count(), 0);
+assert.equal(await p.locator(".card", { hasText: "Ada" }).locator(".machine-tag").textContent(), "💻 studio-pc");
+assert.equal(await p.locator(".card", { hasText: "보리" }).locator(".machine-tag").textContent(), "💻 회사 맥북 프로", "섞인 구역에선 이 머신 캐릭터에도 머신 표");
+await p.screenshot({ path: `${outDir}/list-repo.png`, fullPage: true });
+// 저장소 구역도 접는다(접힘은 머신 구역과 같은 곳에 남는다).
+await backendHead.locator(".machine-h").click();
+await p.locator(".group-h .machine-h.folded", { hasText: "acme/backend-service" }).waitFor();
+assert.equal(await p.locator(".card", { hasText: "Ada" }).count(), 0);
+await p.locator(".group-h .machine-h", { hasText: "acme/backend-service" }).click();
+await p.locator(".card", { hasText: "Ada" }).waitFor();
+// 스플릿: 칸은 일반 에이전트 → 저장소 구역 순서, 칸 머리에 저장소 칩. 사이드 패널도 저장소 구역.
+await p.getByRole("switch", { name: "스플릿뷰" }).click();
+await p.locator("#panes > .pane").first().waitFor();
+assert.deepEqual(await paneIds(), ["a", "b", "e", "d-1a2b3c4d:r1"], "저장소 구역 순서(acme/agent-office → acme/backend-service)");
+assert.equal(await p.locator('#panes .pane[data-agent="d-1a2b3c4d:r1"] .repo-chip').textContent(), "acme/backend-service");
+await p.screenshot({ path: `${outDir}/split-repo-phone.png` });
+await p.getByRole("button", { name: /다른 캐릭터/ }).click();
+await p.locator("#split.side-open #side .group-h.repo").first().waitFor();
+assert.equal(await p.locator("#side").evaluate((n) => getComputedStyle(n).scrollbarGutter), "stable");
+await p.screenshot({ path: `${outDir}/split-repo-drawer.png` });
+await p.locator("#split .backdrop").click({ position: { x: 370, y: 400 } });
+await p.setViewportSize({ width: 1440, height: 700 });
+await p.waitForSelector("#split.side-open #side");
+const side = await p.locator("#side").evaluate((n) => ({ scroll: n.scrollHeight > n.clientHeight, gap: n.getBoundingClientRect().right - n.querySelector(".card").getBoundingClientRect().right }));
+assert.ok(side.scroll, "사이드 패널이 넘친다");
+assert.ok(side.gap >= 10, `카드와 패널 오른쪽 끝(스크롤바) 사이 여백: ${side.gap}`);
+await p.screenshot({ path: `${outDir}/split-repo-wide.png` });
+await p.evaluate(() => localStorage.setItem("agent-office-web-dash-theme", "dark"));
+await p.reload();
+await p.waitForSelector("#split.side-open #side .group-h.repo");
+await p.screenshot({ path: `${outDir}/split-repo-wide-dark.png` });
+await p.locator("#side").evaluate((n) => n.scrollTo(0, n.scrollHeight));
+await p.locator("#side").screenshot({ path: `${outDir}/split-repo-side-dark.png` });
+await p.evaluate(() => localStorage.setItem("agent-office-web-dash-theme", "light"));
+await p.reload();
+await p.waitForSelector("#split.side-open #side .group-h.repo");
+await p.locator("#side").evaluate((n) => n.scrollTo(0, n.scrollHeight));
+await p.locator("#side").screenshot({ path: `${outDir}/split-repo-side-light.png` });
+// 머신별로 돌리면 사이드 패널도 머신 구역.
+await p.locator(".listbar .seg button", { hasText: "머신별" }).click();
+await p.locator("#side .group-h .machine-dot").first().waitFor();
+assert.equal(await p.locator("#side .group-h.repo").count(), 0);
+await p.screenshot({ path: `${outDir}/split-machines-wide.png` });
+await p.evaluate(() => localStorage.removeItem("agent-office-web-dash-theme"));
 
 console.log(JSON.stringify(posts));
 await browser.close();
