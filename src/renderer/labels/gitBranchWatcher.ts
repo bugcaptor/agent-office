@@ -1,6 +1,7 @@
 // src/renderer/labels/gitBranchWatcher.ts
 //
-// 라벨 표면("프로젝트 (브랜치) · 목표")이 쓰는 cwd→브랜치 맵을 채워주는 폴링
+// 라벨 표면("프로젝트 (브랜치) · 목표")이 쓰는 cwd→브랜치 맵과, 요약 바·웹
+// 상태판이 쓰는 cwd→추적 브랜치 대비 앞섬·뒤처짐 맵을 채워주는 폴링
 // 브리지. 살아 있는(starting/running) 에이전트의 유니크한 실효 cwd만 대상으로
 // `workdirGitBranch`를 30초 간격으로 부르고, 새 cwd가 나타난 순간에는 다음
 // 틱을 기다리지 않고 즉시 한 번 조회한다(탭을 새로 열자마자 브랜치가 뜨도록).
@@ -16,6 +17,7 @@ import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { effectiveCwd } from "./labelText";
 import type { AgentProfile, AgentTaskLabel, SessionRuntime } from "../store/types";
+import type { GitUpstream } from "@shared/types";
 
 /** 브랜치 폴링 간격(ms). 라벨은 장식이라 실시간성이 필요 없다. */
 export const GIT_BRANCH_POLL_INTERVAL_MS = 30_000;
@@ -56,24 +58,41 @@ export function nextGitBranches(
   results: ReadonlyArray<{ cwd: string; branch: string | null }>,
   live: ReadonlyArray<string>
 ): Record<string, string> {
+  return nextByCwd(prev, results.map((r) => ({ cwd: r.cwd, value: r.branch })), live);
+}
+
+/** `nextGitBranches`와 같은 규칙으로 cwd→앞섬·뒤처짐 맵을 갱신한다(null이면 키를 지운다). */
+export function nextGitUpstreams(
+  prev: Record<string, GitUpstream>,
+  results: ReadonlyArray<{ cwd: string; upstream: GitUpstream | null }>,
+  live: ReadonlyArray<string>
+): Record<string, GitUpstream> {
+  return nextByCwd(prev, results.map((r) => ({ cwd: r.cwd, value: r.upstream })), live);
+}
+
+function nextByCwd<T>(
+  prev: Record<string, T>,
+  results: ReadonlyArray<{ cwd: string; value: T | null }>,
+  live: ReadonlyArray<string>
+): Record<string, T> {
   const liveSet = new Set(live);
-  const next: Record<string, string> = {};
-  for (const [cwd, branch] of Object.entries(prev)) {
-    if (liveSet.has(cwd)) next[cwd] = branch;
+  const next: Record<string, T> = {};
+  for (const [cwd, value] of Object.entries(prev)) {
+    if (liveSet.has(cwd)) next[cwd] = value;
   }
   for (const r of results) {
     if (!liveSet.has(r.cwd)) continue;
-    if (r.branch) next[r.cwd] = r.branch;
+    if (r.value) next[r.cwd] = r.value;
     else delete next[r.cwd];
   }
   return next;
 }
 
 /** 맵 두 개가 같은 내용인가(불필요한 setState로 라벨을 리렌더하지 않기 위해). */
-function sameBranches(a: Record<string, string>, b: Record<string, string>): boolean {
+function sameMap<T>(a: Record<string, T>, b: Record<string, T>): boolean {
   const ka = Object.keys(a);
   if (ka.length !== Object.keys(b).length) return false;
-  return ka.every((k) => a[k] === b[k]);
+  return ka.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 }
 
 /**
@@ -83,14 +102,15 @@ function sameBranches(a: Record<string, string>, b: Record<string, string>): boo
  */
 async function queryBranches(
   cwds: ReadonlyArray<string>
-): Promise<Array<{ cwd: string; branch: string | null }>> {
+): Promise<Array<{ cwd: string; branch: string | null; upstream: GitUpstream | null }>> {
   return await Promise.all(
     cwds.map(async (cwd) => {
       try {
         const r = await tauriApi.workdirGitBranch(cwd);
-        return { cwd, branch: r.isRepo ? r.branch : null };
+        const branch = r.isRepo ? r.branch : null;
+        return { cwd, branch, upstream: branch ? (r.upstream ?? null) : null };
       } catch {
-        return { cwd, branch: null };
+        return { cwd, branch: null, upstream: null };
       }
     })
   );
@@ -113,10 +133,9 @@ export function installGitBranchWatcher(): () => void {
     const cwds = liveAgentCwds(useAppStore.getState());
     if (cwds.length === 0) {
       // 라이브 탭이 없으면 조회는 건너뛰되, 남아 있는 항목은 정리한다.
-      const pruned = nextGitBranches(useAppStore.getState().gitBranches, [], []);
-      if (!sameBranches(useAppStore.getState().gitBranches, pruned)) {
-        useAppStore.getState().setGitBranches(pruned);
-      }
+      const s = useAppStore.getState();
+      if (Object.keys(s.gitBranches).length) s.setGitBranches({});
+      if (Object.keys(s.gitUpstreams).length) s.setGitUpstreams({});
       return;
     }
     inFlight = true;
@@ -125,8 +144,11 @@ export function installGitBranchWatcher(): () => void {
       if (disposed) return;
       // 조회 사이에 탭이 바뀌었을 수 있어 live 목록을 다시 읽는다.
       const state = useAppStore.getState();
-      const next = nextGitBranches(state.gitBranches, results, liveAgentCwds(state));
-      if (!sameBranches(state.gitBranches, next)) state.setGitBranches(next);
+      const live = liveAgentCwds(state);
+      const next = nextGitBranches(state.gitBranches, results, live);
+      if (!sameMap(state.gitBranches, next)) state.setGitBranches(next);
+      const nextUp = nextGitUpstreams(state.gitUpstreams, results, live);
+      if (!sameMap(state.gitUpstreams, nextUp)) state.setGitUpstreams(nextUp);
     } finally {
       inFlight = false;
     }

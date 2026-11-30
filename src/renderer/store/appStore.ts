@@ -48,6 +48,7 @@ import type { XtermThemeOverride } from "../terminal/theme";
 import type {
   ActivityEvent,
   AppSettings,
+  GitUpstream,
   SessionState,
   UsageSnapshot,
 } from "@shared/types";
@@ -247,6 +248,11 @@ interface AppState {
    */
   gitBranches: Record<string, string>;
   /**
+   * 작업 폴더(cwd) → 추적 브랜치 대비 앞섬·뒤처짐. gitBranchWatcher가 브랜치와
+   * 함께 채운다. 추적 브랜치가 있을 때만 키가 있다(비영속).
+   */
+  gitUpstreams: Record<string, GitUpstream>;
+  /**
    * 터미널 재시작 에폭(agentId -> 정수, 기본 0). TerminalMount의 key에
    * 반영되어, 증가하면 강제 리마운트 -> attach()가 새 xterm을 만든다.
    * 런타임 전용, 영속 안 함(persist.ts는 agents만 저장).
@@ -387,6 +393,8 @@ interface AppState {
   /** cwd→브랜치 맵을 통째로 교체한다(gitBranchWatcher의 폴링 1회분 결과).
    * 부분 병합·가지치기는 순수 함수(gitBranchWatcher.nextGitBranches)가 맡는다. */
   setGitBranches(next: Record<string, string>): void;
+  /** cwd→앞섬·뒤처짐 맵을 통째로 교체한다(gitBranchWatcher의 폴링 1회분 결과). */
+  setGitUpstreams(next: Record<string, GitUpstream>): void;
 
   // ---- persistence hydration ----
   hydrate(state: PersistedState): void;
@@ -485,6 +493,7 @@ export const useAppStore = create<AppState>()(
     memoryWorkedBaselineMs: 0,
     taskLabels: {},
     gitBranches: {},
+    gitUpstreams: {},
     terminalEpochs: {},
     appSettings: DEFAULT_APP_SETTINGS,
     settingsFirstRun: false,
@@ -916,6 +925,7 @@ export const useAppStore = create<AppState>()(
       }),
 
     setGitBranches: (next) => set({ gitBranches: next }),
+    setGitUpstreams: (next) => set({ gitUpstreams: next }),
 
     applyNotificationTiming: (e) =>
       set((s) => {

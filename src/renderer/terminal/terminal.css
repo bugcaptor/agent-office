@@ -316,6 +316,26 @@
   color: var(--text-dim);
 }
 
+/* 추적 브랜치(origin) 대비 앞섬·뒤처짐. 사용량과 함께 오른쪽 끝에 붙는다. */
+.terminal-summary-sync {
+  margin-left: auto;
+  flex: none;
+  padding-left: 10px;
+  color: var(--text-dim);
+}
+
+.terminal-summary-sync + .terminal-summary-usage {
+  margin-left: 0;
+}
+
+.terminal-summary-sync.ahead {
+  color: var(--accent);
+}
+
+.terminal-summary-sync.behind {
+  color: var(--accent-warn);
+}
+
 /* 완료(비활성) 세션: 실황 없이 목표만 남고 전체를 흐리게. */
 .terminal-summary-stale {
   opacity: 0.5;

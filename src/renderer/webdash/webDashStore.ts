@@ -58,16 +58,20 @@ function webDashUsage(agentId: string): WebDashUsage | undefined {
 
 /** 스토어의 작업 라벨 → 웹에 보일 라벨. 일반 에이전트는 사용량만 싣는다. */
 function webDashLabels(): Record<string, WebDashLabel> {
-  const { taskLabels, gitBranches, agents } = useAppStore.getState();
+  const { taskLabels, gitBranches, gitUpstreams, agents } = useAppStore.getState();
   const out: Record<string, WebDashLabel> = {};
   for (const agentId of Object.keys(agents)) {
     const label = taskLabels[agentId];
     const cwd = label?.cwd ?? agents[agentId]?.cwd;
     const goal = label?.goal ?? label?.goalFallback;
     const branch = cwd ? gitBranches[cwd] : undefined;
+    const upstream = branch && cwd ? gitUpstreams[cwd] : undefined;
     const usage = webDashUsage(agentId);
     if (!goal && !cwd && !usage) continue;
-    out[agentId] = { ...(goal ? { goal } : {}), ...(cwd ? { cwd } : {}), ...(branch ? { branch } : {}), ...(usage ? { usage } : {}) };
+    out[agentId] = {
+      ...(goal ? { goal } : {}), ...(cwd ? { cwd } : {}), ...(branch ? { branch } : {}),
+      ...(upstream ? { upstream } : {}), ...(usage ? { usage } : {}),
+    };
   }
   const officeUsage = webDashUsage(OFFICE_AGENT_ID);
   if (officeUsage) out[OFFICE_AGENT_ID] = { usage: officeUsage };
@@ -111,7 +115,7 @@ export function installWebDash(): () => void {
   }).catch(() => {});
   offs.push(useAppStore.subscribe((s, prev) => {
     if (
-      s.taskLabels !== prev.taskLabels || s.gitBranches !== prev.gitBranches || s.agents !== prev.agents
+      s.taskLabels !== prev.taskLabels || s.gitBranches !== prev.gitBranches || s.gitUpstreams !== prev.gitUpstreams || s.agents !== prev.agents
       || s.sessionUsage !== prev.sessionUsage || s.sessionUsageSeed !== prev.sessionUsageSeed
       || s.appSettings.sessionCostEnabled !== prev.appSettings.sessionCostEnabled
     ) schedule();

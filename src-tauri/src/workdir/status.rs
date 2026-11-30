@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use super::git_runner::{register_cancel, run_git};
-use super::model::{GitBranchResult, GitFileStatus, GitStatusResult};
+use super::model::{GitBranchResult, GitFileStatus, GitStatusResult, GitUpstream};
 
 /// git status subprocess 타임아웃. **UX 제한이 아니라 폭주 방지 백스톱이다** --
 /// 거대 저장소에서 status가 수십 초 걸리는 건 정상이라 짧은 상한은 "무조건
@@ -75,7 +75,38 @@ pub fn collect_git_branch(root: &str) -> GitBranchResult {
     if run.spawn_failed || run.timed_out || run.canceled || !run.success {
         return GitBranchResult::not_repo();
     }
-    parse_abbrev_ref(&run.stdout)
+    let mut result = parse_abbrev_ref(&run.stdout);
+    if result.branch.is_some() {
+        result.upstream = collect_upstream(&canon_root);
+    }
+    result
+}
+
+/// 현재 브랜치의 추적 브랜치 이름과 앞섬·뒤처짐을 조회한다. 둘 다 ref만 보는
+/// 조회라(워킹트리를 훑지 않는다) 브랜치 조회와 같은 짧은 타임아웃을 쓴다.
+/// 추적 브랜치가 없으면 첫 조회가 non-zero로 끝나 None.
+fn collect_upstream(root: &Path) -> Option<GitUpstream> {
+    let ok = |args: &[&str]| {
+        let run = run_git(root, args, GIT_BRANCH_TIMEOUT, None);
+        (!run.spawn_failed && !run.timed_out && run.success).then_some(run.stdout)
+    };
+    let name = ok(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])?;
+    let counts = ok(&["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])?;
+    parse_upstream(&name, &counts)
+}
+
+/// `rev-parse --abbrev-ref @{upstream}` 출력과 `rev-list --left-right --count
+/// HEAD...@{upstream}` 출력("앞섬\t뒤처짐")을 묶는다. 어느 쪽이든 모양이 틀리면 None.
+pub fn parse_upstream(name: &[u8], counts: &[u8]) -> Option<GitUpstream> {
+    let name = String::from_utf8_lossy(name).trim().to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let counts = String::from_utf8_lossy(counts);
+    let mut it = counts.split_whitespace();
+    let ahead = it.next()?.parse().ok()?;
+    let behind = it.next()?.parse().ok()?;
+    Some(GitUpstream { name, ahead, behind })
 }
 
 /// `git rev-parse --abbrev-ref HEAD` 출력을 브랜치명으로 해석한다. detached
@@ -87,11 +118,13 @@ pub fn parse_abbrev_ref(stdout: &[u8]) -> GitBranchResult {
         return GitBranchResult {
             is_repo: true,
             branch: None,
+            upstream: None,
         };
     }
     GitBranchResult {
         is_repo: true,
         branch: Some(name),
+        upstream: None,
     }
 }
 
@@ -329,6 +362,46 @@ mod tests {
         let empty = parse_abbrev_ref(b"  \n");
         assert!(empty.is_repo);
         assert_eq!(empty.branch, None);
+    }
+
+    #[test]
+    fn upstream_counts_parse() {
+        let u = parse_upstream(b"origin/main\n", b"2\t5\n").unwrap();
+        assert_eq!(u, GitUpstream { name: "origin/main".into(), ahead: 2, behind: 5 });
+        assert_eq!(parse_upstream(b"\n", b"0\t0\n"), None);
+        assert_eq!(parse_upstream(b"origin/main", b"garbage"), None);
+    }
+
+    /// 실제 저장소: 추적 브랜치가 없으면 upstream=None, 클론하면 origin/main 대비 앞섬·뒤처짐이 잡힌다.
+    #[test]
+    fn collect_git_branch_reports_upstream_ahead_behind() {
+        if std::process::Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap();
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        let commit = |dir: &Path, msg: &str| {
+            git(dir, &["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", msg]);
+        };
+        let base = tempfile::tempdir().unwrap();
+        let origin = base.path().join("origin");
+        std::fs::create_dir_all(&origin).unwrap();
+        git(&origin, &["init", "-q", "-b", "main"]);
+        commit(&origin, "init");
+        let r = collect_git_branch(origin.to_str().unwrap());
+        assert_eq!(r.branch.as_deref(), Some("main"));
+        assert_eq!(r.upstream, None, "추적 브랜치가 없으면 비운다");
+
+        git(base.path(), &["clone", "-q", "origin", "clone"]);
+        let clone = base.path().join("clone");
+        commit(&clone, "mine-1");
+        commit(&clone, "mine-2");
+        commit(&origin, "theirs");
+        git(&clone, &["fetch", "-q"]);
+        let r = collect_git_branch(clone.to_str().unwrap());
+        assert_eq!(r.upstream, Some(GitUpstream { name: "origin/main".into(), ahead: 2, behind: 1 }));
     }
 
     /// 없는 폴더는 에러가 아니라 "브랜치 없음" 정상 응답이다(폴링 경로).

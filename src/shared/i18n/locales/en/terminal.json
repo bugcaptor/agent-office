@@ -64,6 +64,14 @@
       "costUnknownHint_other": "Unpriced usage excluded from cost ({{count}} updates)",
       "tokenPairHint": "In parentheses: total tokens including cache",
       "footnote": "Estimated at public API rates"
+    },
+    "sync": {
+      "title": "vs {{upstream}}: {{state}} · as of last fetch",
+      "ahead_one": "{{count}} commit ahead",
+      "ahead_other": "{{count}} commits ahead",
+      "behind_one": "{{count}} commit behind",
+      "behind_other": "{{count}} commits behind",
+      "even": "up to date"
     }
   },
   "officeAgent": {

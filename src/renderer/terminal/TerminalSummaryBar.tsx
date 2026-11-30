@@ -27,6 +27,7 @@ import {
 } from "../usage/sessionCost";
 import { useSessionUsageSeed } from "../usage/useSessionUsageSeed";
 import type { Translate } from "../shared/textKey";
+import type { GitUpstream } from "@shared/types";
 import "./terminal.css";
 
 const SUMMARY_GOAL_MAX = 60; // 요약 바는 폭이 넉넉하다 — 머리 위 라벨보다 크게.
@@ -63,6 +64,22 @@ function usageTooltip(totals: SessionUsageTotals, t: Translate): string {
   return lines.join("\n");
 }
 
+/** 추적 브랜치 대비 표기: 앞섬 `↑N`, 뒤처짐 `↓N`, 같으면 `=`. */
+export function syncText(u: GitUpstream): string {
+  const parts: string[] = [];
+  if (u.ahead > 0) parts.push(`↑${u.ahead}`);
+  if (u.behind > 0) parts.push(`↓${u.behind}`);
+  return parts.length ? parts.join(" ") : "=";
+}
+
+function syncTooltip(u: GitUpstream, t: Translate): string {
+  const states: string[] = [];
+  if (u.ahead > 0) states.push(t("summary.sync.ahead", { count: u.ahead }));
+  if (u.behind > 0) states.push(t("summary.sync.behind", { count: u.behind }));
+  const state = states.length ? states.join(", ") : t("summary.sync.even");
+  return t("summary.sync.title", { upstream: u.name, state });
+}
+
 export function TerminalSummaryBar() {
   const { t } = useTranslation("terminal");
   const activeId = useAppStore((s) => s.activeTerminalAgentId);
@@ -72,6 +89,7 @@ export function TerminalSummaryBar() {
   const agents = useAppStore((s) => s.agents);
   // 머리 위 라벨과 같은 cwd→브랜치 맵(gitBranchWatcher가 채운다).
   const gitBranches = useAppStore((s) => s.gitBranches);
+  const gitUpstreams = useAppStore((s) => s.gitUpstreams);
   const sessionCostEnabled = useAppStore((s) => s.appSettings.sessionCostEnabled);
   const sessionUsage = useAppStore((s) => s.sessionUsage);
   const sessionUsageSeed = useAppStore((s) => s.sessionUsageSeed);
@@ -91,6 +109,10 @@ export function TerminalSummaryBar() {
   const live = status === "starting" || status === "running";
   const phase = timeTracking[activeId]?.phase ?? "idle";
   const shownLine2 = live ? line2 : undefined;
+  const upstream = cwd ? gitUpstreams[cwd] : undefined;
+  const syncCls = upstream
+    ? upstream.behind > 0 ? " behind" : upstream.ahead > 0 ? " ahead" : " even"
+    : "";
 
   // 사용량: 실시간 누계(sessionUsage) + 과거 시드(sessionUsageSeed, 같은
   // sessionId일 때만)를 합친다. 첫 턴 도중이어도 토큰이 있으면 표시한다.
@@ -104,7 +126,7 @@ export function TerminalSummaryBar() {
   // 지우고 다시 그리므로(pi v0.84.2 PTY 실측), 하필 pi가 막 일을 시작한
   // 시점에 터미널 히스토리가 통째로 날아간다. 자리를 항상 잡아 두면 그
   // resize 자체가 사라진다.
-  if (!line1 && !line2 && !hasUsage) {
+  if (!line1 && !line2 && !hasUsage && !upstream) {
     return <div className="terminal-summary-bar terminal-summary-hidden" aria-hidden="true" />;
   }
 
@@ -115,6 +137,11 @@ export function TerminalSummaryBar() {
       {line1 && <span className="terminal-summary-line1">{line1}</span>}
       {line1 && shownLine2 && <span className="terminal-summary-sep"> — </span>}
       {shownLine2 && <span className="terminal-summary-line2">{shownLine2}</span>}
+      {upstream && (
+        <span className={`terminal-summary-sync${syncCls}`} title={syncTooltip(upstream, t)}>
+          {syncText(upstream)}
+        </span>
+      )}
       {hasUsage && (
         <span className="terminal-summary-usage" title={usageTooltip(totals!, t)}>
           {`${formatSessionTokens(totals!)} · ${formatSessionCost(totals!)}`}

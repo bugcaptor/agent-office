@@ -123,6 +123,21 @@ pub struct GitBranchResult {
     pub is_repo: bool,
     /// 현재 브랜치명(detached HEAD면 None).
     pub branch: Option<String>,
+    /// 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. 추적 브랜치가 없거나
+    /// 조회에 실패하면 None. 마지막 fetch 기준이다(조회가 fetch하지 않는다).
+    pub upstream: Option<GitUpstream>,
+}
+
+/// 현재 브랜치와 그 추적 브랜치의 커밋 차이.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitUpstream {
+    /// 추적 브랜치 이름(예 `origin/main`).
+    pub name: String,
+    /// 추적 브랜치에 없는 내 커밋 수.
+    pub ahead: u32,
+    /// 내게 없는 추적 브랜치 커밋 수.
+    pub behind: u32,
 }
 
 impl GitBranchResult {
@@ -131,6 +146,7 @@ impl GitBranchResult {
         Self {
             is_repo: false,
             branch: None,
+            upstream: None,
         }
     }
 }

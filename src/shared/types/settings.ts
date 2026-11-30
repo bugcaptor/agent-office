@@ -3,6 +3,7 @@
 // Domain slice: app-wide opt-in settings, summarizer provider/purpose,
 // and CLI control status. See src/shared/types.ts for the frozen-contract overview.
 import type { WorkAgent, WorkScheduleRule, WorkStatus } from "./workPanels";
+import type { GitUpstream } from "./git";
 
 /**
  * 요약(라벨·일기·학습자료)에 사용할 provider. Rust `SummaryProvider` 미러.
@@ -302,6 +303,8 @@ export interface WebDashLabel {
   goal?: string;
   cwd?: string;
   branch?: string;
+  /** 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐(마지막 fetch 기준). */
+  upstream?: GitUpstream;
   /** 지금 세션의 토큰·추정 비용(설정 `sessionCostEnabled`가 켜져 있을 때만). 표기는 렌더러가 만든다. */
   usage?: WebDashUsage;
 }

@@ -63,6 +63,19 @@ export interface GitBranchResult {
   isRepo: boolean;
   /** 현재 브랜치명(detached HEAD/비저장소면 null). */
   branch: string | null;
+  /** 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. 추적 브랜치가 없으면 null.
+   * 마지막 fetch 기준이다(조회가 fetch하지 않는다). 옛 백엔드는 키를 안 보낸다. */
+  upstream?: GitUpstream | null;
+}
+
+/** 현재 브랜치와 추적 브랜치의 커밋 차이. */
+export interface GitUpstream {
+  /** 추적 브랜치 이름(예 `origin/main`). */
+  name: string;
+  /** 추적 브랜치에 없는 내 커밋 수. */
+  ahead: number;
+  /** 내게 없는 추적 브랜치 커밋 수. */
+  behind: number;
 }
 
 /** `workdir_diff_file`의 diff 관점(이슈 #11 후속).

@@ -64,6 +64,14 @@
       "costUnknownHint_other": "単価不明の使用量 {{count}}件の費用は除外",
       "tokenPairHint": "括弧内はキャッシュを含む総トークン",
       "footnote": "公開 API 料金換算の推定値"
+    },
+    "sync": {
+      "title": "{{upstream}} と比べて {{state}} · 最後の fetch 時点",
+      "ahead_one": "{{count}}コミット先行",
+      "ahead_other": "{{count}}コミット先行",
+      "behind_one": "{{count}}コミット遅れ",
+      "behind_other": "{{count}}コミット遅れ",
+      "even": "同じ"
     }
   },
   "officeAgent": {

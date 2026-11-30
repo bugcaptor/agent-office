@@ -35,7 +35,7 @@ const characters = [
       { question: "어디에 보일까요?", header: "위치", multiSelect: true, options: [{ label: "웹" }, { label: "앱" }] },
     ] } }],
     work: { id: "w2", title: "토큰 갱신 버튼 문구 바꾸기", plan: null },
-    label: { goal: "웹 상태판 대화 로그 정리", cwd: "/Volumes/ssd4tb/dev/very/long/path/to/agent-office", branch: "main",
+    label: { goal: "웹 상태판 대화 로그 정리", cwd: "/Volumes/ssd4tb/dev/very/long/path/to/agent-office", branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 },
       usage: { sessionId: "s1", tokens: "11.7K CH(1.7M)", cost: "~$3.45", turns: 12 } },
   },
   {

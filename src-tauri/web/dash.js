@@ -31,6 +31,7 @@ const S = {
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
     stalled: "응답 없음", shellChip: "셸 캐릭터",
+    sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
     machineLocal: (name) => name ? `이 머신 · ${name}` : "이 머신", machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 이 머신 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
     remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작·업무 보내기는 그 머신에 넘깁니다(보낸 업무는 그 머신 보드에 들어갑니다).`,
@@ -91,6 +92,7 @@ const S = {
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
     stalled: "No response", shellChip: "Shell",
+    sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
     machineLocal: (name) => name ? `This machine · ${name}` : "This machine", machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand this machine's characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
     remoteNote: (m) => `A character on ${m}. Messages, permission answers, session controls and tasks go to that machine (tasks you send land on that machine's board).`,
@@ -371,6 +373,20 @@ function leaf(path) {
 function placeOf(c) {
   const branch = c.label && c.label.branch;
   return [leaf(cwdOf(c)), branch && "⎇ " + branch].filter(Boolean).join(" ");
+}
+/** 추적 브랜치(origin) 대비 앞섬 `↑N`·뒤처짐 `↓N`(같으면 `=`). 추적 브랜치가 없으면 null. 상세 머리·분할 칸 머리에만. */
+function syncTag(c) {
+  const u = c.label && c.label.upstream;
+  if (!u || !u.name) return null;
+  const a = u.ahead | 0, b = u.behind | 0;
+  const text = [a && "↑" + a, b && "↓" + b].filter(Boolean).join(" ") || "=";
+  return el("span", { class: "sync-tag" + (b ? " behind" : a ? " ahead" : ""), title: S.sync(u.name, a, b), text });
+}
+/** 머리 카드의 위치 줄: 위치 글자만 말줄임하고 앞섬·뒤처짐 표는 늘 보인다. */
+function placeLine(c, text, withSync) {
+  const tag = withSync ? syncTag(c) : null;
+  if (!tag) return el("div", { class: "sub", title: cwdOf(c), text });
+  return el("div", { class: "sub place", title: cwdOf(c) }, el("span", { class: "place-text", text }), tag);
 }
 /** 다른 머신 캐릭터의 머신 표(구역 밖에서 보일 때 — 분할 칸 머리). */
 function machineTag(c) {
@@ -778,7 +794,7 @@ function renderPaneHead(c) {
   return el("div", { class: "pane-head" },
     el("div", { class: "row" },
       el("div", { class: "row grow clickable", onclick: () => openAgent(c.agentId) }, avatar(c),
-        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), memoChip(c) || repoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: sub.filter(Boolean).join(" · ") }))),
+        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), memoChip(c) || repoChip(c)), placeLine(c, sub.filter(Boolean).join(" · "), !c.office))),
       chips(c),
       el("button", { class: "b", type: "button", title: S.paneDoneHint, text: S.paneDone, onclick: () => dismissPane(c.agentId) })),
     !c.office && goalOf(c) && el("div", { class: "goal", title: goalOf(c), text: goalOf(c) }),
@@ -1053,7 +1069,7 @@ function renderHead(c) {
   // 끊긴 머신의 캐릭터는 조작 단추를 감춘다(눌러도 그 머신에 닿지 않는다).
   const online = !c.remote || !!(c.machine && c.machine.online);
   return headCard(c, "card",
-    el("div", { class: "grow" }, el("div", { class: "name" }, c.name, anyMachineTag(c), memoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
+    el("div", { class: "grow" }, el("div", { class: "name" }, c.name, anyMachineTag(c), memoChip(c)), placeLine(c, placeOf(c), true)),
     [], online && !c.shellAssist,
     goalOf(c) && el("div", { class: "goal", text: goalOf(c) }),
     workBox(c),

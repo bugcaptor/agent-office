@@ -64,6 +64,14 @@
       "costUnknownHint_other": "已排除 {{count}} 筆未知定價用量的費用",
       "tokenPairHint": "括號內為含快取的總 token",
       "footnote": "以公開 API 費率換算的估算值"
+    },
+    "sync": {
+      "title": "相對 {{upstream}}：{{state}} · 以上次 fetch 為準",
+      "ahead_one": "領先 {{count}} 個提交",
+      "ahead_other": "領先 {{count}} 個提交",
+      "behind_one": "落後 {{count}} 個提交",
+      "behind_other": "落後 {{count}} 個提交",
+      "even": "一致"
     }
   },
   "officeAgent": {

@@ -64,6 +64,14 @@
       "costUnknownHint_other": "단가를 모르는 사용량 {{count}}건의 비용은 제외됨",
       "tokenPairHint": "괄호 안은 캐시 포함 전체 토큰",
       "footnote": "공개 API 요율 기준 추정치"
+    },
+    "sync": {
+      "title": "{{upstream}} 대비 {{state}} · 마지막 fetch 기준",
+      "ahead_one": "{{count}}커밋 앞섬",
+      "ahead_other": "{{count}}커밋 앞섬",
+      "behind_one": "{{count}}커밋 뒤처짐",
+      "behind_other": "{{count}}커밋 뒤처짐",
+      "even": "같음"
     }
   },
   "officeAgent": {

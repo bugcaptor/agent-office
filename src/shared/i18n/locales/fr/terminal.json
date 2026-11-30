@@ -64,6 +64,14 @@
       "costUnknownHint_other": "Coût non calculé pour {{count}} relevés sans tarif",
       "tokenPairHint": "Entre parenthèses : total des tokens, cache inclus",
       "footnote": "Estimation au tarif API public"
+    },
+    "sync": {
+      "title": "par rapport à {{upstream}} : {{state}} · au dernier fetch",
+      "ahead_one": "{{count}} commit d'avance",
+      "ahead_other": "{{count}} commits d'avance",
+      "behind_one": "{{count}} commit de retard",
+      "behind_other": "{{count}} commits de retard",
+      "even": "à jour"
     }
   },
   "officeAgent": {

@@ -4,7 +4,7 @@
 // 몫이라 여기서는 "무엇을 조회 대상으로 삼는가(liveAgentCwds)"와 "결과를 맵에
 // 어떻게 반영하는가(nextGitBranches)"만 본다.
 import { describe, expect, it } from "vitest";
-import { liveAgentCwds, nextGitBranches } from "../gitBranchWatcher";
+import { liveAgentCwds, nextGitBranches, nextGitUpstreams } from "../gitBranchWatcher";
 import type { GitBranchSource } from "../gitBranchWatcher";
 import type { AgentProfile, AgentTaskLabel, SessionStatus } from "../../store/types";
 
@@ -86,5 +86,20 @@ describe("nextGitBranches", () => {
       ["/w/one", "/w/two"]
     );
     expect(next).toEqual({ "/w/one": "main", "/w/two": "dev" });
+  });
+});
+
+describe("nextGitUpstreams", () => {
+  const up = (ahead: number, behind: number) => ({ name: "origin/main", ahead, behind });
+  it("추적 브랜치가 있는 결과만 남기고, 사라지면 지우고, 라이브 아닌 cwd는 떨군다", () => {
+    const next = nextGitUpstreams(
+      { "/w/one": up(1, 0), "/w/dead": up(0, 0), "/w/two": up(0, 3) },
+      [
+        { cwd: "/w/one", upstream: up(2, 1) },
+        { cwd: "/w/two", upstream: null },
+      ],
+      ["/w/one", "/w/two"]
+    );
+    expect(next).toEqual({ "/w/one": up(2, 1) });
   });
 });

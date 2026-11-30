@@ -449,6 +449,11 @@ main.tasks-wide { max-width: 1380px; }
 .card.offline { opacity: 0.55; }
 .machine-tag { margin-left: 6px; font-size: 11px; font-weight: normal; color: var(--muted); white-space: nowrap; }
 .machine-tag.off { opacity: 0.6; }
+.sub.place { display: flex; align-items: baseline; }
+.sub.place .place-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sync-tag { flex: none; margin-left: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sync-tag.ahead { color: var(--accent); }
+.sync-tag.behind { color: var(--warn); }
 /* 파일 탭(files.js) */
 .files-status { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
 .files-send h3, .files-history h3 { margin: 0 0 8px; font-size: 15px; }

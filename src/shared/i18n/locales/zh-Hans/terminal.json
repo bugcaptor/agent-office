@@ -64,6 +64,14 @@
       "costUnknownHint_other": "已排除 {{count}} 条未知定价用量的费用",
       "tokenPairHint": "括号内为含缓存的总 token",
       "footnote": "按公开 API 费率折算的估值"
+    },
+    "sync": {
+      "title": "相对 {{upstream}}：{{state}} · 以上次 fetch 为准",
+      "ahead_one": "领先 {{count}} 个提交",
+      "ahead_other": "领先 {{count}} 个提交",
+      "behind_one": "落后 {{count}} 个提交",
+      "behind_other": "落后 {{count}} 个提交",
+      "even": "一致"
     }
   },
   "officeAgent": {

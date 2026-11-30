@@ -307,4 +307,18 @@ describe("TerminalSummaryBar 사용량 스팬 (이슈 #44 2단계)", () => {
     expect(usage.textContent).toBe(`${formatTokens(1500)} · ${formatUsd(0.01)}`);
     expect(usage.getAttribute("title")).not.toContain("괄호");
   });
+
+  it("추적 브랜치 대비 앞섬·뒤처짐을 오른쪽에 보이고, 없으면 감춘다", () => {
+    seed({ label: { goal: "목표", cwd: "/Users/me/dev/agent-office" } });
+    expect(render(<TerminalSummaryBar />).container.querySelector(".terminal-summary-sync")).toBeNull();
+    cleanup();
+    useAppStore.setState({ gitUpstreams: { "/Users/me/dev/agent-office": { name: "origin/main", ahead: 2, behind: 1 } } });
+    const sync = render(<TerminalSummaryBar />).container.querySelector(".terminal-summary-sync")!;
+    expect(sync.textContent).toBe("↑2 ↓1");
+    expect(sync.className).toContain("behind");
+    expect(sync.getAttribute("title")).toContain("origin/main");
+    cleanup();
+    useAppStore.setState({ gitUpstreams: { "/Users/me/dev/agent-office": { name: "origin/main", ahead: 0, behind: 0 } } });
+    expect(render(<TerminalSummaryBar />).container.querySelector(".terminal-summary-sync")?.textContent).toBe("=");
+  });
 });
