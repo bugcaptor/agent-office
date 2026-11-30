@@ -16,7 +16,8 @@ pub fn shim_path() -> PathBuf {
 
 pub fn run(args: Vec<String>) -> i32 {
     let env = crate::peer::cli::PeerEnv::from_process();
-    run_with(&args, env.app_data.as_deref(), &env, &mut std::io::stdout(), &mut std::io::stderr())
+    let cwd = std::env::current_dir().unwrap_or_default();
+    run_with(&args, env.app_data.as_deref(), &cwd, &env, &mut std::io::stdout(), &mut std::io::stderr())
 }
 
 /// 이 머신에서 지금 켜진 기능.
@@ -25,6 +26,7 @@ struct Features {
     task: bool,
     file: bool,
     peer: bool,
+    memo: bool,
 }
 
 fn features(data: &Path) -> Features {
@@ -33,10 +35,10 @@ fn features(data: &Path) -> Features {
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
         .and_then(|v| v["workPanelsEnabled"].as_bool())
         .unwrap_or(false);
-    Features { task, file: crate::files::cli::instructions_wanted(data), peer: crate::peer::instructions_wanted(data) }
+    Features { task, file: crate::files::cli::instructions_wanted(data), peer: crate::peer::instructions_wanted(data), memo: crate::repo_memo::enabled(data) }
 }
 
-fn run_with(args: &[String], data: Option<&Path>, env: &crate::peer::cli::PeerEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer::cli::PeerEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help" | "help")) {
         let _ = write!(out, "{USAGE}");
         return 0;
@@ -50,19 +52,26 @@ fn run_with(args: &[String], data: Option<&Path>, env: &crate::peer::cli::PeerEn
         return 1;
     };
     let f = features(data);
-    let (task, md, file, peer, help) = (
+    let (task, md, file, peer, help, memo) = (
         crate::work_inbox_cli::shim_path(),
         crate::doc_view_cli::shim_path(),
         crate::files::cli::shim_path(),
         crate::peer::cli::shim_path(),
         shim_path(),
+        crate::repo_memo::cli::shim_path(),
     );
+    // 지금 폴더의 저장소 메모(목차는 안내문에, 수는 아래 상태에).
+    let repo = f.memo.then(|| crate::repo_memo::repo_of_dir(data, cwd)).filter(|r| r.kind != "none");
+    let repo_memo = repo.as_ref().map(|r| (r, crate::repo_memo::read(data, r)));
+    let memo_index = repo_memo.as_ref().map(|(r, m)| crate::repo_memo::format_index(r, m.as_ref()));
     let guide = crate::office_instructions::guide(&crate::office_instructions::Guide {
         task: f.task.then_some(task.as_path()),
         md: Some(md.as_path()),
         file: f.file.then_some(file.as_path()),
         peer: f.peer.then_some(peer.as_path()),
         help: Some(help.as_path()),
+        memo: f.memo.then_some(memo.as_path()),
+        memo_index: memo_index.as_deref(),
     })
     .unwrap_or_default();
     let _ = writeln!(out, "{guide}\n");
@@ -76,6 +85,17 @@ fn run_with(args: &[String], data: Option<&Path>, env: &crate::peer::cli::PeerEn
         on(f.peer),
         if f.peer { "" } else { " (other characters cannot be reached; a person turns it on in Settings › Machine link › Agent talk)" }
     );
+    let memo_state = match (&repo_memo, f.memo) {
+        (_, false) => " (a person turns it on in Settings › Machine link › Repository memo)".to_string(),
+        (None, true) => " (this folder is not in a git repository)".to_string(),
+        (Some((r, m)), true) => format!(
+            "; {}: {} entries, context memo {}",
+            r.name,
+            m.as_ref().map_or(0, |m| m.entries.len()),
+            if m.as_ref().and_then(|m| m.context.as_ref()).is_some() { "yes" } else { "none" }
+        ),
+    };
+    let _ = writeln!(out, "- repository memo: {}{memo_state}", on(f.memo));
     if !f.peer {
         return 0;
     }
@@ -96,7 +116,8 @@ mod tests {
         let env = crate::peer::cli::PeerEnv { app_data: data.map(Path::to_path_buf), agent_id: None, in_session: false };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-        let code = run_with(&args, data, &env, &mut out, &mut err);
+        let cwd = tempfile::tempdir().unwrap();
+        let code = run_with(&args, data, cwd.path(), &env, &mut out, &mut err);
         (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
     }
 
@@ -108,10 +129,12 @@ mod tests {
         assert!(out.starts_with("# Agent Office"));
         assert!(out.contains("office-md") && !out.contains("`office-task` ="), "{out}");
         assert!(out.contains("- task board: off") && out.contains("- agent talk: off"), "{out}");
+        assert!(out.contains("- repository memo: on (this folder is not in a git repository)") && out.contains("`office-memo` ="), "{out}");
 
-        std::fs::write(tmp.path().join("settings.json"), r#"{"workPanelsEnabled":true}"#).unwrap();
+        std::fs::write(tmp.path().join("settings.json"), r#"{"workPanelsEnabled":true,"repoMemoEnabled":false}"#).unwrap();
         let (_, out, _) = call(&[], Some(tmp.path()));
         assert!(out.contains("`office-task` =") && out.contains("- task board: on"), "{out}");
+        assert!(out.contains("- repository memo: off") && !out.contains("`office-memo` ="), "{out}");
     }
 
     #[test]

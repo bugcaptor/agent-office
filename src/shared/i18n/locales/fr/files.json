@@ -81,5 +81,9 @@
   "peer": {
     "title": "Conversation entre agents",
     "help": "Les sessions d'agent de cette machine peuvent utiliser office-peer pour voir l'état et le journal de conversation des personnages de cette machine et des machines liées, leur envoyer des messages et recevoir des réponses, et lancer, reprendre ou interrompre leurs sessions. Les agents peuvent engager la conversation d'eux-mêmes (avec des limites par heure et de profondeur). Désactivé, les personnages de cette machine ne sont pas joignables non plus. S'applique aux sessions lancées à partir de maintenant."
+  },
+  "repoMemo": {
+    "title": "Mémo partagé du dépôt",
+    "help": "Toutes les machines et tous les personnages qui travaillent dans le même dépôt git partagent un mémo conservé sur l'hôte (entrées : un fait chacune ; mémo de contexte : la situation actuelle et la passation). Les sessions de cette machine reçoivent la liste des titres des entrées de ce dépôt, et les agents le lisent et l'écrivent avec office-memo selon leur jugement. Le désactiver ne concerne que les sessions de cette machine. S'applique aux sessions lancées ensuite."
   }
 }

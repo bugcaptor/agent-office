@@ -18,6 +18,8 @@
 // - `task`는 렌더러에 `link-task` 이벤트로 넘기고, `inbox`·`report`는 이 머신 수신함에 파일로 쓴다(그 뒤는 로컬
 //   `office-task`와 같다).
 // - 붙은 머신마다 보드 사본을 바뀔 때(와 다시 붙을 때) 보낸다(`Down::Command` 종류 `board`).
+//
+// 저장소 메모 사본·쓰기 올리기는 `repo_memo/sync.rs`가 맡고 이 모듈의 클라이언트 루프·명령 처리기에서 부른다.
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -382,6 +384,7 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
         link.client.set_command_handler(Arc::new(move |kind, data| {
             super::files::client_command(kind, data);
             super::peer::client_command(kind, data);
+            crate::repo_memo::sync::client_command(&work.app_data, kind, data);
             if kind == CMD_BOARD {
                 work.write_board(data);
                 sync_received(&ctl.work_panels, data);
@@ -391,6 +394,7 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
     let link = Arc::downgrade(link);
     tauri::async_runtime::spawn(async move {
         let mut last: Option<(u64, Vec<String>, Instant)> = None;
+        let mut memo_tick = crate::repo_memo::sync::ClientTick::default();
         loop {
             tokio::time::sleep(TICK).await;
             let Some(link) = link.upgrade() else { break };
@@ -400,6 +404,8 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
             }
             // 끊겨 있어도 쌓는다(outbox가 파일로 남기고 다시 붙으면 보낸다).
             work.forward_inbox(&link);
+            // 저장소 메모: 붙음 표식·쌓인 쓰기 올리기·다시 붙으면 사본 키 알리기.
+            crate::repo_memo::sync::client_tick(&work.app_data, &link, &mut memo_tick);
             let Some(conn) = link.client.connection() else { continue };
             let due = match &last {
                 Some((c, _, at)) => *c != conn || at.elapsed() >= REPO_RESCAN,

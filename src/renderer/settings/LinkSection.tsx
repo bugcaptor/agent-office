@@ -12,6 +12,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { linkErrorKey, setLinkStatus, useLinkStore } from "../link/linkStore";
 import { setWebDashStatus, useWebDashStore } from "../webdash/webDashStore";
 import { setFilesStatus, useFilesStore } from "../files/filesStore";
+import { useAppStore } from "../store/appStore";
 import "../webdash/webDash.css";
 
 const MODES: LinkMode[] = ["off", "host", "client"];
@@ -87,6 +88,7 @@ export function LinkSection() {
       {status.client && <ClientPanel status={status} client={status.client} busy={busy} run={run} />}
       <FilesReceiveSection />
       <PeerTalkSection />
+      <RepoMemoSection />
       <small style={{ opacity: 0.6 }}>{t("link.version", { protocol: status.protocol, app: status.appVersion })}</small>
     </div>
   );
@@ -170,6 +172,24 @@ function PeerTalkSection() {
         </span>
       </label>
       {error && <div className="link-error" role="alert">{error}</div>}
+    </div>
+  );
+}
+
+/** 저장소 공유 메모(설정 `repoMemoEnabled`, `office-memo`). 기본 켜짐, 이 머신 세션에만 적용된다. */
+function RepoMemoSection() {
+  const { t } = useTranslation("files");
+  const enabled = useAppStore((s) => s.appSettings.repoMemoEnabled);
+  const updateAppSettings = useAppStore((s) => s.updateAppSettings);
+  return (
+    <div className="settings-item settings-item-stacked" style={{ cursor: "default", marginTop: 8, paddingTop: 8, borderTop: "1px dashed var(--border-dark)" }}>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+        <input type="checkbox" checked={enabled} onChange={(e) => updateAppSettings({ repoMemoEnabled: e.target.checked })} />
+        <span>
+          <strong>{t("repoMemo.title")}</strong>
+          <small>{t("repoMemo.help")}</small>
+        </span>
+      </label>
     </div>
   );
 }

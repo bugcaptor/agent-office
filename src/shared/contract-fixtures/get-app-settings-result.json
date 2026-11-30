@@ -65,7 +65,8 @@
     "sessionCostEnabled": true,
     "agentShortcuts": { "agent-1": "Alt+Meta+Digit1" },
     "notifyJumpShortcut": "Alt+Meta+KeyJ",
-    "workPanelsEnabled": false
+    "workPanelsEnabled": false,
+    "repoMemoEnabled": true
   },
   "firstRun": true
 }

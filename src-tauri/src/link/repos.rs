@@ -124,6 +124,52 @@ pub fn remote_name(canonical: &str) -> String {
     }
 }
 
+/// 저장소 하나를 머신과 상관없이 가리키는 이름(웹 상태판 저장소별 묶기와 저장소 메모가 같이 쓴다).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoId {
+    /// `remote`: 원격 정규형, `local`: `local:<machineId>:<최상위>`, `none`: 빈 문자열.
+    pub key: String,
+    /// `remote`: 호스트를 뗀 경로(`acme/app`), `local`: `폴더 이름 · 머신`(머신 이름이 없으면 폴더 이름).
+    pub name: String,
+    /// `remote` | `local` | `none`.
+    pub kind: &'static str,
+}
+
+impl RepoId {
+    pub fn none() -> Self {
+        Self { key: String::new(), name: String::new(), kind: "none" }
+    }
+
+    /// `repo_of`의 결과(최상위, 원격 정규형)로. 저장소가 아니면 `none`.
+    pub fn from_found(found: Option<(&str, Option<&str>)>, machine_id: &str, machine_name: &str) -> Self {
+        match found {
+            Some((_, Some(remote))) => Self { key: remote.to_string(), name: remote_name(remote), kind: "remote" },
+            Some((root, None)) => {
+                let folder = Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.to_string());
+                let name = if machine_name.is_empty() { folder } else { format!("{folder} · {machine_name}") };
+                Self { key: local_key(machine_id, root), name, kind: "local" }
+            }
+            None => Self::none(),
+        }
+    }
+
+    /// 폴더가 든 저장소(블로킹 — git을 부른다).
+    pub fn of_dir(dir: &Path, machine_id: &str, machine_name: &str) -> Self {
+        let found = repo_of(dir).map(|(root, remote)| (root.to_string_lossy().into_owned(), remote));
+        Self::from_found(found.as_ref().map(|(r, u)| (r.as_str(), u.as_deref())), machine_id, machine_name)
+    }
+}
+
+/// 원격 없는 저장소의 키: 그 머신 안에서만 같은 저장소다.
+pub fn local_key(machine_id: &str, root: &str) -> String {
+    format!("local:{machine_id}:{root}")
+}
+
+/// `local:` 키의 머신 id와 최상위 경로. 원격 키면 None.
+pub fn split_local_key(key: &str) -> Option<(&str, &str)> {
+    key.strip_prefix("local:")?.split_once(':')
+}
+
 /// 폴더가 든 저장소의 원격 주소 정규형과 저장소 최상위에서의 하위 경로(없으면 빈 문자열). 저장소가 아니거나
 /// 원격이 없으면 None(블로킹 — git을 부른다). 토의 작업 폴더를 다른 머신의 클론으로 옮길 때 쓴다.
 pub fn locate(dir: &Path) -> Option<(String, String)> {

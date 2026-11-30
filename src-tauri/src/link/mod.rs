@@ -125,7 +125,7 @@ pub struct LinkState {
 }
 
 /// 이 기계의 id. 처음 한 번 만들어 둔다(다시 페어링해도 같은 기기로 보이게).
-fn load_machine_id(dir: Option<&Path>) -> String {
+pub(crate) fn load_machine_id(dir: Option<&Path>) -> String {
     let Some(dir) = dir else { return uuid::Uuid::new_v4().to_string() };
     let path = dir.join(MACHINE_ID_FILE);
     if let Some(id) = std::fs::read_to_string(&path).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
@@ -180,6 +180,7 @@ impl LinkState {
                     files::host_event(device, kind, data);
                     if let Some(link) = this.upgrade() {
                         peer::host_event(&link, device, kind, data);
+                        crate::repo_memo::sync::host_event(&link, dir.as_deref(), device, kind, data);
                     }
                 }));
             }

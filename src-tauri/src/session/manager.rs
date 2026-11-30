@@ -135,6 +135,8 @@ pub struct SessionManager {
     /// `office-peer` shim 경로와 실행할 앱 바이너리.
     peer_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     help_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// `office-memo` shim 경로와 실행할 앱 바이너리. None이면 저장소 메모 안내를 싣지 않는다 -- 테스트 기본값이다.
+    memo_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// 업무 패널 설정(`workPanelsEnabled`) 조회. 켜졌을 때만 공통 안내문과 Codex
     /// 수신함 쓰기 허용을 싣는다. 세션을 띄울 때 고정된다.
     work_panels_enabled: Arc<dyn Fn() -> bool + Send + Sync>,
@@ -181,6 +183,7 @@ impl SessionManager {
             file_cli: None,
             peer_cli: None,
             help_cli: None,
+            memo_cli: None,
             work_panels_enabled: Arc::new(|| false),
             codex_user_config: Arc::new(|| {
                 let path = crate::agent_paths::codex_home_from_env()?.join("config.toml");
@@ -249,7 +252,8 @@ impl SessionManager {
         self.discuss_cli = Some((crate::discussion_cli::shim_path(), exe.clone()));
         self.file_cli = Some((crate::files::cli::shim_path(), exe.clone()));
         self.peer_cli = Some((crate::peer::cli::shim_path(), exe.clone()));
-        self.help_cli = Some((crate::office_help::shim_path(), exe));
+        self.help_cli = Some((crate::office_help::shim_path(), exe.clone()));
+        self.memo_cli = Some((crate::repo_memo::cli::shim_path(), exe));
         self
     }
 
@@ -323,6 +327,7 @@ impl SessionManager {
         agent_id: &str,
         personality_prompt: Option<&str>,
         task_chat: bool,
+        cwd: Option<&std::path::Path>,
     ) -> PreparedPlan {
         // 대화 세션은 관찰이 꺼진 세션처럼 준비한다 -- 훅 URL이 없으면 forwarder도 아무것도 보내지 않는다.
         let observer_url = if task_chat { None } else { (self.get_observer_url)() };
@@ -496,12 +501,32 @@ impl SessionManager {
         // 켜진 기능만 담은 안내 하나(목차 + 꼭 지킬 규칙). 문서 뷰어는 업무 패널 설정과 무관하게 늘 싣는다.
         // `office-help`는 안내가 실리는 세션이면 함께 둔다(지금 켜진 기능·머신·캐릭터를 실행 시점에 본다).
         let help_shim = if discussion { None } else { ensure(&self.help_cli, "help") };
+        // 저장소 메모: 이 머신이 켰을 때(토의·태스크 대화 세션은 빼고). 시작 폴더의 저장소 목차를 붙인다.
+        let memo_on = !discussion && !task_chat && self.app_data_dir.as_deref().is_some_and(crate::repo_memo::enabled);
+        let memo_shim = if memo_on { ensure(&self.memo_cli, "memo") } else { None };
+        let memo_index = match (&memo_shim, self.app_data_dir.as_deref(), cwd) {
+            (Some(_), Some(data), Some(dir)) => crate::repo_memo::index_block(data, dir),
+            _ => None,
+        };
+        // Codex 샌드박스가 메모를 쓰게 할 곳(정본, 연동 클라이언트면 사본·올릴 쓰기 폴더).
+        let memo_roots: Vec<std::path::PathBuf> = match (&memo_shim, self.app_data_dir.as_deref()) {
+            (Some(_), Some(data)) => {
+                let roots = vec![crate::repo_memo::host_root(data), crate::repo_memo::copy_root(data), crate::repo_memo::ops_dir(data)];
+                for root in &roots {
+                    let _ = std::fs::create_dir_all(root);
+                }
+                roots
+            }
+            _ => Vec::new(),
+        };
         let office_instructions = crate::office_instructions::guide(&crate::office_instructions::Guide {
             task: task_shim.as_deref().filter(|_| office_enabled),
             md: md_shim.as_deref().filter(|_| !discussion),
             file: file_shim.as_deref().filter(|_| file_instructions_on),
             peer: peer_shim.as_deref(),
             help: help_shim.as_deref(),
+            memo: memo_shim.as_deref(),
+            memo_index: memo_index.as_deref(),
         });
         // 덧붙일 지시문 = persona + 사무실 안내문(있는 것만, 빈 줄로). env 이름
         // `AGENT_OFFICE_PERSONA`는 래퍼 함수 호환과 IDE 페르소나 경로 때문에 유지한다.
@@ -586,6 +611,8 @@ impl SessionManager {
         ]
         .into_iter()
         .flatten()
+        // 저장소 메모(`office-memo`).
+        .chain(memo_roots.iter().map(|p| p.as_path()))
         .filter(|_| !task_chat && !discussion)
         .collect();
         if !writable_roots.is_empty() {
@@ -652,6 +679,9 @@ impl SessionManager {
         }
         // 문서 뷰어: 사람이 터미널에서 `office-md`로 쓰게
         // shim 폴더를 PATH 앞에 붙인다. 셸 rc가 PATH를 덮어쓸 수 있으므로 절대 경로도 싣는다.
+        if let Some(shim) = &memo_shim {
+            env.push(("AGENT_OFFICE_MEMO".into(), shim.to_string_lossy().into_owned()));
+        }
         if let Some(shim) = &file_shim {
             env.push(("AGENT_OFFICE_FILE".into(), shim.to_string_lossy().into_owned()));
         }
@@ -720,6 +750,7 @@ impl SessionManager {
                 &req.agent_id,
                 req.personality_prompt.as_deref(),
                 req.task_chat,
+                Some(std::path::Path::new(&req.cwd.clone().map(expand_tilde).unwrap_or_else(home_dir))),
             );
 
         // prepare_session이 파일을 만든 뒤 spawn이 Err 또는 panic으로 끝나도

@@ -88,15 +88,8 @@ impl RepoCache {
 /// - `local`: 원격 없는 git 저장소. key는 `local:<machineId>:<최상위>`, 이름은 `폴더 이름 · 머신`.
 /// - `none`: git 저장소가 아니다(key·name 빈 문자열).
 pub(crate) fn repo_json(found: Option<&FoundRepo>, machine_id: &str, machine_name: &str) -> Value {
-    match found {
-        Some((_, Some(remote))) => json!({ "key": remote, "name": crate::link::repos::remote_name(remote), "kind": "remote" }),
-        Some((root, None)) => {
-            let folder = std::path::Path::new(root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.clone());
-            let name = if machine_name.is_empty() { folder } else { format!("{folder} · {machine_name}") };
-            json!({ "key": format!("local:{machine_id}:{root}"), "name": name, "kind": "local" })
-        }
-        None => json!({ "key": "", "name": "", "kind": "none" }),
-    }
+    let id = crate::link::repos::RepoId::from_found(found.map(|(r, u)| (r.as_str(), u.as_deref())), machine_id, machine_name);
+    json!({ "key": id.key, "name": id.name, "kind": id.kind })
 }
 
 pub(crate) struct LocalView {

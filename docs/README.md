@@ -6,7 +6,7 @@
 | --- | --- |
 | [guide.md](guide.md) | 기본 사용 안내와 개발자 절(작업 규칙 정본·빌드·테스트) |
 | [work-and-cli.md](work-and-cli.md) | 업무 보드·자동 진행·예약·팀 토의·외부 CLI 제어(`ctl`) |
-| [remote-and-link.md](remote-and-link.md) | 웹 상태판·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`) |
+| [remote-and-link.md](remote-and-link.md) | 웹 상태판·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`) |
 | [macos-signing.md](macos-signing.md) | macOS 서명 원리, 인증서 관리, DMG 배포 절차 |
 | 이 파일 | 코드 지도 |
 
@@ -27,7 +27,7 @@
 
 | 영역 | 어디 |
 | --- | --- |
-| 앱 진입·서브커맨드 분기(`ctl`·`task`·`md`·`discuss`·`file`·`peer`·`help`·`--observer-forward`·`--sessiond`)·부팅 배선 | `main.rs`, `lib.rs` |
+| 앱 진입·서브커맨드 분기(`ctl`·`task`·`md`·`discuss`·`file`·`peer`·`help`·`memo`·`--observer-forward`·`--sessiond`)·부팅 배선 | `main.rs`, `lib.rs` |
 | 앱 상태·공용 실행기·HTTP 봉투·레거시 정리 | `state.rs`, `proc_runner.rs`, `httpapi.rs`, `legacy_cleanup.rs`, `i18n.rs` |
 | PTY 세션·셸 래퍼·CLI별 훅 주입(Claude·Codex·agy·pi·kilo)·데이터 루트 | `session/` (`manager.rs`가 중심, `agy_hook.rs`·`agy_trust.rs`·`pi_extension.rs`·`kilo_plugin.rs`), `agent_paths.rs` |
 | 앱 종료 후 세션 존속(Unix fd 핸드오프) | `session/handoff_v1.rs`, `sessiond/` |
@@ -85,6 +85,7 @@
 | 원격 업무 분배·저장소 클론 매칭·원격 토의 | `link/work.rs`, `link/repos.rs`, `link/discuss.rs`, 렌더러 `link/remoteWork.ts`, `link/receivedWork.ts`, `discussion/remoteDiscussion.ts`, `discussion/participants.ts` |
 | 머신 간 파일 보내기(`office-file`·`ctl file`) | `files/` (`mod.rs`, `model.rs`, `manifest.rs`, `receive.rs`, `engine.rs`, `cli.rs`), `link/files.rs`, `control/files.rs`, `ipc/commands/files.rs`, 렌더러 `files/` (`filesStore.ts`, `FilesDialog.tsx`) |
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
+| 저장소 공유 메모(`office-memo`): 저장·화면용 읽기/쓰기 함수·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |
 | gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `discussion-machines.mjs`, `files.mjs` |
 
 ### 팀 토의

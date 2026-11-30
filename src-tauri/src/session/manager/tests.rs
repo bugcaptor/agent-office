@@ -436,6 +436,36 @@
     }
 
     #[tokio::test]
+    async fn repo_memo_index_of_the_start_folder_reaches_the_session() {
+        let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
+        let manager = with_office(manager, &scratch, false);
+        let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유");
+        manager.memo_cli = Some((scratch.join("bin").join("office-memo"), PathBuf::from("/opt/ao")));
+        let manager = Arc::new(manager);
+        let repo = scratch.join("work").join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        for args in [&["init", "-q"][..], &["remote", "add", "origin", "git@github.com:acme/app.git"][..]] {
+            assert!(std::process::Command::new("git").args(args).current_dir(&repo).status().unwrap().success());
+        }
+        let change = crate::repo_memo::Change {
+            key: "github.com/acme/app".into(), name: "acme/app".into(), kind: "remote".into(), by: "Ada@mac".into(), at: String::new(),
+            op: crate::repo_memo::Op::Add { id: "m-1".into(), title: "Use pnpm".into(), summary: "npm breaks the lockfile".into(), body: "long body".into() },
+        };
+        crate::repo_memo::write(&scratch.join("app"), change).unwrap();
+        manager.create(req_with_cwd("a1", Some(repo.to_string_lossy().into_owned()))).unwrap();
+
+        let appended = env_value(&control, "AGENT_OFFICE_PERSONA").unwrap();
+        assert!(appended.contains("## Repository memo rules"), "{appended}");
+        assert!(appended.contains("## Repository memo: acme/app\n"), "{appended}");
+        assert!(appended.contains("- m-1 Use pnpm — npm breaks the lockfile"), "{appended}");
+        assert!(!appended.contains("long body"));
+        assert!(env_value(&control, "AGENT_OFFICE_MEMO").unwrap().ends_with("office-memo"));
+        let roots = env_value(&control, "AGENT_OFFICE_CODEX_WRITABLE_ROOTS").unwrap();
+        assert!(roots.contains("repo-memos") && roots.contains("repo-memo-ops"), "{roots}");
+        cleanup_observer_fixture(&control, &scratch);
+    }
+
+    #[tokio::test]
     async fn office_instructions_alone_reach_claude_and_codex_with_inbox_writable() {
         let (manager, control, recorded_wrappers, scratch) = build_observer_manager(false, vec![]);
         let manager = with_office(manager, &scratch, true);

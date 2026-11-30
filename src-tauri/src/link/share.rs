@@ -34,6 +34,7 @@ pub fn install(link: &Arc<LinkState>, ctl: Arc<ControlContext>, dash: Arc<WebDas
     let linked = super::discuss::Linked::new();
     super::work::install_client(link, work.clone(), ctl.clone());
     super::work::install_host(link, ctl.clone());
+    crate::repo_memo::sync::install_host(link, ctl.app_data_dir.clone());
     {
         let (ctl, dash) = (ctl.clone(), dash.clone());
         link.client.set_request_handler(Arc::new(move |kind, data| {

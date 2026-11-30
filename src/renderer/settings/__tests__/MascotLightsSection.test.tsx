@@ -79,6 +79,7 @@ function hydrate(
       sessionLogEnabled: true,
       runRecipesEnabled: false,
       workPanelsEnabled: false,
+      repoMemoEnabled: true,
       mascotEnabled: true,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

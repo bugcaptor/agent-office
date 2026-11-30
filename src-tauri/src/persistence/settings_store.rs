@@ -318,6 +318,11 @@ pub struct AppSettings {
     /// 좌우 업무 패널 opt-in. 수집·보존은 이 설정과 무관하다.
     #[serde(default)]
     pub work_panels_enabled: bool,
+    /// 저장소 공유 메모(`office-memo`, 세션 안내문 목차). 같은 저장소의 메모를 호스트에 모아 함께 본다.
+    /// 머신별로 끌 수 있고 기본 켜짐 — 키가 없는 기존 설정 파일도 켜짐이다. CLI는 이 키를 파일에서 직접 읽는다
+    /// (`repo_memo::enabled`).
+    #[serde(default = "default_true")]
+    pub repo_memo_enabled: bool,
     /// 데스크톱 마스코트 창(이슈 #72)을 띄울지.
     /// 활동 중인 캐릭터 1명을 앱 창과 별개의 투명·최상단 창으로 보여준다.
     /// 화면을 상시 점유하는 시스템 표면이라 opt-in — 기본 꺼짐.
@@ -404,6 +409,7 @@ impl Default for AppSettings {
             session_log_enabled: true,
             run_recipes_enabled: false,
             work_panels_enabled: false,
+            repo_memo_enabled: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -627,6 +633,7 @@ mod tests {
             session_log_enabled: true,
             run_recipes_enabled: false,
             work_panels_enabled: false,
+            repo_memo_enabled: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -917,6 +924,7 @@ mod tests {
             session_log_enabled: true,
             run_recipes_enabled: false,
             work_panels_enabled: false,
+            repo_memo_enabled: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -1176,6 +1184,21 @@ mod tests {
         let store = SettingsStore::new(file.clone());
         store.save(&AppSettings { work_panels_enabled: true, ..settings }).unwrap();
         assert!(store.load().0.work_panels_enabled);
+        let _ = fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn repo_memo_defaults_on_for_old_files_and_off_survives_save() {
+        let mut legacy = serde_json::to_value(AppSettings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("repoMemoEnabled");
+        let settings: AppSettings = serde_json::from_value(legacy).unwrap();
+        assert!(settings.repo_memo_enabled);
+        let file = scratch_file();
+        let store = SettingsStore::new(file.clone());
+        store.save(&AppSettings { repo_memo_enabled: false, ..settings }).unwrap();
+        assert!(!store.load().0.repo_memo_enabled);
+        // CLI는 같은 파일을 키 이름으로 읽는다.
+        assert!(!crate::repo_memo::enabled(file.parent().unwrap()));
         let _ = fs::remove_dir_all(file.parent().unwrap());
     }
 

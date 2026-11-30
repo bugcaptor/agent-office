@@ -53,6 +53,7 @@ const SETTINGS_ON: AppSettings = {
   sessionLogEnabled: true,
   runRecipesEnabled: false,
   workPanelsEnabled: false,
+  repoMemoEnabled: true,
   mascotEnabled: false,
   mascotLightsMode: "off",
   mascotLightsVertical: false,

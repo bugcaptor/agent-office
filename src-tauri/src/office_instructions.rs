@@ -12,18 +12,21 @@ pub struct Guide<'a> {
     pub file: Option<&'a Path>,
     pub peer: Option<&'a Path>,
     pub help: Option<&'a Path>,
+    pub memo: Option<&'a Path>,
+    /// 세션 시작 폴더의 저장소 메모 목차(`repo_memo::index_block`). `memo`가 켜졌을 때만 싣는다.
+    pub memo_index: Option<&'a str>,
 }
 
 /// 모든 에이전트 세션에 덧붙이는 사무실 안내 하나. 모델이 읽는 지시문이라 화면 문자열(i18n)이 아니다.
 /// "하고 싶은 일 → 명령" 목차와 꼭 지킬 규칙만 싣고, 옵션은 각 명령의 `--help`, 지금 켜진 기능·머신·캐릭터
 /// 상태는 `office-help`가 실행 시점에 보여 준다(세션을 띄운 뒤 바뀐 것도 거기서 보인다). 켜진 기능이 없으면 None.
 pub fn guide(g: &Guide) -> Option<String> {
-    if g.task.is_none() && g.md.is_none() && g.file.is_none() && g.peer.is_none() {
+    if g.task.is_none() && g.md.is_none() && g.file.is_none() && g.peer.is_none() && g.memo.is_none() {
         return None;
     }
     let p = |path: &Path| path.display().to_string();
     let mut out = String::from("# Agent Office\nThis session runs inside Agent Office. Run these commands by their full paths:\n\n");
-    for (name, path) in [("office-task", g.task), ("office-peer", g.peer), ("office-file", g.file), ("office-md", g.md), ("office-help", g.help)] {
+    for (name, path) in [("office-task", g.task), ("office-peer", g.peer), ("office-memo", g.memo), ("office-file", g.file), ("office-md", g.md), ("office-help", g.help)] {
         if let Some(path) = path {
             out.push_str(&format!("- `{name}` = `{}`\n", p(path)));
         }
@@ -35,6 +38,9 @@ pub fn guide(g: &Guide) -> Option<String> {
     out.push_str("\n\n## What you want → command\n");
     if g.peer.is_some() {
         out.push_str("- Have another character (on this machine or a linked one) do work now, or ask it something → `office-peer ask <character> \"<message>\"`. It works even when that character has no session or no agent CLI running: Agent Office opens its terminal, starts its CLI and gives your message as the first prompt. Write the message so it stands alone (the other agent does not see your conversation), and add `--no-wait` when the work takes longer than a quick answer.\n");
+    }
+    if g.memo.is_some() {
+        out.push_str("- Read or record what this git repository's code and history do not show (environment, conventions, pitfalls, the current situation and handoff), shared with every machine and character working in the same repository → `office-memo`.\n");
     }
     if g.task.is_some() {
         out.push_str("- Leave a follow-up for later, split work into a plan, or schedule a run → `office-task` (the shared task board).\n");
@@ -74,6 +80,19 @@ pub fn guide(g: &Guide) -> Option<String> {
 - `office-peer agents` lists every character and its state; `status`, `log`, `threads` show more. You may `ask`, `launch` and `resume` on your own judgment; use `interrupt` and `unqueue` on another character only when the user or the task asks. Hourly and depth limits apply.
 "#,
         );
+    }
+    if g.memo.is_some() {
+        out.push_str(
+            r#"
+## Repository memo rules
+- Write on your own judgment, at two moments: the user asks you to remember something, or you learn a fact the code and git history cannot tell (environment, conventions, pitfalls). One entry holds one fact: `office-memo add --title <t> --summary <one line> <body>`. If an entry already covers it, `office-memo edit <id>` instead of adding. Keep the current situation and handoff in the context memo (`office-memo context set|append`).
+"#,
+        );
+        if let Some(index) = g.memo_index.map(str::trim).filter(|i| !i.is_empty()) {
+            out.push('\n');
+            out.push_str(index);
+            out.push('\n');
+        }
     }
     if g.md.is_some() {
         out.push_str("\n## Document viewer\nWith no file named, open the Markdown document you last created or edited here, else `office-md --latest`. Tell the user in one line which document opened; if it fails, give them the printed HTML path or the error.\n");
@@ -250,7 +269,7 @@ mod tests {
         assert_eq!(guide(&Guide::default()), None);
         assert_eq!(guide(&Guide { help: Some(help), ..Guide::default() }), None, "도움말만으로는 싣지 않는다");
 
-        let all = guide(&Guide { task: Some(task), md: Some(md), file: Some(file), peer: Some(peer), help: Some(help) }).unwrap();
+        let all = guide(&Guide { task: Some(task), md: Some(md), file: Some(file), peer: Some(peer), help: Some(help), ..Guide::default() }).unwrap();
         assert!(all.starts_with("# Agent Office\n"));
         for line in ["`office-task` = `/tmp/ao/bin/office-task`", "`office-peer` = `/tmp/ao/bin/office-peer`", "`office-file` = `/tmp/ao/bin/office-file`", "`office-md` = `/tmp/ao/bin/office-md`", "`office-help` = `/tmp/ao/bin/office-help`"] {
             assert!(all.contains(line), "{line}");
@@ -270,12 +289,29 @@ mod tests {
         // 문서 뷰어만 켜진 세션: 다른 기능 이름이 나오지 않는다.
         let md_only = guide(&Guide { md: Some(md), help: Some(help), ..Guide::default() }).unwrap();
         assert!(md_only.contains("office-md <file.md>"));
-        for absent in ["office-task", "office-peer", "office-file", "Task board rules", "Agent talk rules"] {
+        for absent in ["office-task", "office-peer", "office-file", "office-memo", "Task board rules", "Agent talk rules", "Repository memo"] {
             assert!(!md_only.contains(absent), "{absent}");
         }
         // peer가 꺼지면 파일 보내기가 일 지시 통로가 아니라고만 말한다.
         let no_peer = guide(&Guide { file: Some(file), md: Some(md), ..Guide::default() }).unwrap();
         assert!(no_peer.contains("it does not give anyone work") && !no_peer.contains("office-help"));
+    }
+
+    #[test]
+    fn guide_carries_memo_command_rules_and_index() {
+        let memo = Path::new("/tmp/ao/bin/office-memo");
+        let index = "## Repository memo: acme/app\nEmpty so far; `office-memo add` records the first fact.";
+        let g = guide(&Guide { memo: Some(memo), memo_index: Some(index), ..Guide::default() }).unwrap();
+        assert!(g.contains("`office-memo` = `/tmp/ao/bin/office-memo`"));
+        assert!(g.contains("→ `office-memo`."));
+        assert!(g.contains("## Repository memo rules"));
+        assert!(g.contains("`office-memo edit <id>` instead of adding"));
+        assert!(g.ends_with(index), "{g}");
+        // 목차 없이(저장소가 아닌 폴더) 명령·규칙만.
+        let bare = guide(&Guide { memo: Some(memo), memo_index: None, ..Guide::default() }).unwrap();
+        assert!(bare.contains("Repository memo rules") && !bare.contains("## Repository memo: "));
+        // 기능이 꺼지면 목차가 있어도 싣지 않는다.
+        assert_eq!(guide(&Guide { memo_index: Some(index), ..Guide::default() }), None);
     }
 
     #[test]

@@ -82,6 +82,7 @@ mod doc_view;
 mod doc_view_cli;
 mod legacy_cleanup;
 mod office_help;
+pub mod repo_memo;
 mod office_instructions;
 
 use std::sync::{Arc, RwLock};
@@ -220,6 +221,7 @@ where
         Some("file") => files::cli::run,
         Some("peer") => peer::cli::run,
         Some("help") => office_help::run,
+        Some("memo") => repo_memo::cli::run,
         Some("ctl") => control::client::run,
         _ => return None,
     };
@@ -474,6 +476,7 @@ pub fn run() {
                     (files::cli::shim_path(), "file"),
                     (peer::cli::shim_path(), "peer"),
                     (office_help::shim_path(), "help"),
+                    (repo_memo::cli::shim_path(), "memo"),
                 ],
                 forwarder_executable_path(),
                 Duration::from_secs(5),
@@ -584,6 +587,9 @@ pub fn run() {
                     shims.push(crate::files::cli::shim_path());
                     if crate::peer::current().is_some_and(|p| p.config().enabled) {
                         shims.push(crate::peer::cli::shim_path());
+                    }
+                    if settings.read().unwrap().repo_memo_enabled {
+                        shims.push(crate::repo_memo::cli::shim_path());
                     }
                     shims
                 })
@@ -1240,6 +1246,7 @@ mod tests {
             session_log_enabled: true,
             run_recipes_enabled: false,
             work_panels_enabled: false,
+            repo_memo_enabled: true,
             mascot_enabled: false,
             mascot_lights_mode: Default::default(),
             mascot_lights_vertical: false,

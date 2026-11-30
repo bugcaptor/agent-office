@@ -81,5 +81,9 @@
   "peer": {
     "title": "Agent talk",
     "help": "Agent sessions on this machine can use office-peer to see the state and conversation log of characters on this machine and linked machines, send them messages and get replies, and launch, resume or interrupt their sessions. Agents may start a conversation on their own judgment (with hourly and depth limits). When off, characters on this machine cannot be reached either. Applies to sessions started from now on."
+  },
+  "repoMemo": {
+    "title": "Shared repository memo",
+    "help": "Every machine and character working in the same git repository shares a memo kept on the host (entries: one fact each; context memo: the current situation and handoff). Sessions on this machine get the list of that repository's entry titles, and agents read and write it with office-memo on their own judgment. Turning it off only affects sessions on this machine. Applies to newly started sessions."
   }
 }
