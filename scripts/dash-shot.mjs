@@ -574,7 +574,7 @@ await p.locator(".card", { hasText: "Ada" }).filter({ hasText: "api" }).click();
 await p.locator(".ask").waitFor();
 // 다른 머신 캐릭터: 메시지·권한 응답·세션 조작을 그 머신에 넘긴다(호스트가 원격 id로 받는다).
 assert.equal(await p.locator("#msgform").count(), 1, "붙은 머신 캐릭터에는 직접 입력이 있다");
-assert.equal(await p.locator("#taskform").count(), 0, "업무 보내기는 아직 이 머신 캐릭터만");
+assert.equal(await p.locator("#taskform").count(), 1, "업무 보내기는 그 머신 보드로 간다(scripts/dash-tasks-shot.mjs가 흐름을 본다)");
 assert.ok(await p.locator("#head .btns").count() > 0, "조작 단추가 있다");
 assert.ok(logReqs.some((r) => r.startsWith("/api/log/d-1a2b3c4d%3Ar1")), "로그는 머신:캐릭터 id로 묻는다");
 await p.screenshot({ path: `${outDir}/agent-remote.png`, fullPage: true });

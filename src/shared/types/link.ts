@@ -2,7 +2,7 @@
 //
 // 머신 연동(tailnet·LAN 안의 앱끼리 호스트-클라이언트). Rust `link::*` 미러.
 import type { RepoRef } from './repoMemo';
-import type { AutoRun, WorkAgent, WorkSchedule, WorkScheduleRule, WorkStatus } from './workPanels';
+import type { AutoRun, WorkAgent, WorkRepo, WorkSchedule, WorkScheduleRule, WorkStatus } from './workPanels';
 
 /** 끔·호스트·클라이언트 중 하나. 클라이언트는 호스트 하나에만 붙고, 호스트는 다른 호스트에 붙지 못한다. */
 export type LinkMode = "off" | "host" | "client";
@@ -191,6 +191,10 @@ export interface RemoteBoardTask {
   schedule?: WorkSchedule | null;
   scheduled: boolean;
   scheduledFrom?: string | null;
+  /** 원격 배정 저장소(앱이 정한 것). */
+  repo?: WorkRepo | null;
+  /** `repo.url`을 캐릭터 `repo`와 같은 키로 바꾼 것(저장소별 묶기). 주소를 못 읽거나 옛 앱이면 없다. */
+  repoRef?: RepoRef | null;
   sessionIds: string[];
   lastError?: string | null;
   createdAt: number;

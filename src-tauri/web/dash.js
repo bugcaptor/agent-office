@@ -33,7 +33,7 @@ const S = {
     stalled: "응답 없음", shellChip: "셸 캐릭터",
     machineLocal: (name) => name ? `이 머신 · ${name}` : "이 머신", machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 이 머신 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
-    remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작은 그 머신에 넘깁니다(업무 보내기는 아직 이 머신 캐릭터만).`,
+    remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작·업무 보내기는 그 머신에 넘깁니다(보낸 업무는 그 머신 보드에 들어갑니다).`,
     remoteOffNote: (m) => `${m}이(가) 끊겼습니다. 마지막으로 본 명단만 보이고, 다시 붙을 때까지 조작할 수 없습니다.`,
     remoteShellNote: "셸 캐릭터 화면은 그 머신의 웹 상태판에서 쓰세요.",
     askPermission: (tool) => `권한 요청 · ${tool}`, askQuestion: "질문에 답해 주세요", askPlan: "계획 승인 요청",
@@ -59,7 +59,8 @@ const S = {
       "queue-full": "대기열이 가득 찼습니다(최대 20건)", "queue-gone": "이미 보냈거나 사라진 메시지입니다", "queue-dropped-session": "세션이 바뀌어 대기열을 비웠습니다", "queue-returned-to-input": "터미널에서 ↑·Esc로 Claude가 대기 메시지를 입력창으로 되돌렸습니다. 터미널에서 Enter로 보내세요", "send-now-ask-pending": "권한 요청·질문에 먼저 답하세요", "chat-view-no-cli": "이 터미널에서 Claude·Codex가 입력을 기다리는지 알 수 없습니다", "work-send-session-changed": "세션이 바뀌었습니다",
       "restart-required": "터미널에서 CLI가 실행 중입니다. 재시작 경고를 확인하고 다시 보내세요", "work-send-busy": "이 캐릭터에 보내는 중인 업무가 있습니다", "work-send-clocked-out": "퇴근한 캐릭터입니다", "work-send-auto-run": "자동 진행 중인 캐릭터입니다", "work-send-profile-unsupported": "시작 명령이 있는 캐릭터에는 보낼 수 없습니다", "work-send-agent-missing": "담당 캐릭터를 먼저 고르세요", "work-send-blocked": "선행 작업이 모두 완료된 뒤에 보낼 수 있습니다", "work-send-plan-root": "플랜 루트는 메모 전용입니다. 아래 자동 진행으로 실행하세요", "work-send-schedule-template": "반복 예약 템플릿은 회차마다 복사해 실행합니다", "work-not-loaded": "앱이 아직 업무를 불러오지 않았습니다", "task-not-found": "업무를 찾을 수 없습니다", "unknown-agent": "알 수 없는 캐릭터입니다", "unknown-cli": "지원하지 않는 CLI입니다",
       "auto-run-root-done": "완료된 업무는 자동 진행할 수 없습니다", "auto-run-no-assignee": "루트 업무의 담당 캐릭터를 먼저 지정하세요", "auto-run-no-plan": "진행할 남은 태스크가 없습니다", "auto-run-root-busy": "루트만 남았습니다. 다시 진행하려면 상태를 할 일로 바꾸세요", "auto-run-schedule-template": "반복 예약 템플릿은 직접 자동 진행할 수 없습니다", "auto-run-runner-busy": "담당 캐릭터가 다른 자동 진행을 실행 중입니다", "auto-run-observer-off": "설정에서 에이전트 관찰을 켜야 자동 진행할 수 있습니다", "auto-run-already-running": "이미 자동 진행 중입니다", "auto-run-no-run": "진행 중인 자동 실행 기록이 없습니다", "auto-run-not-paused": "일시정지 상태가 아닙니다", "auto-run-judge-output": "판단자 응답을 읽지 못했습니다", "schedule-invalid": "예약 규칙이 올바르지 않습니다",
-      "link-not-remote": "다른 머신의 캐릭터가 아닙니다", "no-resume-session": "이어할 세션이 없습니다", "link-device-offline": "그 머신이 끊겼습니다", "link-request-timeout": "그 머신이 제때 답하지 않았습니다" },
+      "link-not-remote": "다른 머신의 캐릭터가 아닙니다", "no-resume-session": "이어할 세션이 없습니다", "link-device-offline": "그 머신이 끊겼습니다", "link-request-timeout": "그 머신이 제때 답하지 않았습니다",
+      "link-board-offline": "그 머신이 끊겨 보드를 읽기만 할 수 있습니다", "link-board-unsupported": "그 머신의 Agent Office가 옛 버전입니다. 업데이트하세요", "link-unknown-device": "연동된 머신이 아닙니다" },
   },
   en: {
     tabs: { chars: "Characters", tasks: "Tasks", files: "Files", talks: "Discussions", usage: "Usage" },
@@ -92,7 +93,7 @@ const S = {
     stalled: "No response", shellChip: "Shell",
     machineLocal: (name) => name ? `This machine · ${name}` : "This machine", machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand this machine's characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
-    remoteNote: (m) => `A character on ${m}. Messages, permission answers and session controls go to that machine (sending tasks is for this machine's characters only, for now).`,
+    remoteNote: (m) => `A character on ${m}. Messages, permission answers, session controls and tasks go to that machine (tasks you send land on that machine's board).`,
     remoteOffNote: (m) => `${m} is offline. Showing the last roster seen; controls come back when it reconnects.`,
     remoteShellNote: "Use the shell character screen on that machine's web dashboard.",
     askPermission: (tool) => `Permission request · ${tool}`, askQuestion: "Please answer", askPlan: "Plan approval",
@@ -118,7 +119,8 @@ const S = {
       "queue-full": "The queue is full (20 max)", "queue-gone": "Already sent or gone", "queue-dropped-session": "The session changed, so the queue was cleared", "queue-returned-to-input": "↑ or Esc in the terminal put the queued message back into Claude's input. Press Enter there to send it", "send-now-ask-pending": "Answer the permission request or question first", "chat-view-no-cli": "Can't tell whether Claude/Codex is waiting for input in this terminal", "work-send-session-changed": "The session changed",
       "restart-required": "A CLI is running in the terminal. Confirm the restart warning and send again", "work-send-busy": "A task is already being sent to this character", "work-send-clocked-out": "This character has clocked out", "work-send-auto-run": "This character is running an auto-run", "work-send-profile-unsupported": "Characters with a startup command can't receive tasks", "work-send-agent-missing": "Assign a character first", "work-send-blocked": "Complete prerequisites before sending", "work-send-plan-root": "Plan roots are notes only. Use Auto-run below", "work-send-schedule-template": "Recurring templates clone a new card on each run", "work-not-loaded": "The app hasn't loaded tasks yet", "task-not-found": "Task not found", "unknown-agent": "Unknown character", "unknown-cli": "Unsupported CLI",
       "auto-run-root-done": "Completed tasks can't start auto-run", "auto-run-no-assignee": "Assign a character to the root task first", "auto-run-no-plan": "No remaining tasks to run", "auto-run-root-busy": "Only the root remains. Move it back to To do to run again", "auto-run-schedule-template": "Recurring templates can't be auto-run directly", "auto-run-runner-busy": "This character is already running another plan", "auto-run-observer-off": "Enable agent observer in settings to use auto-run", "auto-run-already-running": "Auto-run is already active", "auto-run-no-run": "No auto-run record found", "auto-run-not-paused": "Auto-run is not paused", "auto-run-judge-output": "Couldn't read judge output", "schedule-invalid": "Invalid schedule rule",
-      "link-not-remote": "Not a character on another machine", "no-resume-session": "No session to resume", "link-device-offline": "That machine is offline", "link-request-timeout": "That machine did not answer in time" },
+      "link-not-remote": "Not a character on another machine", "no-resume-session": "No session to resume", "link-device-offline": "That machine is offline", "link-request-timeout": "That machine did not answer in time",
+      "link-board-offline": "That machine is offline, so its board is read-only", "link-board-unsupported": "That machine runs an older Agent Office. Update it", "link-unknown-device": "Not a linked machine" },
   },
 }[L];
 document.documentElement.lang = L;
@@ -274,7 +276,11 @@ const view = { tab: S.tabs[load("agent-office-web-dash-tab")] ? load("agent-offi
 let unauthorized = false;
 let chars = null, charsRev = null;
 let talksData = null, talkDetail = null, usageData = null;
-let tasksData = null, tasksRev = null;
+// 업무 보드 사본: 보드("" = 이 머신, 아니면 머신 연동 호스트에 붙은 머신의 기기 id) → { data, rev }.
+// 업무 탭은 고른 보드(`taskBoard`, 브라우저에 남김)를, 캐릭터 화면은 그 캐릭터 머신의 보드를 본다.
+const boards = new Map();
+const BOARD_KEY = "agent-office-web-dash-task-board";
+let taskBoard = load(BOARD_KEY) || "";
 let officeData = null, folders = [], homeDir = "";
 // 머신 연동 호스트: 붙은 머신들(`[{id, name, online, count}]`)과 이 머신 이름.
 let machines = [], hostName = "";
@@ -290,6 +296,22 @@ function toggleGroupFold(id) {
 // 묶기: 머신별(기본) | 저장소별. 목록·곁 목록·스플릿 칸 순서에 함께 쓴다.
 const GROUP_KEY = "agent-office-web-dash-group";
 let groupBy = load(GROUP_KEY) === "repo" ? "repo" : "machine";
+/** 업무 탭이 보는 보드. 고른 머신이 연동 명단에 없으면(해제·이 머신이 호스트가 아님) 이 머신. */
+function boardOf() { return taskBoard && machines.some((m) => m.id === taskBoard) ? taskBoard : ""; }
+function setTaskBoard(id) {
+  taskBoard = id || "";
+  store(BOARD_KEY, taskBoard || null);
+}
+/** 캐릭터가 속한 보드(다른 머신 캐릭터면 그 머신). */
+function boardOfChar(c) { return c && c.remote && c.machine ? c.machine.id : ""; }
+function boardData(board) { const b = boards.get(board); return b ? b.data : null; }
+/** 보드 경로 뒤 `?machine=`(이 머신이면 없음). */
+function boardQs(board, extra) {
+  const q = new URLSearchParams(extra || {});
+  if (board) q.set("machine", board);
+  const qs = q.toString();
+  return qs ? "?" + qs : "";
+}
 function setGroupBy(g) {
   if (g === groupBy) return;
   groupBy = g;
@@ -405,8 +427,8 @@ function workBox(c, compact) {
   if (!w) return null;
   const p = w.plan && w.plan.total > 0 ? w.plan : null;
   const auto = p && p.autoRun && S.workAuto[p.autoRun];
-  // 다른 머신의 업무는 그 머신 보드에 있다 — 이 상태판 업무 탭으로 가지 않는다.
-  const open = c.remote ? {} : { title: S.workOpen, role: "link", onclick: (e) => { e.stopPropagation(); openTask(w.id); } };
+  // 다른 머신 캐릭터의 업무는 대개 그 머신 보드에 있다. 호스트가 맡긴 업무(그 머신 보드 사본에서 빠진다)면 이 머신 보드에서 찾는다.
+  const open = { title: S.workOpen, role: "link", onclick: (e) => { e.stopPropagation(); openTask(w.id, boardOfChar(c), c.remote ? "" : null); } };
   return el("div", { class: "work" + (compact ? " compact" : ""), ...open },
     el("div", { class: "work-h" },
       el("span", { class: "work-tag", text: "📋 " + S.workNow }),
@@ -471,13 +493,15 @@ function openAgent(agentId) {
   store("agent-office-web-dash-tab", "chars");
   render(); refreshNow(); window.scrollTo(0, 0);
 }
-function openTask(taskId) {
+/** 업무 탭의 그 업무로. `board`를 주면 그 보드를 고르고, 거기 없으면 `fallback` 보드에서 찾는다. */
+function openTask(taskId, board, fallback) {
   drawerOpen = false;
   view.tab = "tasks";
   view.agent = null;
   view.talk = null;
   view.task = taskId || null;
-  if (window.Dash && window.Dash.tasks) window.Dash.tasks.onSelect(taskId || null);
+  if (board != null) setTaskBoard(board);
+  if (window.Dash && window.Dash.tasks) window.Dash.tasks.onSelect(taskId || null, fallback != null && fallback !== (board || "") ? fallback : null);
   store("agent-office-web-dash-tab", "tasks");
   render(); refreshNow(); window.scrollTo(0, 0);
 }
@@ -636,7 +660,7 @@ function previewSlot(c) {
 // 업무 탭: 진행 중 업무의 담당 캐릭터가 작업 중·답 대기면 같은 미리보기를 카드에 붙인다
 function taskPreviewIds() {
   const ids = new Set();
-  for (const it of (tasksData && tasksData.open) || []) {
+  for (const it of (boardData(boardOf()) || {}).open || []) {
     const c = it.status === "in_progress" && it.assigneeAgentId && charOf(it.assigneeAgentId);
     if (c && isActive(c) && !isFolded(c)) ids.add(c.agentId);
   }
@@ -835,12 +859,12 @@ function renderAgent() {
 function agentParts(c, back) {
   const msg = () => headOpen && renderMsgForm(c);
   if (c.office) return [back, renderHead(c), renderAsks(c), renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
-  // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작을 그 머신에 넘긴다(업무 보내기는 4단계). 끊긴 머신이면 보기만.
+  // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작·업무 보내기(그 머신 보드)를 그 머신에 넘긴다. 끊긴 머신이면 보기만.
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
     if (!online) return [back, renderHead(c), renderCost(c), renderLog(c.agentId)];
     if (c.shellAssist) return [back, renderHead(c), renderAsks(c), renderLog(c.agentId)];
-    return [back, renderHead(c), renderAsks(c), msg(), renderCost(c), renderLive(c), renderLog(c.agentId)];
+    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
   }
   if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), window.Dash.shell.render(c)];
   return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
@@ -1207,31 +1231,34 @@ function refreshMsg() {
 }
 
 // ── 캐릭터에게 보낸 업무 (클릭하면 업무 탭 상세로 이동) ──
-function sentOf(agentId) {
-  const open = (tasksData && tasksData.open) || [];
+// 다른 머신 캐릭터는 그 머신 보드에서 찾는다(담당 id는 받을 때 `기기id:` 원격 id로 바꿔 둔다).
+function sentOf(c) {
+  const agentId = c.agentId;
+  const open = (boardData(boardOfChar(c)) || {}).open || [];
   return open.filter((t) => t.assigneeAgentId === agentId && !t.plan && (t.status === "in_progress" || t.status === "review"))
     .sort((a, b) => (a.status === "review" ? 0 : 1) - (b.status === "review" ? 0 : 1) || (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 const doneBusy = new Set();
 function renderSent(c) {
-  const rows = sentOf(c.agentId);
+  const rows = sentOf(c);
+  const board = boardOfChar(c);
   const box = el("div", { id: "sent", "data-key": JSON.stringify([rows.map((t) => [t.id, t.status, t.title]), [...doneBusy]]) });
   if (!rows.length) return box;
   box.append(el("div", { class: "card" }, el("h3", { text: S.sentTasks, style: "font-size:14px;margin:0 0 4px" }),
-    ...rows.map((t) => el("div", { class: "row sent-row clickable", onclick: () => openTask(t.id) },
+    ...rows.map((t) => el("div", { class: "row sent-row clickable", onclick: () => openTask(t.id, board) },
       el("div", { class: "grow" }, el("div", { text: t.title || firstLine(t.body, 60) }), el("div", { class: "sub", text: fmtTime(t.updatedAt) })),
       el("span", { class: "chip " + (t.status === "review" ? "idle" : "working"), text: S.taskState[t.status] || t.status }),
-      el("button", { class: "b" + (t.status === "review" ? " primary" : ""), disabled: doneBusy.has(t.id), text: S.markDone, onclick: (e) => { e.stopPropagation(); markDone(t.id); } })))));
+      el("button", { class: "b" + (t.status === "review" ? " primary" : ""), disabled: doneBusy.has(t.id), text: S.markDone, onclick: (e) => { e.stopPropagation(); markDone(t.id, board); } })))));
   return box;
 }
-async function markDone(id) {
+async function markDone(id, board) {
   if (doneBusy.has(id)) return;
   doneBusy.add(id); refreshSent();
   try {
-    await api(`/tasks/${encodeURIComponent(id)}/done`, { method: "POST", body: {} });
+    await api(`/tasks/${encodeURIComponent(id)}/done${boardQs(board)}`, { method: "POST", body: {} });
     toast(S.markedDone);
-    if (tasksData) tasksData.open = tasksData.open.filter((t) => t.id !== id);
-    tasksRev = null;
+    const b = boards.get(board);
+    if (b) { b.data = { ...b.data, open: b.data.open.filter((t) => t.id !== id) }; b.rev = null; }
   } catch (e) { toast(e.message); }
   finally { doneBusy.delete(id); refreshSent(); setTimeout(refreshNow, 400); }
 }
@@ -1271,10 +1298,11 @@ function renderTaskActions(c) {
     if (!d.title.trim() && !d.body.trim()) { toast(errText("empty")); return; }
     d.sending = true; refreshTaskActions();
     try {
-      await api("/tasks", { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart } });
+      // 다른 머신 캐릭터면 그 머신 보드에 만들고 그 머신이 보낸다(담당 `기기id:` 원격 id는 호스트가 그 머신 id로 바꾼다).
+      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart } });
       toast(S.done);
       drafts.delete(c.agentId);
-      tasksRev = null;
+      invalidateBoard(boardOfChar(c));
       const form = document.getElementById("taskform");
       if (form) form.replaceWith(renderTaskForm(c));
       setTimeout(refreshNow, 400);
@@ -1702,17 +1730,40 @@ async function refreshChars() {
   if (key !== stalledKey) { stalledKey = key; changed = true; }
   return changed;
 }
-async function refreshTasks(allDone) {
-  const qs = allDone ? "?allDone=1" : "";
-  const d = await api("/tasks" + qs);
+// 다른 머신 보드를 못 읽는 까닭 중 화면에 띠로 보일 것(옛 앱·해제된 머신). 그 밖의 잠깐 오류는 들고 있던 사본을 둔다.
+const BOARD_FATAL = new Set(["link-board-unsupported", "link-unknown-device"]);
+/** 다른 머신 보드의 담당 id(그 머신 캐릭터 id)를 이 상태판의 원격 캐릭터 id(`기기id:캐릭터id`)로 바꾼다.
+ *  그래야 캐릭터 상태·미리보기·이름을 그대로 쓴다. 조작에 실어 보내면 호스트가 다시 그 머신 id로 바꾼다. */
+function remoteBoardIds(d, board) {
+  const ids = new Map((d.agents || []).map((a) => [a.id, a.remoteId]));
+  const pre = board + ":";
+  const fix = (it) => {
+    const a = it.assigneeAgentId;
+    return a && !a.startsWith(pre) ? { ...it, assigneeAgentId: ids.get(a) || pre + a } : it;
+  };
+  return { ...d, open: (d.open || []).map(fix), done: (d.done || []).map(fix) };
+}
+async function refreshTasks(allDone, board = boardOf()) {
+  let d;
+  try {
+    d = await api("/tasks" + boardQs(board, allDone ? { allDone: "1" } : null));
+  } catch (e) {
+    if (!board || !(BOARD_FATAL.has(e.code) || !boards.has(board))) throw e;
+    const m = machines.find((x) => x.id === board);
+    d = { open: [], done: [], doneTotal: 0, allDone: false, error: e.code || e.message, readOnly: true, online: !!(m && m.online), machine: { id: board, name: m ? m.name : board }, rev: "error:" + (e.code || e.message) };
+  }
+  if (board) d = remoteBoardIds(d, board);
+  d.board = board;
   const rev = d.rev || JSON.stringify(d);
-  if (rev !== tasksRev || !tasksData) {
-    tasksRev = rev;
-    tasksData = d;
+  const cur = boards.get(board);
+  if (!cur || cur.rev !== rev) {
+    boards.set(board, { data: d, rev, at: Date.now() });
     return true;
   }
+  cur.at = Date.now();
   return false;
 }
+function invalidateBoard(board) { const b = boards.get(board); if (b) b.rev = null; }
 let hostShown = null;
 function setHost(host, app) {
   const key = (host || "") + "|" + app;
@@ -1776,7 +1827,7 @@ async function tick() {
       const agentId = view.agent;
       keepLogs([agentId, ...(splitOn ? panes.keys() : [])]);
       const logMode = await refreshLog(agentId);
-      if (agentId !== OFFICE) await refreshTasks(false).catch(() => false);
+      if (agentId !== OFFICE) await refreshTasks(false, boardOfChar(charOf(agentId))).catch(() => false);
       if (view.agent === agentId) { updateAgentView(changed, logMode); refreshSent(); }
     } else if (view.tab === "chars" && splitOn) {
       const ids = [...panes.keys()];
@@ -1789,6 +1840,7 @@ async function tick() {
       await Promise.all(ids.map((id) => refreshLog(id, false).catch(() => "same")));
       if (view.tab === "chars" && !view.agent && !splitOn) { if (changed) render(); else refreshPreviews(); }
     } else if (view.tab === "tasks") {
+      if (groupBy === "repo" && window.Dash.memo) window.Dash.memo.tick();
       const allDone = !!(window.Dash && window.Dash.tasks && window.Dash.tasks.allDone);
       const tasksChanged = await refreshTasks(allDone);
       const ids = taskPreviewIds();
@@ -1902,14 +1954,21 @@ window.Dash = {
   leaf, cwdOf, placeOf, CLI_NAMES, WIDE, view, openAgent, openTask, render, nowMs, tildePath,
   refreshNow, setHeaderVar, boot, previewSlot,
   token: () => token,
-  // 업무 탭은 이 머신 캐릭터만 담당으로 고른다(다른 머신 업무 분배는 다음 단계).
+  // 이 머신 캐릭터(이 머신 보드의 담당 후보).
   getChars: () => chars && chars.filter((c) => !c.remote),
-  // 다른 머신 캐릭터까지(담당 이름·묶음용. 고르는 목록은 getChars).
+  // 다른 머신 캐릭터까지(담당 이름·묶음·그 머신 보드의 담당 후보).
   getAllChars: () => chars,
-  charOf,
-  getTasks: () => tasksData,
-  refreshTasksNow: async (allDone) => { tasksRev = null; await refreshTasks(allDone); },
-  invalidateTasks: () => { tasksRev = null; },
+  charOf, repoOf,
+  // 업무 탭이 고른 보드의 사본(`board`: "" 또는 기기 id, 다른 머신이면 `machine`·`online`·`readOnly`·`syncedAt`·`agents`·`error`).
+  getTasks: () => boardData(boardOf()),
+  taskBoard: boardOf, setTaskBoard,
+  // 그 보드 사본을 마지막으로 받은(바뀌지 않았어도) 시각.
+  boardFetchedAt: (b) => (boards.get(b) || {}).at || 0,
+
+  getMachines: () => machines, hostName: () => hostName,
+  groupBy: () => groupBy, setGroupBy,
+  refreshTasksNow: async (allDone) => { const b = boardOf(); invalidateBoard(b); await refreshTasks(allDone, b); },
+  invalidateTasks: () => invalidateBoard(boardOf()),
   invalidateChars: () => { charsRev = null; },
   tasks: null,
 };

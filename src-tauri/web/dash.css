@@ -294,7 +294,23 @@ main.tasks-wide { max-width: 1380px; }
   .tb-list { flex: 0 0 min(440px, 42vw); }
   .tb-detail { position: sticky; top: calc(var(--hdr, 90px) + 12px); max-height: calc(100vh - var(--hdr, 90px) - 70px); overflow: auto; padding-right: 2px; }
 }
+/* 보드 고르기(이 머신 | 다른 머신)·묶기 토글·읽기 전용 띠 */
+.tb-boards { margin-bottom: 10px; }
+.tb-boardbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tb-board-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.tb-board-seg::-webkit-scrollbar { display: none; }
+.seg button { display: inline-flex; align-items: center; gap: 5px; }
+.seg button.off { opacity: 0.6; }
+.tb-band { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.45; border: 1px solid var(--line); }
+.tb-band.ro { background: color-mix(in srgb, var(--warn) 12%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.tb-band.ro span { color: var(--muted); }
+.tb-band.old, .tb-band.bad { background: color-mix(in srgb, var(--bad) 10%, var(--panel)); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.tb-repo { font-size: 13px; padding: 7px 9px; border: 1px dashed var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.tb-pill.who { background: none; border: 1px solid var(--line); }
+.tb-group > summary.repo.none .tb-gname strong { color: var(--muted); }
+.tb-group > summary .group-memo { flex: none; }
 .tb-topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+
 .tb-topbar .grow { font-size: 13px; color: var(--muted); }
 .tb-group { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
 .tb-group > summary { display: flex; align-items: center; gap: 8px; padding: 9px 10px; cursor: pointer; list-style: none; user-select: none; }

@@ -89,6 +89,16 @@ const T = {
     scHintRecPlan: "반복 플랜 예약은 회차마다 루트와 단계를 모두 복사해 자동 진행합니다.",
     scInvalidPast: "지금보다 뒤의 시각을 고르세요.", scInvalidInterval: "간격은 5분에서 30일 사이여야 합니다.", scInvalidDays: "요일을 하나 이상 고르세요.", scInvalidTime: "시각을 입력하세요.",
     scSkipReasons: { missed: "예정 시각을 놓침", "previous-open": "지난 회차가 아직 끝나지 않음", "agent-working": "캐릭터가 작업 중", "agent-session": "터미널에 CLI가 열려 있음", blocked: "보내기 조건이 막힘", failed: "시작 실패" },
+    // 보드 고르기·저장소별 묶기
+    boardHere: "이 머신", boardPick: "업무 보드: 이 머신이나 연동된 다른 머신의 보드를 고릅니다",
+    roBand: (when) => `끊김 · 읽기 전용 · ${when}`, copyAgo: (t) => `${t} 사본`, noCopy: "받은 사본 없음",
+    agoNow: "방금", agoMin: (n) => `${n}분 전`, agoHour: (n) => `${n}시간 전`, agoDay: (n) => `${n}일 전`,
+    roHint: "다시 붙으면 조작할 수 있습니다.",
+    oldApp: (m) => `${m}의 Agent Office가 옛 버전이라 업무 보드를 볼 수 없습니다. 그 머신의 앱을 업데이트하세요.`,
+    boardFailed: (m, e) => `${m} 보드를 불러오지 못했습니다: ${e}`,
+    groupAssignee: "담당자별", groupRepo: "저장소별", groupHint: "업무를 담당자별로 묶거나 저장소별로 묶어 봅니다(캐릭터 목록의 머신별 | 저장소별과 함께 바뀝니다)",
+    repoNone: "저장소 없음", repoField: "저장소", worktree: "워크트리",
+    repoFieldHint: "다른 머신 캐릭터에게 맡길 때 그 머신의 이 저장소 클론에서 일합니다(앱 업무 패널에서 정합니다).",
   },
   en: {
     newWork: "+ New task", resumeNew: "+ Resume draft", newWorkTitle: "New task",
@@ -172,6 +182,15 @@ const T = {
     scHintRecPlan: "Recurring plans clone the root and all steps for each run.",
     scInvalidPast: "Pick a time in the future.", scInvalidInterval: "Interval must be between 5 minutes and 30 days.", scInvalidDays: "Pick at least one day.", scInvalidTime: "Enter a time.",
     scSkipReasons: { missed: "Missed scheduled time", "previous-open": "Previous run still open", "agent-working": "Character is working", "agent-session": "CLI is open in terminal", blocked: "Send blocked", failed: "Failed to start" },
+    boardHere: "This machine", boardPick: "Task board: pick this machine's board or a linked machine's",
+    roBand: (when) => `Offline · read-only · ${when}`, copyAgo: (t) => `copy from ${t}`, noCopy: "no copy received",
+    agoNow: "just now", agoMin: (n) => `${n}m ago`, agoHour: (n) => `${n}h ago`, agoDay: (n) => `${n}d ago`,
+    roHint: "Controls come back when it reconnects.",
+    oldApp: (m) => `${m} runs an older Agent Office that can't share its task board. Update the app on that machine.`,
+    boardFailed: (m, e) => `Couldn't load the board of ${m}: ${e}`,
+    groupAssignee: "By assignee", groupRepo: "By repository", groupHint: "Group tasks by assignee or by repository (switches together with the character list's By machine | By repository)",
+    repoNone: "No repository", repoField: "Repository", worktree: "worktree",
+    repoFieldHint: "When given to a character on another machine, the work happens in that machine's clone of this repository (set in the app's task panel).",
   },
 }[L];
 
@@ -194,6 +213,11 @@ const COLLAPSE_KEY = "agent-office-web-dash-task-groups";
 // ── 로컬 상태 (폴링 시 유지) ──
 let allDone = false;
 let creating = false;
+// 배지에서 연 업무가 고른 보드에 없을 때 찾아볼 보드(`{ id, board }`). 다른 머신 캐릭터가 호스트에서 받은 업무.
+let fallback = null;
+// 업무를 연 시각. 그 뒤에 받은 보드 사본으로만 "그 보드에 없다"를 판단한다(들고 있던 옛 사본에는 새 업무가 없을 수 있다).
+let selectAt = 0;
+let lastBoardKey = "";
 let createDraft = null;
 const edits = new Map(); // itemId -> partial patch
 const schedEditors = new Map(); // itemId -> { open, draft }
@@ -213,6 +237,54 @@ function setGroupCollapsed(key, isCollapsed) {
   saveCollapsed();
 }
 
+// ── 보드 (이 머신 | 다른 머신) ──
+// 다른 머신 보드는 호스트가 들고 있는 사본이다. 담당 id는 dash.js가 받을 때 `기기id:캐릭터id`로 바꿔 둔다.
+function boardId() { const d = D.getTasks(); return d ? d.board || "" : D.taskBoard(); }
+function remoteBoard() { return !!boardId(); }
+/** 끊긴 머신(사본만)이거나 못 읽는 머신 보드 — 조작 단추를 끈다. */
+function readOnly() { const d = D.getTasks(); return !!(d && d.board && (d.readOnly || d.error)); }
+/** 업무 경로 + 고른 보드(`?machine=`). */
+function bq(path) { const b = boardId(); return b ? `${path}?machine=${encodeURIComponent(b)}` : path; }
+/** 이 보드 머신의 캐릭터인가(이 머신 보드면 이 머신 캐릭터, 다른 머신 보드면 그 머신 캐릭터). */
+function isHere(c) {
+  const b = boardId();
+  return b ? !!(c && c.remote && c.machine && c.machine.id === b) : !!(c && !c.remote);
+}
+/** 이 보드의 담당 후보. 다른 머신 보드는 그 머신 캐릭터(명단에 아직 없으면 사본의 `agents`로 채운다). */
+function boardChars() {
+  const d = D.getTasks();
+  if (!d || !d.board) return D.getChars() || [];
+  const mine = (D.getAllChars() || []).filter((c) => c.remote && c.machine && c.machine.id === d.board);
+  for (const a of d.agents || []) {
+    if (!mine.some((c) => c.agentId === a.remoteId)) mine.push({ agentId: a.remoteId, name: a.name, remote: true, machine: { id: d.board, name: (d.machine || {}).name || "", online: !!d.online } });
+  }
+  return mine;
+}
+/** 읽기 전용 보드면 안의 입력·단추를 끈다(`data-ro-ok` 단추는 둔다 — 고르기·닫기 같은 보기 조작). */
+function roLock(node) {
+  if (!readOnly()) return node;
+  for (const x of node.querySelectorAll("input, select, textarea, button")) if (!x.hasAttribute("data-ro-ok")) x.disabled = true;
+  return node;
+}
+function agoText(ms) {
+  const m = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  if (m < 1) return T.agoNow;
+  if (m < 60) return T.agoMin(m);
+  if (m < 1440) return T.agoHour(Math.floor(m / 60));
+  return T.agoDay(Math.floor(m / 1440));
+}
+function switchBoard(id) {
+  if ((id || "") === boardId()) return;
+  D.setTaskBoard(id);
+  view.task = null;
+  creating = false;
+  allDone = false;
+  fallback = null;
+  D.render();
+  D.refreshNow();
+}
+function byRepo() { return D.groupBy() === "repo"; }
+
 // ── 순수 계산 (데스크톱 workpanels 로직 미러) ──
 function allItems() {
   const d = D.getTasks();
@@ -224,8 +296,18 @@ function charsMap() {
   // 다른 머신 캐릭터에게 맡긴 업무도 그 캐릭터 묶음에 보이게 넣는다(앱에서 맡긴 것).
   const m = new Map();
   for (const c of D.getAllChars() || []) m.set(c.agentId, c);
+  for (const c of boardChars()) if (!m.has(c.agentId)) m.set(c.agentId, c);
   return m;
 }
+/** 업무의 저장소: 업무에 정한 저장소(원격 배정 `repo` → 서버가 붙인 `repoRef`)가 먼저, 없으면 담당 캐릭터의 지금 저장소. */
+function itemRepo(item, cmap) {
+  if (item.repoRef && item.repoRef.key) return item.repoRef;
+  const c = item.assigneeAgentId && cmap.get(item.assigneeAgentId);
+  return (c && D.repoOf(c)) || null;
+}
+function repoKey(item, cmap) { const r = itemRepo(item, cmap); return "repo:" + (r ? r.key : ""); }
+/** 묶음 키: 담당자별이면 담당 캐릭터, 저장소별이면 `repo:<key>`. */
+function groupKeyOf(item, cmap) { return byRepo() ? repoKey(item, cmap) : assigneeKey(item, cmap); }
 function workItemTitle(item) {
   const t = (item.title || "").trim();
   if (t) return t;
@@ -314,17 +396,19 @@ function assigneeKey(item, cmap) {
   if (!item.assigneeAgentId) return "";
   return cmap.has(item.assigneeAgentId) ? item.assigneeAgentId : MISSING_ASSIGNEE;
 }
+// 담당자별: 루트와 같은 담당(또는 미배정) 단계만 루트 밑에 둔다. 저장소별: 단계는 모두 루트 밑(묶음이 갈라지지 않게).
 function planLayout(items, cmap) {
   const waitedOn = new Set(items.flatMap((i) => i.dependsOn || []));
   const roots = items.filter((i) => i.status !== "done" && i.dependsOn && i.dependsOn.length && !waitedOn.has(i.id))
     .sort((a, b) => (a.order || 0) - (b.order || 0));
   const members = new Map();
   const claimed = new Set();
+  const all = byRepo();
   for (const root of roots) {
     const plan = planItems(root, items);
     if (!plan.length) continue;
     const key = assigneeKey(root, cmap);
-    const moved = plan.filter((it) => !claimed.has(it.id) && (assigneeKey(it, cmap) === key || assigneeKey(it, cmap) === ""));
+    const moved = plan.filter((it) => !claimed.has(it.id) && (all || assigneeKey(it, cmap) === key || assigneeKey(it, cmap) === ""));
     for (const it of moved) claimed.add(it.id);
     members.set(root.id, moved);
   }
@@ -352,8 +436,9 @@ function busyRunRoot(root, items) {
 }
 function workSendDisabledReason(c, items) {
   if (!c) return "work-send-agent-missing";
-  // 다른 머신 캐릭터: 그 머신이 붙어 있어야 한다(저장소 확인은 앱이 한다).
-  if (c.remote) return c.machine && c.machine.online ? null : "link-device-offline";
+  if (readOnly()) return "link-board-offline";
+  // 이 보드 머신 밖의 캐릭터(이 머신 보드에서 앱이 맡긴 다른 머신 캐릭터): 그 머신이 붙어 있어야 한다(저장소 확인은 앱이 한다).
+  if (!isHere(c)) return c.machine && c.machine.online ? null : "link-device-offline";
   if (items.some((i) => i.autoRun && i.autoRun.state === "running" && i.assigneeAgentId === c.agentId)) return "work-send-auto-run";
   if (c.session && c.session.state === "starting") return "work-send-busy";
   if (c.clockedOut) return "work-send-clocked-out";
@@ -372,7 +457,7 @@ function startBlockedReason(root, items, cmap, observerEnabled) {
   let local = false;
   for (const step of open) {
     const c = cmap.get(step.assigneeAgentId || root.assigneeAgentId);
-    if (c && c.remote) continue;
+    if (c && !isHere(c)) continue;
     local = true;
     const prof = workSendDisabledReason(c, items);
     if (prof) return prof;
@@ -509,11 +594,13 @@ async function runTaskApi(busyKey, fn, okMsg) {
   }
 }
 
+// 새 업무 초안은 보드마다 하나(`board`) — 다른 보드로 가면 이어 쓰지 않는다(담당 후보·선행 작업이 다르다).
 function emptyCreateDraft(assigneeAgentId) {
-  return { title: "", body: "", status: "todo", assigneeAgentId: assigneeAgentId || "", agent: null, dependsOn: [], plan: false, maxFollowUps: undefined, permissionWaitMinutes: undefined };
+  return { board: boardId(), title: "", body: "", status: "todo", assigneeAgentId: assigneeAgentId || "", agent: null, dependsOn: [], plan: false, maxFollowUps: undefined, permissionWaitMinutes: undefined };
 }
+function boardDraft() { return createDraft && createDraft.board === boardId() ? createDraft : null; }
 function startCreate(assigneeAgentId) {
-  createDraft = createDraft ? { ...createDraft, ...(assigneeAgentId != null ? { assigneeAgentId } : {}) } : emptyCreateDraft(assigneeAgentId);
+  createDraft = boardDraft() ? { ...createDraft, ...(assigneeAgentId != null ? { assigneeAgentId } : {}) } : emptyCreateDraft(assigneeAgentId);
   creating = true;
   view.task = null;
   D.render();
@@ -531,7 +618,7 @@ let dragId = null;
 async function reorderCard(id, targetId, after) {
   if (!id || !targetId || id === targetId) return;
   try {
-    await runTaskApi("reorder", () => api(`/tasks/${encodeURIComponent(id)}/reorder`, { method: "POST", body: { targetId, after } }));
+    await runTaskApi("reorder", () => api(bq(`/tasks/${encodeURIComponent(id)}/reorder`), { method: "POST", body: { targetId, after } }));
     refreshListOnly();
     const curItem = view.task && itemById(view.task);
     if (curItem) { const sa = document.getElementById("tb-sendact"); if (sa) sa.replaceWith(renderSendActions(curItem)); }
@@ -544,7 +631,8 @@ function listFingerprint() {
   const cs = D.getChars() || [];
   const att = cs.map((c) => [c.agentId, phaseOf(c)[0], c.clockedOut, c.cli, c.atPrompt]);
   const dirtyIds = [...edits.keys()].filter((id) => { const it = itemById(id); return it && hasDraftChanges(it, edits.get(id)); });
-  return JSON.stringify([td && td.rev, td && td.allDone, att, view.task, creating, !!createDraft, [...collapsed], [...doneGroupOpen], dirtyIds]);
+  const repos = byRepo() ? (D.getAllChars() || []).map((c) => [c.agentId, (D.repoOf(c) || {}).key]) : null;
+  return JSON.stringify([td && td.board, td && td.rev, td && td.allDone, readOnly(), D.groupBy(), repos, att, view.task, creating, !!boardDraft(), [...collapsed], [...doneGroupOpen], dirtyIds]);
 }
 
 function renderBoardList() {
@@ -552,32 +640,52 @@ function renderBoardList() {
   const chars = D.getChars();
   const wrap = el("div", { class: "tb-list", id: "tb-list" });
   if (!td || !chars) { wrap.append(el("div", { class: "empty", text: "…" })); return wrap; }
+  // 못 읽는 머신 보드(옛 앱 등)는 띠(`renderBoardBar`)만 보인다.
+  if (td.error) return wrap;
 
   const items = allItems();
   const cmap = charsMap();
   const plans = planLayout(items, cmap);
   const observerEnabled = td.observerEnabled !== false;
+  const ro = readOnly();
+  const repoMode = byRepo();
+  const here = boardChars();
 
   const topbar = el("div", { class: "tb-topbar" },
-    el("button", { class: "b primary", type: "button", text: createDraft && !creating ? T.resumeNew : T.newWork, onclick: () => startCreate() }),
+    el("button", { class: "b primary", type: "button", disabled: ro, text: boardDraft() && !creating ? T.resumeNew : T.newWork, onclick: () => startCreate() }),
     el("span", { class: "grow", text: `${(td.open || []).length} / ${items.length}` }));
   wrap.append(topbar);
 
-  if (!items.length && !chars.length) {
+  if (!items.length && !here.length) {
     wrap.append(el("div", { class: "empty", text: T.emptyBoard }));
     return wrap;
   }
 
-  // 캐릭터(오피스 순서) → 미배정 → 삭제된 캐릭터
-  const remoteKeys = [...cmap.values()].filter((c) => c.remote && items.some((it) => it.assigneeAgentId === c.agentId)).map((c) => c.agentId);
-  const keys = [...chars.map((c) => c.agentId), ...remoteKeys, "", MISSING_ASSIGNEE];
-  const groups = keys.map((key) => ({
-    key,
-    char: cmap.get(key) || null,
-    name: key === "" ? T.unassigned : key === MISSING_ASSIGNEE ? T.missingAgent
-      : cmap.get(key).remote ? `${cmap.get(key).name} · ${(cmap.get(key).machine || {}).name || ""}` : cmap.get(key).name,
-    items: items.filter((it) => assigneeKey(it, cmap) === key && !plans.claimed.has(it.id)),
-  })).filter((g) => g.items.length > 0 || g.char);
+  const nameOf = (c) => (isHere(c) ? c.name : `${c.name} · ${(c.machine || {}).name || ""}`);
+  let groups;
+  if (repoMode) {
+    // 저장소별: 원격 저장소(이름순) → 원격 없는 로컬 저장소 → 저장소 없음. 업무가 있는 저장소만.
+    const RANK = { remote: 0, local: 1, none: 2 };
+    const map = new Map();
+    for (const it of items) {
+      if (plans.claimed.has(it.id)) continue;
+      const r = itemRepo(it, cmap);
+      const key = "repo:" + (r ? r.key : "");
+      if (!map.has(key)) map.set(key, { key, repo: r, char: null, name: r ? r.name : T.repoNone, kind: r ? r.kind : "none", items: [] });
+      map.get(key).items.push(it);
+    }
+    groups = [...map.values()].sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  } else {
+    // 캐릭터(오피스 순서) → (이 보드 머신 밖 담당) → 미배정 → 삭제된 캐릭터
+    const remoteKeys = [...cmap.values()].filter((c) => !isHere(c) && items.some((it) => it.assigneeAgentId === c.agentId)).map((c) => c.agentId);
+    const keys = [...here.map((c) => c.agentId), ...remoteKeys, "", MISSING_ASSIGNEE];
+    groups = keys.map((key) => ({
+      key,
+      char: cmap.get(key) || null,
+      name: key === "" ? T.unassigned : key === MISSING_ASSIGNEE ? T.missingAgent : nameOf(cmap.get(key)),
+      items: items.filter((it) => assigneeKey(it, cmap) === key && !plans.claimed.has(it.id)),
+    })).filter((g) => g.items.length > 0 || g.char);
+  }
 
   const renderCard = (item, role) => {
     const patch = edits.get(item.id);
@@ -611,6 +719,10 @@ function renderBoardList() {
     if (plan && !item.plan) badges.append(el("span", { class: "tb-pill", title: T.rootRunsHint, text: T.rootRuns }));
     if (plan) badges.append(el("span", { class: "tb-pill", text: `${plan.done}/${plan.total}` }));
     if (role && role.member && role.member.unassigned) badges.append(el("span", { class: "tb-pill", text: T.unassigned }));
+    if (repoMode) {
+      const who = item.assigneeAgentId ? cmap.get(item.assigneeAgentId) : null;
+      badges.append(el("span", { class: "tb-pill who", text: "👤 " + (!item.assigneeAgentId ? T.unassigned : who ? nameOf(who) : T.missingAgent) }));
+    }
     if (!plan && waitingOn.length) badges.append(el("span", { class: "tb-pill warn", text: T.blockedBy(waitingOn.map(workItemTitle).join(", ")) }));
     if (!plan && !(role && role.member) && deps > 0 && item.status !== "done") badges.append(el("span", { class: "tb-pill", text: T.dependents(deps) }));
     if (item.lastError) badges.append(el("span", { class: "tb-pill bad", text: "!" }));
@@ -621,22 +733,22 @@ function renderBoardList() {
 
     const head = el("div", { class: "tb-card-head" });
     if (plan) {
-      head.append(el("button", { class: "tb-plan-toggle", type: "button", disabled: !plan.toggle, "aria-expanded": String(plan.expanded), "aria-label": T.planToggle, text: plan.expanded ? "▾" : "▸", onclick: (e) => { e.stopPropagation(); plan.toggle && plan.toggle(); } }));
+      head.append(el("button", { class: "tb-plan-toggle", type: "button", "data-ro-ok": "", disabled: !plan.toggle, "aria-expanded": String(plan.expanded), "aria-label": T.planToggle, text: plan.expanded ? "▾" : "▸", onclick: (e) => { e.stopPropagation(); plan.toggle && plan.toggle(); } }));
     }
     head.append(btn);
     if (startable) {
       const busy = blocked === "auto-run-runner-busy" ? busyRunRoot(item, items) : null;
       const hint = blocked ? (errText(blocked) + (busy ? ` (${workItemTitle(busy)})` : "")) : T.arStart;
-      head.append(el("button", { class: "tb-plan-start", type: "button", disabled: !!blocked || busyOps.has(item.id), title: hint, "aria-label": T.arStart, text: "▶", onclick: async (e) => {
+      head.append(el("button", { class: "tb-plan-start", type: "button", disabled: ro || !!blocked || busyOps.has(item.id), title: ro ? errText("link-board-offline") : hint, "aria-label": T.arStart, text: "▶", onclick: async (e) => {
         e.stopPropagation();
-        try { await runTaskApi(item.id, () => api(`/tasks/${encodeURIComponent(item.id)}/autorun`, { method: "POST", body: { action: "start", usageGuard: true } }), S.done); } catch (_) {}
+        try { await runTaskApi(item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/autorun`), { method: "POST", body: { action: "start", usageGuard: true } }), S.done); } catch (_) {}
       } }));
     }
 
     const card = el("article", {
       class: `tb-card status-${item.status}${plan ? " is-plan" : ""}${waitingHuman ? " waiting" : ""}${view.task === item.id ? " selected" : ""}`,
       "data-id": item.id,
-      draggable: "true",
+      draggable: ro ? "false" : "true",
       ondragstart: (e) => { dragId = item.id; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", item.id); } catch (_) {} },
       ondragend: () => { dragId = null; card.classList.remove("drag-before", "drag-after"); },
       ondragover: (e) => {
@@ -679,7 +791,7 @@ function renderBoardList() {
     return el("div", { class: "tb-plan" },
       renderCard(root, { plan: { done: steps.filter((s) => s.status === "done").length, total: steps.length, expanded, toggle } }),
       expanded && members.length > 0 && el("div", { class: "tb-plan-members" },
-        ...members.map((m) => renderCard(m, { member: { unassigned: assigneeKey(m, cmap) !== groupKey } }))));
+        ...members.map((m) => renderCard(m, { member: { unassigned: !repoMode && assigneeKey(m, cmap) !== groupKey } }))));
   };
 
   for (const g of groups) {
@@ -689,12 +801,20 @@ function renderBoardList() {
     const remaining = open.length + open.reduce((sum, it) => sum + ((plans.members.get(it.id) || []).filter((m) => m.status !== "done").length), 0);
     const proj = g.char ? leaf(cwdOf(g.char)) : "";
     const isOpen = !collapsed.has(g.key);
+    // 저장소 묶음 머리: 담당자 이름들(묶음 안 업무와 플랜 단계)과 저장소 메모 단추(memo.js `groupButton`).
+    const whoNames = repoMode ? [...new Set([...g.items, ...g.items.flatMap((it) => plans.members.get(it.id) || [])]
+      .map((it) => it.assigneeAgentId && cmap.get(it.assigneeAgentId)).filter(Boolean).map(nameOf))] : [];
+    const memoBtn = repoMode && g.repo && D.memo ? D.memo.groupButton(g.repo) : null;
+    if (memoBtn) { memoBtn.setAttribute("data-ro-ok", ""); memoBtn.addEventListener("click", (e) => e.preventDefault()); }
 
-    const summary = el("summary", null,
+    const summary = el("summary", { class: repoMode ? "repo " + g.kind : null },
       g.char && avatar(g.char),
-      el("span", { class: "tb-gname" }, el("strong", { text: g.name }), proj && el("small", { text: proj, title: cwdOf(g.char) })),
+      el("span", { class: "tb-gname" }, el("strong", { text: g.name, title: g.repo ? g.repo.key : g.name }),
+        proj && el("small", { text: proj, title: cwdOf(g.char) }),
+        whoNames.length > 0 && el("small", { text: whoNames.join(", "), title: whoNames.join(", ") })),
       el("span", { class: "tb-count" + (remaining ? "" : " zero"), text: String(remaining) }),
-      g.char && !g.char.remote && el("button", { class: "tb-add", type: "button", title: `${g.name} · ${T.newWork}`, text: "+", onclick: (e) => { e.preventDefault(); e.stopPropagation(); startCreate(g.key); } }));
+      memoBtn,
+      g.char && isHere(g.char) && !ro && el("button", { class: "tb-add", type: "button", title: `${g.name} · ${T.newWork}`, text: "+", onclick: (e) => { e.preventDefault(); e.stopPropagation(); startCreate(g.key); } }));
 
     const body = el("div", { class: "tb-group-body" });
     if (!open.length && !done.length) body.append(el("div", { class: "tb-group-empty", text: T.emptyGroup }));
@@ -706,7 +826,8 @@ function renderBoardList() {
         ...done.map((it) => renderCard(it))));
     }
 
-    wrap.append(el("details", { class: "tb-group", open: isOpen, ontoggle: (e) => setGroupCollapsed(g.key, !e.currentTarget.open) }, summary, body));
+    wrap.append(el("details", { class: "tb-group" + (repoMode ? " by-repo" : ""), "data-group": g.key, open: isOpen,
+ ontoggle: (e) => setGroupCollapsed(g.key, !e.currentTarget.open) }, summary, body));
   }
 
   const hiddenDone = (td.doneTotal || 0) - (td.done || []).length;
@@ -734,7 +855,7 @@ function refreshListOnly() {
 function renderEditorForm(opts) {
   const { itemId, value, creating: isNew, dirty, onChange, onSave, onDiscard } = opts;
   const items = allItems();
-  const chars = D.getChars() || [];
+  const chars = boardChars();
   const cmap = charsMap();
   const dependsOn = value.dependsOn || [];
   const candidates = dependencyCandidates(itemId, dependsOn, items);
@@ -770,6 +891,15 @@ function renderEditorForm(opts) {
   form.append(el("div", { class: "tb-grid2" },
     el("div", null, el("label", { class: "f", text: T.assignee }), assigneeSel),
     el("div", null, el("label", { class: "f", text: T.statusLabel }), statusSel)));
+
+  // 저장소(원격 배정용, 앱 업무 패널에서 정한 것): 이 머신 보드에서만 보인다(다른 머신 보드 업무는 그 머신에서 돈다).
+  if (!remoteBoard() && value.repo && value.repo.url) {
+    const r = value.repo;
+    const parts = [(value.repoRef && value.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean);
+    form.append(el("label", { class: "f", text: T.repoField }),
+      el("div", { class: "tb-repo", title: r.url, text: parts.join(" · ") }),
+      el("div", { class: "tb-hint", text: T.repoFieldHint }));
+  }
 
   // CLI / 모델 / 추론 강도
   const cliSel = el("select", { onchange: (e) => {
@@ -855,11 +985,11 @@ function renderEditorForm(opts) {
   const saveBtn = el("button", { class: "b primary", type: "submit", id: "tb-save-btn", disabled: !canSave, text: isNew ? T.add : T.save });
   const discardBtn = el("button", { class: "b", type: "button", id: "tb-discard-btn", style: dirty ? "" : "visibility:hidden", text: isNew ? T.discard : T.revert, onclick: onDiscard });
   form.append(el("div", { class: "btns" }, discardBtn, el("span", { class: "tb-spacer" }), saveBtn));
-  return form;
+  return roLock(form);
 }
 
 function updateSaveBar(itemId, value, dirty) {
-  const canSave = !busyOps.has(itemId || "create") && dirty && hasWorkContent(value) && validWorkLimits(value);
+  const canSave = !readOnly() && !busyOps.has(itemId || "create") && dirty && hasWorkContent(value) && validWorkLimits(value);
   const sb = document.getElementById("tb-save-btn");
   if (sb) sb.disabled = !canSave;
   const db = document.getElementById("tb-discard-btn");
@@ -901,7 +1031,7 @@ function renderAutoRunSection(root) {
   const guardVal = run ? run.usageGuard !== false : (usageGuardPicks.has(root.id) ? usageGuardPicks.get(root.id) : true);
   const isBusy = busyOps.has("ar:" + root.id);
 
-  box.dataset.key = JSON.stringify([run, done, steps.length, blocked, busyRoot && busyRoot.id, guardVal, isBusy, td.sessionCostEnabled]);
+  box.dataset.key = JSON.stringify([run, done, steps.length, blocked, busyRoot && busyRoot.id, guardVal, isBusy, td.sessionCostEnabled, readOnly()]);
   box.append(el("h3", { text: T.arTitle }));
 
   if (!run) {
@@ -934,7 +1064,7 @@ function renderAutoRunSection(root) {
       const on = e.target.checked;
       usageGuardPicks.set(root.id, on);
       if (run && run.state !== "finished") {
-        try { await runTaskApi("ar:" + root.id, () => api(`/tasks/${encodeURIComponent(root.id)}/autorun`, { method: "POST", body: { action: "usage-guard", usageGuard: on } })); } catch (_) {}
+        try { await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action: "usage-guard", usageGuard: on } })); } catch (_) {}
       }
     } }),
     T.arUsageGuard));
@@ -943,7 +1073,7 @@ function renderAutoRunSection(root) {
   const btns = el("div", { class: "btns" });
   const arPost = (action, extra) => async () => {
     try {
-      await runTaskApi("ar:" + root.id, () => api(`/tasks/${encodeURIComponent(root.id)}/autorun`, { method: "POST", body: { action, ...(extra || {}) } }), S.done);
+      await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action, ...(extra || {}) } }), S.done);
       refreshListOnly();
       const fresh = itemById(root.id);
       if (fresh) { const cur = document.getElementById("tb-autorun"); if (cur) cur.replaceWith(renderAutoRunSection(fresh)); }
@@ -967,7 +1097,7 @@ function renderAutoRunSection(root) {
   if (blocked) {
     const h = el("div", { class: "tb-hint err" }, errText(blocked));
     if (busyRoot) {
-      h.append(" ", el("button", { class: "b", type: "button", style: "padding:2px 8px;font-size:12px", text: T.arOpenBusy(workItemTitle(busyRoot)), onclick: () => selectTask(busyRoot.id) }));
+      h.append(" ", el("button", { class: "b", type: "button", "data-ro-ok": "", style: "padding:2px 8px;font-size:12px", text: T.arOpenBusy(workItemTitle(busyRoot)), onclick: () => selectTask(busyRoot.id) }));
     }
     box.append(h);
   }
@@ -991,7 +1121,7 @@ function renderAutoRunSection(root) {
     box.append(el("details", { class: "tb-fold", open: logOpen.has(root.id), ontoggle: (e) => { if (e.currentTarget.open) logOpen.add(root.id); else logOpen.delete(root.id); } },
       el("summary", { text: T.arLog(run.log.length) }), ol));
   }
-  return box;
+  return roLock(box);
 }
 
 // ── 예약 섹션 ──
@@ -1012,7 +1142,7 @@ function renderScheduleSection(item) {
   const canEnable = !!(sc && !sc.enabled && validScheduleRule(sc.rule, now) && item.status !== "done");
   const isBusy = busyOps.has("sc:" + item.id);
 
-  box.dataset.key = JSON.stringify([sc, item.status, ed.open, isBusy]);
+  box.dataset.key = JSON.stringify([sc, item.status, ed.open, isBusy, readOnly()]);
   box.append(el("h3", { text: T.scTitle }));
 
   if (!sc && !ed.open) box.append(el("div", { class: "tb-hint", text: T.scNone }));
@@ -1039,7 +1169,7 @@ function renderScheduleSection(item) {
 
   const scPost = (body, msg) => async () => {
     try {
-      await runTaskApi("sc:" + item.id, () => api(`/tasks/${encodeURIComponent(item.id)}/schedule`, { method: "POST", body }), msg || S.saved);
+      await runTaskApi("sc:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/schedule`), { method: "POST", body }), msg || S.saved);
       schedEditors.delete(item.id);
       refreshListOnly();
       const fresh = itemById(item.id);
@@ -1115,15 +1245,15 @@ function renderScheduleSection(item) {
     if (canEnable) btns.append(el("button", { class: "b primary", type: "button", disabled: isBusy, text: T.scTurnOn, onclick: scPost({ action: "enable" }) }));
     box.append(btns);
   }
-  return box;
+  return roLock(box);
 }
 
 // ── 보내기·완료·삭제·순서변경 하단 액션 줄 ──
 function siblingsForReorder(item) {
   const items = allItems();
   const cmap = charsMap();
-  const gk = assigneeKey(item, cmap);
-  return items.filter((i) => i.status === item.status && assigneeKey(i, cmap) === gk)
+  const gk = groupKeyOf(item, cmap);
+  return items.filter((i) => i.status === item.status && groupKeyOf(i, cmap) === gk)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 }
 
@@ -1144,13 +1274,13 @@ function renderSendActions(item) {
   const prevSib = idx > 0 ? sibs[idx - 1] : null;
   const nextSib = idx >= 0 && idx < sibs.length - 1 ? sibs[idx + 1] : null;
 
-  const box = el("div", { id: "tb-sendact", "data-key": JSON.stringify([item.status, dirty, blocked, restart, what, sending, canSend, prevSib && prevSib.id, nextSib && nextSib.id]) });
+  const box = el("div", { id: "tb-sendact", "data-key": JSON.stringify([item.status, dirty, blocked, restart, what, sending, canSend, prevSib && prevSib.id, nextSib && nextSib.id, readOnly()]) });
 
   const doSend = async () => {
     if (!canSend) return;
     try {
       if (dirty) await saveEdit(item.id);
-      await runTaskApi("send:" + item.id, () => api(`/tasks/${encodeURIComponent(item.id)}/send`, { method: "POST", body: { restart } }), S.done);
+      await runTaskApi("send:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/send`), { method: "POST", body: { restart } }), S.done);
       needRestart.delete(item.id);
     } catch (e) {
       if (e && e.code === "restart-required") {
@@ -1166,7 +1296,7 @@ function renderSendActions(item) {
   const row = el("div", { class: "tb-actions" },
     confirmBtn(T.deleteBtn, async () => {
       try {
-        await runTaskApi("del:" + item.id, () => api(`/tasks/${encodeURIComponent(item.id)}/delete`, { method: "POST", body: {} }), S.deleted);
+        await runTaskApi("del:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/delete`), { method: "POST", body: {} }), S.deleted);
         edits.delete(item.id);
         schedEditors.delete(item.id);
         if (view.task === item.id) view.task = null;
@@ -1178,7 +1308,7 @@ function renderSendActions(item) {
     el("span", { class: "tb-spacer" }),
     item.status !== "done" && el("button", { class: "b", type: "button", disabled: sending, text: T.markDone, onclick: async () => {
       try {
-        await runTaskApi("done:" + item.id, () => api(`/tasks/${encodeURIComponent(item.id)}/done`, { method: "POST", body: {} }), S.markedDone);
+        await runTaskApi("done:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/done`), { method: "POST", body: {} }), S.markedDone);
         const p = edits.get(item.id);
         if (p) { delete p.status; if (!Object.keys(p).length) edits.delete(item.id); }
         refreshListOnly();
@@ -1192,7 +1322,7 @@ function renderSendActions(item) {
 
   box.append(row);
   if (blocked) box.append(el("div", { class: "tb-hint err", text: errText(blocked) }));
-  return box;
+  return roLock(box);
 }
 
 // ── 편집 저장 ──
@@ -1208,7 +1338,7 @@ async function saveEdit(itemId) {
     else if (k === "maxFollowUps" || k === "permissionWaitMinutes") patch[k] = v == null || v === "" ? null : v;
     else patch[k] = v;
   }
-  await runTaskApi("edit:" + itemId, () => api(`/tasks/${encodeURIComponent(itemId)}/edit`, { method: "POST", body: patch }), S.saved);
+  await runTaskApi("edit:" + itemId, () => api(bq(`/tasks/${encodeURIComponent(itemId)}/edit`), { method: "POST", body: patch }), S.saved);
   edits.delete(itemId);
   needRestart.delete(itemId);
 }
@@ -1241,7 +1371,7 @@ function renderCreatePanel() {
   if (!WIDE.matches) {
     panel.append(el("button", { class: "back", type: "button", text: S.back, onclick: () => { creating = false; D.render(); } }));
   }
-  const d = createDraft || (createDraft = emptyCreateDraft());
+  const d = boardDraft() || (createDraft = emptyCreateDraft());
   const dirty = hasWorkContent(d) || !!d.assigneeAgentId || !!d.agent || (d.dependsOn && d.dependsOn.length > 0) || !!d.plan || d.status !== "todo";
   const card = el("div", { class: "card" },
     el("div", { class: "tb-panel-head" },
@@ -1270,7 +1400,7 @@ function renderCreatePanel() {
           send: false,
         };
         try {
-          const res = await runTaskApi("create", () => api("/tasks", { method: "POST", body }), S.saved);
+          const res = await runTaskApi("create", () => api(bq("/tasks"), { method: "POST", body }), S.saved);
           createDraft = null;
           creating = false;
           view.task = (res && res.itemId) || null;
@@ -1348,6 +1478,42 @@ function renderDetailPanel(item) {
   return panel;
 }
 
+// ── 보드 고르기 · 묶기 · 읽기 전용 띠 (업무 탭 맨 위) ──
+// 보드 고르기는 머신 연동 호스트일 때만(`이 머신 | 머신 A | …`, 끊긴 머신은 흐림). 묶기(`담당자별 | 저장소별`)는
+// 캐릭터 목록의 `머신별 | 저장소별`과 같은 값이다. 다른 머신 보드가 끊겼으면 읽기 전용 띠, 옛 앱이면 업데이트 안내.
+function renderBoardBar(picker) {
+  const td = D.getTasks();
+  const machines = D.getMachines() || [];
+  const cur = boardId();
+  const synced = td && td.board ? td.syncedAt : null;
+  const box = el("div", { class: "tb-boards", id: "tb-boards" });
+  box.dataset.key = JSON.stringify([picker, cur, machines.map((m) => [m.id, m.name, m.online]), D.groupBy(), td && td.board, td && td.error, readOnly(), synced && agoText(synced)]);
+  const bar = el("div", { class: "tb-boardbar" });
+  if (picker && machines.length) {
+    const seg = (id, label, online) => el("button", { type: "button", "data-ro-ok": "", class: online ? null : "off", "aria-pressed": String(cur === id), onclick: () => switchBoard(id) },
+      id && el("span", { class: "machine-dot" + (online ? " on" : "") }), label);
+    bar.append(el("div", { class: "seg tb-board-seg", role: "group", title: T.boardPick, "aria-label": T.boardPick },
+      seg("", T.boardHere, true), ...machines.map((m) => seg(m.id, m.name, m.online))));
+  }
+  if (picker) {
+    const g = (k, label) => el("button", { type: "button", "data-ro-ok": "", "aria-pressed": String(D.groupBy() === k), onclick: () => D.setGroupBy(k) }, label);
+    bar.append(el("span", { class: "tb-spacer" }),
+      el("div", { class: "seg", role: "group", title: T.groupHint, "aria-label": T.groupHint }, g("machine", T.groupAssignee), g("repo", T.groupRepo)));
+  }
+  if (bar.childNodes.length) box.append(bar);
+  if (td && td.board) {
+    const name = (td.machine && td.machine.name) || "";
+    if (td.error) {
+      box.append(el("div", { class: "tb-band " + (td.error === "link-board-unsupported" ? "old" : "bad"), role: "status",
+        text: td.error === "link-board-unsupported" ? T.oldApp(name) : T.boardFailed(name, errText(td.error)) }));
+    } else if (td.readOnly) {
+      box.append(el("div", { class: "tb-band ro", role: "status" },
+        el("strong", { text: "💻 " + name + " · " + T.roBand(synced ? T.copyAgo(agoText(synced)) : T.noCopy) }), " ", el("span", { text: T.roHint })));
+    }
+  }
+  return box;
+}
+
 function renderTasks(main) {
   const td = D.getTasks();
   const chars = D.getChars();
@@ -1355,13 +1521,29 @@ function renderTasks(main) {
     main.replaceChildren(el("div", { class: "empty", text: "…" }));
     return;
   }
-  const selected = view.task ? itemById(view.task) : null;
+  lastBoardKey = boardKey();
+  let selected = view.task ? itemById(view.task) : null;
+  if (view.task && !selected && (D.boardFetchedAt(boardId()) || 0) < selectAt) {
+    main.replaceChildren(el("div", { class: "empty", text: "…" }));
+    return;
+  }
+  // 배지에서 연 업무가 이 보드에 없으면(다른 머신 캐릭터가 호스트에서 받은 업무) 다른 보드에서 찾는다.
+  if (view.task && !selected && fallback && fallback.id === view.task && !td.error) {
+    const next = fallback.board;
+    fallback = null;
+    D.setTaskBoard(next);
+    main.replaceChildren(el("div", { class: "empty", text: "…" }));
+    D.refreshNow();
+    return;
+  }
   if (view.task && !selected) view.task = null;
+  if (selected) fallback = null;
+  selectAt = 0;
 
   if (!WIDE.matches) {
-    if (creating) { main.replaceChildren(renderCreatePanel()); return; }
-    if (selected) { main.replaceChildren(renderDetailPanel(selected)); return; }
-    main.replaceChildren(renderBoardList());
+    if (creating) { main.replaceChildren(renderBoardBar(false), renderCreatePanel()); return; }
+    if (selected) { main.replaceChildren(renderBoardBar(false), renderDetailPanel(selected)); return; }
+    main.replaceChildren(renderBoardBar(true), renderBoardList());
     lastListKey = listFingerprint();
     return;
   }
@@ -1374,14 +1556,19 @@ function renderTasks(main) {
       ? renderDetailPanel(selected)
       : el("div", { class: "tb-detail", id: "tb-detail", "data-mode": "empty" },
           el("div", { class: "card tb-empty-detail", text: T.pickHint }));
-  main.replaceChildren(el("div", { class: "tb-layout" }, list, detail));
+  main.replaceChildren(renderBoardBar(true), el("div", { class: "tb-layout" }, list, detail));
 }
+/** 보드·읽기 전용·묶기가 바뀌면 탭 전체를 다시 그린다(입력 칸·단추가 함께 잠기거나 풀린다). */
+function boardKey() { const td = D.getTasks(); return JSON.stringify([boardId(), !!td, td && td.error, readOnly(), D.groupBy()]); }
 
 function onTick(stateChanged, tasksChanged) {
-  if (!stateChanged && !tasksChanged) return;
+  if (boardKey() !== lastBoardKey) { D.render(); return; }
+  const bar = document.getElementById("tb-boards");
+  if (bar) { const next = renderBoardBar(bar.dataset.key ? JSON.parse(bar.dataset.key)[0] : true); if (next.dataset.key !== bar.dataset.key) bar.replaceWith(next); }
   const listEl = document.getElementById("tb-list");
   const detailEl = document.getElementById("tb-detail");
   if (!listEl && !detailEl) { D.render(); return; }
+  if (!stateChanged && !tasksChanged) return;
 
   // 좌측 목록: 내용이 바뀐 경우에만 갱신
   if (listEl) {
@@ -1424,7 +1611,9 @@ function onTick(stateChanged, tasksChanged) {
 
 D.tasks = {
   get allDone() { return allDone; },
-  onSelect(id) { creating = false; view.task = id; },
+  onSelect(id, fallbackBoard) { creating = false; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
+
+
   render: renderTasks,
   onTick,
 };

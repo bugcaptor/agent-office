@@ -230,6 +230,8 @@ pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<St
             "schedule": i.schedule,
             "scheduled": i.schedule.is_some(),
             "scheduledFrom": i.scheduled_from,
+            "repo": i.repo,
+            "repoRef": repo_ref(i.repo.as_ref()),
             "sessionIds": i.session_ids,
             "lastError": i.last_error,
             "createdAt": i.created_at,
@@ -242,6 +244,15 @@ pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<St
         "doneTotal": done_total,
         "allDone": all_done,
     })
+}
+
+/// 업무에 정한 저장소(원격 배정 `repo.url`)를 캐릭터 `repo`와 같은 모양(`{key, name, kind: "remote"}`)으로.
+/// 웹 업무 탭 저장소별 묶기가 캐릭터 저장소와 같은 키로 묶는다. 주소를 못 읽으면 null.
+fn repo_ref(repo: Option<&Value>) -> Value {
+    let Some(key) = repo.and_then(|r| r.get("url")).and_then(Value::as_str).and_then(crate::link::repos::normalize_remote) else {
+        return Value::Null;
+    };
+    json!({ "name": crate::link::repos::remote_name(&key), "key": key, "kind": "remote" })
 }
 
 fn is_done(item: &WorkItem) -> bool {
@@ -659,5 +670,17 @@ mod tests {
         assert_eq!(ids(&own, "open"), ["t-a", "t-b"], "호스트에서 받은 업무는 뺀다");
         assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
         assert_eq!(own["allDone"], json!(true));
+        assert_eq!(all["open"][0]["repoRef"], Value::Null);
+    }
+
+    #[test]
+    fn task_repo_becomes_the_same_key_as_character_repos() {
+        let r = repo_ref(Some(&json!({ "url": "git@github.com:Acme/App.git", "branch": "x" })));
+        let key = crate::link::repos::normalize_remote("https://github.com/Acme/App").unwrap();
+        assert_eq!(r["key"], json!(key));
+        assert_eq!(r["name"], json!(crate::link::repos::remote_name(&key)));
+        assert_eq!(r["kind"], json!("remote"));
+        assert_eq!(repo_ref(Some(&json!({ "url": "" }))), Value::Null);
+        assert_eq!(repo_ref(None), Value::Null);
     }
 }
