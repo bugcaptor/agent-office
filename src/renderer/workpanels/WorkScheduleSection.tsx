@@ -59,10 +59,19 @@ function ruleOf(draft: Draft): WorkScheduleRule | undefined {
   }
 }
 
+/** 다른 머신 보드: 예약 조작을 그 머신에 보낸다(`link_board_op` schedule). 예약은 그 머신에서 돈다. */
+export interface RemoteScheduleControl {
+  items: WorkItem[];
+  /** 읽기 전용(끊김)·조작 중. */
+  disabled: boolean;
+  run(action: "set" | "enable" | "disable" | "remove", rule?: WorkScheduleRule): void;
+}
+
 /** 업무 상세 팝업의 예약 영역. 켜고 끄기·규칙 바꾸기는 바로 저장한다(편집기 초안과 따로). */
-export function WorkScheduleSection({ item }: { item: WorkItem }) {
+export function WorkScheduleSection({ item, remote }: { item: WorkItem; remote?: RemoteScheduleControl }) {
   const { t } = useTranslation("workpanels");
-  const items = useWorkItemStore((s) => s.items);
+  const localItems = useWorkItemStore((s) => s.items);
+  const items = remote?.items ?? localItems;
   const setSchedule = useWorkItemStore((s) => s.setSchedule);
   const schedule = item.schedule;
   const [editing, setEditing] = useState(false);
@@ -79,13 +88,17 @@ export function WorkScheduleSection({ item }: { item: WorkItem }) {
         : rule.kind === "weekly" && !rule.days.length ? t("schedule.invalid.days") : t("schedule.invalid.time");
   const save = () => {
     const next = rule && enabledSchedule(rule, Date.now(), schedule);
-    if (!next) return;
-    setSchedule(item.id, next);
+    if (!next || !rule) return;
+    if (remote) remote.run("set", rule);
+    else { setSchedule(item.id, next); void useWorkItemStore.getState().flush(); }
     setEditing(false);
-    void useWorkItemStore.getState().flush();
   };
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
-  const persist = (next: typeof schedule) => { setSchedule(item.id, next); void useWorkItemStore.getState().flush(); };
+  // 다른 머신 보드면 다음 시각은 그 머신이 셈한다(조작 이름만 보낸다).
+  const persist = (next: typeof schedule, action: "enable" | "disable" | "remove") => {
+    if (remote) { remote.run(action); return; }
+    setSchedule(item.id, next); void useWorkItemStore.getState().flush();
+  };
   const canEnable = !!schedule && !schedule.enabled && validScheduleRule(schedule.rule, now) && item.status !== "done";
   const recurring = (editing ? draft.kind : schedule?.rule.kind) !== "once" && (editing || !!schedule);
   return <section className="work-schedule" aria-labelledby={`schedule-${item.id}`}>
@@ -120,14 +133,14 @@ export function WorkScheduleSection({ item }: { item: WorkItem }) {
       {(draft.kind === "daily" || draft.kind === "weekly") && <label>{t("schedule.time")}<input type="time" value={draft.time} onChange={(e) => update({ time: e.target.value })} /></label>}
       {invalidHint && <p className="work-send-hint" role="alert">{invalidHint}</p>}
     </div>}
-    <div className="work-dialog-actions">
-      {schedule && !editing && <button type="button" className="pixel-btn" onClick={() => persist(undefined)}>{t("schedule.remove")}</button>}
+    <fieldset className="work-dialog-actions work-plain-fieldset" disabled={remote?.disabled}>
+      {schedule && !editing && <button type="button" className="pixel-btn" onClick={() => persist(undefined, "remove")}>{t("schedule.remove")}</button>}
       {editing && <button type="button" className="pixel-btn" onClick={() => setEditing(false)}>{t("cancel")}</button>}
       <span className="work-dialog-spacer" />
       {!editing && item.status !== "done" && <button type="button" className="pixel-btn" onClick={() => { setDraft(draftOf(schedule?.rule, Date.now())); setEditing(true); }}>{t(schedule ? "schedule.change" : "schedule.add")}</button>}
-      {schedule?.enabled && !editing && <button type="button" className="pixel-btn" onClick={() => persist(disabledSchedule(schedule))}>{t("schedule.turnOff")}</button>}
-      {canEnable && !editing && <button type="button" className="pixel-btn primary" onClick={() => persist(enabledSchedule(schedule.rule, Date.now(), schedule))}>{t("schedule.turnOn")}</button>}
+      {schedule?.enabled && !editing && <button type="button" className="pixel-btn" onClick={() => persist(disabledSchedule(schedule), "disable")}>{t("schedule.turnOff")}</button>}
+      {canEnable && !editing && <button type="button" className="pixel-btn primary" onClick={() => persist(enabledSchedule(schedule.rule, Date.now(), schedule), "enable")}>{t("schedule.turnOn")}</button>}
       {editing && <button type="button" className="pixel-btn primary" disabled={!valid} onClick={save}>{t("schedule.saveOn")}</button>}
-    </div>
+    </fieldset>
   </section>;
 }

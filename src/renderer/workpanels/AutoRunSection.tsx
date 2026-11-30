@@ -13,7 +13,7 @@ import { remoteName } from "../link/remoteWork";
 import { busyRunRoot, endAutoRun, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
 
 
-function pauseText(t: (key: string, options?: Record<string, unknown>) => string, run: AutoRun): { reason: string; detail?: string } {
+export function pauseText(t: (key: string, options?: Record<string, unknown>) => string, run: AutoRun): { reason: string; detail?: string } {
   const reason = t(`autoRun.reasons.${run.pauseReason ?? "user"}`, { max: run.log[run.log.length - 1]?.followUpLimit ?? AUTO_RUN_LIMITS.maxFollowUps.defaultValue });
   if (!run.pauseDetail) return { reason };
   // 판단자 메시지는 그대로, 오류 코드는 문장으로 보여 준다.

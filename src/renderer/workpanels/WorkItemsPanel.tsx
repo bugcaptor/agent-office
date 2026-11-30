@@ -31,6 +31,13 @@ import { DiscussionSection } from "../discussion/DiscussionSection";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { remoteSendBlocked } from "../link/remoteWork";
 import { useDiscussionStore } from "../discussion/discussionStore";
+import { findRemote } from "../link/remoteFloors";
+import { selectBoard, useRemoteBoard } from "../link/remoteBoard";
+import { WorkBoardBar } from "./WorkBoardBar";
+import { RemoteBoardView } from "./RemoteBoardView";
+import { useWorkGroupByStore } from "./panelLayoutStore";
+import { groupByRepo, NO_REPO, REPO_FOLD, repoOfUrl, useDirRepos } from "./repoGroups";
+import type { RepoRef } from "@shared/types";
 
 /** 호스트에서 받은 업무 묶음의 키(캐릭터 id와 겹치지 않는다). */
 const RECEIVED_GROUP = "@received";
@@ -54,6 +61,10 @@ export function WorkItemsPanel() {
   for (const machine of remoteOffice.machines) for (const c of machine.characters) remoteNames[c.id] = `${c.name} · ${machine.name}`;
   const known: Record<string, unknown> = { ...remoteNames, ...agents };
   const setGroupCollapsed = useWorkGroupStore((s) => s.setCollapsed);
+  const groupBy = useWorkGroupByStore((s) => s.groupBy);
+  // 업무 패널이 보는 보드: 이 머신(null) 또는 연동된 다른 머신(그 머신이 명단에 있을 때만).
+  const boardSel = useRemoteBoard((s) => s.selected);
+  const remoteBoard = boardSel && remoteOffice.machines.some((m) => m.deviceId === boardSel) ? boardSel : null;
   const [draft, setDraft] = useState<WorkItemDraft | null>(null);
   const [creating, setCreating] = useState(false);
   // 닫기/다른 카드 선택은 초안을 보존한다. 저장과 취소에서만 지운다.
@@ -65,6 +76,8 @@ export function WorkItemsPanel() {
   const closeIfOpen = (id: string) => { if (useWorkItemStore.getState().selectedId === id) select(null); };
   const chat = useTaskChatButton(selectedId ?? undefined, closeIfOpen);
   useEffect(() => { if (!loaded && !error) void load(); }, [loaded, error, load]);
+  // 배지·알림이 이 머신 업무를 열면 이 머신 보드로 돌아온다(다른 머신 보드를 보고 있었어도).
+  useEffect(() => { if (selectedId && useRemoteBoard.getState().selected) selectBoard(null); }, [selectedId]);
   useEffect(() => () => { decideWorkSend(false); void useWorkItemStore.getState().flush(); }, []);
   const cardState = (item: WorkItem) => {
     const sessionId = item.sessionIds[item.sessionIds.length - 1];
@@ -150,7 +163,8 @@ export function WorkItemsPanel() {
         {item.scheduledFrom && <small className="work-schedule-chip run">{t("schedule.chip.run")}</small>}
         {plan && !item.plan && <small title={t("plan.rootRunsHint")}>{t("plan.rootRuns")}</small>}
         {plan && <small className="work-plan-progress">{t("autoRun.progress", { done: plan.done, total: plan.total })}</small>}
-        {role?.member?.unassigned && <small>{t("unassigned")}</small>}
+        {role?.member?.unassigned && !byRepo && <small>{t("unassigned")}</small>}
+        {byRepo && item.assigneeAgentId && !item.received && <small className="work-card-assignee">{agents[item.assigneeAgentId]?.name ?? remoteNames[item.assigneeAgentId] ?? t("missingAgent")}</small>}
         {item.received && <small className="work-received-chip" title={item.received.cwd}>{t("received.chip", { host: item.received.hostName || "?" })}{item.assigneeAgentId && agents[item.assigneeAgentId] ? ` · ${agents[item.assigneeAgentId].name}` : ""}</small>}
         {!plan && waitingOn.length > 0 && <small className="work-blocked">{t("blockedBy", { titles: waitingOn.map(workItemTitle).join(", ") })}</small>}
         {!plan && !role?.member && dependents > 0 && item.status !== "done" && <small>{t("dependents", { count: dependents })}</small>}</span>
@@ -172,8 +186,24 @@ export function WorkItemsPanel() {
       {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} />}
     </article>;
   };
+  // 프로젝트는 머리 위 라벨과 같은 규칙: 세션 cwd가 프로필 cwd 밖으로 나갔을 때만 세션 쪽 폴더 이름.
+  const projectOf = (agentId: string) => {
+    const cwd = projectAnchorCwd(taskLabels[agentId]?.cwd, agents[agentId]?.cwd);
+    return { cwd, name: projectNameFromCwd(cwd) };
+  };
   const groupOf = (item: WorkItem) => item.received ? RECEIVED_GROUP : assigneeKey(item, known);
-  const plans = planLayout(items, groupOf);
+  // 저장소별 묶기: 업무에 정한 저장소(원격 배정 주소가 아는 저장소일 때) → 담당 캐릭터 저장소 → 저장소 없음.
+  const byRepo = groupBy === "repo";
+  const dirRepos = useDirRepos(Object.keys(agents).map((id) => projectOf(id).cwd), byRepo && !remoteBoard);
+  const repoOfAgent = (id?: string): RepoRef | undefined => {
+    if (!id) return undefined;
+    if (agents[id]) { const cwd = projectOf(id).cwd; return cwd ? dirRepos[cwd] : undefined; }
+    return findRemote(remoteOffice, id)?.character.repo ?? undefined;
+  };
+  const knownRepos = [...Object.values(dirRepos), ...remoteOffice.machines.flatMap((m) => m.characters.flatMap((c) => c.repo ? [c.repo] : []))];
+  const repoOfItem = (item: WorkItem) => repoOfUrl(item.repo?.url, knownRepos) ?? repoOfAgent(item.assigneeAgentId);
+  // 저장소별이면 플랜 단계는 모두 루트 묶음에 둔다.
+  const plans = planLayout(items, byRepo ? () => "" : groupOf);
   // 플랜 루트와 그 아래 들인 업무. 접힘은 캐릭터 묶음과 같은 저장소에 `plan:<id>`로 둔다.
   const planBlock = (root: WorkItem, groupKey: string) => {
     const members = plans.members.get(root.id) ?? [];
@@ -191,22 +221,23 @@ export function WorkItemsPanel() {
   // 미배정·삭제된 캐릭터 묶음은 업무가 있을 때만 보인다. agentOrder에 없는 캐릭터도 업무가 사라지지 않게 뒤에 붙인다.
   // 호스트에서 받은 업무는 맨 위 한 묶음, 다른 머신 캐릭터 묶음은 이 머신 캐릭터 뒤(업무가 있을 때만).
   const remoteKeys = Object.keys(remoteNames).filter((id) => items.some((item) => item.assigneeAgentId === id));
-  const groups = [RECEIVED_GROUP, ...new Set([...agentOrder.filter((id) => agents[id]), ...Object.keys(agents)]), ...remoteKeys, "", MISSING_ASSIGNEE].map((key) => ({
-    key, name: key === RECEIVED_GROUP ? t("received.group") : key === "" ? t("unassigned") : key === MISSING_ASSIGNEE ? t("missingAgent") : agents[key]?.name ?? remoteNames[key],
-    // 플랜 루트 아래로 옮긴 업무는 제 묶음에서 뺀다.
-    items: items.filter((item) => groupOf(item) === key && !plans.claimed.has(item.id)),
-  })).filter((group) => group.items.length > 0 || agents[group.key]);
-  // 프로젝트는 머리 위 라벨과 같은 규칙: 세션 cwd가 프로필 cwd 밖으로 나갔을 때만 세션 쪽 폴더 이름.
-  const projectOf = (agentId: string) => {
-    const cwd = projectAnchorCwd(taskLabels[agentId]?.cwd, agents[agentId]?.cwd);
-    return { cwd, name: projectNameFromCwd(cwd) };
-  };
+  type Group = { key: string; fold: string; name: string; items: WorkItem[]; agentId?: string; repo?: RepoRef };
+  const groups: Group[] = byRepo
+    ? groupByRepo(items.filter((item) => !plans.claimed.has(item.id)), repoOfItem).map((g) => ({ key: g.key, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name, items: g.items, repo: g.repo }))
+    : [RECEIVED_GROUP, ...new Set([...agentOrder.filter((id) => agents[id]), ...Object.keys(agents)]), ...remoteKeys, "", MISSING_ASSIGNEE].map((key) => ({
+      key, fold: key, agentId: agents[key] ? key : undefined,
+      name: key === RECEIVED_GROUP ? t("received.group") : key === "" ? t("unassigned") : key === MISSING_ASSIGNEE ? t("missingAgent") : agents[key]?.name ?? remoteNames[key],
+      // 플랜 루트 아래로 옮긴 업무는 제 묶음에서 뺀다.
+      items: items.filter((item) => groupOf(item) === key && !plans.claimed.has(item.id)),
+    })).filter((group) => group.items.length > 0 || agents[group.key]);
   // 캐릭터를 지정하면 쓰던 초안은 살린 채 담당만 그 캐릭터로 바꾼다.
   const startNew = (assigneeAgentId: string) => {
     setDraft((current) => ({ ...(current ?? EMPTY_WORK_DRAFT), assigneeAgentId }));
     setCreating(true); setTransferring(false); select(null);
   };
   return <><WorkPanelFrame side="left" title={t("workTitle")}>
+    <WorkBoardBar />
+    {remoteBoard ? <RemoteBoardView deviceId={remoteBoard} /> : <>
     <div className="work-panel-actions">
       <button className="pixel-btn work-new-btn" disabled={!loaded} aria-expanded={creating} onClick={() => { setDraft((current) => current ?? { ...EMPTY_WORK_DRAFT }); setCreating(!creating); setTransferring(false); select(null); }}>{t(draft && !creating ? "resumeNewWork" : "newWork")}</button>
       <button className="pixel-btn" disabled={!loaded} aria-haspopup="dialog" aria-expanded={transferring} aria-label={t("transfer.open")} title={t("transfer.open")} onClick={() => { setTransferring(true); setCreating(false); select(null); }}>⇅</button>
@@ -216,22 +247,24 @@ export function WorkItemsPanel() {
     {error && <div role="alert">{t(error === "load" ? "loadError" : "saveError")} <button className="pixel-btn" onClick={() => void (error === "load" ? load() : useWorkItemStore.getState().flush())}>{t("retry")}</button></div>}
     <DiscussionSection />
     {!items.length && loaded && <p className="work-muted">{t("emptyWork")}</p>}
-    {groups.map(({ key, name, items: owned }) => {
-      const project = agents[key] ? projectOf(key) : undefined;
+    {groups.map(({ key, fold, name, items: owned, agentId, repo }) => {
+      const project = agentId ? projectOf(agentId) : undefined;
       // 상태는 소제목 대신 카드의 칩·색 띠로 보여 주고, 완료만 맨 아래에 접어 둔다.
       const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort((a, b) => a.order - b.order));
       const done = owned.filter((i) => i.status === "done").sort((a, b) => a.order - b.order);
       const remaining = open.length + open.reduce((sum, item) => sum + (plans.members.get(item.id)?.filter((member) => member.status !== "done").length ?? 0), 0);
-      return <details className={`work-group work-agent-group${owned.length ? "" : " empty"}`} key={key} open={!collapsedGroups.includes(key)}
-        onToggle={(e) => setGroupCollapsed(key, !e.currentTarget.open)}>
-        <summary>{agents[key] && <AgentFace agentId={key} />}
+      return <details className={`work-group work-agent-group${byRepo ? " work-repo-group" : ""}${owned.length ? "" : " empty"}`} key={fold} open={!collapsedGroups.includes(fold)}
+        onToggle={(e) => setGroupCollapsed(fold, !e.currentTarget.open)}>
+        <summary>{agentId && <AgentFace agentId={agentId} />}
           <span className="work-group-name"><strong>{name}</strong>
             {project && <small className={`work-group-project${project.name ? "" : " none"}`} title={project.cwd}>{project.name ?? t("homeFolder")}</small>}</span>
           {/* 완료는 아래 접힌 묶음에 따로 세므로 머리에는 남은 업무만 센다. */}
           <span className={`work-group-count${remaining ? "" : " zero"}`} aria-label={t("workCount", { count: remaining })}>{remaining}</span>
           {/* summary 안의 버튼이라 기본 동작(묶음 접기·펴기)을 막는다. */}
-          {agents[key] && <button type="button" className="pixel-btn work-group-add" disabled={!loaded} aria-label={t("newWorkFor", { name })} title={t("newWorkFor", { name })}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(key); }}>＋</button>}</summary>
+          {repo && repo.kind !== "none" && <button type="button" className="pixel-btn work-group-memo" aria-label={t("group.memo", { name })} title={t("group.memo", { name })}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); useAppStore.getState().openModal({ kind: "repo-memo", repo }); }}>📝</button>}
+          {agentId && <button type="button" className="pixel-btn work-group-add" disabled={!loaded} aria-label={t("newWorkFor", { name })} title={t("newWorkFor", { name })}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(agentId); }}>＋</button>}</summary>
         {open.map((item) => plans.members.has(item.id) ? planBlock(item, key) : card(item))}
         {/* 끝나지 않은 자동 진행을 쥔 완료 업무가 있으면 접어 두지 않는다. 진행자를 붙잡고 있어서다. */}
         {done.length > 0 && <details className="work-done-group" open={done.some((item) => item.id === selectedId || (item.autoRun && item.autoRun.state !== "finished"))}>
@@ -240,7 +273,9 @@ export function WorkItemsPanel() {
         </details>}
       </details>;
     })}
+    </>}
   </WorkPanelFrame>
+    {!remoteBoard && <>
     {creating && draft && <WorkDialog title={t("newWorkTitle")} onClose={() => setCreating(false)}>
       <WorkEditor creating value={draft} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, draft)} onChange={(patch) => setDraft({ ...draft, ...patch })}
         onSave={() => { if (add(draft)) { setDraft(null); setCreating(false); select(null); void useWorkItemStore.getState().flush(); } }}
@@ -248,6 +283,8 @@ export function WorkItemsPanel() {
     </WorkDialog>}
     {transferring && <WorkTransferDialog onClose={() => setTransferring(false)} />}
     {!deleting && !confirmation && detail()}
+    </>}
+    {/* 보내기 재시작 확인은 다른 머신 보드를 보고 있어도 띄운다(이 머신 보내기가 기다린다). */}
     {confirmation && createPortal(<div className="modal-backdrop" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); decideWorkSend(false); } }}>
       <section className="pixel-panel work-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="work-send-title" aria-describedby="work-send-body">
         <h2 id="work-send-title">{t("restartSendTitle")}</h2>
@@ -261,7 +298,7 @@ export function WorkItemsPanel() {
         </div>
       </section>
     </div>, document.body)}
-    {deleting && createPortal(<div className="modal-backdrop" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setDeleting(null); } }}>
+    {!remoteBoard && deleting && createPortal(<div className="modal-backdrop" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setDeleting(null); } }}>
       <section className="pixel-panel work-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="work-delete-title" aria-describedby="work-delete-body">
         <h2 id="work-delete-title">{t("deleteTitle")}</h2>
         <p id="work-delete-body">{t("deleteBody", { title: workItemTitle(deleting) })}</p>

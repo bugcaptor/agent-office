@@ -11,7 +11,15 @@ import { findRemote, useRemoteFloors } from "../link/remoteFloors";
 import { repoIssue } from "../link/remoteWork";
 import type { WorkRepo } from "@shared/types";
 
-export function WorkEditor({ itemId, value, busy = false, creating = false, dirty, onChange, onSave, onDiscard }: {
+/** 다른 머신 보드를 고칠 때: 선행 후보는 그 보드 업무, 담당 후보는 그 머신 캐릭터(그 머신 id). 원격 배정 저장소 칸은 없다. */
+export interface WorkEditorBoard {
+  items: import("@shared/types").WorkItem[];
+  agents: { id: string; name: string }[];
+  /** 끊긴 머신(사본) — 입력과 저장을 막는다. */
+  readOnly: boolean;
+}
+
+export function WorkEditor({ itemId, value, busy = false, creating = false, dirty, onChange, onSave, onDiscard, board }: {
   /** 편집 중인 업무. 새 업무면 없다. 선행 작업 후보에서 자신과 순환을 뺄 때 쓴다. */
   itemId?: string;
   value: WorkItemDraft;
@@ -23,12 +31,17 @@ export function WorkEditor({ itemId, value, busy = false, creating = false, dirt
   onSave(): void;
   /** 초안을 버린다. 닫기는 팝업(헤더 ×·Esc)이 맡는다. */
   onDiscard(): void;
+  board?: WorkEditorBoard;
 }) {
   const { t } = useTranslation("workpanels");
-  const agents = useAppStore((s) => s.agents);
-  const items = useWorkItemStore((s) => s.items);
-  const office = useRemoteFloors((s) => s.office);
+  const localAgents = useAppStore((s) => s.agents);
+  const localItems = useWorkItemStore((s) => s.items);
+  const localOffice = useRemoteFloors((s) => s.office);
+  const items = board?.items ?? localItems;
+  const office = board ? { machines: [] } : localOffice;
+  const agents: Record<string, { id: string; name: string; defaultAgent?: import("@shared/types").WorkAgent }> = board ? Object.fromEntries(board.agents.map((a) => [a.id, a])) : localAgents;
   const remote = value.assigneeAgentId ? findRemote(office, value.assigneeAgentId) : null;
+  busy = busy || !!board?.readOnly;
   const dependsOn = value.dependsOn ?? [];
   const candidates = dependencyCandidates(itemId, dependsOn, items);
   const setDependsOn = (next: string[]) => onChange({ dependsOn: next.length ? next : undefined });
@@ -48,7 +61,7 @@ export function WorkEditor({ itemId, value, busy = false, creating = false, dirt
         </optgroup>)}
       </select></label>
       {remote && <RepoFields value={value.repo} machine={remote.machine} onChange={(repo) => onChange({ repo })} />}
-      <WorkAgentFields value={value.agent} inherited={value.assigneeAgentId ? agents[value.assigneeAgentId]?.defaultAgent : undefined} onChange={(agent) => onChange({ agent })} />
+      <WorkAgentFields value={value.agent} inherited={value.assigneeAgentId ? agents[value.assigneeAgentId]?.defaultAgent : undefined} hideEffective={!!board} onChange={(agent) => onChange({ agent })} />
       <label>{t("statusLabel")}<select value={value.status} onChange={(e) => onChange({ status: e.target.value as WorkStatus })}>
         {WORK_STATUS_ORDER.map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
       </select></label>

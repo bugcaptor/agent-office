@@ -159,3 +159,24 @@
 .work-plan-root .work-status-chip.work-plan-chip { color: var(--accent); }
 .work-plan-members { margin-left: 1.2em; padding-left: 6px; border-left: 1px dashed var(--border-dark); }
 .work-plan-members > .work-card { margin: 4px 0; }
+/* 머리 줄: 보드 고르기(머신 연동 호스트) · 묶기(담당자별 | 저장소별). */
+.work-board-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.work-panel .work-board-pick { flex: 1 1 8em; min-width: 0; margin: 0; }
+.work-board-pick select { width: 100%; }
+.work-group-seg { display: inline-flex; margin-left: auto; border: 1px solid var(--border-dark); border-radius: 4px; overflow: hidden; }
+.work-group-seg button { border: 0; padding: 1px 6px; font: inherit; font-size: 12px; background: transparent; color: var(--text-dim); cursor: pointer; }
+.work-group-seg button + button { border-left: 1px solid var(--border-dark); }
+.work-group-seg button[aria-pressed="true"] { background: var(--bg-panel-hi); color: var(--text); font-weight: bold; }
+/* 다른 머신 보드 띠: 끊김(읽기 전용)·옛 앱·불러오기 실패. 붙어 있으면 어디서 도는지 한 줄. */
+.work-board-band { padding: 6px 8px; border: 2px solid var(--border-dark); border-left-width: 4px; background: var(--bg-panel-hi); overflow-wrap: anywhere; }
+.work-board-band.ro { border-left-color: var(--text-dim); }
+.work-board-band.ro span { color: var(--text-dim); }
+.work-board-band.old, .work-board-band.bad { border-left-color: var(--accent-warn); }
+.work-board-note { margin: 2px 0 4px; }
+.work-group-project.work-group-repo::before { content: "⎇ "; }
+.work-board-more { align-self: center; font-size: 12px; }
+.work-board-where { margin-top: 0; }
+/* 단추 줄을 통째로 막을 때 쓰는 테 없는 fieldset(`disabled`가 안의 단추를 모두 끈다). */
+.work-plain-fieldset { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+.work-agent-group > summary .work-group-memo { flex: none; padding: 0 4px; line-height: 1.4; font-weight: normal; }
+.work-card small.work-card-assignee::before { content: "👤 "; }

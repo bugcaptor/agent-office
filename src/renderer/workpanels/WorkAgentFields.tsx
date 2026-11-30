@@ -10,8 +10,10 @@ const EFFORTS: Record<WorkAgent["cli"], string[]> = {
   agy: ["low", "medium", "high"], kilo: [], pi: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
 };
 /** 저장만 하는 편집기. 모델 후보 조회는 실행하지 않으며 수동 입력을 보존한다. */
-export function WorkAgentFields({ value, onChange, profile = false, inherited, labels }: {
+export function WorkAgentFields({ value, onChange, profile = false, inherited, labels, hideEffective = false }: {
   value?: WorkAgent; onChange(value: WorkAgent | undefined): void; profile?: boolean; inherited?: WorkAgent;
+  /** 실효값 안내를 숨긴다(다른 머신 캐릭터처럼 기본값을 모를 때). */
+  hideEffective?: boolean;
   /** 칸 이름과 "미지정" 항목 문구를 바꾼다(번역된 문자열). 주면 실효값 안내를 숨긴다. */
   labels?: { field: string; empty: string };
 }) {
@@ -37,7 +39,7 @@ export function WorkAgentFields({ value, onChange, profile = false, inherited, l
       <option value="">{labels?.empty ?? t(profile ? "claudeDefault" : "useProfileDefault")}</option>
       {CLIS.map((cli) => <option value={cli} key={cli}>{cli}</option>)}
     </select></label>
-    {!value && !profile && !labels && <small>{t("effectiveAgent", { agent: workAgentLabel(effective) })}</small>}
+    {!value && !profile && !labels && !hideEffective && <small>{t("effectiveAgent", { agent: workAgentLabel(effective) })}</small>}
     {value && <>
       <label><span className="form-label-text">{t("model")}</span><input list={id} value={value.model ?? ""} placeholder={t("cliDefault")} onChange={(e) => onChange({ ...value, model: e.target.value || undefined })} /></label>
       <datalist id={id}>{models.map((model) => <option value={model} key={model} />)}</datalist>

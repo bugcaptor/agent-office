@@ -412,5 +412,46 @@
     "chip": "De {{host}}",
     "cwd": "Dossier : {{cwd}}",
     "hint": "L'hôte mène cette tâche. Son avancement et ses rapports vont sur le tableau de l'hôte."
+  },
+  "board": {
+    "pick": "Tableau des tâches",
+    "pickHint": "Choisir le tableau de cette machine ou d'une machine liée",
+    "here": "Cette machine",
+    "offlineOption": "{{machine}} (hors ligne)",
+    "loading": "Chargement du tableau…",
+    "empty": "Aucune tâche sur ce tableau.",
+    "runsThere": "Tableau de {{machine}}. Envois, exécutions auto et programmations tournent sur cette machine.",
+    "roBand": "💻 {{machine}} · hors ligne · lecture seule · {{when}}",
+    "copyAgo": "copie de {{time}}",
+    "noCopy": "aucune copie reçue",
+    "roHint": "Modifiable à nouveau après reconnexion.",
+    "oldApp": "{{machine}} utilise une ancienne version d'Agent Office qui ne partage pas son tableau. Mettez l'application à jour sur cette machine.",
+    "failed": "Impossible de charger le tableau de {{machine}} : {{error}}",
+    "where": "Tâche de {{machine}} — les modifications sont enregistrées sur le tableau de cette machine.",
+    "newTitle": "Nouvelle tâche sur {{machine}}",
+    "repoLine": "Dépôt : {{repo}}",
+    "runner": "son responsable là-bas",
+    "usageGuard": "Attendre quand l'usage est épuisé",
+    "showAllDone": "Afficher toutes les tâches terminées ({{shown}}/{{total}})",
+    "showRecentDone": "N'afficher que les tâches terminées récentes",
+    "deleteBody": "Supprimer « {{title}} » de {{machine}} ? Action irréversible.",
+    "restartBody": "Une CLI tourne dans le terminal de {{name}} sur {{machine}}. Envoyer « {{title}} » demande un redémarrage.",
+    "errors": {
+      "offline": "{{machine}} est hors ligne, le tableau ne peut pas être modifié. Réessayez après reconnexion.",
+      "unknownDevice": "Cette machine n'est pas liée. Vérifiez les réglages de liaison.",
+      "lost": "La connexion à {{machine}} a été coupée en cours de route. Vérifiez le tableau après reconnexion.",
+      "humanInput": "Ce terminal contient une saisie non envoyée. Vérifiez sur cette machine.",
+      "notFound": "Cette tâche n'est plus sur le tableau de cette machine (peut-être supprimée ailleurs).",
+      "unknownAgent": "Ce personnage n'existe pas sur cette machine.",
+      "empty": "Saisissez un titre ou un contenu.",
+      "generic": "Cette machine a refusé : {{error}}"
+    }
+  },
+  "group": {
+    "hint": "Regrouper",
+    "assignee": "Par responsable",
+    "repo": "Par dépôt",
+    "noRepo": "Sans dépôt",
+    "memo": "Mémo du dépôt {{name}}"
   }
 }

@@ -412,5 +412,46 @@
     "chip": "來自 {{host}}",
     "cwd": "工作資料夾：{{cwd}}",
     "hint": "此任務由主機推進。進度和回報會傳送到主機的看板。"
+  },
+  "board": {
+    "pick": "任務看板",
+    "pickHint": "選擇本機或已連動的其他機器的任務看板",
+    "here": "本機",
+    "offlineOption": "{{machine}}（已中斷）",
+    "loading": "正在載入看板…",
+    "empty": "此看板沒有任務。",
+    "runsThere": "{{machine}} 的看板。傳送、自動推進和排程都在那台機器上執行。",
+    "roBand": "💻 {{machine}} · 已中斷 · 唯讀 · {{when}}",
+    "copyAgo": "{{time}}的副本",
+    "noCopy": "未收到副本",
+    "roHint": "重新連線後即可編輯。",
+    "oldApp": "{{machine}} 的 Agent Office 版本過舊，無法檢視任務看板。請更新那台機器上的應用程式。",
+    "failed": "無法載入 {{machine}} 的看板：{{error}}",
+    "where": "{{machine}} 的任務 — 修改會儲存到那台機器的看板。",
+    "newTitle": "在 {{machine}} 上新增任務",
+    "repoLine": "儲存庫：{{repo}}",
+    "runner": "那台機器的負責人",
+    "usageGuard": "用量耗盡時等待",
+    "showAllDone": "顯示全部已完成任務（{{shown}}/{{total}}）",
+    "showRecentDone": "只顯示最近完成的任務",
+    "deleteBody": "刪除 {{machine}} 上的「{{title}}」？此操作無法復原。",
+    "restartBody": "{{machine}} 上 {{name}} 的終端機正在執行 CLI。傳送「{{title}}」需要重新啟動。",
+    "errors": {
+      "offline": "{{machine}} 已中斷，無法修改。請在重新連線後再試。",
+      "unknownDevice": "這不是已連動的機器。請檢查機器連動設定。",
+      "lost": "與 {{machine}} 的連線中途中斷。重新連線後請在看板上確認是否已執行。",
+      "humanInput": "該終端機有未傳送的輸入。請在那台機器上確認。",
+      "notFound": "那台機器的看板上已沒有此任務（可能已在別處刪除）。",
+      "unknownAgent": "那台機器上沒有這個角色。",
+      "empty": "請填寫標題或內文。",
+      "generic": "那台機器拒絕了：{{error}}"
+    }
+  },
+  "group": {
+    "hint": "分組方式",
+    "assignee": "依負責人",
+    "repo": "依儲存庫",
+    "noRepo": "無儲存庫",
+    "memo": "{{name}} 的儲存庫備忘"
   }
 }

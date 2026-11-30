@@ -38,6 +38,9 @@ describe("Commands / Events name constants", () => {
     expect(Commands.openTaskChat).toBe("open_task_chat");
     // 토의 참가자 세션
     expect(Commands.openDiscussionSession).toBe("open_discussion_session");
+    // 다른 머신 업무 보드(앱 업무 패널 원격 보드)
+    expect(Commands.linkBoardList).toBe("link_board_list");
+    expect(Commands.linkBoardOp).toBe("link_board_op");
     expect(Commands.sendDiscussionTurn).toBe("send_discussion_turn");
     expect(Commands.collectDiscussionUtterance).toBe("collect_discussion_utterance");
     expect(Commands.saveDiscussionMemo).toBe("save_discussion_memo");

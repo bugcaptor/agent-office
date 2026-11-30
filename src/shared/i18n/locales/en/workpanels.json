@@ -412,5 +412,46 @@
     "chip": "From {{host}}",
     "cwd": "Folder: {{cwd}}",
     "hint": "The host runs this task. Its progress and reports go to the host's board."
+  },
+  "board": {
+    "pick": "Task board",
+    "pickHint": "Pick this machine's task board or a linked machine's",
+    "here": "This machine",
+    "offlineOption": "{{machine}} (offline)",
+    "loading": "Loading the board…",
+    "empty": "No tasks on this board.",
+    "runsThere": "Board of {{machine}}. Sending, auto runs and schedules run on that machine.",
+    "roBand": "💻 {{machine}} · offline · read-only · {{when}}",
+    "copyAgo": "copy from {{time}}",
+    "noCopy": "no copy received",
+    "roHint": "You can edit again once it reconnects.",
+    "oldApp": "{{machine}} runs an older Agent Office that can't share its task board. Update the app on that machine.",
+    "failed": "Couldn't load the board of {{machine}}: {{error}}",
+    "where": "A task of {{machine}} — changes are saved to that machine's board.",
+    "newTitle": "New task on {{machine}}",
+    "repoLine": "Repository: {{repo}}",
+    "runner": "its assignee there",
+    "usageGuard": "Wait when usage runs out",
+    "showAllDone": "Show all finished tasks ({{shown}}/{{total}})",
+    "showRecentDone": "Show only recent finished tasks",
+    "deleteBody": "Delete \"{{title}}\" from {{machine}}? This can't be undone.",
+    "restartBody": "A CLI is running in {{name}}'s terminal on {{machine}}. Sending \"{{title}}\" needs a restart.",
+    "errors": {
+      "offline": "{{machine}} is offline, so the board can't be changed. Try again once it reconnects.",
+      "unknownDevice": "That machine isn't linked. Check the machine link settings.",
+      "lost": "The connection to {{machine}} dropped mid-way. Check the board after it reconnects to see whether it ran.",
+      "humanInput": "That terminal has unsent input. Check it on that machine.",
+      "notFound": "This task is no longer on that machine's board (it may have been deleted elsewhere).",
+      "unknownAgent": "That character doesn't exist on that machine.",
+      "empty": "Write a title or a body.",
+      "generic": "That machine refused: {{error}}"
+    }
+  },
+  "group": {
+    "hint": "Group by",
+    "assignee": "By assignee",
+    "repo": "By repository",
+    "noRepo": "No repository",
+    "memo": "Repository memo for {{name}}"
   }
 }

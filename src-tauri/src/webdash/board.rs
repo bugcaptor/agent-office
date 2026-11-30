@@ -673,6 +673,34 @@ mod tests {
         assert_eq!(all["open"][0]["repoRef"], Value::Null);
     }
 
+    /// 앱 업무 패널 원격 보드와 gui 하네스가 쓰는 `link_board_list` 응답 픽스처: 행은 `board_view`가 내는 모양
+    /// 그대로이고, 머리 필드는 클라이언트 사본(`observerEnabled`·`sessionCostEnabled`·`rev`) + 호스트가 붙인 것이다.
+    #[test]
+    fn link_board_fixture_matches_board_view_rows() {
+        let fixture: Value = serde_json::from_str(include_str!("../../../src/shared/contract-fixtures/link-board.json")).unwrap();
+        let rows: Vec<Value> = ["open", "done"].iter().flat_map(|k| fixture[*k].as_array().unwrap().clone()).collect();
+        let items: Vec<WorkItem> = rows.iter().map(|r| serde_json::from_value(r.clone()).unwrap()).collect();
+        let names: std::collections::HashMap<String, String> = fixture["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| (a["id"].as_str().unwrap().to_string(), a["name"].as_str().unwrap().to_string()))
+            .collect();
+        let view = board_view(&items, &|id| names.get(id).cloned(), false, true);
+        for k in ["open", "done", "doneTotal", "allDone"] {
+            assert_eq!(view[k], fixture[k], "{k}");
+        }
+        let mut keys: Vec<&str> = fixture.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            ["agents", "allDone", "done", "doneTotal", "machine", "observerEnabled", "online", "open", "readOnly", "rev", "sessionCostEnabled", "syncedAt"]
+        );
+        for a in fixture["agents"].as_array().unwrap() {
+            assert_eq!(a["remoteId"], json!(format!("{}:{}", fixture["machine"]["id"].as_str().unwrap(), a["id"].as_str().unwrap())));
+        }
+    }
+
     #[test]
     fn task_repo_becomes_the_same_key_as_character_repos() {
         let r = repo_ref(Some(&json!({ "url": "git@github.com:Acme/App.git", "branch": "x" })));

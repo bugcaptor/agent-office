@@ -32,10 +32,14 @@ import type {
   QueuedMessage,
   RepoMemo,
   RepoRef,
+  RemoteBoard,
+  RemoteBoardOp,
+  RemoteBoardTask,
 } from "@shared/types";
 import memoFixture from "@shared/contract-fixtures/memo-sheet.current.json";
 import webDashStatusFixture from "@shared/contract-fixtures/web-dash-status.json";
 import linkStatusFixture from "@shared/contract-fixtures/link-status.json";
+import linkBoardFixture from "@shared/contract-fixtures/link-board.json";
 import { emitTauriEvent } from "./tauriStub";
 import { loadScenario } from "./scenarios";
 import { sameWorkValue } from "../workpanels/workItemSync";
@@ -65,6 +69,71 @@ function memoScreen(): RepoMemo {
     const e = memoState.entries.find((x) => x.id === id);
     if (e) Object.assign(e, { summary, updatedBy: "Bo@studio-pc", rev: `x${++memoRevs}` });
   },
+};
+
+// 다른 머신 업무 보드(`link_board_*`): 연동 머신이 있는 시나리오에서 붙은 studio-pc는 픽스처 보드(조작이 이 페이지
+// 동안 남는다), 끊긴 laptop은 5분 전 사본(읽기 전용)이다. gui 스텝은 `window.__guiBoard`로 보낸 조작(`ops`)을 보고
+// `unsupported(deviceId)`로 그 머신을 옛 앱처럼 만든다.
+const boardOps: { deviceId: string; op: RemoteBoardOp }[] = [];
+const oldBoards = new Set<string>();
+let boardRevs = 0;
+const liveBoard = structuredClone(linkBoardFixture) as unknown as RemoteBoard;
+function offlineBoard(deviceId: string, name: string): RemoteBoard {
+  const task = { ...liveBoard.open[1], id: "t-l1", title: "Write release notes", assigneeAgentId: "agent-c", assigneeName: "Cleo", dependsOn: [] };
+  return { open: [task], done: [], doneTotal: 0, allDone: false, rev: "offline", machine: { id: deviceId, name }, online: false, readOnly: true,
+    syncedAt: Date.now() - 5 * 60_000, agents: [{ id: "agent-c", remoteId: `${deviceId}:agent-c`, name: "Cleo" }] };
+}
+function applyBoardOp(op: RemoteBoardOp): unknown {
+  const all = () => [...liveBoard.open, ...liveBoard.done];
+  const find = (id: string) => { const t = all().find((x) => x.id === id); if (!t) throw new Error("task-not-found"); return t; };
+  const resort = () => {
+    const rows = all();
+    liveBoard.open = rows.filter((r) => r.status !== "done").sort((a, b) => a.order - b.order);
+    liveBoard.done = rows.filter((r) => r.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
+    liveBoard.doneTotal = liveBoard.done.length;
+  };
+  const now = Date.now();
+  switch (op.op) {
+    case "create": {
+      if (!op.title?.trim() && !op.body?.trim()) throw new Error("empty");
+      const id = `t-n${++boardRevs}`;
+      const name = liveBoard.agents.find((a) => a.id === op.assigneeAgentId)?.name ?? null;
+      const row: RemoteBoardTask = { ...liveBoard.open[1], id, title: op.title ?? "", body: op.body ?? "", status: op.status ?? "todo", order: Math.max(...all().map((r) => r.order)) + 1,
+        assigneeAgentId: op.assigneeAgentId ?? null, assigneeName: name, dependsOn: op.dependsOn ?? [], plan: !!op.plan, repo: null, repoRef: null, sessionIds: [], createdAt: now, updatedAt: now };
+      liveBoard.open.push(row);
+      break;
+    }
+    case "edit": Object.assign(find(op.id), op.patch, { updatedAt: now }); break;
+    case "delete": liveBoard.open = liveBoard.open.filter((r) => r.id !== op.id); liveBoard.done = liveBoard.done.filter((r) => r.id !== op.id); break;
+    case "done": Object.assign(find(op.id), { status: "done", updatedAt: now }); break;
+    case "reorder": { const target = find(op.targetId); find(op.id).order = target.order + (op.after ? 0.5 : -0.5); break; }
+    case "send": {
+      const t = find(op.id);
+      if (t.assigneeAgentId === "agent-a" && !op.restart) throw new Error("restart-required");
+      Object.assign(t, { status: "in_progress", sessionIds: [...t.sessionIds, `s-${++boardRevs}`], updatedAt: now });
+      break;
+    }
+    case "autorun": {
+      const t = find(op.id);
+      const state = op.action === "pause" ? "paused" : op.action === "end" ? undefined : "running";
+      t.autoRun = state ? { ...(t.autoRun ?? { log: [], followUps: 0, costUsd: 0, startedAt: now }), state, ...(state === "running" ? { currentId: "t-r1" } : {}) } as RemoteBoardTask["autoRun"] : null;
+      break;
+    }
+    case "schedule": {
+      const t = find(op.id);
+      if (op.action === "remove") { t.schedule = null; t.scheduled = false; }
+      else if (op.action === "set" && op.rule) { t.schedule = { rule: op.rule, enabled: true, nextAt: now + 3600_000 }; t.scheduled = true; }
+      else if (t.schedule) t.schedule = { ...t.schedule, enabled: op.action === "enable", ...(op.action === "enable" ? { nextAt: now + 3600_000 } : { nextAt: undefined }) };
+      break;
+    }
+  }
+  resort();
+  liveBoard.rev = `r${++boardRevs}`;
+  return { ok: true };
+}
+(window as unknown as { __guiBoard: unknown }).__guiBoard = {
+  ops: boardOps,
+  unsupported(deviceId: string) { oldBoards.add(deviceId); },
 };
 
 /**
@@ -443,9 +512,20 @@ const impl: Partial<AgentOfficeApi> = {
   async linkTaskReport() {},
   async linkTaskStates() { return []; },
   async linkBoardList(deviceId) {
-    return { open: [], done: [], doneTotal: 0, allDone: false, rev: "fake", machine: { id: deviceId, name: deviceId }, online: false, readOnly: true, syncedAt: null, agents: [] };
+    const machine = scenario.remote?.machines.find((m) => m.deviceId === deviceId);
+    if (!machine) throw new Error("link-unknown-device");
+    if (oldBoards.has(deviceId)) throw new Error("link-board-unsupported");
+    if (!machine.online) return offlineBoard(deviceId, machine.name);
+    return structuredClone({ ...liveBoard, machine: { id: deviceId, name: machine.name }, syncedAt: Date.now() - 2000 });
   },
-  async linkBoardOp() { throw new Error("link-board-offline"); },
+  async linkBoardOp(deviceId, op) {
+    const machine = scenario.remote?.machines.find((m) => m.deviceId === deviceId);
+    if (!machine) throw new Error("link-unknown-device");
+    if (oldBoards.has(deviceId)) throw new Error("link-board-unsupported");
+    if (!machine.online) throw new Error("link-board-offline");
+    boardOps.push({ deviceId, op: structuredClone(op) });
+    return applyBoardOp(op);
+  },
   async linkRemote() {
     // `machines` 시나리오: 붙은 머신 하나(답을 기다리는 캐릭터 포함)·끊긴 머신 하나.
     return scenario.remote ?? { machines: [] };

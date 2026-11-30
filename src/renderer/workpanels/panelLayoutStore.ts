@@ -35,3 +35,17 @@ export const useWorkGroupStore = create<{ collapsed: string[]; setCollapsed(key:
     try { localStorage.setItem(GROUPS_KEY, JSON.stringify(next)); } catch { /* 기억 불가 환경에서도 접기 가능 */ }
   },
 }));
+
+/** 업무 패널 묶기 기준: 담당 캐릭터별(기본) | 저장소별. 이 머신·다른 머신 보드에 같이 쓴다. */
+export type WorkGroupBy = "assignee" | "repo";
+const GROUP_BY_KEY = "agent-office.work-group-by.v1";
+function loadGroupBy(): WorkGroupBy {
+  try { return localStorage.getItem(GROUP_BY_KEY) === "repo" ? "repo" : "assignee"; } catch { return "assignee"; }
+}
+export const useWorkGroupByStore = create<{ groupBy: WorkGroupBy; setGroupBy(groupBy: WorkGroupBy): void }>((set) => ({
+  groupBy: loadGroupBy(),
+  setGroupBy(groupBy) {
+    set({ groupBy });
+    try { localStorage.setItem(GROUP_BY_KEY, groupBy); } catch { /* 기억 불가 환경에서도 바꿀 수 있다 */ }
+  },
+}));

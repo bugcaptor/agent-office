@@ -85,11 +85,12 @@
 | 원격 보기·원격 조작(오피스 층·원격 대화) | `link/share.rs`, `link/remote.rs`, 렌더러 `link/` (`linkStore.ts`, `remoteFloors.ts`, `RemoteFloorBar.tsx`, `RemoteChatDialog.tsx`), `office/world/RemoteFloor.ts`, `settings/LinkSection.tsx` |
 | 원격 업무 분배·저장소 클론 매칭·원격 토의·다른 머신 업무 보드 | `link/work.rs`, `link/board.rs`(사본 `client-board`·조작 `board-op`, IPC `link_board_list`·`link_board_op`, 타입 `RemoteBoard` `src/shared/types/link.ts`, 웹 업무 탭 `web/tasks.js` `renderBoardBar`·`boardChars`·`isHere`·`itemRepo`와 `web/dash.js` 보드별 사본 `boards`·`remoteBoardIds`),
  `link/repos.rs`, `link/discuss.rs`, 렌더러 `link/remoteWork.ts`, `link/receivedWork.ts`, `discussion/remoteDiscussion.ts`, `discussion/participants.ts` |
+| 앱 업무 패널 원격 보드·저장소별 묶기 | 렌더러 `link/remoteBoard.ts`(별도 스토어·폴링·`link_board_op`), `workpanels/` (`WorkBoardBar.tsx` 보드 고르기·묶기 토글, `RemoteBoardView.tsx`, `repoGroups.ts`, 묶기 기억 `panelLayoutStore.ts` `useWorkGroupByStore`), 원격 편집 `WorkEditor` `board`·`WorkScheduleSection` `remote`, 계약 픽스처 `src/shared/contract-fixtures/link-board.json`(대조 `webdash/board.rs` 테스트) |
 | 머신 간 파일 보내기(`office-file`·`ctl file`) | `files/` (`mod.rs`, `model.rs`, `manifest.rs`, `receive.rs`, `engine.rs`, `cli.rs`), `link/files.rs`, `control/files.rs`, `ipc/commands/files.rs`, 렌더러 `files/` (`filesStore.ts`, `FilesDialog.tsx`) |
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
 | 저장소 공유 메모(`office-memo`): 저장·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |
 | 저장소 메모 화면: 화면 계약(목록·판 지문·판 확인 쓰기), 웹 라우트·시트, 앱 IPC·창 | `repo_memo/screen.rs`, 캐릭터 저장소 `webdash/snapshot.rs`(`character_repos`), `webdash/memo_routes.rs`, `src-tauri/web/memo.js`, `ipc/commands/repo_memo.rs`, 렌더러 `repoMemo/` (`RepoMemoDialog.tsx`, `repoMemoModel.ts`), 타입 `src/shared/types/repoMemo.ts` |
-| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs` |
+| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `remote-board.mjs`(앱 업무 패널 원격 보드, `--scenario machines-work`), `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs` |
 
 ### 팀 토의
 

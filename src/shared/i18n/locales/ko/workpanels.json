@@ -412,5 +412,46 @@
     "chip": "{{host}}에서 받음",
     "cwd": "작업 폴더: {{cwd}}",
     "hint": "호스트가 진행하는 업무입니다. 진행 상태와 보고는 호스트 보드로 올라갑니다."
+  },
+  "board": {
+    "pick": "업무 보드",
+    "pickHint": "이 머신이나 연동된 다른 머신의 업무 보드를 고릅니다",
+    "here": "이 머신",
+    "offlineOption": "{{machine}} (끊김)",
+    "loading": "보드를 불러오는 중…",
+    "empty": "이 보드에 업무가 없습니다.",
+    "runsThere": "{{machine}}의 보드입니다. 보내기·자동 진행·예약은 그 머신에서 돕니다.",
+    "roBand": "💻 {{machine}} · 끊김 · 읽기 전용 · {{when}}",
+    "copyAgo": "{{time}} 사본",
+    "noCopy": "받은 사본 없음",
+    "roHint": "다시 붙으면 고칠 수 있습니다.",
+    "oldApp": "{{machine}}의 Agent Office가 옛 버전이라 업무 보드를 볼 수 없습니다. 그 머신의 앱을 업데이트하세요.",
+    "failed": "{{machine}} 보드를 불러오지 못했습니다: {{error}}",
+    "where": "{{machine}}의 업무 — 바꾸면 그 머신 보드에 저장됩니다.",
+    "newTitle": "{{machine}}에 새 업무",
+    "repoLine": "저장소: {{repo}}",
+    "runner": "그 머신 담당",
+    "usageGuard": "사용량이 차면 기다리기",
+    "showAllDone": "끝난 업무 모두 보기 ({{shown}}/{{total}})",
+    "showRecentDone": "끝난 업무는 최근 것만 보기",
+    "deleteBody": "{{machine}}의 \"{{title}}\" 업무를 지웁니다. 되돌릴 수 없습니다.",
+    "restartBody": "{{machine}}의 {{name}} 터미널에서 CLI가 돌고 있습니다. \"{{title}}\"을(를) 보내려면 다시 시작해야 합니다.",
+    "errors": {
+      "offline": "{{machine}}이(가) 끊겨 있어 바꿀 수 없습니다. 다시 붙은 뒤 하세요.",
+      "unknownDevice": "연동된 머신이 아닙니다. 머신 연동 설정을 확인하세요.",
+      "lost": "{{machine}}과(와) 연결이 도중에 끊겼습니다. 실행됐는지는 다시 붙은 뒤 보드에서 확인하세요.",
+      "humanInput": "그 터미널에 보내지 않은 입력이 있습니다. 그 머신에서 확인하세요.",
+      "notFound": "그 머신 보드에 이 업무가 없습니다(다른 곳에서 지웠을 수 있습니다).",
+      "unknownAgent": "그 머신에 없는 캐릭터입니다.",
+      "empty": "제목이나 본문을 쓰세요.",
+      "generic": "그 머신이 거절했습니다: {{error}}"
+    }
+  },
+  "group": {
+    "hint": "묶는 기준",
+    "assignee": "담당자별",
+    "repo": "저장소별",
+    "noRepo": "저장소 없음",
+    "memo": "{{name}} 저장소 메모"
   }
 }

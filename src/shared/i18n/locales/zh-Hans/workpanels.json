@@ -412,5 +412,46 @@
     "chip": "来自 {{host}}",
     "cwd": "工作文件夹：{{cwd}}",
     "hint": "此任务由主机推进。进度和报告会发送到主机的看板。"
+  },
+  "board": {
+    "pick": "任务看板",
+    "pickHint": "选择本机或已联动的其他机器的任务看板",
+    "here": "本机",
+    "offlineOption": "{{machine}}（已断开）",
+    "loading": "正在加载看板…",
+    "empty": "此看板没有任务。",
+    "runsThere": "{{machine}} 的看板。发送、自动推进和定时都在那台机器上运行。",
+    "roBand": "💻 {{machine}} · 已断开 · 只读 · {{when}}",
+    "copyAgo": "{{time}}的副本",
+    "noCopy": "未收到副本",
+    "roHint": "重新连接后即可编辑。",
+    "oldApp": "{{machine}} 的 Agent Office 版本过旧，无法查看任务看板。请更新那台机器上的应用。",
+    "failed": "无法加载 {{machine}} 的看板：{{error}}",
+    "where": "{{machine}} 的任务 — 修改会保存到那台机器的看板。",
+    "newTitle": "在 {{machine}} 上新建任务",
+    "repoLine": "仓库：{{repo}}",
+    "runner": "那台机器的负责人",
+    "usageGuard": "用量耗尽时等待",
+    "showAllDone": "显示全部已完成任务（{{shown}}/{{total}}）",
+    "showRecentDone": "只显示最近完成的任务",
+    "deleteBody": "删除 {{machine}} 上的“{{title}}”？此操作无法撤销。",
+    "restartBody": "{{machine}} 上 {{name}} 的终端正在运行 CLI。发送“{{title}}”需要重启。",
+    "errors": {
+      "offline": "{{machine}} 已断开，无法修改。请在重新连接后再试。",
+      "unknownDevice": "这不是已联动的机器。请检查机器联动设置。",
+      "lost": "与 {{machine}} 的连接中途断开。重新连接后请在看板上确认是否已执行。",
+      "humanInput": "该终端有未发送的输入。请在那台机器上确认。",
+      "notFound": "那台机器的看板上已没有此任务（可能已在别处删除）。",
+      "unknownAgent": "那台机器上没有这个角色。",
+      "empty": "请填写标题或正文。",
+      "generic": "那台机器拒绝了：{{error}}"
+    }
+  },
+  "group": {
+    "hint": "分组方式",
+    "assignee": "按负责人",
+    "repo": "按仓库",
+    "noRepo": "无仓库",
+    "memo": "{{name}} 的仓库备忘"
   }
 }
