@@ -376,12 +376,14 @@ function placeOf(c) {
 function machineTag(c) {
   return c.remote && c.machine ? el("span", { class: "machine-tag" + (c.machine.online ? "" : " off"), text: "💻 " + c.machine.name }) : null;
 }
-/** 저장소별 구역 안 카드의 머신 표. 구역에 여러 머신이 섞이니 연동 중이면 이 머신 캐릭터에도 단다. */
-function cardMachineTag(c) {
-  if (groupBy !== "repo" || c.office) return null;
+/** 연동 중일 때 캐릭터가 어느 머신인지(다른 머신이면 그 머신, 이 머신이면 호스트 이름). 연동 안 했으면 null. */
+function anyMachineTag(c) {
+  if (c.office) return null;
   if (c.remote) return machineTag(c);
   return machines.length ? el("span", { class: "machine-tag", text: "💻 " + (hostName || S.machineLocal("")) }) : null;
 }
+/** 저장소별 구역 안 카드의 머신 표. 구역에 여러 머신이 섞이니 연동 중이면 이 머신 캐릭터에도 단다. */
+function cardMachineTag(c) { return groupBy === "repo" ? anyMachineTag(c) : null; }
 /** 캐릭터의 저장소(`repo`: `{key, name, kind}`). git 저장소가 아니거나 모르면 null. */
 function repoOf(c) { const r = c && c.repo; return r && r.key && (r.kind === "remote" || r.kind === "local") ? r : null; }
 const REPO_RANK = { remote: 0, local: 1, none: 2 };
@@ -1051,7 +1053,7 @@ function renderHead(c) {
   // 끊긴 머신의 캐릭터는 조작 단추를 감춘다(눌러도 그 머신에 닿지 않는다).
   const online = !c.remote || !!(c.machine && c.machine.online);
   return headCard(c, "card",
-    el("div", { class: "grow" }, el("div", { class: "name" }, c.name, memoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
+    el("div", { class: "grow" }, el("div", { class: "name" }, c.name, anyMachineTag(c), memoChip(c)), el("div", { class: "sub", title: cwdOf(c), text: placeOf(c) })),
     [], online && !c.shellAssist,
     goalOf(c) && el("div", { class: "goal", text: goalOf(c) }),
     workBox(c),

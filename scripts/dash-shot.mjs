@@ -577,6 +577,7 @@ assert.equal(await p.locator("#msgform").count(), 1, "붙은 머신 캐릭터에
 assert.equal(await p.locator("#taskform").count(), 1, "업무 보내기는 그 머신 보드로 간다(scripts/dash-tasks-shot.mjs가 흐름을 본다)");
 assert.ok(await p.locator("#head .btns").count() > 0, "조작 단추가 있다");
 assert.ok(logReqs.some((r) => r.startsWith("/api/log/d-1a2b3c4d%3Ar1")), "로그는 머신:캐릭터 id로 묻는다");
+assert.equal((await p.locator("#head > .row .name .machine-tag").textContent()).trim(), "💻 studio-pc", "머리 카드를 펼치지 않아도 이름 옆에 어느 머신인지 보인다");
 await p.screenshot({ path: `${outDir}/agent-remote.png`, fullPage: true });
 await p.locator(".ask").getByRole("button", { name: "허용", exact: true }).click();
 await p.waitForFunction(() => !document.querySelector(".ask"));
