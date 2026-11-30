@@ -111,6 +111,14 @@
 - 자동 진행은 호스트가 돌리며 단계마다 다른 머신 캐릭터를 섞어 배정할 수 있습니다. 연결이 끊겨도 진행 중인 턴은 그 머신에서 끝까지 돌고, 다음 지시는 **머신 대기**로 멈췄다 재연결 시 스스로 이어 갑니다.
 - 받는 머신에도 **에이전트 관찰**이 켜져 있어야 합니다.
 
+**다른 머신 업무 보드(원격 보드)**: 호스트는 붙은 머신의 *자기 보드*도 보고 조작할 수 있습니다(호스트에서 받은 업무 묶음은 빠집니다).
+
+- 클라이언트는 보드가 바뀔 때·다시 붙을 때 사본을 올립니다(`Up::Live` 종류 `client-board`, 웹 `/api/tasks`와 같은 모양: 열린 업무 전부 + 끝난 것 최근 20개). 호스트는 기기별 마지막 사본과 받은 시각을 들고 `link-boards/<기기id>.json`에도 남겨, 앱을 다시 켜도 끊긴 머신 보드를 볼 수 있습니다. 해제한 기기의 사본은 지웁니다.
+- 끊긴 머신은 마지막 사본을 **읽기 전용**(`readOnly: true`)으로 보이고 조작은 `link-board-offline`으로 거절합니다. 조작(만들기·고치기·지우기·순서·보내기·자동 진행·완료·예약)은 붙어 있을 때 `Down::Request` 종류 `board-op`으로 그 머신에 넘겨, 그 머신 웹 상태판과 같은 함수(검증·상한·오류 코드 동일)로 실행합니다. 보내기·자동 진행은 그 머신 렌더러가 돌고, 그 머신 앱에도 웹 조작 알림이 뜹니다. 끝난 업무 전부(`allDone`)와 사본이 아직 없을 때는 `board-list`로 직접 묻습니다.
+- 담당자 후보는 호스트가 아는 그 머신 캐릭터입니다(`agents[{id, remoteId, name}]`). 담당자는 그 머신 id나 `기기id:캐릭터id` 둘 다 받습니다.
+- 사본을 올리지 않는 옛 앱은 `link-board-unsupported`(그 머신 업데이트 필요)로 알립니다. 프로토콜 버전은 그대로입니다(옛 호스트는 모르는 Live 종류를 버리고, 옛 클라이언트는 모르는 물음에 `link-unsupported`로 답합니다).
+- 호스트 API: 웹 `GET /api/tasks?machine=<기기id>[&allDone=1]`, `POST /api/tasks?machine=`, `POST /api/tasks/:id/{edit|delete|reorder|send|autorun|done|schedule}?machine=`. 앱 IPC `link_board_list(deviceId, allDone?)`·`link_board_op(deviceId, op)`(`op`는 웹 몸에 `op` 이름을 붙인 모양). 응답은 `/api/tasks` 모양에 `machine{id,name}`·`online`·`readOnly`·`syncedAt`(받은 시각, 없으면 null)·`agents`가 붙습니다. 페어링되지 않은 기기는 `link-unknown-device`입니다.
+
 ### 머신 간 팀 토의
 
 호스트의 [팀 토의](work-and-cli.md#팀-토의)에 다른 머신 캐릭터(`이름 · 머신`, 사회자 포함)를 참가시킬 수 있습니다.

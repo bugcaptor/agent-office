@@ -12,6 +12,7 @@
 // 파일(데이터 폴더): `link.json` 설정, `link-machine-id` 이 기계의 id, 호스트 `link-devices.json`,
 // 클라이언트 `link-client.json`(토큰·고정 CA)과 `link-outbox.json`.
 pub mod address;
+pub mod board;
 pub mod client;
 mod client_tls;
 pub mod discuss;

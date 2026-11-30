@@ -38,7 +38,7 @@ import type { ApiKeyStatus } from './apiKeys';
 import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './shellAssist';
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
-import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteOffice } from './link';
+import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
 import type { DiaryEntry, WorkLogItem } from './diary';
 import type { MemoSheet, MemoSheetMeta } from './memo';
@@ -283,6 +283,10 @@ export interface AgentOfficeApi {
   linkTaskReport(report: LinkTaskReport): Promise<void>;
   /** 호스트: 붙은 머신들이 마지막으로 올린 받은 업무 진행 상태. */
   linkTaskStates(): Promise<LinkTaskEvent[]>;
+  /** 호스트: 다른 머신 업무 보드. 끊긴 머신은 마지막 사본(`readOnly`). 오류는 `link-board-unsupported`·`link-unknown-device` 따위. */
+  linkBoardList(deviceId: string, allDone?: boolean): Promise<RemoteBoard>;
+  /** 호스트: 다른 머신 업무 보드 조작(그 머신에서 한다). 답은 그 머신 렌더러의 답. 끊겼으면 `link-board-offline`. */
+  linkBoardOp(deviceId: string, op: RemoteBoardOp): Promise<unknown>;
   /** 파일 보내기 설정·받은 파일 폴더. */
   filesStatus(): Promise<FilesStatus>;
   filesConfigure(config: FilesConfig): Promise<FilesStatus>;

@@ -484,3 +484,115 @@ async fn remote_ops_and_ask_answers_reach_the_client_and_fail_clearly_when_it_dr
     );
     assert_eq!(host.state.remote.device_of_ask("k1"), None);
 }
+
+/// 가짜 클라이언트 보드(웹 `/api/tasks` 모양).
+fn fake_board(ids: &[&str], all_done: bool) -> serde_json::Value {
+    let open: Vec<_> = ids.iter().map(|id| json!({ "id": id, "title": id, "status": "todo" })).collect();
+    json!({ "open": open, "done": [], "doneTotal": 0, "allDone": all_done, "observerEnabled": true, "rev": "r" })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn client_boards_reach_the_host_ops_run_on_the_client_and_offline_copies_are_read_only() {
+    let mut host = Host::new();
+    let remote = Arc::downgrade(&host.state.remote);
+    host.state.host.set_event_handler(Arc::new(move |device: &str, kind: &str, data: &serde_json::Value| {
+        if let Some(r) = remote.upgrade() {
+            r.ingest(device, kind, data);
+        }
+    }));
+    host.serve().await;
+    let dir = temp("client-board");
+    let c = client(&dir);
+    c.pair(&host.address(), &host.code()).await.unwrap();
+    let ops = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = ops.clone();
+    c.client.set_request_handler(Arc::new(move |kind, data| {
+        let seen = seen.clone();
+        Box::pin(async move {
+            match kind.as_str() {
+                board::REQ_BOARD_OP => {
+                    seen.lock().unwrap().push(data.clone());
+                    match data["op"].as_str() {
+                        // 그 머신의 검증·오류 코드가 그대로 온다.
+                        Some("send") => Err("restart-required".to_string()),
+                        _ => Ok(json!({ "result": { "itemId": "t-new" }, "board": fake_board(&["t-1", "t-new"], false) })),
+                    }
+                }
+                board::REQ_BOARD_LIST => Ok(fake_board(&["t-1"], data["allDone"].as_bool().unwrap_or(false))),
+                _ => Err("link-unsupported".to_string()),
+            }
+        })
+    }));
+    tokio::spawn(c.client.clone().run());
+    until("connected", || client_state(&c).state == LinkClientState::Connected).await;
+    let device = host.devices()[0].id.clone();
+    until("host sees connection", || host.state.host.is_connected(&device)).await;
+    let snap = json!({ "now": now_ms(), "outputAt": {}, "characters": [{ "agentId": "a1", "name": "Ada", "role": "", "asks": [] }] });
+    assert!(c.client.send_live("agents", snap));
+    assert!(c.client.send_live(board::KIND_CLIENT_BOARD, fake_board(&["t-1"], false)));
+    let r = host.state.remote.clone();
+    until("board copy", || r.boards.get(&device).is_some()).await;
+    until("characters", || r.office_view().machines[0].characters.len() == 1).await;
+
+    let b = board::list(&r, &device, false).await.unwrap();
+    assert_eq!(b["online"], json!(true));
+    assert_eq!(b["readOnly"], json!(false));
+    assert!(b["syncedAt"].as_u64().is_some());
+    assert_eq!(b["machine"], json!({ "id": device, "name": "client-pc" }));
+    assert_eq!(b["open"][0]["id"], json!("t-1"));
+    assert_eq!(b["agents"], json!([{ "id": "a1", "remoteId": format!("{device}:a1"), "name": "Ada" }]), "담당자 후보는 그 머신 캐릭터");
+    assert_ne!(b["rev"], json!("r"), "붙음·끊김이 바뀌면 판도 바뀌게 다시 셈한다");
+
+    // 조작은 그 머신에서 하고, 원격 id로 준 담당자는 그 머신 id로 바꿔 넘긴다. 같이 온 새 사본을 든다.
+    let made = board::op(&r, &device, json!({ "op": "create", "title": "새 일", "assigneeAgentId": format!("{device}:a1") })).await.unwrap();
+    assert_eq!(made, json!({ "itemId": "t-new" }));
+    assert_eq!(ops.lock().unwrap()[0]["assigneeAgentId"], json!("a1"));
+    assert_eq!(r.boards.get(&device).unwrap().0["open"][1]["id"], json!("t-new"));
+    let edit = json!({ "op": "edit", "id": "t-1", "patch": { "assigneeAgentId": format!("{device}:a1") } });
+    board::op(&r, &device, edit).await.unwrap();
+    assert_eq!(ops.lock().unwrap()[1]["patch"]["assigneeAgentId"], json!("a1"));
+    assert_eq!(board::op(&r, &device, json!({ "op": "send", "id": "t-1" })).await.unwrap_err(), "restart-required");
+    assert_eq!(board::op(&r, &device, json!({ "op": "nuke", "id": "t-1" })).await.unwrap_err(), "bad-request");
+    assert_eq!(ops.lock().unwrap().len(), 3, "모르는 조작은 그 머신에 보내지 않는다");
+    // 끝난 업무 전부는 그 머신에 묻고, 들고 있는 사본은 바꾸지 않는다.
+    assert_eq!(board::list(&r, &device, true).await.unwrap()["allDone"], json!(true));
+    assert_eq!(r.boards.get(&device).unwrap().0["allDone"], json!(false));
+    assert_eq!(board::list(&r, "d-nope", false).await.unwrap_err(), board::ERR_UNKNOWN_DEVICE);
+
+    // 끊기면 마지막 사본을 읽기 전용으로 보이고 조작은 거절한다.
+    let synced = r.boards.get(&device).unwrap().1;
+    host.halt();
+    until("offline", || !r.office_view().machines[0].online).await;
+    let b = board::list(&r, &device, false).await.unwrap();
+    assert_eq!((b["online"].clone(), b["readOnly"].clone()), (json!(false), json!(true)));
+    assert_eq!(b["syncedAt"], json!(synced));
+    assert_eq!(b["open"][1]["id"], json!("t-new"));
+    assert_eq!(b["agents"][0]["name"], json!("Ada"), "끊겨도 명단으로 후보를 보인다");
+    assert_eq!(board::op(&r, &device, json!({ "op": "done", "id": "t-1" })).await.unwrap_err(), board::ERR_OFFLINE);
+    // 앱을 다시 켜도 사본을 읽는다.
+    let again = remote::RemoteView::new(host.state.host.clone(), Some(host.dir.join(remote::FILE)));
+    assert_eq!(again.boards.get(&device).unwrap().0["open"][1]["id"], json!("t-new"));
+    let _ = std::fs::remove_dir_all(&host.dir);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn an_old_client_without_remote_boards_reads_as_needing_an_update() {
+    let host = Arc::new(LinkHost::new(None, "h".into(), Arc::new(|| "Host".into()), Arc::new(|| {})));
+    host.set_enabled(true);
+    let dev = host.add_test_device("m-old", "Old");
+    let mut rx = host.set_test_connected(&dev, true).unwrap();
+    let view = Arc::new(remote::RemoteView::new(host.clone(), None));
+    // 옛 앱은 모르는 물음에 `link-unsupported`로 답한다.
+    let h = host.clone();
+    let d = dev.clone();
+    tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            if let Down::Request { id, .. } = msg {
+                h.test_reply(&d, id, Err("link-unsupported".into()));
+            }
+        }
+    });
+    assert_eq!(board::list(&view, &dev, false).await.unwrap_err(), board::ERR_UNSUPPORTED);
+    assert_eq!(board::op(&view, &dev, json!({ "op": "delete", "id": "t-1" })).await.unwrap_err(), board::ERR_UNSUPPORTED);
+}

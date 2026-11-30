@@ -45,6 +45,8 @@ export const Commands = {
   linkWork: "link_work",
   linkTaskReport: "link_task_report",
   linkTaskStates: "link_task_states",
+  linkBoardList: "link_board_list",
+  linkBoardOp: "link_board_op",
   filesStatus: "files_status",
   filesConfigure: "files_configure",
   peerConfig: "peer_config",

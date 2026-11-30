@@ -2,6 +2,7 @@
 //
 // 머신 연동(tailnet·LAN 안의 앱끼리 호스트-클라이언트). Rust `link::*` 미러.
 import type { RepoRef } from './repoMemo';
+import type { AutoRun, WorkAgent, WorkSchedule, WorkScheduleRule, WorkStatus } from './workPanels';
 
 /** 끔·호스트·클라이언트 중 하나. 클라이언트는 호스트 하나에만 붙고, 호스트는 다른 호스트에 붙지 못한다. */
 export type LinkMode = "off" | "host" | "client";
@@ -170,6 +171,83 @@ export interface LinkTaskEvent extends LinkTaskReport {
   /** 호스트가 받은 시각(호스트 시계, epoch ms). */
   receivedAt: number;
 }
+
+/** 다른 머신 업무 보드의 업무 한 줄(웹 `/api/tasks` 행과 같다 — 담당자 id는 그 머신의 캐릭터 id). */
+export interface RemoteBoardTask {
+  id: string;
+  title: string;
+  body: string;
+  status: WorkStatus;
+  order: number;
+  assigneeAgentId?: string | null;
+  assigneeName?: string | null;
+  agent?: WorkAgent | null;
+  cli?: WorkAgent['cli'] | null;
+  plan?: boolean | null;
+  dependsOn?: string[] | null;
+  maxFollowUps?: number | null;
+  permissionWaitMinutes?: number | null;
+  autoRun?: AutoRun | null;
+  schedule?: WorkSchedule | null;
+  scheduled: boolean;
+  scheduledFrom?: string | null;
+  sessionIds: string[];
+  lastError?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** `link_board_list` 응답(웹 `/api/tasks?machine=`와 같다). 끊긴 머신이면 마지막 사본이 `readOnly`로 온다. */
+export interface RemoteBoard {
+  open: RemoteBoardTask[];
+  done: RemoteBoardTask[];
+  doneTotal: number;
+  allDone: boolean;
+  observerEnabled?: boolean;
+  sessionCostEnabled?: boolean;
+  rev: string;
+  machine: { id: string; name: string };
+  online: boolean;
+  readOnly: boolean;
+  /** 호스트가 사본을 받은 시각(epoch ms). 받은 적이 없으면 null. */
+  syncedAt: number | null;
+  /** 담당자 후보: 그 머신 캐릭터(`id`는 그 머신 id, `remoteId`는 `기기id:캐릭터id`). */
+  agents: { id: string; remoteId: string; name: string }[];
+}
+
+/** `link_board_op` 조작 하나(웹 `/api/tasks*` 몸에 `op`를 붙인 모양). 담당자는 그 머신 id나 원격 id 둘 다 된다. */
+export type RemoteBoardOp =
+  | {
+      op: "create";
+      title?: string;
+      body?: string;
+      assigneeAgentId?: string | null;
+      cli?: WorkAgent['cli'];
+      agent?: WorkAgent;
+      status?: WorkStatus;
+      dependsOn?: string[];
+      plan?: boolean;
+      maxFollowUps?: number;
+      permissionWaitMinutes?: number;
+      send?: boolean;
+      restart?: boolean;
+    }
+  | { op: "edit"; id: string; patch: Record<string, unknown> }
+  | { op: "delete" | "done"; id: string }
+  | { op: "reorder"; id: string; targetId: string; after?: boolean }
+  | { op: "send"; id: string; restart?: boolean }
+  | { op: "autorun"; id: string; action?: "start" | "pause" | "resume" | "end" | "usage-guard"; usageGuard?: boolean }
+  | { op: "schedule"; id: string; action: "set" | "enable" | "disable" | "remove"; rule?: WorkScheduleRule };
+
+/** 원격 보드 오류 코드. */
+export const REMOTE_BOARD_ERRORS = {
+  /** 끊긴 머신(사본은 읽기 전용). */
+  offline: "link-board-offline",
+  /** 그 머신 앱이 원격 보드를 모른다 — 업데이트 필요. */
+  unsupported: "link-board-unsupported",
+  /** 페어링된 기기가 아니다. */
+  unknownDevice: "link-unknown-device",
+} as const;
 
 /** `link_remote` 응답·`link-remote` 이벤트(호스트 모드에서만 채워진다). */
 export interface RemoteOffice {

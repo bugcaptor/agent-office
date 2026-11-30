@@ -107,3 +107,19 @@ pub fn link_task_report(report: serde_json::Value, app_state: State<'_, AppState
 pub fn link_task_states(app_state: State<'_, AppState>) -> Vec<serde_json::Value> {
     app_state.link.task_states.lock().unwrap().values().cloned().collect()
 }
+
+/// 호스트: 다른 머신 업무 보드(`link::board::list`). 끊긴 머신이면 마지막 사본을 `readOnly`로 준다.
+/// 응답은 웹 `/api/tasks` 모양 + `machine`·`online`·`readOnly`·`syncedAt`·`agents`.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn link_board_list(device_id: String, all_done: Option<bool>, app_state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let remote = app_state.link.remote.clone();
+    crate::link::board::list(&remote, &device_id, all_done.unwrap_or(false)).await
+}
+
+/// 호스트: 다른 머신 업무 보드 조작 하나(`{op: create|edit|delete|reorder|send|autorun|done|schedule, …}`).
+/// 붙어 있을 때만 그 머신에서 한다(끊겼으면 `link-board-offline`, 옛 앱이면 `link-board-unsupported`).
+#[tauri::command(rename_all = "camelCase")]
+pub async fn link_board_op(device_id: String, op: serde_json::Value, app_state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let remote = app_state.link.remote.clone();
+    crate::link::board::op(&remote, &device_id, op).await
+}

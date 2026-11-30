@@ -35,6 +35,8 @@ pub fn install(link: &Arc<LinkState>, ctl: Arc<ControlContext>, dash: Arc<WebDas
     super::work::install_client(link, work.clone(), ctl.clone());
     super::work::install_host(link, ctl.clone());
     crate::repo_memo::sync::install_host(link, ctl.app_data_dir.clone());
+    // 다른 머신 업무 보드(`board.rs`): 이 머신 보드 사본 올리기와 호스트가 시키는 보드 조작.
+    super::board::install_client(link, ctl.clone(), dash.clone());
     {
         let (ctl, dash) = (ctl.clone(), dash.clone());
         link.client.set_request_handler(Arc::new(move |kind, data| {
@@ -47,6 +49,9 @@ pub fn install(link: &Arc<LinkState>, ctl: Arc<ControlContext>, dash: Arc<WebDas
                     return result;
                 }
                 if let Some(result) = super::work::answer(&work, &ctl, &dash, &kind, &data).await {
+                    return result;
+                }
+                if let Some(result) = super::board::answer(&ctl, &dash, &kind, &data).await {
                     return result;
                 }
                 if let Some(result) = super::discuss::answer(&handle, &linked, &work, &ctl, &kind, &data).await {

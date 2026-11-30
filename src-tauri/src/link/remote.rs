@@ -116,6 +116,8 @@ pub struct RemoteView {
     last_office: Mutex<Option<RemoteOffice>>,
     /// 그림 캐시((기기, 캐릭터, 종류) → (판, PNG)). 종류는 `portrait`·`sprite`·`minimi`.
     images: Mutex<HashMap<(String, String, &'static str), (Value, Arc<Vec<u8>>)>>,
+    /// 붙은 머신들의 업무 보드 사본(`board.rs`, 종류 `client-board`).
+    pub boards: super::board::BoardCopies,
 }
 
 fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -222,11 +224,12 @@ impl RemoteView {
         }
         Self {
             host,
-            path,
             machines: Mutex::new(machines),
             listener: RwLock::new(None),
             last_office: Mutex::new(None),
             images: Mutex::new(HashMap::new()),
+            boards: super::board::BoardCopies::new(path.as_ref().and_then(|p| p.parent()).map(|d| d.join(super::board::DIR))),
+            path,
         }
     }
 
@@ -253,6 +256,10 @@ impl RemoteView {
     pub fn ingest(&self, device_id: &str, kind: &str, data: &Value) {
         if kind == super::work::KIND_REPOS {
             return self.ingest_repos(device_id, data);
+        }
+        if kind == super::board::KIND_CLIENT_BOARD {
+            self.boards.ingest(device_id, data);
+            return;
         }
         if kind != KIND_AGENTS {
             return;
@@ -345,6 +352,9 @@ impl RemoteView {
             self.save_roster(&machines);
             self.images.lock().unwrap().retain(|(d, _, _), _| machines.contains_key(d));
         }
+        drop(machines);
+        // 해제한 기기의 보드 사본도 버린다(받은 적 없는 기기는 명단에 없을 수 있어 페어링 목록으로 본다).
+        self.boards.retain(|d| devices.iter().any(|(id, _, _)| id == d));
     }
 
     /// 머신별로 (기기 id, 이름, 붙어 있음, 보일 캐릭터들, 출력 시각).
@@ -421,6 +431,11 @@ impl RemoteView {
             return None;
         }
         Some((device.to_string(), agent.to_string()))
+    }
+
+    /// 그 머신이 지금 붙어 있는가(캐릭터 스냅숏을 받았는지와 무관).
+    pub fn is_connected(&self, device_id: &str) -> bool {
+        self.host.enabled() && self.host.is_connected(device_id)
     }
 
     /// 그 머신에 묻는다.

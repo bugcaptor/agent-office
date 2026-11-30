@@ -442,6 +442,10 @@ const impl: Partial<AgentOfficeApi> = {
   },
   async linkTaskReport() {},
   async linkTaskStates() { return []; },
+  async linkBoardList(deviceId) {
+    return { open: [], done: [], doneTotal: 0, allDone: false, rev: "fake", machine: { id: deviceId, name: deviceId }, online: false, readOnly: true, syncedAt: null, agents: [] };
+  },
+  async linkBoardOp() { throw new Error("link-board-offline"); },
   async linkRemote() {
     // `machines` 시나리오: 붙은 머신 하나(답을 기다리는 캐릭터 포함)·끊긴 머신 하나.
     return scenario.remote ?? { machines: [] };

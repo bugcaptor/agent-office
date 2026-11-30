@@ -1027,6 +1027,8 @@ pub fn run() {
             ipc::commands::link_work,
             ipc::commands::link_task_report,
             ipc::commands::link_task_states,
+            ipc::commands::link_board_list,
+            ipc::commands::link_board_op,
             ipc::commands::scan_discussion_inbox,
             ipc::commands::auto_run_judge,
             ipc::commands::load_work_items,

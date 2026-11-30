@@ -1,0 +1,663 @@
+// src-tauri/src/webdash/board.rs
+//
+// 업무 보드 읽기·조작. 웹 상태판 `/api/tasks*` 라우트와 머신 연동 클라이언트의 `board-op`·`board-list`
+// 물음 처리기(`link/board.rs`)가 같은 함수(`list`·`run`)를 쓴다 — 검증·상한·오류 코드가 같다. 쓰기는
+// 렌더러가 주인이라 `bridge`로 넘긴다(보내기·자동 진행도 그 렌더러가 돈다).
+//
+// 라우트는 `?machine=<기기id>`가 붙으면 그 머신(머신 연동 호스트에 붙은 클라이언트)의 보드를 다룬다
+// (`crate::link::board::list`·`op`): 끊긴 머신은 마지막 사본을 읽기 전용으로 보이고 조작은 거절한다.
+// - `GET /api/tasks?allDone=1&machine=`: 보드(`{open, done, doneTotal, allDone, observerEnabled,
+//   sessionCostEnabled, rev}`, 다른 머신이면 `machine`·`online`·`readOnly`·`syncedAt`·`agents`가 더 붙는다).
+// - `POST /api/tasks?machine=`: 만들기. `POST /api/tasks/:id/{edit|delete|reorder|send|autorun|done|schedule}?machine=`.
+use std::sync::Arc;
+
+use axum::extract::{Json, Path, Query, State};
+use axum::routing::{get, post};
+use axum::Router;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use super::routes::{activity, agent_names, bridged, first_line, parse_work_cli, profile, remote_of, with_rev, Dash};
+use super::WebDashState;
+use crate::chat_queue::check_limits;
+use crate::control::ControlContext;
+use crate::httpapi::{fail, ok};
+use crate::types::{WorkAgent, WorkItem, WorkStatus};
+
+/// 업무 본문 바이트 상한(수신함 `.md` 상한 64 KiB와 맞춤).
+pub(crate) const TASK_BODY_MAX_BYTES: usize = 64 * 1024;
+/// 끝난 업무는 기본으로 최근 것만 보인다(`?allDone=1`이면 전체).
+pub(crate) const DONE_TASKS: usize = 20;
+
+type Ctx = State<Arc<Dash>>;
+
+// ── 공용 함수 ─────────────────────────────────────────────────────────
+
+/// 이 머신 보드. `own_only`면 호스트에서 받은 업무(`received`)를 뺀다(호스트에 올리는 사본).
+pub(crate) fn list(ctl: Arc<ControlContext>, dash: Arc<WebDashState>, all_done: bool, own_only: bool) -> Result<Value, String> {
+    list_here(&Dash { ctl, dash }, all_done, own_only)
+}
+
+/// 보드 조작 하나(웹 라우트 몸과 같은 것에 `op` 태그를 붙인 모양). 결과는 렌더러 답 그대로.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "kebab-case")]
+pub(crate) enum BoardOp {
+    Create(NewTask),
+    Edit(EditOp),
+    Delete(IdOp),
+    Reorder(ReorderOp),
+    Send(SendOp),
+    Autorun(AutoRunOp),
+    Done(IdOp),
+    Schedule(ScheduleOp),
+}
+
+/// `BoardOp`의 `op` 값들.
+pub(crate) const BOARD_OPS: &[&str] = &["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule"];
+
+pub(crate) async fn run(ctl: Arc<ControlContext>, dash: Arc<WebDashState>, op: BoardOp) -> Result<Value, String> {
+    run_here(&Dash { ctl, dash }, op).await
+}
+
+async fn run_here(ctx: &Dash, op: BoardOp) -> Result<Value, String> {
+    match op {
+        BoardOp::Create(t) => create(ctx, t).await,
+        BoardOp::Edit(e) => edit(ctx, &e.id, e.patch).await,
+        BoardOp::Delete(o) => task_op(ctx, "work-delete", &o.id).await,
+        BoardOp::Reorder(r) => bridged(ctx, json!({ "op": "work-reorder", "itemId": r.id, "targetId": r.target_id, "after": r.after })).await,
+        BoardOp::Send(s) => send(ctx, &s.id, s.restart).await,
+        BoardOp::Autorun(a) => autorun(ctx, &a.id, a.action.as_deref(), a.usage_guard).await,
+        BoardOp::Done(o) => task_op(ctx, "work-done", &o.id).await,
+        BoardOp::Schedule(s) => schedule(ctx, &s.id, &s.action, s.rule).await,
+    }
+}
+
+// ── 웹 라우트 ─────────────────────────────────────────────────────────
+
+pub(super) fn routes() -> Router<Arc<Dash>> {
+    Router::new()
+        .route("/tasks", get(tasks).post(create_task))
+        .route("/tasks/:id/edit", post(edit_task))
+        .route("/tasks/:id/delete", post(delete_task))
+        .route("/tasks/:id/reorder", post(reorder_task))
+        .route("/tasks/:id/send", post(send_task))
+        .route("/tasks/:id/autorun", post(autorun_task))
+        .route("/tasks/:id/done", post(done_task))
+        .route("/tasks/:id/schedule", post(schedule_task))
+}
+
+#[derive(Deserialize, Default)]
+struct TasksQuery {
+    /// `1`·`true`면 끝난 업무 전부.
+    #[serde(rename = "allDone", default)]
+    all_done: Option<String>,
+    /// 다른 머신(기기 id)의 보드.
+    #[serde(default)]
+    machine: Option<String>,
+}
+
+impl TasksQuery {
+    fn machine(&self) -> Option<&str> {
+        self.machine.as_deref().map(str::trim).filter(|m| !m.is_empty())
+    }
+}
+
+fn truthy(v: Option<&str>) -> bool {
+    matches!(v, Some("1" | "true"))
+}
+
+fn reply(result: Result<Value, String>) -> Json<Value> {
+    match result {
+        Ok(v) => ok(v),
+        Err(e) => fail(e),
+    }
+}
+
+async fn tasks(State(ctx): Ctx, Query(q): Query<TasksQuery>) -> Json<Value> {
+    let all_done = truthy(q.all_done.as_deref());
+    reply(match q.machine() {
+        Some(device) => match ctx.dash.link_remote() {
+            Some(remote) => crate::link::board::list(&remote, device, all_done).await,
+            None => Err(crate::link::board::ERR_UNKNOWN_DEVICE.into()),
+        },
+        None => list_here(&ctx, all_done, false),
+    })
+}
+
+/// 이 머신이면 바로 하고, 다른 머신이면 그 머신에 넘긴다.
+async fn dispatch(ctx: &Dash, q: &TasksQuery, op: Value) -> Json<Value> {
+    if let Some(device) = q.machine() {
+        let Some(remote) = ctx.dash.link_remote() else {
+            return fail(crate::link::board::ERR_UNKNOWN_DEVICE);
+        };
+        return reply(crate::link::board::op(&remote, device, op).await);
+    }
+    match serde_json::from_value::<BoardOp>(op) {
+        Ok(op) => reply(run_here(ctx, op).await),
+        Err(_) => fail("bad-request"),
+    }
+}
+
+/// 몸(객체면) + `op`·`id`.
+fn op_body(op: &str, id: Option<&str>, body: Option<Json<Value>>) -> Value {
+    let mut v = match body {
+        Some(Json(Value::Object(m))) => Value::Object(m),
+        _ => json!({}),
+    };
+    v["op"] = json!(op);
+    if let Some(id) = id {
+        v["id"] = json!(id);
+    }
+    v
+}
+
+async fn create_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("create", None, body)).await
+}
+
+async fn edit_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
+    let patch = body.map(|Json(b)| b).unwrap_or(Value::Null);
+    dispatch(&ctx, &q, json!({ "op": "edit", "id": id, "patch": patch })).await
+}
+
+async fn delete_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("delete", Some(&id), None)).await
+}
+
+async fn reorder_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("reorder", Some(&id), body)).await
+}
+
+async fn send_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("send", Some(&id), body)).await
+}
+
+async fn autorun_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("autorun", Some(&id), body)).await
+}
+
+/// 끝난 업무를 완료로 옮기고, 담당 캐릭터에 떠 있는 알림(완료 카드·배지)도 내린다.
+async fn done_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("done", Some(&id), None)).await
+}
+
+async fn schedule_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("schedule", Some(&id), body)).await
+}
+
+// ── 읽기 ─────────────────────────────────────────────────────────────
+
+fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Value, String> {
+    let items = ctx.ctl.work_panels.load_work_items()?;
+    let (observer_enabled, session_cost_enabled) = {
+        let s = ctx.ctl.settings.read().unwrap();
+        (s.observer_enabled, s.session_cost_enabled)
+    };
+    let names = agent_names(ctx);
+    let mut view = board_view(&items, &|id| names.get(id).cloned(), all_done, own_only);
+    view["observerEnabled"] = json!(observer_enabled);
+    view["sessionCostEnabled"] = json!(session_cost_enabled);
+    Ok(with_rev(view))
+}
+
+/// 업무 목록 → 보드 모양(열린 것은 순서대로, 끝난 것은 최근 고친 순으로 `DONE_TASKS`개까지).
+pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<String>, all_done: bool, own_only: bool) -> Value {
+    let shown = |i: &&WorkItem| !own_only || i.received.is_none();
+    let mut open: Vec<_> = items.iter().filter(shown).filter(|i| !is_done(i)).collect();
+    open.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal));
+    let mut done: Vec<_> = items.iter().filter(shown).filter(|i| is_done(i)).collect();
+    done.sort_by_key(|i| std::cmp::Reverse(i.updated_at));
+    let done_total = done.len();
+    if !all_done {
+        done.truncate(DONE_TASKS);
+    }
+    let row = |i: &WorkItem| {
+        json!({
+            "id": i.id,
+            "title": i.title,
+            "body": i.body,
+            "status": i.status,
+            "order": i.order,
+            "assigneeAgentId": i.assignee_agent_id,
+            "assigneeName": i.assignee_agent_id.as_deref().and_then(name_of),
+            "agent": i.agent,
+            "cli": i.agent.as_ref().map(|a| a.cli.clone()),
+            "plan": i.plan,
+            "dependsOn": i.depends_on,
+            "maxFollowUps": i.max_follow_ups,
+            "permissionWaitMinutes": i.permission_wait_minutes,
+            "autoRun": i.auto_run,
+            "schedule": i.schedule,
+            "scheduled": i.schedule.is_some(),
+            "scheduledFrom": i.scheduled_from,
+            "sessionIds": i.session_ids,
+            "lastError": i.last_error,
+            "createdAt": i.created_at,
+            "updatedAt": i.updated_at,
+        })
+    };
+    json!({
+        "open": open.into_iter().map(row).collect::<Vec<_>>(),
+        "done": done.into_iter().map(row).collect::<Vec<_>>(),
+        "doneTotal": done_total,
+        "allDone": all_done,
+    })
+}
+
+fn is_done(item: &WorkItem) -> bool {
+    item.status == WorkStatus::Done
+}
+
+// ── 검증 ─────────────────────────────────────────────────────────────
+
+pub(crate) fn check_task_text(text: &str, max_bytes: usize) -> Result<(), &'static str> {
+    if text.len() > max_bytes {
+        return Err("too-large");
+    }
+    if text.bytes().any(|b| b < 0x20 && !matches!(b, b'\n' | b'\r' | b'\t')) {
+        return Err("control-char");
+    }
+    Ok(())
+}
+
+fn validate_work_agent(agent: &WorkAgent) -> Result<(), &'static str> {
+    if let Some(m) = agent.model.as_deref() {
+        check_task_text(m, 256)?;
+    }
+    if let Some(e) = agent.effort.as_deref() {
+        check_task_text(e, 64)?;
+    }
+    Ok(())
+}
+
+fn validate_auto_run_limits(max_follow_ups: Option<u32>, permission_wait_minutes: Option<u32>) -> Result<(), &'static str> {
+    if let Some(n) = max_follow_ups {
+        if n > 99 {
+            return Err("bad-request");
+        }
+    }
+    if let Some(m) = permission_wait_minutes {
+        if !(1..=1440).contains(&m) {
+            return Err("bad-request");
+        }
+    }
+    Ok(())
+}
+
+fn find_item(ctx: &Dash, id: &str) -> Result<WorkItem, String> {
+    ctx.ctl
+        .work_panels
+        .load_work_items()
+        .ok()
+        .and_then(|items| items.into_iter().find(|i| i.id == id))
+        .ok_or_else(|| "task-not-found".into())
+}
+
+fn label_of(item: &WorkItem) -> String {
+    if item.title.trim().is_empty() { first_line(&item.body) } else { item.title.clone() }
+}
+
+// ── 쓰기 ─────────────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NewTask {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    assignee_agent_id: Option<String>,
+    #[serde(default)]
+    cli: Option<String>,
+    #[serde(default)]
+    agent: Option<WorkAgent>,
+    #[serde(default)]
+    status: Option<WorkStatus>,
+    #[serde(default)]
+    depends_on: Option<Vec<String>>,
+    #[serde(default)]
+    plan: Option<bool>,
+    #[serde(default)]
+    max_follow_ups: Option<u32>,
+    #[serde(default)]
+    permission_wait_minutes: Option<u32>,
+    #[serde(default)]
+    send: bool,
+    /// 터미널에 CLI가 돌고 있어 재시작해야 보낼 수 있을 때, 웹에서 "이전 세션이
+    /// 끊긴다"는 경고를 보고 확인했다.
+    #[serde(default)]
+    restart: bool,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct IdOp {
+    id: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EditOp {
+    id: String,
+    /// 바꿀 필드만(`title`·`body`·`status`·`assigneeAgentId`·`agent`·`dependsOn`·`plan`·`maxFollowUps`·`permissionWaitMinutes`).
+    #[serde(default)]
+    patch: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReorderOp {
+    id: String,
+    target_id: String,
+    #[serde(default)]
+    after: bool,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SendOp {
+    id: String,
+    #[serde(default)]
+    restart: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AutoRunOp {
+    id: String,
+    /// start(기본)·pause·resume·end·usage-guard.
+    #[serde(default)]
+    action: Option<String>,
+    #[serde(default)]
+    usage_guard: Option<bool>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ScheduleOp {
+    id: String,
+    /// set·enable·disable·remove.
+    action: String,
+    #[serde(default)]
+    rule: Option<Value>,
+}
+
+async fn create(ctx: &Dash, t: NewTask) -> Result<Value, String> {
+    let title = t.title.trim();
+    if title.is_empty() && t.body.trim().is_empty() {
+        return Err("empty".into());
+    }
+    check_limits(title)?;
+    check_task_text(&t.body, TASK_BODY_MAX_BYTES)?;
+    validate_auto_run_limits(t.max_follow_ups, t.permission_wait_minutes)?;
+    let assignee = t.assignee_agent_id.filter(|s| !s.trim().is_empty());
+    if let Some(id) = &assignee {
+        if profile(ctx, id).is_none() {
+            return Err("unknown-agent".into());
+        }
+    }
+    let agent = match (t.agent, t.cli.as_deref().filter(|c| !c.is_empty())) {
+        (Some(a), _) => {
+            validate_work_agent(&a)?;
+            Some(a)
+        }
+        (None, Some(c)) => Some(WorkAgent { cli: parse_work_cli(c).ok_or("unknown-cli")?, model: None, effort: None }),
+        (None, None) => None,
+    };
+    // 보내기가 터미널 재시작을 부르면(CLI가 돌고 있음) 웹에서 확인을 받은 뒤에만 한다.
+    // 앱 확인창은 띄우지 않는다 — 폰에서 보낸 일이 책상 앞 확인을 기다리며 멈추지 않게.
+    let send = t.send && assignee.is_some();
+    if let (true, Some(id)) = (send, assignee.as_deref()) {
+        let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, id)?;
+        if target.has_uncommitted {
+            return Err("human-input-pending".into());
+        }
+        if target.restart_required && !t.restart {
+            return Err("restart-required".into());
+        }
+    }
+    let payload = json!({
+        "op": "work-create",
+        "title": title,
+        "body": t.body,
+        "assigneeAgentId": assignee,
+        "agent": agent,
+        "status": t.status,
+        "dependsOn": t.depends_on,
+        "plan": t.plan,
+        "maxFollowUps": t.max_follow_ups,
+        "permissionWaitMinutes": t.permission_wait_minutes,
+        "send": send,
+        "restartConfirmed": send && t.restart,
+    });
+    let label = if title.is_empty() { first_line(&t.body) } else { title.to_string() };
+    let v = bridged(ctx, payload).await?;
+    activity(ctx, if send { "work-create-send" } else { "work-create" }, assignee.as_deref(), Some(&label));
+    Ok(v)
+}
+
+async fn edit(ctx: &Dash, id: &str, body: Value) -> Result<Value, String> {
+    let Some(obj) = body.as_object() else {
+        return Err("bad-request".into());
+    };
+    let item = find_item(ctx, id)?;
+    let bad = || "bad-request".to_string();
+    let mut patch = serde_json::Map::new();
+    for (k, v) in obj {
+        match k.as_str() {
+            "title" => {
+                let s = v.as_str().ok_or_else(bad)?;
+                check_limits(s.trim())?;
+                patch.insert(k.clone(), json!(s.trim()));
+            }
+            "body" => {
+                let s = v.as_str().ok_or_else(bad)?;
+                check_task_text(s, TASK_BODY_MAX_BYTES)?;
+                patch.insert(k.clone(), json!(s));
+            }
+            "status" => {
+                let st = serde_json::from_value::<WorkStatus>(v.clone()).map_err(|_| bad())?;
+                patch.insert(k.clone(), json!(st));
+            }
+            "assigneeAgentId" => {
+                if v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty()) {
+                    patch.insert(k.clone(), Value::Null);
+                } else if let Some(s) = v.as_str() {
+                    if profile(ctx, s).is_none() {
+                        return Err("unknown-agent".into());
+                    }
+                    patch.insert(k.clone(), json!(s));
+                } else {
+                    return Err(bad());
+                }
+            }
+            "agent" => {
+                if v.is_null() {
+                    patch.insert(k.clone(), Value::Null);
+                } else {
+                    let a = serde_json::from_value::<WorkAgent>(v.clone()).map_err(|_| "unknown-cli".to_string())?;
+                    validate_work_agent(&a)?;
+                    patch.insert(k.clone(), json!(a));
+                }
+            }
+            "dependsOn" => {
+                if v.is_null() {
+                    patch.insert(k.clone(), Value::Null);
+                } else {
+                    let deps = serde_json::from_value::<Vec<String>>(v.clone()).map_err(|_| bad())?;
+                    patch.insert(k.clone(), json!(deps));
+                }
+            }
+            "plan" => {
+                patch.insert(k.clone(), json!(v.as_bool().ok_or_else(bad)?));
+            }
+            "maxFollowUps" => {
+                if v.is_null() {
+                    patch.insert(k.clone(), Value::Null);
+                } else {
+                    let n = v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(bad)?;
+                    validate_auto_run_limits(Some(n), None)?;
+                    patch.insert(k.clone(), json!(n));
+                }
+            }
+            "permissionWaitMinutes" => {
+                if v.is_null() {
+                    patch.insert(k.clone(), Value::Null);
+                } else {
+                    let m = v.as_u64().and_then(|m| u32::try_from(m).ok()).ok_or_else(bad)?;
+                    validate_auto_run_limits(None, Some(m))?;
+                    patch.insert(k.clone(), json!(m));
+                }
+            }
+            _ => return Err(bad()),
+        }
+    }
+    let next_title = patch.get("title").and_then(|v| v.as_str()).unwrap_or(&item.title);
+    let next_body = patch.get("body").and_then(|v| v.as_str()).unwrap_or(&item.body);
+    if next_title.trim().is_empty() && next_body.trim().is_empty() {
+        return Err("empty".into());
+    }
+    let next_assignee = match patch.get("assigneeAgentId") {
+        Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.as_str()),
+        _ => item.assignee_agent_id.as_deref(),
+    };
+    let label = if next_title.trim().is_empty() { first_line(next_body) } else { next_title.to_string() };
+    let v = bridged(ctx, json!({ "op": "work-edit", "itemId": id, "patch": patch })).await?;
+    activity(ctx, "work-edit", next_assignee, Some(&label));
+    Ok(v)
+}
+
+async fn send(ctx: &Dash, id: &str, restart: bool) -> Result<Value, String> {
+    let item = find_item(ctx, id)?;
+    let assignee = item.assignee_agent_id.as_deref().ok_or("work-send-agent-missing")?;
+    let label = label_of(&item);
+    // 다른 머신 캐릭터에게 맡긴 업무는 앱이 그 머신에 넘긴다(그 머신 세션은 그 머신이 연다).
+    if remote_of(ctx, assignee).is_some() {
+        let v = bridged(ctx, json!({ "op": "work-send", "itemId": id, "restartConfirmed": true })).await?;
+        activity(ctx, "work-send", None, Some(&label));
+        return Ok(v);
+    }
+    if profile(ctx, assignee).is_none() {
+        return Err("work-send-agent-missing".into());
+    }
+    let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, assignee)?;
+    if target.has_uncommitted {
+        return Err("human-input-pending".into());
+    }
+    if target.restart_required && !restart {
+        return Err("restart-required".into());
+    }
+    let v = bridged(ctx, json!({ "op": "work-send", "itemId": id, "restartConfirmed": restart })).await?;
+    activity(ctx, "work-send", Some(assignee), Some(&label));
+    Ok(v)
+}
+
+async fn autorun(ctx: &Dash, id: &str, action: Option<&str>, usage_guard: Option<bool>) -> Result<Value, String> {
+    let op = match action.unwrap_or("start") {
+        "start" => "autorun-start",
+        "pause" => "autorun-pause",
+        "resume" => "autorun-resume",
+        "end" => "autorun-end",
+        "usage-guard" => "autorun-usage-guard",
+        _ => return Err("bad-request".into()),
+    };
+    let item = find_item(ctx, id)?;
+    let v = bridged(ctx, json!({ "op": op, "itemId": id, "usageGuard": usage_guard })).await?;
+    if op != "autorun-usage-guard" {
+        activity(ctx, op, item.assignee_agent_id.as_deref(), Some(&label_of(&item)));
+    }
+    Ok(v)
+}
+
+async fn schedule(ctx: &Dash, id: &str, action: &str, rule: Option<Value>) -> Result<Value, String> {
+    if !matches!(action, "set" | "enable" | "disable" | "remove") {
+        return Err("bad-request".into());
+    }
+    if action == "set" && rule.is_none() {
+        return Err("bad-request".into());
+    }
+    let item = find_item(ctx, id)?;
+    let v = bridged(ctx, json!({ "op": "work-schedule", "itemId": id, "action": action, "rule": rule })).await?;
+    activity(ctx, "work-schedule", item.assignee_agent_id.as_deref(), Some(&label_of(&item)));
+    Ok(v)
+}
+
+async fn task_op(ctx: &Dash, op: &str, id: &str) -> Result<Value, String> {
+    let item = find_item(ctx, id)?;
+    let v = bridged(ctx, json!({ "op": op, "itemId": id })).await?;
+    activity(ctx, op, item.assignee_agent_id.as_deref(), Some(&label_of(&item)));
+    Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_validation_guards_cli_text_and_auto_run_limits() {
+        use crate::types::WorkCli;
+        for cli in ["claude", "codex", "agy", "kilo", "pi"] {
+            assert!(parse_work_cli(cli).is_some(), "{cli}");
+        }
+        assert!(parse_work_cli("opencode").is_none());
+        assert!(check_task_text("정상 본문\n\t줄바꿈", TASK_BODY_MAX_BYTES).is_ok());
+        assert_eq!(check_task_text("bad\x07bell", TASK_BODY_MAX_BYTES), Err("control-char"));
+        assert_eq!(check_task_text(&"a".repeat(TASK_BODY_MAX_BYTES + 1), TASK_BODY_MAX_BYTES), Err("too-large"));
+        assert!(validate_auto_run_limits(Some(0), Some(1)).is_ok());
+        assert!(validate_auto_run_limits(Some(99), Some(1440)).is_ok());
+        assert_eq!(validate_auto_run_limits(Some(100), None), Err("bad-request"));
+        assert_eq!(validate_auto_run_limits(None, Some(0)), Err("bad-request"));
+        assert_eq!(validate_auto_run_limits(None, Some(1441)), Err("bad-request"));
+        assert!(validate_work_agent(&WorkAgent { cli: WorkCli::Claude, model: Some("opus".into()), effort: Some("high".into()) }).is_ok());
+        assert_eq!(validate_work_agent(&WorkAgent { cli: WorkCli::Claude, model: Some("\x00".into()), effort: None }), Err("control-char"));
+    }
+
+    #[test]
+    fn board_ops_parse_from_route_bodies() {
+        let parse = |v: Value| serde_json::from_value::<BoardOp>(v);
+        assert!(matches!(parse(json!({ "op": "create", "title": "t", "send": true })), Ok(BoardOp::Create(t)) if t.send && t.title == "t"));
+        assert!(matches!(parse(json!({ "op": "edit", "id": "t-1", "patch": { "title": "x" } })), Ok(BoardOp::Edit(e)) if e.id == "t-1" && e.patch["title"] == "x"));
+        assert!(matches!(parse(json!({ "op": "reorder", "id": "t-1", "targetId": "t-2", "after": true })), Ok(BoardOp::Reorder(r)) if r.target_id == "t-2" && r.after));
+        assert!(matches!(parse(json!({ "op": "send", "id": "t-1" })), Ok(BoardOp::Send(s)) if !s.restart));
+        assert!(matches!(parse(json!({ "op": "autorun", "id": "t-1", "action": "pause", "usageGuard": true })), Ok(BoardOp::Autorun(a)) if a.usage_guard == Some(true)));
+        assert!(matches!(parse(json!({ "op": "schedule", "id": "t-1", "action": "set", "rule": {} })), Ok(BoardOp::Schedule(_))));
+        assert!(matches!(parse(json!({ "op": "done", "id": "t-1" })), Ok(BoardOp::Done(_))));
+        assert!(matches!(parse(json!({ "op": "delete", "id": "t-1" })), Ok(BoardOp::Delete(_))));
+        assert!(parse(json!({ "op": "reorder", "id": "t-1" })).is_err(), "대상이 없으면 거절");
+        assert!(parse(json!({ "op": "nuke", "id": "t-1" })).is_err());
+        assert!(parse(json!({ "op": "delete" })).is_err());
+        assert_eq!(BOARD_OPS.len(), 8);
+        for op in BOARD_OPS {
+            // 모든 이름이 enum에 있다(몸이 모자라 실패하는 것과 모르는 이름을 가른다).
+            let err = parse(json!({ "op": op })).err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(!err.contains("unknown variant"), "{op}: {err}");
+        }
+        assert!(truthy(Some("1")) && truthy(Some("true")) && !truthy(Some("0")) && !truthy(None));
+    }
+
+    #[test]
+    fn board_view_orders_rows_and_can_leave_out_received_tasks() {
+        let item = |id: &str, status: &str, order: f64, updated: u64, received: bool| -> WorkItem {
+            serde_json::from_value(json!({
+                "id": id, "title": id, "body": "", "status": status, "order": order, "sessionIds": [],
+                "createdAt": 1, "updatedAt": updated, "assigneeAgentId": "a1",
+                "received": if received { json!({ "hostName": "H", "cwd": "/x", "receivedAt": 1 }) } else { Value::Null },
+            }))
+            .unwrap()
+        };
+        let mut items = vec![item("t-b", "todo", 2.0, 1, false), item("t-a", "review", 1.0, 1, false), item("t-r", "todo", 0.0, 1, true)];
+        for n in 0..DONE_TASKS + 3 {
+            items.push(item(&format!("t-d{n}"), "done", 0.0, n as u64, false));
+        }
+        let names = |id: &str| (id == "a1").then(|| "Ada".to_string());
+        let all = board_view(&items, &names, false, false);
+        let ids = |v: &Value, k: &str| v[k].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(&all, "open"), ["t-r", "t-a", "t-b"]);
+        assert_eq!(all["open"][0]["assigneeName"], json!("Ada"));
+        assert_eq!(all["done"].as_array().unwrap().len(), DONE_TASKS);
+        assert_eq!(all["done"][0]["id"], json!(format!("t-d{}", DONE_TASKS + 2)), "최근 고친 것부터");
+        assert_eq!(all["doneTotal"], json!(DONE_TASKS + 3));
+        let own = board_view(&items, &names, true, true);
+        assert_eq!(ids(&own, "open"), ["t-a", "t-b"], "호스트에서 받은 업무는 뺀다");
+        assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
+        assert_eq!(own["allDone"], json!(true));
+    }
+}

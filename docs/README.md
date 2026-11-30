@@ -67,7 +67,7 @@
 | 무엇 | 어디 |
 | --- | --- |
 | 웹 상태판 서버·설정·바인드·HTTPS(tailnet / LAN CA) | `webdash/` (`mod.rs`, `net.rs`, `tls.rs`, `lan_tls.rs`, `snapshot.rs` — 캐릭터 스냅숏·포그라운드/저장소(`repo`) 조회 캐시) |
-| 웹 상태판 API·대화 로그·Markdown 정화·파일 라우트·저장소 메모 라우트 | `webdash/routes.rs`, `webdash/files_routes.rs`, `webdash/memo_routes.rs`, `webdash/log.rs`, `webdash/markdown.rs` |
+| 웹 상태판 API·대화 로그·Markdown 정화·파일 라우트·저장소 메모 라우트 | `webdash/routes.rs`, 업무 보드 읽기·조작 공용 함수와 `/api/tasks*` 라우트 `webdash/board.rs`(`list`·`run`·`BoardOp`), `webdash/files_routes.rs`, `webdash/memo_routes.rs`, `webdash/log.rs`, `webdash/markdown.rs` |
 | 웹 상태판 정적 페이지(프런트) | `src-tauri/web/` (`dash.html`, `dash.css`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`) |
 | 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `settings/WebDashSection.tsx` |
 | 셸 캐릭터 백엔드(OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs` |
@@ -82,7 +82,7 @@
 | --- | --- |
 | 링크 설정·프로토콜·호스트/클라이언트·TLS·아웃박스 | `link/` (`mod.rs`, `protocol.rs`, `host.rs`, `client.rs`, `client_tls.rs`, `outbox.rs`, `address.rs`), `ipc/commands/link.rs` |
 | 원격 보기·원격 조작(오피스 층·원격 대화) | `link/share.rs`, `link/remote.rs`, 렌더러 `link/` (`linkStore.ts`, `remoteFloors.ts`, `RemoteFloorBar.tsx`, `RemoteChatDialog.tsx`), `office/world/RemoteFloor.ts`, `settings/LinkSection.tsx` |
-| 원격 업무 분배·저장소 클론 매칭·원격 토의 | `link/work.rs`, `link/repos.rs`, `link/discuss.rs`, 렌더러 `link/remoteWork.ts`, `link/receivedWork.ts`, `discussion/remoteDiscussion.ts`, `discussion/participants.ts` |
+| 원격 업무 분배·저장소 클론 매칭·원격 토의·다른 머신 업무 보드 | `link/work.rs`, `link/board.rs`(사본 `client-board`·조작 `board-op`, IPC `link_board_list`·`link_board_op`, 타입 `RemoteBoard` `src/shared/types/link.ts`), `link/repos.rs`, `link/discuss.rs`, 렌더러 `link/remoteWork.ts`, `link/receivedWork.ts`, `discussion/remoteDiscussion.ts`, `discussion/participants.ts` |
 | 머신 간 파일 보내기(`office-file`·`ctl file`) | `files/` (`mod.rs`, `model.rs`, `manifest.rs`, `receive.rs`, `engine.rs`, `cli.rs`), `link/files.rs`, `control/files.rs`, `ipc/commands/files.rs`, 렌더러 `files/` (`filesStore.ts`, `FilesDialog.tsx`) |
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
 | 저장소 공유 메모(`office-memo`): 저장·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |

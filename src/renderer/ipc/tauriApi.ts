@@ -317,6 +317,8 @@ export const tauriApi: AgentOfficeApi = {
   async repoMemoWrite(request) { return await invoke(Commands.repoMemoWrite, { request }); },
   async linkTaskReport(report) { await invoke(Commands.linkTaskReport, { report }); },
   async linkTaskStates() { return await invoke(Commands.linkTaskStates); },
+  async linkBoardList(deviceId, allDone) { return await invoke(Commands.linkBoardList, { deviceId, allDone: allDone ?? null }); },
+  async linkBoardOp(deviceId, op) { return await invoke(Commands.linkBoardOp, { deviceId, op }); },
   async shellAssistGetConfig() { return await invoke(Commands.shellAssistGetConfig); },
   async shellAssistSetConfig(config) { return await invoke(Commands.shellAssistSetConfig, { config }); },
   async shellAssistListModels(endpoint) { return await invoke(Commands.shellAssistListModels, { endpoint }); },
