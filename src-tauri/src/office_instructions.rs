@@ -57,6 +57,7 @@ pub fn guide(g: &Guide) -> Option<String> {
 ## Task board rules
 - Leave a task when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up, one task, written so someone without this conversation can act on it. It is yours unless you pass `--to <colleague>`. Tell the user in one line after leaving tasks.
 - Plans: make each piece of work its own step task, chained with `--after <id>` (each create prints its id), then create the root last with `--plan --after <last step>`; its body is the plan memo and it holds no work.
+- Size plan steps by context: each step starts a fresh session with only the plan memo and the previous step's handoff. Keep work that reads the same files or builds on the same findings in one step, so it reuses the warm context and prompt cache instead of rediscovering it; split where the goal or area of code changes, where one session would fill up, or where a result should be checked before going on. Each step should end in a state its handoff can describe in a few lines.
 - `--done` and `--delete` only on the user's instruction. Schedules (`--at`, `--every`) you set start turned off; tell the user to turn them on in the task's Schedule section.
 - When an auto-run prompt asks for a report, write it with `office-task --report <id> -` before your turn ends.
 - In a session running a task sent from the host, task commands go to the host's board; elsewhere use `--host` only when the user asks.
@@ -262,6 +263,7 @@ mod tests {
         assert!(!all.contains("another agent"));
         assert!(all.contains("`--done` and `--delete` only on the user's instruction"));
         assert!(all.contains("--plan --after <last step>"));
+        assert!(all.contains("Size plan steps by context"));
         assert!(all.contains("discussions/memos/<id>.md"));
         assert!(all.contains("Only when the user asks"));
 

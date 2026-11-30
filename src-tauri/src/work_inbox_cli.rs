@@ -22,6 +22,9 @@ Prints the new task id. Pass it to --after to make a later task wait for this on
 --edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
 --plan makes the task a plan root: it holds only the plan memo, and auto-run runs the tasks it
 waits on, never the root itself. It needs --after. A root without --plan is run as the last step.
+Each plan step runs in a fresh session that gets only the plan memo and the previous step's handoff.
+Group work that shares files and findings into one step (warm context, prompt cache); split where the
+goal or code area changes, where one session would fill up, or where a result needs checking first.
 On create or edit, --max-follow-ups <0..99|inherit> and --permission-wait-minutes <1..1440|inherit>
 set the auto-run limits. A task inherits unspecified limits from the running plan.
 --at \"YYYY-MM-DD HH:MM\" schedules one run of the task at that local time. --every <rule> makes the
