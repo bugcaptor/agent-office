@@ -5,7 +5,8 @@
 // 태스크·후속 지시·판단자를 보내기 전마다 구독 사용량을 예측해(usage/usageForecast.ts),
 // 모자랄 것 같으면 한도 창 리셋까지 기다렸다가 스스로 이어 간다.
 // 사람이 진행자 터미널에 입력해도 멈추지 않는다. 멈출 뜻이면 사람이 실행을 멈춘다.
-// 쓰다 만 입력과 겹치면 잠시 뒤 다시 보낸다.
+// 쓰다 만 입력과 겹치면 잠시 뒤 다시 보낸다. 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서
+// 답하면(권한 대기는 승인하면) 그 턴이 끝난 뒤 스스로 이어 가고, 판단자가 그 답을 보고 다시 판단한다.
 import type { AgentProfile, AutoRun, AutoRunJudgeResult, AutoRunLogEntry, AutoRunPauseReason, AutoRunUsageWait, WorkItem } from "@shared/types";
 import { t } from "../i18n";
 import { tauriApi } from "../ipc/tauriApi";
@@ -32,6 +33,10 @@ import { scheduleTemplateOf } from "./workSchedule";
 export const MAX_CTL_RESUMES = 2;
 /** CLI가 한 조작은 진행 기록에 이 표시를 남긴다. */
 const VIA_CTL = "ctl";
+/** 사람이 진행자 터미널에서 답해 스스로 이어 간 재개의 표시. */
+const VIA_TERMINAL = "terminal";
+/** 판단자에게 넘기는 사람의 터미널 답 길이 상한. */
+const MAX_ANSWER_CHARS = 2_000;
 const MAX_LOG = 200;
 const MAX_NOTES = 20;
 const MAX_MEMO_CHARS = 16_000;
@@ -172,6 +177,8 @@ export interface JudgeTurn {
   first: boolean;
   /** 루트 본문이 지난 판단 뒤 바뀌었는가(첫 호출이면 무시). */
   memoChanged: boolean;
+  /** 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서 답했다. 이번 턴이 그 답에 따른 것이다. */
+  humanAnswer?: { text?: string };
 }
 /** 판단자에게 보낼 메시지. 첫 호출에만 규칙·플랜을 넣고, 이후로는 이번 턴의 사건만 덧붙인다. */
 export function judgePrompt(turn: JudgeTurn): string {
@@ -189,6 +196,13 @@ export function judgePrompt(turn: JudgeTurn): string {
   const index = plan.findIndex((item) => item.id === task.id) + 1;
   parts.push(`Task ${index}/${plan.length}: "${workItemTitle(task)}" — the worker's turn ended. Follow-ups sent for this task so far: ${turn.followUps}/${effectiveLimit("maxFollowUps", root, task)}.`);
   if (turn.followUps === 0 && task.body.trim()) parts.push(`Task description:\n<<<\n${task.body.trim()}\n>>>`);
+  if (turn.humanAnswer) {
+    const text = turn.humanAnswer.text?.trim();
+    parts.push(text
+      ? `The run had stopped for the human. The human then typed this into the worker's terminal, and this turn is the worker's response to it:\n<<<\n${clip(text, MAX_ANSWER_CHARS)}\n>>>`
+      : "The run had stopped for the human. The human then gave the worker a new prompt in its terminal (the words were not captured), and this turn is the worker's response to it.");
+    parts.push("Take that as the human's answer to why the run stopped. Do not stop again for the same question unless the answer leaves it open or asks you to wait.");
+  }
   parts.push(turn.report?.trim() ? `Worker's report:\n<<<\n${turn.report.trim()}\n>>>` : "Worker's report: (none written this turn)");
   parts.push(`Worker's final reply:\n<<<\n${turn.reply?.trim() || "(the reply could not be read)"}\n>>>`);
   parts.push("Decide.");
@@ -327,7 +341,7 @@ export function escalateAutoRun(rootId: string, message: string): string | undef
  * 멈춘 실행을 이어 간다. 사람이 사용량 대기를 이어 가면 다음 사용량 검사 한 번을 건너뛴다.
  * `auto`는 대기가 끝나 스스로 이어 가는 경우다(다시 검사한다).
  */
-export function resumeAutoRun(rootId: string, options: { auto?: boolean; viaCtl?: boolean } = {}): void {
+export function resumeAutoRun(rootId: string, options: { auto?: boolean; viaCtl?: boolean; viaTerminal?: boolean } = {}): void {
   const root = find(rootId);
   const run = root?.autoRun;
   if (!root || !run || run.state !== "paused") return;
@@ -336,7 +350,7 @@ export function resumeAutoRun(rootId: string, options: { auto?: boolean; viaCtl?
   const limit = effectiveLimit("maxFollowUps", root, find(run.currentId));
   const followUps = run.pauseReason === "followup-limit" ? Math.min(run.followUps, Math.max(0, limit - 1)) : run.followUps;
   const usageOverride = run.pauseReason === "usage-wait" && !options.auto ? true : undefined;
-  useWorkItemStore.getState().setAutoRun(rootId, withLog({ ...run, state: "running", followUps, pauseReason: undefined, pauseDetail: undefined, usageWait: undefined, usageOverride }, options.viaCtl ? { kind: "resume", text: VIA_CTL } : { kind: "resume" }));
+  useWorkItemStore.getState().setAutoRun(rootId, withLog({ ...run, state: "running", followUps, pauseReason: undefined, pauseDetail: undefined, usageWait: undefined, usageOverride }, options.viaCtl ? { kind: "resume", text: VIA_CTL } : options.viaTerminal ? { kind: "resume", text: VIA_TERMINAL } : { kind: "resume" }));
   kick(rootId);
 }
 /** 사용량 대기를 켜고 끈다. 기다리는 중에 끄면 바로 이어 간다. */
@@ -435,7 +449,7 @@ async function pickAndSend(rootId: string): Promise<void> {
   const run = running(rootId)!;
   // 다른 머신 작업자의 비용은 이 머신 장부에 없다. 사용량 표본을 남기지 않는다.
   const mark = remote ? undefined : { ...costMark(runner), judgeCost: run.costUsd };
-  update(rootId, (latest) => withLog({ ...latest, currentId: next.id, followUps: 0, sentAt: Date.now(), pendingFollowUp: undefined, taskMark: mark, turnMark: mark }, { kind: "send", taskId: next.id }));
+  update(rootId, (latest) => withLog({ ...latest, currentId: next.id, followUps: 0, sentAt: Date.now(), pendingFollowUp: undefined, humanAnswer: undefined, taskMark: mark, turnMark: mark }, { kind: "send", taskId: next.id }));
   const before = next.sessionIds.length;
   await requestWorkSend(next.id, { auto: true, overHumanInput: true, appendBody: workerContext(root, plan, next, run.log) });
   const sent = find(next.id);
@@ -473,7 +487,7 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   const report = await tauriApi.autoRunReport(current.id, run.sentAt ?? 0).catch((error: unknown) => { console.warn("auto-run: report read failed", error); return null; });
   const plan = runSteps(root, items());
   const memoHash = hash(root.body.trim());
-  const prompt = judgePrompt({ root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash });
+  const prompt = judgePrompt({ root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash, humanAnswer: run.humanAnswer });
   const model = root.agent?.cli === "claude" ? root.agent.model : undefined;
   let result: AutoRunJudgeResult;
   try {
@@ -487,7 +501,7 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   }
   // 판단자 대화에는 이번 턴이 이미 들어갔다. 멈췄더라도 그 사실과 비용은 남긴다.
   recordJudgeCost(result.costUsd);
-  update(rootId, (latest) => ({ ...latest, judgeStarted: true, judgedBodyHash: memoHash, costUsd: latest.costUsd + (result.costUsd ?? 0) }));
+  update(rootId, (latest) => ({ ...latest, judgeStarted: true, judgedBodyHash: memoHash, humanAnswer: undefined, costUsd: latest.costUsd + (result.costUsd ?? 0) }));
   const latest = running(rootId);
   if (!latest || latest.currentId !== current.id) return;
   if (result.decision === "next") {
@@ -498,7 +512,11 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
     useWorkItemStore.getState().edit(current.id, { status: "done" });
     return pickAndSend(rootId);
   }
-  if (result.decision === "stop") return pause(rootId, "judge-stop", result.message);
+  if (result.decision === "stop") {
+    pause(rootId, "judge-stop", result.message);
+    void maybeSendOsNotification(t("workpanels:autoRun.escalatedTitle", { title: workItemTitle(root) }), `${result.message.trim()}\n${t("workpanels:autoRun.terminalHint")}`.trim());
+    return;
+  }
   if (!session || !result.message.trim()) return pause(rootId, "judge-failed", "auto-run-judge-output");
   return sendFollowUp(rootId, current, result.message);
 }
@@ -615,6 +633,36 @@ export function checkPermissionWaits(now = Date.now()): void {
   }
 }
 
+// ── 터미널 답 ──────────────────────────────────────────────────────────
+
+/** 사람에게 물으며 멈춘 이유. 사람이 진행자 터미널에서 답하면 스스로 이어 간다. */
+const TERMINAL_ANSWERABLE: ReadonlySet<AutoRunPauseReason> = new Set(["judge-stop", "followup-limit", "permission-timeout", "escalated"]);
+
+/**
+ * 사람에게 물으며 멈춘 실행 가운데 사람이 진행자 터미널에서 답한 것을 이어 간다. 멈춘 뒤 현재 단계 세션에서
+ * 새 턴이 시작돼 끝났으면 그 답을 남겨 다시 판단하고, 권한 대기로 멈췄으면 승인·답으로 대기를 벗어나는 대로
+ * 이어 간다(턴이 끝나기를 기다린 뒤 판단한다). 사람이 직접 멈춘 실행은 건드리지 않는다.
+ */
+export function checkTerminalAnswers(): void {
+  const sessions = useWorkMonitorStore.getState().sessions;
+  for (const item of items()) {
+    const run = item.autoRun;
+    if (run?.state !== "paused" || !run.pauseReason || !TERMINAL_ANSWERABLE.has(run.pauseReason)) continue;
+    const current = find(run.currentId);
+    const observed = current ? sessions[lastSession(current) ?? ""] : undefined;
+    const pausedAt = [...run.log].reverse().find((entry) => entry.kind === "pause")?.at;
+    if (!observed || pausedAt === undefined || observed.at <= pausedAt || observed.phase === "ended") continue;
+    if (run.pauseReason === "permission-timeout") {
+      if (observed.phase !== "waiting") resumeAutoRun(item.id, { viaTerminal: true });
+      continue;
+    }
+    // 멈춘 뒤 시작된 턴이 끝났을 때만 이어 간다. 멈추게 한 턴의 늦은 신호는 그 전 prompt를 가리킨다.
+    if (observed.phase !== "review" || observed.promptAt === undefined || observed.promptAt <= pausedAt) continue;
+    update(item.id, (latest) => ({ ...latest, humanAnswer: { at: observed.promptAt!, text: observed.prompt } }));
+    resumeAutoRun(item.id, { viaTerminal: true });
+  }
+}
+
 // ── 머신 끊김 ──────────────────────────────────────────────────────────
 
 /** 다음에 할 단계(지금 단계, 없으면 준비된 첫 단계)를 맡은 캐릭터. */
@@ -642,7 +690,7 @@ export function checkLinkWaits(): void {
 export function installAutoRun(): () => void {
   const wake = () => { for (const item of items()) if (item.autoRun?.state === "running") kick(item.id); };
   const offItems = useWorkItemStore.subscribe((state, previous) => { if (state.items !== previous.items) wake(); });
-  const offMonitor = useWorkMonitorStore.subscribe(wake);
+  const offMonitor = useWorkMonitorStore.subscribe(() => { checkTerminalAnswers(); wake(); });
   const offRemote = useRemoteFloors.subscribe((state, previous) => { if (state.office !== previous.office) checkLinkWaits(); });
   const check = () => { void checkUsageWaits(); checkPermissionWaits(); };
   const offUsage = useAppStore.subscribe((state, previous) => { if (state.usage !== previous.usage) check(); });

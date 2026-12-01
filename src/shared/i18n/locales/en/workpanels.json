@@ -245,16 +245,16 @@
       "session-ended": "The session of the current task ended.",
       "send-failed": "Could not send the task or the follow-up.",
       "judge-failed": "The judge call failed. Resume to try again.",
-      "followup-limit": "Reached the follow-up limit ({{max}}). The judge wanted to send:",
-      "judge-stop": "The judge asked for a human.",
+      "followup-limit": "Reached the follow-up limit ({{max}}). Give the worker an instruction in its terminal and the run continues on its own once that turn ends. The judge wanted to send:",
+      "judge-stop": "The judge asked for a human. Answer in the worker's terminal and the run continues on its own once that turn ends.",
       "task-busy": "A ready task is already in progress or in review. Mark it done or move it back to To do, then resume.",
       "task-changed": "The current task changed (deleted, moved back to To do, or reassigned).",
       "app-restarted": "Paused because the app restarted.",
       "user": "Paused.",
       "usage-wait": "Subscription usage looks too low to continue, so the run waits for the limit window to reset.",
       "ctl-pause": "Paused from the CLI.",
-      "escalated": "An external agent handed this to a person. Check it, then press Continue.",
-      "permission-timeout": "Waited too long for a permission or question to be answered. Answer it in the terminal, then press Continue.",
+      "escalated": "An external agent handed this to a person. Check it, then press Continue, or answer in the worker's terminal if a task is in progress (the run continues once that turn ends).",
+      "permission-timeout": "Waited too long for a permission or question to be answered. Answer it in the terminal and the run continues on its own.",
       "link-offline": "The machine running the next step is offline. It continues on its own when it reconnects."
     },
     "blocked": {
@@ -296,7 +296,9 @@
       "learning": "Collecting data for the usage forecast ({{min}} finished tasks and usage changes). Until then it only checks whether a limit ({{limit}}%) is already reached."
     },
     "escalatedTitle": "Auto-run needs you: {{title}}",
-    "viaCtl": "from CLI"
+    "viaCtl": "from CLI",
+    "viaTerminal": "answered in the terminal",
+    "terminalHint": "Answer in the worker's terminal and the run continues on its own."
   },
   "taskChat": {
     "open": "Chat",

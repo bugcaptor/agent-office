@@ -245,16 +245,16 @@
       "session-ended": "La session de la tâche en cours s'est terminée.",
       "send-failed": "Impossible d'envoyer la tâche ou la relance.",
       "judge-failed": "L'appel au juge a échoué. Reprenez pour réessayer.",
-      "followup-limit": "Limite de relances atteinte ({{max}}). Le juge voulait envoyer :",
-      "judge-stop": "Le juge demande l'intervention d'une personne.",
+      "followup-limit": "Limite de relances atteinte ({{max}}). Donnez une consigne dans le terminal de l'agent : l'exécution reprend d'elle-même à la fin de ce tour. Le juge voulait envoyer :",
+      "judge-stop": "Le juge demande l'intervention d'une personne. Répondez dans le terminal de l'agent : l'exécution reprend d'elle-même à la fin de ce tour.",
       "task-busy": "Une tâche prête est déjà en cours ou en revue. Terminez-la ou remettez-la à faire, puis reprenez.",
       "task-changed": "La tâche en cours a changé (supprimée, remise à faire ou réassignée).",
       "app-restarted": "En pause car l'application a redémarré.",
       "user": "En pause.",
       "usage-wait": "L'utilisation de l'abonnement semble insuffisante : l'exécution attend la réinitialisation de la fenêtre de limite.",
       "ctl-pause": "Mis en pause depuis la CLI.",
-      "escalated": "Un agent externe l'a confié à une personne. Vérifiez, puis appuyez sur Continuer.",
-      "permission-timeout": "Attente trop longue d'une autorisation ou d'une réponse. Répondez dans le terminal, puis appuyez sur Continuer.",
+      "escalated": "Un agent externe l'a confié à une personne. Vérifiez, puis appuyez sur Continuer, ou répondez dans le terminal de l'agent si une tâche est en cours (l'exécution reprend à la fin de ce tour).",
+      "permission-timeout": "Attente trop longue d'une autorisation ou d'une réponse. Répondez dans le terminal : l'exécution reprend d'elle-même.",
       "link-offline": "La machine chargée de l'étape suivante est hors ligne. Elle reprend d'elle-même à la reconnexion."
     },
     "blocked": {
@@ -296,7 +296,9 @@
       "learning": "Collecte des données de prévision ({{min}} tâches terminées et variations d'utilisation). En attendant, seule l'atteinte d'une limite ({{limit}} %) est vérifiée."
     },
     "escalatedTitle": "Exécution auto à vérifier : {{title}}",
-    "viaCtl": "depuis la CLI"
+    "viaCtl": "depuis la CLI",
+    "viaTerminal": "réponse dans le terminal",
+    "terminalHint": "Répondez dans le terminal de l'agent : l'exécution reprend d'elle-même."
   },
   "taskChat": {
     "open": "Discuter",

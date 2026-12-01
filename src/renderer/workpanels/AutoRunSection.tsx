@@ -28,9 +28,9 @@ function LogLine({ entry, titles }: { entry: AutoRunLogEntry; titles: Map<string
   const title = titles.get(entry.taskId ?? "") ?? t("missingWork");
   const head = t(`autoRun.logKinds.${entry.kind}`, { title });
   // 멈춤 기록의 text는 사유 코드다.
-  // CLI가 한 조작은 text에 "ctl" 표시만 남는다.
+  // CLI가 한 조작은 text에 "ctl", 터미널 답으로 이어 간 재개는 "terminal" 표시만 남는다.
   const text = entry.kind === "pause" ? t(`autoRun.reasons.${entry.text ?? "user"}`, { max: entry.followUpLimit ?? AUTO_RUN_LIMITS.maxFollowUps.defaultValue })
-    : entry.text === "ctl" ? t("autoRun.viaCtl") : entry.text?.trim();
+    : entry.text === "ctl" ? t("autoRun.viaCtl") : entry.kind === "resume" && entry.text === "terminal" ? t("autoRun.viaTerminal") : entry.text?.trim();
   return <li><time>{time}</time> <strong>{head}</strong>{text && <span className="work-auto-run-text">{text}</span>}</li>;
 }
 
