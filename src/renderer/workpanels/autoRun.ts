@@ -6,7 +6,7 @@
 // 모자랄 것 같으면 한도 창 리셋까지 기다렸다가 스스로 이어 간다.
 // 사람이 진행자 터미널에 입력해도 멈추지 않는다. 멈출 뜻이면 사람이 실행을 멈춘다.
 // 쓰다 만 입력과 겹치면 잠시 뒤 다시 보낸다. 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서
-// 답하면(권한 대기는 승인하면) 그 턴이 끝난 뒤 스스로 이어 가고, 판단자가 그 답을 보고 다시 판단한다.
+// 답하고 진행자가 답을 받았다고 보고(`answered:`)하면 스스로 이어 가 다시 판단한다. 권한 대기는 승인하면 이어 간다.
 import type { AgentProfile, AutoRun, AutoRunJudgeResult, AutoRunLogEntry, AutoRunPauseReason, AutoRunUsageWait, WorkItem } from "@shared/types";
 import { t } from "../i18n";
 import { tauriApi } from "../ipc/tauriApi";
@@ -35,8 +35,6 @@ export const MAX_CTL_RESUMES = 2;
 const VIA_CTL = "ctl";
 /** 사람이 진행자 터미널에서 답해 스스로 이어 간 재개의 표시. */
 const VIA_TERMINAL = "terminal";
-/** 판단자에게 넘기는 사람의 터미널 답 길이 상한. */
-const MAX_ANSWER_CHARS = 2_000;
 const MAX_LOG = 200;
 const MAX_NOTES = 20;
 const MAX_MEMO_CHARS = 16_000;
@@ -157,7 +155,7 @@ export function workerContext(root: WorkItem, plan: WorkItem[], task: WorkItem, 
   return parts.join("\n\n");
 }
 
-const JUDGE_RULES = `You supervise an automatic task run in Agent Office. A coding agent (the worker) runs the tasks of a plan one at a time in a terminal. Nobody watches the worker: between tasks you stand in for the human. Every task starts in a fresh worker session. After each worker turn you get the worker's report, if it wrote one this turn (made with office-task --report; fields status, changed, verified, decisions, needs_human), and its final reply. You have no tools: judge only from what you are given.
+const JUDGE_RULES = `You supervise an automatic task run in Agent Office. A coding agent (the worker) runs the tasks of a plan one at a time in a terminal. Nobody watches the worker: between tasks you stand in for the human. Every task starts in a fresh worker session. After each worker turn you get the worker's report, if it wrote one this turn (made with office-task --report; fields status, changed, verified, decisions, needs_human, and answered when a human answered it in its terminal), and its final reply. You have no tools: judge only from what you are given.
 
 Decisions:
 - "next": the current task is done well enough. Accept it when the report or the reply says what changed and how it was verified (commands run and their results). For work with nothing to run (docs, notes, design), a clear account of what changed is enough. It is marked done and the next task starts in a fresh session. Put in "note" what later tasks must know (decisions, names of files or APIs, caveats); it is handed to them. Leave "message" empty.
@@ -177,8 +175,8 @@ export interface JudgeTurn {
   first: boolean;
   /** 루트 본문이 지난 판단 뒤 바뀌었는가(첫 호출이면 무시). */
   memoChanged: boolean;
-  /** 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서 답했다. 이번 턴이 그 답에 따른 것이다. */
-  humanAnswer?: { text?: string };
+  /** 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서 답했고, 진행자가 답을 받았다고 보고했다. */
+  humanAnswer?: boolean;
 }
 /** 판단자에게 보낼 메시지. 첫 호출에만 규칙·플랜을 넣고, 이후로는 이번 턴의 사건만 덧붙인다. */
 export function judgePrompt(turn: JudgeTurn): string {
@@ -197,11 +195,7 @@ export function judgePrompt(turn: JudgeTurn): string {
   parts.push(`Task ${index}/${plan.length}: "${workItemTitle(task)}" — the worker's turn ended. Follow-ups sent for this task so far: ${turn.followUps}/${effectiveLimit("maxFollowUps", root, task)}.`);
   if (turn.followUps === 0 && task.body.trim()) parts.push(`Task description:\n<<<\n${task.body.trim()}\n>>>`);
   if (turn.humanAnswer) {
-    const text = turn.humanAnswer.text?.trim();
-    parts.push(text
-      ? `The run had stopped for the human. The human then typed this into the worker's terminal, and this turn is the worker's response to it:\n<<<\n${clip(text, MAX_ANSWER_CHARS)}\n>>>`
-      : "The run had stopped for the human. The human then gave the worker a new prompt in its terminal (the words were not captured), and this turn is the worker's response to it.");
-    parts.push("Take that as the human's answer to why the run stopped. Do not stop again for the same question unless the answer leaves it open or asks you to wait.");
+    parts.push("The run had stopped for the human. The human then talked with the worker in its terminal, and the worker reported that it has the answer it needed (\"answered\" in its report). Take that as the human's answer to why the run stopped. Do not stop again for the same question unless the answer leaves it open or asks you to wait.");
   }
   parts.push(turn.report?.trim() ? `Worker's report:\n<<<\n${turn.report.trim()}\n>>>` : "Worker's report: (none written this turn)");
   parts.push(`Worker's final reply:\n<<<\n${turn.reply?.trim() || "(the reply could not be read)"}\n>>>`);
@@ -487,7 +481,7 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   const report = await tauriApi.autoRunReport(current.id, run.sentAt ?? 0).catch((error: unknown) => { console.warn("auto-run: report read failed", error); return null; });
   const plan = runSteps(root, items());
   const memoHash = hash(root.body.trim());
-  const prompt = judgePrompt({ root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash, humanAnswer: run.humanAnswer });
+  const prompt = judgePrompt({ root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash, humanAnswer: !!run.humanAnswer });
   const model = root.agent?.cli === "claude" ? root.agent.model : undefined;
   let result: AutoRunJudgeResult;
   try {
@@ -637,13 +631,18 @@ export function checkPermissionWaits(now = Date.now()): void {
 
 /** 사람에게 물으며 멈춘 이유. 사람이 진행자 터미널에서 답하면 스스로 이어 간다. */
 const TERMINAL_ANSWERABLE: ReadonlySet<AutoRunPauseReason> = new Set(["judge-stop", "followup-limit", "permission-timeout", "escalated"]);
+/** 진행자가 사람의 답을 받았다는 보고 줄. 내용이 있어야 한다. */
+const ANSWERED_LINE = /^\s*answered\s*:\s*\S/im;
+/** 루트별로 마지막으로 보고를 읽어 본 턴 종료 시각. 같은 턴을 다시 읽지 않는다. */
+const answerChecked = new Map<string, number>();
 
 /**
  * 사람에게 물으며 멈춘 실행 가운데 사람이 진행자 터미널에서 답한 것을 이어 간다. 멈춘 뒤 현재 단계 세션에서
- * 새 턴이 시작돼 끝났으면 그 답을 남겨 다시 판단하고, 권한 대기로 멈췄으면 승인·답으로 대기를 벗어나는 대로
- * 이어 간다(턴이 끝나기를 기다린 뒤 판단한다). 사람이 직접 멈춘 실행은 건드리지 않는다.
+ * 사람이 시작한 턴이 끝날 때마다 보고를 읽어, 진행자가 멈춘 뒤 보고를 다시 쓰며 `answered:`를 적었으면
+ * 이어 가 다시 판단한다. 아직 묻고 답하는 중이면(보고를 다시 쓰지 않았으면) 그대로 기다린다. 권한 대기로
+ * 멈췄으면 승인·답으로 대기를 벗어나는 대로 이어 간다. 사람이 직접 멈춘 실행은 건드리지 않는다.
  */
-export function checkTerminalAnswers(): void {
+export async function checkTerminalAnswers(): Promise<void> {
   const sessions = useWorkMonitorStore.getState().sessions;
   for (const item of items()) {
     const run = item.autoRun;
@@ -651,14 +650,21 @@ export function checkTerminalAnswers(): void {
     const current = find(run.currentId);
     const observed = current ? sessions[lastSession(current) ?? ""] : undefined;
     const pausedAt = [...run.log].reverse().find((entry) => entry.kind === "pause")?.at;
-    if (!observed || pausedAt === undefined || observed.at <= pausedAt || observed.phase === "ended") continue;
+    if (!current || !observed || pausedAt === undefined || observed.at <= pausedAt || observed.phase === "ended") continue;
     if (run.pauseReason === "permission-timeout") {
       if (observed.phase !== "waiting") resumeAutoRun(item.id, { viaTerminal: true });
       continue;
     }
-    // 멈춘 뒤 시작된 턴이 끝났을 때만 이어 간다. 멈추게 한 턴의 늦은 신호는 그 전 prompt를 가리킨다.
+    // 멈춘 뒤 사람이 시작한 턴이 끝났을 때만 본다. 멈추게 한 턴의 늦은 신호는 그 전 prompt를 가리킨다.
     if (observed.phase !== "review" || observed.promptAt === undefined || observed.promptAt <= pausedAt) continue;
-    update(item.id, (latest) => ({ ...latest, humanAnswer: { at: observed.promptAt!, text: observed.prompt } }));
+    if ((answerChecked.get(item.id) ?? 0) >= observed.at) continue;
+    answerChecked.set(item.id, observed.at);
+    const report = await tauriApi.autoRunReport(current.id, pausedAt).catch((error: unknown) => { console.warn("auto-run: report read failed", error); return null; });
+    if (!report || !ANSWERED_LINE.test(report)) continue;
+    // 읽는 사이 사람이 계속을 눌렀거나 끝냈으면 그대로 둔다.
+    const latest = find(item.id)?.autoRun;
+    if (latest?.state !== "paused" || latest.pauseReason !== run.pauseReason) continue;
+    update(item.id, (r) => ({ ...r, humanAnswer: true }));
     resumeAutoRun(item.id, { viaTerminal: true });
   }
 }
@@ -690,7 +696,7 @@ export function checkLinkWaits(): void {
 export function installAutoRun(): () => void {
   const wake = () => { for (const item of items()) if (item.autoRun?.state === "running") kick(item.id); };
   const offItems = useWorkItemStore.subscribe((state, previous) => { if (state.items !== previous.items) wake(); });
-  const offMonitor = useWorkMonitorStore.subscribe(() => { checkTerminalAnswers(); wake(); });
+  const offMonitor = useWorkMonitorStore.subscribe(() => { void checkTerminalAnswers(); wake(); });
   const offRemote = useRemoteFloors.subscribe((state, previous) => { if (state.office !== previous.office) checkLinkWaits(); });
   const check = () => { void checkUsageWaits(); checkPermissionWaits(); };
   const offUsage = useAppStore.subscribe((state, previous) => { if (state.usage !== previous.usage) check(); });

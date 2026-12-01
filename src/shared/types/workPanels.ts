@@ -124,10 +124,10 @@ export interface AutoRun {
   /** 사용량 대기 때문에 아직 보내지 않은 판단자의 후속 지시. 이어 갈 때 다시 판단하지 않고 보낸다. */
   pendingFollowUp?: string;
   /**
-   * 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에 친 답(`text`는 원문, 다른 머신이면 없음).
-   * 그 턴이 끝나 스스로 이어 갈 때 남기고, 다음 판단에 사람의 답으로 넘긴 뒤 지운다.
+   * 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서 답했고 진행자가 보고(`answered:`)로 받았다고 알렸다.
+   * 그래서 스스로 이어 갈 때 켜고, 다음 판단에 그 사실을 넘긴 뒤 지운다.
    */
-  humanAnswer?: { at: number; text?: string };
+  humanAnswer?: boolean;
   /** 현재 태스크를 보낼 때와 마지막 후속 지시를 넣을 때의 비용 표시. 끝나면 차이를 사용량 표본으로 남긴다. */
   taskMark?: AutoRunCostMark;
   turnMark?: AutoRunCostMark;

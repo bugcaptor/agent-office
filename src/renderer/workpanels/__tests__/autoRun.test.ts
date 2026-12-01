@@ -319,52 +319,58 @@ describe("자동 진행 루프", () => {
     await vi.waitFor(() => expect(get(root).autoRun?.pauseReason).toBe("task-changed"));
   });
 
-  it("판단자가 멈춘 뒤 사람이 진행자 터미널에서 답하면 그 턴이 끝난 뒤 답을 넘겨 다시 판단한다", async () => {
+  it("판단자가 멈춘 뒤 사람이 진행자 터미널에서 이야기하는 동안은 기다리고, 진행자가 답을 받았다고 보고하면 다시 판단한다", async () => {
     const { a, root } = plan();
     api.autoRunJudge.mockResolvedValueOnce(judged("stop", "Drop the column?")).mockResolvedValue(judged("next"));
     startAutoRun(root);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     await settled(root);
     const sentAt = get(root).autoRun!.sentAt!;
-    observeWorkSession("s", "a", "working", sentAt + 1, true, "Schema");
+    observeWorkSession("s", "a", "working", sentAt + 1, true);
     observeWorkSession("s", "a", "review", sentAt + 2, true);
     await vi.waitFor(() => expect(get(root).autoRun?.pauseReason).toBe("judge-stop"));
     await settled(root);
-    // 멈추게 한 턴의 늦은 신호로는 이어 가지 않는다.
-    observeWorkSession("s", "a", "review", sentAt + 3, true);
+    const log = get(root).autoRun!.log; const pausedAt = log[log.length - 1].at;
+    // 멈추게 한 턴의 늦은 신호로는 보고를 읽지 않는다.
+    observeWorkSession("s", "a", "review", pausedAt + 1, true);
+    await settled(root);
+    expect(api.autoRunReport).toHaveBeenCalledTimes(1);
+    // 사람과 묻고 답하는 턴: 진행자가 보고를 다시 쓰지 않았으면 그대로 기다린다.
+    api.autoRunReport.mockResolvedValueOnce(null);
+    observeWorkSession("s", "a", "working", pausedAt + 10, true);
+    observeWorkSession("s", "a", "review", pausedAt + 11, true);
+    await vi.waitFor(() => expect(api.autoRunReport).toHaveBeenCalledTimes(2));
+    expect(api.autoRunReport).toHaveBeenLastCalledWith(a, pausedAt);
     await settled(root);
     expect(get(root).autoRun?.state).toBe("paused");
-    // 사람이 답하는 턴이 도는 동안은 기다리고, 끝나면 이어 간다.
-    const at = Date.now() + 10;
-    observeWorkSession("s", "a", "working", at, true, "Yes, drop it.");
-    await settled(root);
-    expect(get(root).autoRun?.state).toBe("paused");
-    observeWorkSession("s", "a", "review", at + 1, true);
+    // 답을 다 받은 턴: 보고에 answered를 적었으면 이어 가 같은 태스크를 다시 판단한다.
+    api.autoRunReport.mockResolvedValueOnce("status: done\nanswered: drop it, nothing reads it").mockResolvedValue("status: done\nanswered: drop it, nothing reads it");
+    observeWorkSession("s", "a", "working", pausedAt + 20, true);
+    observeWorkSession("s", "a", "review", pausedAt + 21, true);
     await vi.waitFor(() => expect(get(a).status).toBe("done"));
-    // 다시 판단한 것은 같은 태스크다(다음 태스크는 그 뒤에 보낸다).
-    expect(api.autoRunJudge.mock.calls[1][0].prompt).toContain("<<<\nYes, drop it.\n>>>");
+    expect(api.autoRunJudge.mock.calls[1][0].prompt).toContain("the worker reported that it has the answer");
     expect(api.autoRunJudge.mock.calls[1][0].prompt).toContain('Task 1/2: "Schema"');
     expect(get(root).autoRun?.humanAnswer).toBeUndefined();
     expect(get(root).autoRun!.log.find((e) => e.kind === "resume")).toMatchObject({ text: "terminal" });
   });
 
-  it("사람이 직접 멈춘 실행은 터미널에서 답해도 이어 가지 않고, CLI가 넘긴 실행은 이어 간다", async () => {
+  it("사람이 직접 멈춘 실행은 진행자가 답을 받았다고 보고해도 이어 가지 않고, CLI가 넘긴 실행은 이어 간다", async () => {
     const { root } = plan();
     api.autoRunJudge.mockResolvedValue(judged("followup", "Fix lint"));
+    api.autoRunReport.mockResolvedValue("answered: go on");
     startAutoRun(root);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     await settled(root);
     pauseAutoRun(root);
     const at = Date.now() + 10;
-    observeWorkSession("s", "a", "working", at, true, "look at this");
+    observeWorkSession("s", "a", "working", at, true);
     observeWorkSession("s", "a", "review", at + 1, true);
     await settled(root);
     expect(get(root).autoRun).toMatchObject({ state: "paused", pauseReason: "user" });
     escalateAutoRun(root, "Needs a person");
-    observeWorkSession("s", "a", "working", Date.now() + 20, true, "go on");
+    observeWorkSession("s", "a", "working", Date.now() + 20, true);
     observeWorkSession("s", "a", "review", Date.now() + 21, true);
     await vi.waitFor(() => expect(api.sendWorkFollowUp).toHaveBeenCalledTimes(1));
-    expect(api.autoRunJudge.mock.calls[0][0].prompt).toContain("go on");
   });
 
   it("권한 대기로 멈춘 뒤 터미널에서 승인하면 바로 이어 가 턴이 끝나기를 기다린다", async () => {
