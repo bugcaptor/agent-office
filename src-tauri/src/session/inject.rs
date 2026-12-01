@@ -25,8 +25,33 @@ pub const DEFAULT_HUMAN_HOLD_MAX_MS: u64 = 120_000;
 /// 텍스트 주입 후 Enter(CR)를 보내기까지의 대기(ms). 텍스트와 CR이 한 이벤트로
 /// 뭉쳐 claude TUI가 Enter를 삼키는 것을 막고, 입력이 렌더될 틈을 준다.
 pub const INJECT_SUBMIT_DELAY_MS: u64 = 150;
+/// Windows ConPTY + Codex TUI(codex-cli 0.172.0, portable-pty 0.8.1) 실측:
+/// ConPTY가 붙여넣기를 Win32 `INPUT_RECORD` 스트림으로 흘리고 Codex `PasteBurst`가
+/// 입력창에 플러시하기까지 1.1KB(한/영 혼합 ~600자) 기준 0.9~1.06초 걸리며 1000ms가 경계선,
+/// 1200ms+에서 안정 제출된다. 그 전에 도착한 `\r`은 제출되지 않고 본문 끝 줄바꿈으로 흡수된다.
+/// Windows bracketed paste는 UTF-16 코드 단위 수에 비례해 기본 대기(최소 250ms, 단위당 2ms,
+/// 상한 15초)를 두고, 그 직후에도 PTY 출력이 이어지면 정적(250ms, 추가 상한 2초)을 기다린다.
+const WIN_PASTE_BASE_DELAY_MS: u64 = 250;
+const WIN_PASTE_MS_PER_UTF16: u64 = 2;
+const WIN_PASTE_MAX_DELAY_MS: u64 = 15_000;
+const WIN_PASTE_OUTPUT_QUIET_MS: u64 = 250;
+const WIN_PASTE_OUTPUT_TAIL_MAX_MS: u64 = 2_000;
+const STRICT_WAIT_SLICE_MS: u64 = 50;
 /// 대화상자 조작 키 사이 간격. agy 1.5.19 질문 대화상자에서 150ms 간격으로 실측했다.
 const DIALOG_KEY_GAP_MS: u64 = 150;
+
+/// 본문 쓰기와 제출 키(`\r` 등) 사이의 최소 대기(ms).
+/// Unix와 일반 한 줄 명령(`paste = false`)은 150ms를 유지하고, Windows의 bracketed paste는
+/// ConPTY 입력 드레인 + Codex `PasteBurst` 억제 창을 넘길 만큼 UTF-16 길이에 비례해 기다린다.
+fn paste_submit_delay_ms(text: &str, paste: bool, is_windows: bool) -> u64 {
+    if !paste || !is_windows {
+        return INJECT_SUBMIT_DELAY_MS;
+    }
+    let units = text.encode_utf16().count() as u64;
+    WIN_PASTE_BASE_DELAY_MS
+        .saturating_add(units.saturating_mul(WIN_PASTE_MS_PER_UTF16))
+        .min(WIN_PASTE_MAX_DELAY_MS)
+}
 
 /// 임베디드 개행을 공백으로 바꾼다. 개행을 그대로 쓰면 claude 등 TUI가 각
 /// 개행을 조기 제출로 처리해 프롬프트 앞부분이 유실된다(실사용 관측).
@@ -141,6 +166,10 @@ pub trait InputSink: Send + Sync {
     fn shell_path_for(&self, _agent_id: &str) -> Option<String> {
         None
     }
+    /// 마지막 PTY 출력 시각(유닉스 ms). 알 수 없으면 None.
+    fn last_output_ms(&self, _agent_id: &str) -> Option<u64> {
+        None
+    }
 }
 
 /// SessionManager를 감싼 기본 InputSink 구현.
@@ -175,6 +204,9 @@ impl InputSink for ManagerSink {
     fn shell_path_for(&self, agent_id: &str) -> Option<String> {
         self.manager.shell_path_for(agent_id)
     }
+    fn last_output_ms(&self, agent_id: &str) -> Option<u64> {
+        self.manager.last_output_ms(agent_id)
+    }
 }
 
 /// 테스트용 기록 싱크.
@@ -186,6 +218,7 @@ pub struct RecordingSink {
     pub running: Mutex<HashMap<String, bool>>,
     pub cwds: Mutex<HashMap<String, String>>,
     pub shell_paths: Mutex<HashMap<String, String>>,
+    pub last_outputs: Mutex<HashMap<String, u64>>,
 }
 
 #[cfg(test)]
@@ -204,6 +237,10 @@ impl RecordingSink {
         self.shell_paths
             .lock()
             .insert(agent_id.to_string(), shell_path.to_string());
+    }
+
+    pub fn set_last_output_ms(&self, agent_id: &str, ms: u64) {
+        self.last_outputs.lock().insert(agent_id.to_string(), ms);
     }
 
     pub fn recorded_writes(&self) -> Vec<(String, String, u64)> {
@@ -229,6 +266,9 @@ impl InputSink for RecordingSink {
     }
     fn shell_path_for(&self, agent_id: &str) -> Option<String> {
         self.shell_paths.lock().get(agent_id).cloned()
+    }
+    fn last_output_ms(&self, agent_id: &str) -> Option<u64> {
+        self.last_outputs.lock().get(agent_id).copied()
     }
 }
 
@@ -546,15 +586,19 @@ impl InjectGate {
                 return StrictOutcome::SessionChangedBeforeBody;
             }
         }
-        tokio::time::sleep(Duration::from_millis(
-            INJECT_SUBMIT_DELAY_MS,
-        ))
-        .await;
+        let min_delay_ms = paste_submit_delay_ms(request.text, paste, cfg!(windows));
+        if let Some(outcome) = self
+            .wait_before_submit(owner, min_delay_ms, paste && cfg!(windows), &validate)
+            .await
+        {
+            return outcome;
+        }
         {
             let inner = owner.gate.inner.lock();
             if let Some(outcome) = validate(true, &inner) {
                 return outcome;
             }
+            self.arms.arm(&owner.agent_id, now_ms());
             if !self
                 .sink
                 .write_for_session(&owner.agent_id, &owner.session_id, submit)
@@ -564,6 +608,72 @@ impl InjectGate {
         }
         drop(submission_guard);
         StrictOutcome::Submitted
+    }
+
+    /// 본문을 쓴 뒤 제출 키를 보내기까지 기다린다. 긴 대기 중에도 취소·세션 변경·사람 입력에
+    /// 즉시 반응하도록 짧은 조각(`STRICT_WAIT_SLICE_MS`)으로 나눠 검사한다.
+    /// `settle_output`이 켜져 있으면(Windows paste) 최소 대기를 마친 뒤에도 방금 PTY 출력이
+    /// 있었다면(느린 머신에서 `PasteBurst`가 방금 플러시 중) 정적(`WIN_PASTE_OUTPUT_QUIET_MS`)이
+    /// 올 때까지 추가 상한(`WIN_PASTE_OUTPUT_TAIL_MAX_MS`) 안에서 기다린다.
+    async fn wait_before_submit(
+        &self,
+        owner: &TransitionOwnerGuard,
+        min_delay_ms: u64,
+        settle_output: bool,
+        validate: &impl Fn(bool, &AgentGateInner) -> Option<StrictOutcome>,
+    ) -> Option<StrictOutcome> {
+        self.wait_before_submit_with(
+            owner,
+            min_delay_ms,
+            settle_output,
+            WIN_PASTE_OUTPUT_QUIET_MS,
+            WIN_PASTE_OUTPUT_TAIL_MAX_MS,
+            validate,
+        )
+        .await
+    }
+
+    async fn wait_before_submit_with(
+        &self,
+        owner: &TransitionOwnerGuard,
+        min_delay_ms: u64,
+        settle_output: bool,
+        quiet_ms: u64,
+        tail_max_ms: u64,
+        validate: &impl Fn(bool, &AgentGateInner) -> Option<StrictOutcome>,
+    ) -> Option<StrictOutcome> {
+        let min_deadline = tokio::time::Instant::now() + Duration::from_millis(min_delay_ms);
+        loop {
+            let now = tokio::time::Instant::now();
+            if now >= min_deadline {
+                break;
+            }
+            let step = (min_deadline - now).min(Duration::from_millis(STRICT_WAIT_SLICE_MS));
+            tokio::time::sleep(step).await;
+            let inner = owner.gate.inner.lock();
+            if let Some(outcome) = validate(true, &inner) {
+                return Some(outcome);
+            }
+        }
+        if !settle_output {
+            return None;
+        }
+        let tail_deadline = tokio::time::Instant::now() + Duration::from_millis(tail_max_ms);
+        loop {
+            let quiet = self.sink.last_output_ms(&owner.agent_id).is_none_or(|last| {
+                now_ms().saturating_sub(last) >= quiet_ms
+            });
+            let now = tokio::time::Instant::now();
+            if quiet || now >= tail_deadline {
+                return None;
+            }
+            let step = (tail_deadline - now).min(Duration::from_millis(STRICT_WAIT_SLICE_MS));
+            tokio::time::sleep(step).await;
+            let inner = owner.gate.inner.lock();
+            if let Some(outcome) = validate(true, &inner) {
+                return Some(outcome);
+            }
+        }
     }
 
     /// 자동 입력 한 건. 본문 -> 150ms -> CR을 이 안에서 직렬화해 수행한다.
@@ -1322,5 +1432,106 @@ mod tests {
             StrictOutcome::GenerationChangedBeforeBody
         );
         assert!(sink.recorded_writes().is_empty());
+    }
+
+    #[test]
+    fn paste_submit_delay_scales_with_utf16_on_windows_only() {
+        let mixed_1kb = format!("{}\n", "한글 English 12345 테스트 라인입니다. ".repeat(26));
+        assert!(mixed_1kb.len() >= 1_000);
+        // Unix와 일반 명령(paste=false)은 길이와 무관하게 150ms 고정.
+        assert_eq!(paste_submit_delay_ms(&mixed_1kb, true, false), INJECT_SUBMIT_DELAY_MS);
+        assert_eq!(paste_submit_delay_ms(&mixed_1kb, false, true), INJECT_SUBMIT_DELAY_MS);
+
+        // Windows paste: 짧은 글은 기본값 근처, 1KB 혼합은 1.2초 이상, 순수 ASCII 1.1KB는 2초 이상, 거대 본문은 상한.
+        assert_eq!(paste_submit_delay_ms("", true, true), WIN_PASTE_BASE_DELAY_MS);
+        assert_eq!(paste_submit_delay_ms("hello", true, true), WIN_PASTE_BASE_DELAY_MS + 10);
+        assert!(
+            paste_submit_delay_ms(&mixed_1kb, true, true) >= 1_200,
+            "1KB 혼합 본문은 Windows ConPTY 실측 경계(1000ms)를 넉넉히 넘어야 한다"
+        );
+        let ascii_1kb = "a".repeat(1_100);
+        assert!(paste_submit_delay_ms(&ascii_1kb, true, true) >= 2_200);
+        let huge = "a".repeat(20_000);
+        assert_eq!(paste_submit_delay_ms(&huge, true, true), WIN_PASTE_MAX_DELAY_MS);
+    }
+
+    #[tokio::test]
+    async fn wait_before_submit_settles_active_output_and_caps_continuous_output() {
+        let sink = Arc::new(RecordingSink::default());
+        sink.set_running("a1", true);
+        sink.set_session("a1", "s1");
+        let gate = InjectGate::new(sink.clone(), Arc::new(BotPromptArms::new()));
+        let generation = gate.begin_generation("a1");
+        let owner = gate
+            .try_acquire_transition_owner("a1", "s1", generation)
+            .unwrap();
+        let ok = |_: bool, _: &AgentGateInner| None;
+
+        // 방금 PTY 출력이 있었으면 quiet_ms(120ms) 동안 잠잠해질 때까지 기다린다.
+        sink.set_last_output_ms("a1", now_ms());
+        let t0 = std::time::Instant::now();
+        assert_eq!(
+            gate.wait_before_submit_with(&owner, 20, true, 120, 1_000, &ok).await,
+            None
+        );
+        let elapsed = t0.elapsed();
+        assert!(elapsed >= Duration::from_millis(100), "elapsed={elapsed:?}");
+        assert!(elapsed < Duration::from_millis(600), "elapsed={elapsed:?}");
+
+        // 출력이 계속 갱신되어도 tail_max_ms(180ms) 상한을 넘기지 않는다.
+        let keep_active = Arc::new(AtomicBool::new(true));
+        let stop_flag = keep_active.clone();
+        let sink_bg = sink.clone();
+        let pump = tokio::spawn(async move {
+            while stop_flag.load(Ordering::Relaxed) {
+                sink_bg.set_last_output_ms("a1", now_ms());
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        let t1 = std::time::Instant::now();
+        assert_eq!(
+            gate.wait_before_submit_with(&owner, 10, true, 120, 180, &ok).await,
+            None
+        );
+        keep_active.store(false, Ordering::Relaxed);
+        let _ = pump.await;
+        let capped = t1.elapsed();
+        assert!(capped >= Duration::from_millis(150), "capped={capped:?}");
+        assert!(capped < Duration::from_millis(600), "capped={capped:?}");
+    }
+
+    #[tokio::test]
+    async fn wait_before_submit_aborts_promptly_when_human_types_during_long_wait() {
+        let sink = Arc::new(RecordingSink::default());
+        sink.set_running("a1", true);
+        sink.set_session("a1", "s1");
+        let gate = Arc::new(InjectGate::new(sink, Arc::new(BotPromptArms::new())));
+        let generation = gate.begin_generation("a1");
+        let owner = gate
+            .try_acquire_transition_owner("a1", "s1", generation)
+            .unwrap();
+
+        let gate_bg = gate.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            gate_bg.note_human("a1", "k");
+        });
+
+        let t0 = std::time::Instant::now();
+        let outcome = gate
+            .wait_before_submit_with(&owner, 2_000, false, 120, 500, &|before_cr, inner| {
+                (inner.human_input_revision != 0).then_some(if before_cr {
+                    StrictOutcome::HumanInputChangedBeforeCr
+                } else {
+                    StrictOutcome::HumanInputChangedBeforeBody
+                })
+            })
+            .await;
+        assert_eq!(outcome, Some(StrictOutcome::HumanInputChangedBeforeCr));
+        assert!(
+            t0.elapsed() < Duration::from_millis(500),
+            "긴 대기 중에도 사람 입력을 즉시 감지해 풀어야 한다: {:?}",
+            t0.elapsed()
+        );
     }
 }
