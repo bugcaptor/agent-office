@@ -37,14 +37,7 @@ task a recurring template that is copied and run each time: 30m, 2h or 1d (inter
 mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan with auto-run.
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
 report leaves the auto-run report for a task; writing it again replaces it.
-import creates or updates a whole plan from one Markdown document: `# <title>` is the plan root and its
-text is the plan memo, each `## <title>` is a step that waits on the step before it. A ```plan / ```step block
-right under a title holds key: value lines (id, to, cli, model, effort, max-follow-ups,
-permission-wait-minutes; steps also key and after). Start from `office-task template`. A document with an
-id updates that plan (export prints one): steps it leaves out are deleted, steps that have already run need
---force to change, and the step auto-run is running now is never changed. Problems are listed with line
-numbers and nothing is written. --dry-run only checks and prints what would change.
-export prints a plan as that Markdown, with read-only status and handoff notes.
+import, export and template work with a whole plan as one Markdown document (office-task import --help).
 show --json prints the stored task as JSON, including its auto-run state.
 discuss creates a ready team discussion that a person starts in the app (office-task discuss --help).
 roles lists the discussion roles; role-add, role-edit and role-delete change them (office-task roles --help).
@@ -52,6 +45,37 @@ roles lists the discussion roles; role-add, role-edit and role-delete change the
 first uses this machine's board. In a session running a task received from the host, the host's board is
 the default.
 Outside an Agent Office session the default app data folder is used.
+";
+
+/// 플랜 마크다운(`import`·`export`·`template`)의 도움말. 세션 안내문에는 이 도움말을 읽으라는 한 줄만 둔다.
+const PLAN_HELP: &str = "usage: office-task import [--force] [--dry-run] <file.md | ->
+       office-task export <plan root id> [--out <file.md>]
+       office-task template
+A plan is one Markdown document. Start from `office-task template`, or `office-task export <id>` to change one.
+  # <title>      the plan root. Its text is the plan memo: every step gets it, so write the goal, context and
+                 when it is done. It holds no work and cannot be empty.
+  ## <title>     a step (at least one). Each step waits on the step before it, in document order.
+  ```plan / ```step right under a title: key: value lines, all optional.
+    id                    present: update that task (export writes it); leave it out for new tasks
+    to                    character name or id; empty: auto-run gives the step to its runner (the root's to)
+    cli, model, effort    claude, codex, agy, kilo or pi; model and effort need cli
+    max-follow-ups        0..99, or inherit
+    permission-wait-minutes  1..1440, or inherit
+    key                   (steps) a name other steps use in after
+    after                 (steps) keys or ids of steps in this document, or ids of board tasks, comma separated;
+                          none waits on nothing. Use it only for branches; order already chains the steps.
+  ### and deeper headings, lists and code blocks stay in a step's text. Put \\ before a line that starts with
+  # or ##. HTML comments outside code blocks are dropped. status, auto-run and ```handoff are read-only notes.
+Size steps by context: each step starts a fresh session with only the plan memo and the previous step's handoff.
+Keep work that reads the same files or builds on the same findings in one step (warm context, prompt cache);
+split where the goal or code area changes, where one session would fill up, or where a result should be checked
+before going on. Each step should end in a state its handoff can describe in a few lines.
+import checks everything first: every problem is listed with its line and nothing is written. --dry-run only
+checks and prints what would change. A document with ids updates that plan: steps it leaves out are deleted,
+steps that already ran (sent before) need --force to change or remove, and the step auto-run is running now is
+never changed (use office-task edit or report, or pause the plan). Repository and schedule are not in the
+document; set them with office-task edit, and an update keeps them. import waits up to 15 s for the app to
+apply it and says whether it was applied or rejected.
 ";
 
 /// 실행 환경. 테스트가 프로세스 env를 건드리지 않도록 값으로 받는다.
@@ -159,6 +183,7 @@ pub fn run_with(
         _ => env,
     };
     let wants_help = args.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help"));
+    if wants_help && matches!(command, "import" | "export" | "template") { let _ = out.write_all(PLAN_HELP.as_bytes()); return 0; }
     if wants_help && board_command { let _ = out.write_all(USAGE.as_bytes()); return 0; }
     match command {
         "add" => add(args, env, stdin, out, err, now),
@@ -1228,6 +1253,8 @@ mod tests {
         assert!(code == 0 && out.contains("nothing to change"), "{out}");
         assert_eq!(call(&["export", "t-nope"], &env, "").0, 1);
         assert_eq!(call(&["import"], &env, "").0, 2);
+        let (code, help, _) = call(&["import", "--help"], &env, "");
+        assert!(code == 0 && help.contains("Size steps by context") && help.contains("--force"), "{help}");
     }
 
     #[test]

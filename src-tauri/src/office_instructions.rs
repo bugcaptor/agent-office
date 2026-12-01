@@ -43,7 +43,7 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str("- Read or record what this git repository's code and history do not show (environment, conventions, pitfalls, the current situation and handoff), shared with every machine and character working in the same repository → `office-memo`.\n");
     }
     if g.task.is_some() {
-        out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later or schedule a run → `office-task add` (only `add` creates a task). Split work into a plan, or change one → write it as Markdown and `office-task import` (`office-task template`, `office-task export <root id>`).\n");
+        out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later or schedule a run → `office-task add` (only `add` creates a task). Split work into a plan or change one → `office-task import` (read `office-task import --help` first).\n");
     }
     if g.file.is_some() {
         out.push_str(&format!(
@@ -62,8 +62,6 @@ pub fn guide(g: &Guide) -> Option<String> {
             r#"
 ## Task board rules
 - Leave a task when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up, one task, written so someone without this conversation can act on it. It is yours unless you pass `--to <colleague>`. Tell the user in one line after leaving tasks.
-- Plans: write one Markdown document and `office-task import <file | ->`: `# <title>` is the plan root and its text is the plan memo (it holds no work), each `## <title>` is a step that waits on the one before it; a ```step block under a title sets `to:`, `after:` and other keys (see `office-task template`). Check with `--dry-run` first; import lists every problem with its line and writes nothing. To change a plan, `office-task export <root id>`, edit and import it again (steps left out are deleted; steps that already ran need `--force`). `add --after` and `add --plan --after <last step>` are for a single task or a small fix.
-- Size plan steps by context: each step starts a fresh session with only the plan memo and the previous step's handoff. Keep work that reads the same files or builds on the same findings in one step, so it reuses the warm context and prompt cache instead of rediscovering it; split where the goal or area of code changes, where one session would fill up, or where a result should be checked before going on. Each step should end in a state its handoff can describe in a few lines.
 - `done` and `delete` only on the user's instruction. Schedules (`--at`, `--every`) you set start turned off; tell the user to turn them on in the task's Schedule section.
 - When an auto-run prompt asks for a report, write it with `office-task report <id> -` before your turn ends.
 - In a session running a task sent from the host, task commands go to the host's board; elsewhere use `--host` only when the user asks.
@@ -281,8 +279,9 @@ mod tests {
         assert!(!all.contains("not the user"));
         assert!(!all.contains("another agent"));
         assert!(all.contains("`done` and `delete` only on the user's instruction") && all.contains("`office-task add`"));
-        assert!(all.contains("--plan --after <last step>") && all.contains("office-task import <file | ->") && all.contains("office-task export <root id>"));
-        assert!(all.contains("Size plan steps by context"));
+        // 플랜 형식·단계 나누기는 `office-task import --help`에 있고 안내문엔 목차 한 줄만 둔다.
+        assert!(all.contains("read `office-task import --help` first"));
+        assert!(!all.contains("Size plan steps") && !all.contains("```step"));
         assert!(all.contains("discussions/memos/<id>.md"));
         assert!(all.contains("Only when the user asks"));
 
