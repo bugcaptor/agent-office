@@ -159,7 +159,7 @@ pub async fn export_work_items_file(
     filter_name: String,
     content: String,
 ) -> Result<Option<String>, String> {
-    super::save_text_with_dialog(&app, default_name, &filter_name, content).await
+    super::save_text_with_dialog(&app, default_name, &filter_name, "json", content).await
 }
 /// 업무 목록 가져오기. 고른 파일의 텍스트만 돌려주고 파싱·검증은 렌더러가 한다.
 #[tauri::command(rename_all = "camelCase")]
@@ -167,7 +167,34 @@ pub async fn import_work_items_file(
     app: tauri::AppHandle,
     filter_name: String,
 ) -> Result<Option<String>, String> {
-    super::open_text_with_dialog(&app, &filter_name).await
+    super::open_text_with_dialog(&app, &filter_name, &["json"]).await
+}
+
+/// 플랜 마크다운을 지금 보드(렌더러 상태)와 맞춘다. `{ok, change}` 또는 `{ok: false, issues}`. 쓰기는 렌더러가 한다.
+#[tauri::command]
+pub fn plan_md_resolve(request: crate::plan_md::ResolveRequest) -> serde_json::Value {
+    crate::plan_md::resolve_request(request)
+}
+/// 플랜 하나를 마크다운으로. 실패하면 `{code, message, value}` 문제 하나.
+#[tauri::command(rename_all = "camelCase")]
+pub fn plan_md_export(root_id: String, items: Vec<crate::types::WorkItem>, members: Vec<crate::plan_md::Member>) -> Result<String, crate::plan_md::Issue> {
+    let members: Vec<(String, String)> = members.into_iter().map(|m| (m.id, m.name)).collect();
+    crate::plan_md::export(&root_id, &items, &members)
+}
+/// 채워 쓸 플랜 템플릿. `lang`은 UI 언어 코드.
+#[tauri::command]
+pub fn plan_md_template(lang: String) -> String {
+    crate::plan_md::template(crate::plan_md::template_lang(&lang))
+}
+/// 플랜 마크다운 저장(.md). 저장한 경로, 취소 시 None.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn save_plan_md_file(app: tauri::AppHandle, default_name: String, filter_name: String, content: String) -> Result<Option<String>, String> {
+    super::save_text_with_dialog(&app, default_name, &filter_name, "md", content).await
+}
+/// 플랜 마크다운 열기(.md·.markdown·.txt). 텍스트, 취소 시 None.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn open_plan_md_file(app: tauri::AppHandle, filter_name: String) -> Result<Option<String>, String> {
+    super::open_text_with_dialog(&app, &filter_name, &["md", "markdown", "txt"]).await
 }
 
 /// 태스크 대화 열기. `task-chat-<taskId>` 세션을 만들고 맥락 묶음을

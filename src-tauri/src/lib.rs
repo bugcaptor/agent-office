@@ -84,6 +84,7 @@ mod legacy_cleanup;
 mod office_help;
 pub mod repo_memo;
 mod office_instructions;
+pub mod plan_md;
 
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -1048,6 +1049,11 @@ pub fn run() {
             ipc::commands::warn_work_inbox,
             ipc::commands::export_work_items_file,
             ipc::commands::import_work_items_file,
+            ipc::commands::plan_md_resolve,
+            ipc::commands::plan_md_export,
+            ipc::commands::plan_md_template,
+            ipc::commands::save_plan_md_file,
+            ipc::commands::open_plan_md_file,
             ipc::commands::save_work_items,
             ipc::commands::load_session_summaries,
             ipc::commands::append_session_summaries,

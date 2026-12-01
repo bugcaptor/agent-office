@@ -112,6 +112,7 @@
       "work-send": "🌐 Web: {{name}} にタスクを送信 — {{detail}}",
       "work-done": "🌐 Web: {{name}} のタスクを完了 — {{detail}}",
       "work-schedule": "🌐 Web: タスクの予約を変更 — {{detail}}",
+      "work-plan-import": "🌐 Web: Markdown プランを取り込み — {{detail}}",
       "autorun-start": "🌐 Web: 自動進行を開始 — {{detail}}",
       "autorun-pause": "🌐 Web: 自動進行を一時停止 — {{detail}}",
       "autorun-resume": "🌐 Web: 自動進行を再開 — {{detail}}",

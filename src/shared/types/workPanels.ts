@@ -240,7 +240,7 @@ export interface AutoRunJudgeResult { decision: "next" | "followup" | "stop"; me
 
 /** 로컬 수신함 파일. key는 파일 이름과 원본 바이트의 해시 앞 16자. */
 /** 수신함 파일을 `rejected/`로 옮길 의미 오류. `reason`은 `.error` 첫 줄의 사유 코드. */
-export interface InboxRejection { fileName: string; reason: "duplicate-id" | "unknown-task" | "empty-task"; detail?: string }
+export interface InboxRejection { fileName: string; reason: "duplicate-id" | "unknown-task" | "empty-task" | "plan-invalid"; detail?: string }
 /** 업무는 만들었지만 입력 일부를 버리거나 바꾼 경우. `work-inbox/warnings.log`에 한 줄로 남는다. */
 export interface InboxWarning {
   fileName: string;
@@ -270,7 +270,36 @@ export interface InboxEntry {
   delete?: string[];
   /** 수정 요청 파일이면 고칠 업무와 바꿀 필드. */
   edit?: InboxEdit;
+  /** 플랜 마크다운 가져오기 요청(`office-task import`). 있으면 다른 필드는 비어 있다. */
+  planImport?: InboxPlanImport;
 }
+/** `office-task import`가 쓴 플랜 가져오기. 렌더러가 지금 보드와 다시 맞춰 한 번에 적용한다. */
+export interface InboxPlanImport {
+  rootId: string;
+  /** CLI가 정한 새 업무 id. 보드에 없으면 이 id로 만든다. */
+  newIds: string[];
+  force: boolean;
+  markdown: string;
+}
+/** 플랜 마크다운의 문제 하나(Rust `plan_md::Issue`). `code`로 번역하고 `message`는 영어 설명이다. */
+export interface PlanIssue { code: string; line?: number; value?: string; message: string }
+/** 플랜 가져오기로 새로 만들 업무. */
+export interface PlanNewItem {
+  id: string; title: string; body: string; assigneeAgentId?: string; agent?: WorkAgent; dependsOn: string[]; plan: boolean;
+  maxFollowUps?: number; permissionWaitMinutes?: number;
+}
+/** 플랜 가져오기로 고칠 업무. `patch`의 null은 지우기다. `fields`는 문서 키 이름(title·body·to·cli·after·한도). */
+export interface PlanItemUpdate {
+  id: string; title: string; fields: string[];
+  patch: { title?: string; body?: string; assigneeAgentId?: string | null; agent?: WorkAgent | null; dependsOn?: string[]; maxFollowUps?: number | null; permissionWaitMinutes?: number | null };
+}
+/** 플랜 마크다운을 보드에 맞춘 결과(Rust `plan_md::PlanChange`). */
+export interface PlanChange {
+  rootId: string; rootTitle: string; createdPlan: boolean;
+  creates: PlanNewItem[]; updates: PlanItemUpdate[]; deletes: { id: string; title: string }[];
+  unchanged: number; warnings: PlanIssue[];
+}
+export type PlanResolveResult = { ok: true; change: PlanChange } | { ok: false; issues: PlanIssue[] };
 /** 기존 업무 하나의 수정 요청. 있는 필드만 바꾼다. */
 export interface InboxEdit {
   id: string;

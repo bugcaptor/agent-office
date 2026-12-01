@@ -161,6 +161,11 @@ export const Commands = {
   // 업무 목록 내보내기/가져오기 — 저장/열기 다이얼로그 경유 JSON 텍스트 rw.
   exportWorkItemsFile: "export_work_items_file",
   importWorkItemsFile: "import_work_items_file",
+  planMdResolve: "plan_md_resolve",
+  planMdExport: "plan_md_export",
+  planMdTemplate: "plan_md_template",
+  savePlanMdFile: "save_plan_md_file",
+  openPlanMdFile: "open_plan_md_file",
   appendSessionTurn: "append_session_turn",
   loadSessionTurns: "load_session_turns",
   // 캐릭터 일기(이슈 #56) — per-agent 일기 append/load.

@@ -460,7 +460,7 @@ pub fn host_event(
             let Some(dir) = app_data else { return };
             let name = data.get("name").and_then(Value::as_str).unwrap_or("");
             let text = data.get("text").and_then(Value::as_str).unwrap_or("");
-            if !valid_inbox_name(name) || text.len() > crate::persistence::work_inbox::MAX_BYTES {
+            if !valid_inbox_name(name) || text.len() > crate::persistence::work_inbox::MAX_PLAN_BYTES {
                 return;
             }
             let inbox = dir.join("work-inbox");

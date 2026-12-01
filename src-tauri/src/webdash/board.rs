@@ -50,10 +50,12 @@ pub(crate) enum BoardOp {
     Autorun(AutoRunOp),
     Done(IdOp),
     Schedule(ScheduleOp),
+    PlanImport(PlanImportOp),
+    PlanExport(IdOp),
 }
 
 /// `BoardOp`의 `op` 값들.
-pub(crate) const BOARD_OPS: &[&str] = &["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule"];
+pub(crate) const BOARD_OPS: &[&str] = &["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule", "plan-import", "plan-export"];
 
 pub(crate) async fn run(ctl: Arc<ControlContext>, dash: Arc<WebDashState>, op: BoardOp) -> Result<Value, String> {
     run_here(&Dash { ctl, dash }, op).await
@@ -69,6 +71,8 @@ async fn run_here(ctx: &Dash, op: BoardOp) -> Result<Value, String> {
         BoardOp::Autorun(a) => autorun(ctx, &a.id, a.action.as_deref(), a.usage_guard).await,
         BoardOp::Done(o) => task_op(ctx, "work-done", &o.id).await,
         BoardOp::Schedule(s) => schedule(ctx, &s.id, &s.action, s.rule).await,
+        BoardOp::PlanImport(p) => plan_import(ctx, p).await,
+        BoardOp::PlanExport(o) => plan_export(ctx, &o.id),
     }
 }
 
@@ -84,6 +88,9 @@ pub(super) fn routes() -> Router<Arc<Dash>> {
         .route("/tasks/:id/autorun", post(autorun_task))
         .route("/tasks/:id/done", post(done_task))
         .route("/tasks/:id/schedule", post(schedule_task))
+        .route("/tasks/:id/plan-md", get(plan_md_task))
+        .route("/tasks/plan-import", post(plan_import_task))
+        .route("/tasks/plan-template", get(plan_template))
 }
 
 #[derive(Deserialize, Default)]
@@ -183,6 +190,28 @@ async fn done_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<
 
 async fn schedule_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
     dispatch(&ctx, &q, op_body("schedule", Some(&id), body)).await
+}
+
+/// 플랜 마크다운(`{text, title}`).
+async fn plan_md_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("plan-export", Some(&id), None)).await
+}
+
+/// 플랜 마크다운 가져오기(`{markdown, force, dryRun}`). 답은 `{ok, change, applied}` 또는 `{ok: false, issues}`.
+async fn plan_import_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("plan-import", None, body)).await
+}
+
+#[derive(Deserialize, Default)]
+struct TemplateQuery {
+    #[serde(default)]
+    lang: Option<String>,
+}
+
+/// 채워 쓸 플랜 템플릿(`{text}`). 머신과 상관없다.
+async fn plan_template(Query(q): Query<TemplateQuery>) -> Json<Value> {
+    let lang = crate::plan_md::template_lang(q.lang.as_deref().unwrap_or("en"));
+    ok(json!({ "text": crate::plan_md::template(lang) }))
 }
 
 // ── 읽기 ─────────────────────────────────────────────────────────────
@@ -382,12 +411,50 @@ pub(crate) struct AutoRunOp {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PlanImportOp {
+    markdown: String,
+    #[serde(default)]
+    force: bool,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ScheduleOp {
     id: String,
     /// set·enable·disable·remove.
     action: String,
     #[serde(default)]
     rule: Option<Value>,
+}
+
+/// 쓰기는 렌더러가 주인이라 맞추기·적용을 함께 넘긴다(앱·CLI와 같은 `plan_md` 규칙).
+async fn plan_import(ctx: &Dash, p: PlanImportOp) -> Result<Value, String> {
+    if p.markdown.trim().is_empty() {
+        return Err("empty".into());
+    }
+    if p.markdown.len() > crate::plan_md::MAX_DOC_BYTES {
+        return Err("too-large".into());
+    }
+    let v = bridged(ctx, json!({ "op": "work-plan-import", "markdown": p.markdown, "force": p.force, "dryRun": p.dry_run })).await?;
+    if v.get("applied").and_then(Value::as_bool) == Some(true) {
+        let title = v.pointer("/change/rootTitle").and_then(Value::as_str).unwrap_or("").to_string();
+        activity(ctx, "work-plan-import", None, Some(&title));
+    }
+    Ok(v)
+}
+
+fn plan_export(ctx: &Dash, id: &str) -> Result<Value, String> {
+    let items = ctx.ctl.work_panels.load_work_items()?;
+    // 다른 머신 캐릭터는 이름 대신 id로 쓴다(이름 뒤에 머신 이름이 붙어 다시 읽지 못한다).
+    let members: Vec<(String, String)> = ctx.ctl.store.load().agents.into_iter().map(|a| (a.id, a.name)).collect();
+    let text = crate::plan_md::export(id, &items, &members).map_err(|i| match i.code.as_str() {
+        "not-found" => "task-not-found".to_string(),
+        code => format!("plan-{code}"),
+    })?;
+    let title = items.iter().find(|i| i.id == id).map(label_of).unwrap_or_default();
+    Ok(json!({ "text": text, "title": title }))
 }
 
 async fn create(ctx: &Dash, t: NewTask) -> Result<Value, String> {
@@ -635,7 +702,9 @@ mod tests {
         assert!(parse(json!({ "op": "reorder", "id": "t-1" })).is_err(), "대상이 없으면 거절");
         assert!(parse(json!({ "op": "nuke", "id": "t-1" })).is_err());
         assert!(parse(json!({ "op": "delete" })).is_err());
-        assert_eq!(BOARD_OPS.len(), 8);
+        assert!(matches!(parse(json!({ "op": "plan-import", "markdown": "# P", "dryRun": true })), Ok(BoardOp::PlanImport(p)) if p.dry_run && !p.force));
+        assert!(matches!(parse(json!({ "op": "plan-export", "id": "t-1" })), Ok(BoardOp::PlanExport(_))));
+        assert_eq!(BOARD_OPS.len(), 10);
         for op in BOARD_OPS {
             // 모든 이름이 enum에 있다(몸이 모자라 실패하는 것과 모르는 이름을 가른다).
             let err = parse(json!({ "op": op })).err().map(|e| e.to_string()).unwrap_or_default();

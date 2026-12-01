@@ -6,7 +6,8 @@
 // 채운 캐릭터)에서 업무 만들기·수정·보내기(`?machine=`, 담당은 `기기id:` 원격 id), 끊긴 머신 보드(읽기 전용 띠·조작 단추 꺼짐),
 // 옛 앱 머신(업데이트 안내), 고른 보드 기억, 저장소별 묶기(업무 `repoRef` 먼저·담당 캐릭터 저장소·플랜 단계는 루트 묶음·
 // 저장소 없음은 맨 끝·묶음 머리 `📝 메모 n`), 캐릭터 화면 업무 배지 → 그 머신 보드의 그 업무(없으면 이 머신 보드),
-// 다른 머신 캐릭터 화면의 업무 보내기(그 머신 보드)·보낸 업무, 진행 중 업무 미리보기(원격 캐릭터 로그), 폰·다크.
+// 다른 머신 캐릭터 화면의 업무 보내기(그 머신 보드)·보낸 업무, 진행 중 업무 미리보기(원격 캐릭터 로그), 마크다운 플랜(템플릿·검사·
+// 줄 번호 문제·적용·플랜 루트의 마크다운으로 고치기), 폰·다크.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -111,6 +112,10 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/api/memos") return send(res, { enabled: true, client: false, online: true, repos: [{ ...APP, entries: 3, contextUpdatedAt: null, characters: ["에이다"] }] });
   if (url.pathname === "/api/memo") return send(res, { ...APP, context: null, entries: [], enabled: true, client: false, online: true, rev: "m1" });
   const device = url.searchParams.get("machine") || "";
+  // 플랜 마크다운: 검사는 앱 렌더러(Rust `plan_md`) 몫이라 여기서는 `## ` 단계만 세어 답한다.
+  if (url.pathname === "/api/tasks/plan-template") return send(res, { text: "# 플랜 제목\n\n```plan\nto:\n```\n\n목표와 맥락.\n\n## 첫 단계\n\n할 일.\n\n## 둘째 단계\n\n다음 일.\n" });
+  const planMd = url.pathname.match(/^\/api\/tasks\/([^/]+)\/plan-md$/);
+  if (planMd) return send(res, { title: "결제 플랜", text: `# 결제 플랜\n\n\`\`\`plan\nid: ${decodeURIComponent(planMd[1])}\nstatus: todo\n\`\`\`\n\n결제 붙이기.\n\n## 결제 API 붙이기\n\n\`\`\`step\nid: h-3\nstatus: todo\n\`\`\`\n\nAPI.\n` });
   if (url.pathname === "/api/tasks" && req.method === "GET") {
     if (!device) return send(res, boardView(host));
     const m = machines.find((x) => x.id === device);
@@ -125,6 +130,17 @@ const server = createServer(async (req, res) => {
     posts.push({ path: url.pathname, machine: device || null, body });
     if (!url.pathname.startsWith("/api/tasks")) return send(res, null);
     if (device === LP) return fail(res, "link-board-offline");
+    if (url.pathname === "/api/tasks/plan-import") {
+      const md = body.markdown || "";
+      if (!/^## /m.test(md)) return send(res, { ok: false, issues: [{ code: "no-steps", message: "no ## step" }, { code: "unknown-key", line: 3, value: "colour", message: "unknown key" }] });
+      const title = (md.match(/^# (.*)$/m) || [, ""])[1];
+      const steps = [...md.matchAll(/^## (.*)$/gm)].map((m) => m[1]);
+      const existing = (md.match(/^id: (\S+)$/m) || [])[1];
+      const change = { rootId: existing || "h-new", rootTitle: title, createdPlan: !existing, unchanged: existing ? 1 : 0, warnings: [], deletes: [],
+        updates: existing ? [{ id: "h-3", title: steps[0], fields: ["body"], patch: {} }] : [],
+        creates: existing ? [] : [...steps.map((t, n) => ({ id: `h-s${n}`, title: t, plan: false })), { id: "h-new", title, plan: true }] };
+      return send(res, body.dryRun ? { ok: true, change, applied: false } : { ok: true, change, applied: true });
+    }
     const r = apply(device === ST ? studio : host, device, url.pathname, body);
     if (r.error) return fail(res, r.error);
     rev++;
@@ -295,9 +311,44 @@ await p.locator("#sent .sent-row", { hasText: "폰에서 보낸 일" }).waitFor(
 assert.equal(lastPost().machine, ST);
 assert.ok(lastPost().path.endsWith("/done"));
 
+// 10.5 마크다운 플랜: 템플릿 → 검사(미리보기) → 적용, 문제는 줄 번호와 함께, 플랜 루트의 마크다운으로 고치기.
+await p.getByRole("button", { name: "업무", exact: true }).click();
+await seg.getByRole("button", { name: "🏠 맥미니" }).click();
+await p.getByRole("button", { name: "M↓ 마크다운 플랜" }).click();
+const pm = p.locator('#tb-detail[data-mode="plan-md"]');
+await pm.waitFor();
+assert.ok(await pm.getByRole("button", { name: "적용" }).isDisabled(), "검사 전에는 적용 불가");
+await pm.locator("textarea").fill("# 빈 플랜\n\n메모\n");
+await pm.getByRole("button", { name: "검사" }).click();
+await pm.locator(".tb-plan-md-issues").waitFor();
+assert.match(await pm.locator(".tb-plan-md-issues").textContent(), /3번째 줄: 모르는 메타데이터 키 "colour"/);
+await pm.getByRole("button", { name: "템플릿 넣기" }).click();
+await pm.getByRole("button", { name: "검사" }).click();
+await pm.locator(".tb-plan-md-summary").waitFor();
+assert.match(await pm.locator(".tb-plan-md-summary").textContent(), /새 플랜 「플랜 제목」 만들기 3/);
+assert.equal(lastPost().body.dryRun, true);
+await p.screenshot({ path: `${outDir}/plan-md-check.png` });
+// 검사 뒤 글을 고치면 다시 검사해야 한다.
+await pm.locator("textarea").press("End");
+await pm.locator("textarea").type(" ");
+assert.ok(await pm.getByRole("button", { name: "적용" }).isDisabled());
+await pm.getByRole("button", { name: "검사" }).click();
+await pm.getByRole("button", { name: "적용" }).click();
+await pm.waitFor({ state: "detached" });
+assert.equal(lastPost().body.dryRun, false);
+await p.locator(".tb-card", { hasText: "결제 플랜" }).locator(".tb-card-btn").first().click();
+await p.locator(".tb-plan-md-actions").waitFor();
+await p.locator(".tb-plan-md-actions").getByRole("button", { name: "마크다운으로 고치기" }).click();
+await pm.waitFor();
+assert.match(await pm.locator("textarea").inputValue(), /^# 결제 플랜/);
+await pm.getByRole("button", { name: "검사" }).click();
+await pm.locator(".tb-plan-md-summary").waitFor();
+await p.screenshot({ path: `${outDir}/plan-md-edit.png` });
+await pm.getByRole("button", { name: "닫기" }).click();
+
 // 11. 폰·다크: 고르기는 가로로 밀린다.
 await p.setViewportSize({ width: 390, height: 844 });
-await p.getByRole("button", { name: "업무" }).click();
+await p.getByRole("button", { name: "업무", exact: true }).click();
 await seg.getByRole("button", { name: "laptop" }).click();
 await p.locator(".tb-band.ro").waitFor();
 const overflow = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

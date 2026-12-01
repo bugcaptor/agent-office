@@ -5,6 +5,7 @@ import { useWorkItemStore, type InboxRequest } from "./workItemStore";
 import { parseScheduleSpec } from "./workSchedule";
 import { receiveDiscussionInbox, receiveRoleInbox } from "../discussion/discussionInbox";
 import { useRemoteFloors } from "../link/remoteFloors";
+import { resolvePlanMarkdown } from "./planMarkdown";
 
 /** 머신 연동 호스트: 붙은 머신 캐릭터들(담당 해석용). */
 function remoteMembers(): Pick<AgentProfile, "id" | "name">[] {
@@ -68,8 +69,9 @@ async function receive(epoch: number): Promise<void> {
     // 완료·삭제·수정 요청은 같은 주기의 추가를 먼저 반영한 뒤 파일 이름(시각) 순으로 적용해
     // 방금 남긴 업무도 대상으로 삼을 수 있다.
     const isRequest = (entry: InboxEntry) => !!(entry.done?.length || entry.delete?.length || entry.edit);
-    const requests = entries.filter(isRequest);
-    const additions = entries.filter((entry) => !isRequest(entry));
+    const plans = entries.filter((entry) => entry.planImport);
+    const requests = entries.filter((entry) => !entry.planImport && isRequest(entry));
+    const additions = entries.filter((entry) => !entry.planImport && !isRequest(entry));
     const imported = useWorkItemStore.getState().importInbox(additions.map((entry) => ({
       id: inboxItemId(entry), title: entry.title, body: entry.body,
       assigneeAgentId: resolveAssignee(entry.assignee, profiles), dependsOn: entry.after, plan: entry.plan || undefined,
@@ -77,6 +79,15 @@ async function receive(epoch: number): Promise<void> {
       scheduleRule: entry.schedule ? parseScheduleSpec(entry.schedule) ?? undefined : undefined,
     })));
     const applied = requests.length ? useWorkItemStore.getState().applyInbox(requests.map((entry) => toRequest(entry, profiles))) : [];
+    // 플랜 가져오기는 지금 보드와 다시 맞춰 한 번에 적용한다. CLI가 검사한 뒤 보드가 바뀌어 맞지 않으면 거부한다.
+    const planResults: (string | null)[] = [];
+    for (const entry of plans) {
+      const plan = entry.planImport!;
+      const result = await resolvePlanMarkdown(plan.markdown, { force: plan.force, newIds: plan.newIds });
+      if (epoch !== generation || !timer) return;
+      if (!result.ok) { planResults.push(result.issues.map((i) => (i.line ? `line ${i.line}: ` : "") + i.message).join("; ")); continue; }
+      planResults.push(useWorkItemStore.getState().applyPlanChange(result.change) ? null : "the board is not loaded");
+    }
     await useWorkItemStore.getState().flush();
     const state = useWorkItemStore.getState();
     if (!state.loaded || state.dirty || state.error) return;
@@ -106,6 +117,12 @@ async function receive(epoch: number): Promise<void> {
       const issue = assigneeIssue(edit.assignee, profiles);
       if (issue) warnings.push({ fileName: entry.fileName, taskId: edit.id, code: issue, detail: edit.assignee!.trim() });
       for (const dropped of result.dropped) warnings.push({ fileName: entry.fileName, taskId: edit.id, code: DROPPED_CODE[dropped.reason], detail: dropped.id });
+    });
+    plans.forEach((entry, n) => {
+      const problem = planResults[n];
+      if (problem === undefined) return;
+      if (problem) rejections.push({ fileName: entry.fileName, reason: "plan-invalid", detail: problem });
+      else ack.push(entry.fileName);
     });
     // 경고 기록 실패로 업무를 다시 받지는 않는다(다시 받으면 replayed라 경고도 사라진다).
     if (warnings.length) await tauriApi.warnWorkInbox(warnings).catch((error) => console.warn("work-inbox: warning log failed", error));

@@ -301,6 +301,27 @@ const impl: Partial<AgentOfficeApi> = {
   async loadWorkLogs() { return {}; },
   async saveWorkLog() {},
   async scanWorkInbox() { return []; },
+  // 플랜 마크다운: 실제 검사는 Rust(`plan_md`) 몫이라 화면 확인용으로 ## 단계 수만 센 미리보기를 돌려준다.
+  async planMdResolve({ markdown }) {
+    const lines = markdown.split("\n");
+    const title = lines.find((l) => /^# /.test(l))?.slice(2).trim() ?? "";
+    const steps = lines.filter((l) => /^## /.test(l)).map((l) => l.slice(3).trim());
+    if (!title) return { ok: false, issues: [{ code: "missing-title", message: "no title" }] };
+    if (!steps.length) return { ok: false, issues: [{ code: "no-steps", message: "no steps" }] };
+    const existing = /^id:\s*(\S+)/m.exec(markdown)?.[1];
+    return { ok: true, change: {
+      rootId: existing ?? "t-new", rootTitle: title, createdPlan: !existing, unchanged: existing ? 1 : 0, warnings: [], deletes: [],
+      updates: existing ? [{ id: existing, title, fields: ["body"], patch: {} }] : [],
+      creates: [...steps.map((s, n) => ({ id: `t-s${n}`, title: s, body: "", dependsOn: [], plan: false })), ...existing ? [] : [{ id: "t-new", title, body: "", dependsOn: [], plan: true }]],
+    } };
+  },
+  async planMdExport(rootId) {
+    const root = workItems.find((i) => i.id === rootId);
+    return `# ${root?.title ?? "Plan"}\n\n\`\`\`plan\nid: ${rootId}\nstatus: todo\n\`\`\`\n\n${root?.body ?? ""}\n\n## Step\n\nDo it.\n`;
+  },
+  async planMdTemplate() { return "<!--\nTemplate\n-->\n\n# Plan title\n\n\`\`\`plan\nto:\n\`\`\`\n\nGoal and context.\n\n## First step\n\nWhat to do.\n\n## Second step\n\nNext.\n"; },
+  async savePlanMdFile(defaultName) { return `/tmp/${defaultName}`; },
+  async openPlanMdFile() { return null; },
   async scanDiscussionInbox() { return []; },
   async repositoryAuditList() { return auditRepos; },
   async repositoryAuditPush(path) {

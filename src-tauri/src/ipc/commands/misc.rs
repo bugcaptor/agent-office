@@ -227,7 +227,7 @@ pub async fn export_character_file(
     default_name: String,
     content: String,
 ) -> Result<Option<String>, String> {
-    save_text_with_dialog(&app, default_name, "Agent Office 캐릭터", content).await
+    save_text_with_dialog(&app, default_name, "Agent Office 캐릭터", "json", content).await
 }
 
 /// 저장 다이얼로그(JSON 필터)로 고른 경로에 UTF-8 텍스트를 쓴다. 저장한 절대 경로,
@@ -236,6 +236,7 @@ pub(crate) async fn save_text_with_dialog(
     app: &tauri::AppHandle,
     default_name: String,
     filter_name: &str,
+    extension: &str,
     content: String,
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -244,7 +245,7 @@ pub(crate) async fn save_text_with_dialog(
     app.dialog()
         .file()
         .set_file_name(default_name)
-        .add_filter(filter_name, &["json"])
+        .add_filter(filter_name, &[extension])
         .save_file(move |path| {
             let _ = tx.send(path);
         });
@@ -265,13 +266,14 @@ pub(crate) async fn save_text_with_dialog(
 pub(crate) async fn open_text_with_dialog(
     app: &tauri::AppHandle,
     filter_name: &str,
+    extensions: &[&str],
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .add_filter(filter_name, &["json"])
+        .add_filter(filter_name, extensions)
         .pick_file(move |path| {
             let _ = tx.send(path);
         });
@@ -291,7 +293,7 @@ pub(crate) async fn open_text_with_dialog(
 /// 하고 UTF-8 텍스트로 읽어 그대로 돌려준다(파싱/검증은 프런트가 수행). 취소 시 None.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn import_character_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    open_text_with_dialog(&app, "Agent Office 캐릭터").await
+    open_text_with_dialog(&app, "Agent Office 캐릭터", &["json"]).await
 }
 
 /// 저장 다이얼로그에서 고른 경로의 확장자로 쓸 본문을 고른다(이슈 #65).

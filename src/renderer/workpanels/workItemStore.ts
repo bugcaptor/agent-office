@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
-import type { AutoRun, WorkItem, WorkSchedule, WorkScheduleRule, WorkStatus } from "@shared/types";
+import type { AutoRun, PlanChange, WorkItem, WorkSchedule, WorkScheduleRule, WorkStatus } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { hasWorkContent, type WorkItemDraft } from "./workItemDraft";
 import { explainDependsOn, normalizeDependsOn, type DroppedDependency } from "./workDependencies";
@@ -55,6 +55,11 @@ interface WorkItemState {
    * 로드 전·오류 중에는 빈 배열.
    */
   applyInbox(requests: InboxRequest[]): InboxRequestResult[];
+  /**
+   * 플랜 마크다운 가져오기 결과(`plan_md::resolve`)를 한 번에 적용한다: 지우기 → 고치기 → 만들기.
+   * 실행 내용이 바뀐 업무의 켜진 예약은 끈다. 로드 전·오류 중이면 false.
+   */
+  applyPlanChange(change: PlanChange): boolean;
   edit(id: string, patch: Partial<WorkItemDraft>): void;
   /**
    * 머신 연동 클라이언트: 호스트가 보낸 업무를 같은 id의 받은 업무로 넣거나(있으면 내용을 바꾼다) 할 일로 되돌린다.
@@ -270,6 +275,45 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     items = disableTouchedSchedules(items, touched);
     if (items !== get().items) { set({ items, selectedId, dirty: true }); changed(); }
     return results;
+  },
+  applyPlanChange(change) {
+    if (!get().loaded || get().error) return false;
+    const at = Date.now();
+    const touched = new Set<string>();
+    const removed = new Set(change.deletes.map((d) => d.id));
+    let items = get().items.filter((item) => !removed.has(item.id)).map((item) => {
+      if (!item.dependsOn?.some((d) => removed.has(d))) return item;
+      touched.add(item.id);
+      const dependsOn = item.dependsOn.filter((d) => !removed.has(d));
+      return { ...item, dependsOn: dependsOn.length ? dependsOn : undefined, updatedAt: at };
+    });
+    const patches = new Map(change.updates.map((u) => [u.id, u.patch]));
+    items = items.map((item) => {
+      const patch = patches.get(item.id);
+      if (!patch) return item;
+      const next: WorkItem = { ...item, updatedAt: at };
+      if (patch.title !== undefined) next.title = patch.title.trim();
+      if (patch.body !== undefined) next.body = patch.body;
+      if (patch.assigneeAgentId !== undefined) next.assigneeAgentId = patch.assigneeAgentId ?? undefined;
+      if (patch.agent !== undefined) next.agent = patch.agent ?? undefined;
+      if (patch.dependsOn !== undefined) next.dependsOn = patch.dependsOn.length ? patch.dependsOn : undefined;
+      if (patch.maxFollowUps !== undefined) next.maxFollowUps = patch.maxFollowUps ?? undefined;
+      if (patch.permissionWaitMinutes !== undefined) next.permissionWaitMinutes = patch.permissionWaitMinutes ?? undefined;
+      if (RUN_CONTENT_KEYS.some((key) => !sameWorkValue(item[key], next[key]))) touched.add(item.id);
+      return next;
+    });
+    const known = new Set(items.map((item) => item.id));
+    let order = Math.max(-1, ...items.filter((item) => item.status === "todo").map((item) => item.order)) + 1;
+    const created: WorkItem[] = change.creates.filter((c) => !known.has(c.id)).map((c) => ({
+      id: c.id, title: c.title.trim(), body: c.body, assigneeAgentId: c.assigneeAgentId, agent: c.agent, status: "todo" as const,
+      order: order++, sessionIds: [], dependsOn: c.dependsOn.length ? c.dependsOn : undefined, plan: c.plan || undefined,
+      maxFollowUps: c.maxFollowUps, permissionWaitMinutes: c.permissionWaitMinutes, createdAt: at, updatedAt: at,
+    }));
+    items = disableTouchedSchedules([...items, ...created], touched);
+    const selectedId = get().selectedId && removed.has(get().selectedId!) ? null : get().selectedId;
+    set({ items, selectedId, dirty: true });
+    changed();
+    return true;
   },
   edit(id, patch) {
     if (!get().loaded) return;

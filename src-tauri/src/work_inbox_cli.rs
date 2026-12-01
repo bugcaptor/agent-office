@@ -17,6 +17,9 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task done <id>...
        office-task delete <id>...
        office-task report <id> [text | -]
+       office-task import [--force] [--dry-run] <file.md | ->
+       office-task export <id> [--out <file.md>]
+       office-task template
        office-task discuss --moderator <name|id> --with <name|id>... [options] <topic> [context | -]
        office-task roles | role-add <name> --stance <stance> [options] | role-edit <role> [options] | role-delete <role>...
 Only add creates a task; any other first word that is not a command is an error, so a mistyped command
@@ -34,6 +37,14 @@ task a recurring template that is copied and run each time: 30m, 2h or 1d (inter
 mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan with auto-run.
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
 report leaves the auto-run report for a task; writing it again replaces it.
+import creates or updates a whole plan from one Markdown document: `# <title>` is the plan root and its
+text is the plan memo, each `## <title>` is a step that waits on the step before it. A ```plan / ```step block
+right under a title holds key: value lines (id, to, cli, model, effort, max-follow-ups,
+permission-wait-minutes; steps also key and after). Start from `office-task template`. A document with an
+id updates that plan (export prints one): steps it leaves out are deleted, steps that have already run need
+--force to change, and the step auto-run is running now is never changed. Problems are listed with line
+numbers and nothing is written. --dry-run only checks and prints what would change.
+export prints a plan as that Markdown, with read-only status and handoff notes.
 show --json prints the stored task as JSON, including its auto-run state.
 discuss creates a ready team discussion that a person starts in the app (office-task discuss --help).
 roles lists the discussion roles; role-add, role-edit and role-delete change them (office-task roles --help).
@@ -51,6 +62,8 @@ pub struct TaskEnv {
     pub agent_id: Option<String>,
     /// 이 세션 id(`AGENT_OFFICE_SESSION`). 호스트에서 받은 업무를 실행하는 세션이면 호스트 보드를 쓴다.
     pub session_id: Option<String>,
+    /// `import`가 앱이 반영할 때까지 기다리는 시간(ms). 0이면 쓰고 바로 끝난다(테스트).
+    pub apply_wait_ms: u64,
 }
 impl TaskEnv {
     fn from_process() -> Self {
@@ -62,6 +75,7 @@ impl TaskEnv {
                 .or_else(|| var("AGENT_OFFICE_WORK_INBOX").is_none().then(crate::control::client::default_app_data).flatten()),
             agent_id: var("AGENT_OFFICE_AGENT_ID").map(|v| v.to_string_lossy().into_owned()),
             session_id: var("AGENT_OFFICE_SESSION").map(|v| v.to_string_lossy().into_owned()),
+            apply_wait_ms: 15_000,
         }
     }
     /// 머신 연동 클라이언트의 호스트 보드(사본과 그 수신함). 호스트 보드를 받은 적이 없으면 None.
@@ -76,6 +90,7 @@ impl TaskEnv {
             agent_id: self.agent_id.as_ref().map(|a| format!("{device}:{a}")),
             app_data: Some(board),
             session_id: self.session_id.clone(),
+            apply_wait_ms: self.apply_wait_ms,
         })
     }
     /// 이 세션이 호스트에서 받은 업무를 실행하는가(`link-received.json`).
@@ -161,6 +176,12 @@ pub fn run_with(
         "delete" => delete(args, env, out, err, now),
         "edit" => edit(args, env, stdin, out, err, now),
         "report" => report(args, env, stdin, err),
+        "import" => import(args, env, host.is_some(), stdin, out, err, now),
+        "export" => export(args, env, out, err),
+        "template" => match args {
+            [] => template(env, out),
+            _ => usage_error(err, "template takes no arguments"),
+        },
         "discuss" => {
             let create = crate::discussion_cli::CreateEnv {
                 inbox: env.inbox(),
@@ -184,7 +205,7 @@ fn command_name(arg: &str) -> Option<&'static str> {
     COMMANDS.iter().copied().find(|c| *c == name).filter(|c| !legacy || *c != "add")
 }
 
-const COMMANDS: [&str; 13] = ["add", "list", "show", "edit", "done", "delete", "report", "discuss", "roles", "role-add", "role-edit", "role-delete", "help"];
+const COMMANDS: [&str; 16] = ["add", "list", "show", "edit", "done", "delete", "report", "import", "export", "template", "discuss", "roles", "role-add", "role-edit", "role-delete", "help"];
 /// 예전 만들기 옵션. 명령 없이 쓰면 `add`를 앞에 두라고 알린다.
 const ADD_FLAGS: [&str; 9] = ["--to", "--unassigned", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--"];
 
@@ -582,6 +603,135 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     }
 }
 
+/// 보드 업무를 타입으로. 읽지 못하는 항목은 건너뛴다(앱이 쓴 파일이라 보통 없다).
+fn typed_items(board: &Board) -> Vec<crate::types::WorkItem> {
+    board.items.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect()
+}
+
+fn read_doc(value: &str, stdin: &mut dyn Read, err: &mut dyn Write) -> Result<String, i32> {
+    let limit = (crate::plan_md::MAX_DOC_BYTES + 1) as u64;
+    let mut bytes = vec![];
+    let result = if value == "-" {
+        stdin.take(limit).read_to_end(&mut bytes)
+    } else {
+        std::fs::File::open(value).and_then(|f| f.take(limit).read_to_end(&mut bytes))
+    };
+    if let Err(e) = result { return Err(fail(err, &format!("failed to read {value}: {e}"))); }
+    String::from_utf8(bytes).map_err(|_| fail(err, &format!("{value} is not UTF-8")))
+}
+
+/// `import`: 플랜 마크다운 하나를 검사하고 수신함 요청으로 쓴다. 문제가 있으면 줄 번호와 함께 모두 알리고 1.
+#[allow(clippy::too_many_arguments)]
+fn import(args: &[String], env: &TaskEnv, via_host: bool, stdin: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
+    let (mut force, mut dry_run, mut source) = (false, false, None);
+    for arg in args {
+        match arg.as_str() {
+            "--force" => force = true,
+            "--dry-run" => dry_run = true,
+            other if source.is_none() && (other == "-" || !other.starts_with("--")) => source = Some(other.to_string()),
+            other => return usage_error(err, &format!("unknown argument for import: {other:?}")),
+        }
+    }
+    let Some(source) = source else { return usage_error(err, "import needs a Markdown file or - for stdin (start from: office-task template)") };
+    let text = match read_doc(&source, stdin, err) { Ok(t) => t, Err(code) => return code };
+    let report = |issues: &[crate::plan_md::Issue], err: &mut dyn Write| {
+        let _ = writeln!(err, "office-task: the plan was not imported ({} problem(s)):", issues.len());
+        for i in issues { let _ = writeln!(err, "  {}", escape_controls(&crate::plan_md::issue_line(i))); }
+        1
+    };
+    let doc = match crate::plan_md::parse(&text) { Ok(doc) => doc, Err(issues) => return report(&issues, err) };
+    let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
+    let items = typed_items(&board);
+    let members = env.data_dir().and_then(|d| load_profiles(&d)).unwrap_or_default();
+    let pending: std::collections::HashSet<String> = board.pending.iter().cloned().collect();
+    let new_ids = std::collections::HashSet::new();
+    let opts = crate::plan_md::ResolveOpts { members: &members, accept_remote_ids: true, force, new_ids: &new_ids, pending: &pending };
+    let change = match crate::plan_md::resolve(&doc, &items, &opts) { Ok(c) => c, Err(issues) => return report(&issues, err) };
+    let lines = crate::plan_md::summary_lines(&change);
+    if change.is_noop() {
+        let _ = writeln!(out, "{}", escape_controls(&lines[0]));
+        let _ = writeln!(out, "nothing to change");
+        return 0;
+    }
+    if dry_run {
+        for line in &lines { let _ = writeln!(out, "{}", escape_controls(line)); }
+        let _ = writeln!(out, "(dry run: nothing was written)");
+        return 0;
+    }
+    let content = crate::plan_md::inbox_request(&doc, &change, force);
+    if content.len() > crate::persistence::work_inbox::MAX_PLAN_BYTES { return fail(err, "the plan is too large"); }
+    let random = uuid::Uuid::new_v4().simple().to_string();
+    let name = format!("{}-{}.md", now.format("%Y%m%dT%H%M%S%3fZ"), &random[..8]);
+    if let Err(e) = write(&board.inbox, &name, content.as_bytes()) { return fail(err, &format!("failed to write {}: {e}", board.inbox.display())); }
+    for line in &lines { let _ = writeln!(out, "{}", escape_controls(line)); }
+    wait_applied(&board.inbox, &name, env.apply_wait_ms, via_host, err)
+}
+
+/// 앱이 요청 파일을 가져갈 때까지 기다린다. 그사이 보드가 바뀌어 맞지 않으면 앱이 `rejected/`로 옮긴다.
+fn wait_applied(inbox: &Path, name: &str, wait_ms: u64, via_host: bool, err: &mut dyn Write) -> i32 {
+    if wait_ms == 0 { return 0; }
+    let start = std::time::Instant::now();
+    let error = inbox.join("rejected").join(format!("{name}.error"));
+    while start.elapsed().as_millis() < wait_ms as u128 {
+        if let Ok(text) = std::fs::read_to_string(&error) {
+            let mut lines = text.lines();
+            let code = lines.next().unwrap_or("");
+            let detail = lines.next().unwrap_or("");
+            let _ = writeln!(err, "office-task: the app rejected the import ({code}): {}", escape_controls(detail));
+            return 1;
+        }
+        if !inbox.join(name).exists() {
+            let _ = writeln!(err, "office-task: {}", if via_host { "sent to the host board" } else { "applied to the board" });
+            return 0;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let _ = writeln!(err, "office-task: written to the inbox; the app applies it when it runs (rejections go to {}/rejected)", inbox.display());
+    0
+}
+
+/// `export`: 플랜 하나를 마크다운으로.
+fn export(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (mut id, mut target) = (None, None);
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--out" => match iter.next() {
+                Some(path) => target = Some(path.clone()),
+                None => return usage_error(err, "--out requires a file path"),
+            },
+            other if id.is_none() && valid_task_id(other) => id = Some(other.to_string()),
+            other => return usage_error(err, &format!("unknown argument for export: {other:?}")),
+        }
+    }
+    let Some(id) = id else { return usage_error(err, "export requires the plan root id") };
+    let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
+    let items = typed_items(&board);
+    let members = env.data_dir().and_then(|d| load_profiles(&d)).unwrap_or_default();
+    let text = match crate::plan_md::export(&id, &items, &members) {
+        Ok(text) => text,
+        Err(issue) => return fail(err, &issue.message),
+    };
+    match target {
+        Some(path) => match std::fs::write(&path, text) {
+            Ok(()) => { let _ = writeln!(out, "{path}"); 0 }
+            Err(e) => fail(err, &format!("failed to write {path}: {e}")),
+        },
+        None => { let _ = out.write_all(text.as_bytes()); 0 }
+    }
+}
+
+/// `template`: 채워 쓸 플랜 마크다운(설명은 앱 언어).
+fn template(env: &TaskEnv, out: &mut dyn Write) -> i32 {
+    let setting = env.data_dir()
+        .and_then(|d| std::fs::read(d.join("settings.json")).ok())
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v.get("language").and_then(|l| l.as_str()).map(String::from))
+        .unwrap_or_else(|| "system".into());
+    let _ = out.write_all(crate::plan_md::template(crate::plan_md::template_lang_for_setting(&setting)).as_bytes());
+    0
+}
+
 /// 업무 하나를 본문까지 모두 보여 준다. 수신함에만 있는 업무는 앱이 가져간 뒤에 볼 수 있다.
 fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
@@ -785,7 +935,7 @@ mod tests {
         (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
     }
     fn env(dir: &Path, agent: Option<&str>) -> TaskEnv {
-        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None }
+        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0 }
     }
     fn written(dir: &Path) -> Vec<(String, Parsed)> {
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap()).filter(|e| e.path().is_file()).map(|e| e.file_name().into_string().unwrap()).collect();
@@ -836,7 +986,7 @@ mod tests {
     fn host_flag_and_received_sessions_use_the_host_board_copy() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path();
-        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()) };
+        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0 };
         // 호스트 보드를 받기 전에는 --host가 실패하고 아무것도 쓰지 않는다.
         let (code, _, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!(code, 1);
@@ -868,7 +1018,7 @@ mod tests {
         let (_, parsed) = written(&local_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
         assert_eq!(parsed.assignee.as_deref(), Some("a1"));
         // 다른 세션은 이 머신 보드.
-        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None } };
+        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0 } };
         assert_eq!(call(&["report", "t-x", "status: done"], &other, "").0, 0);
         assert!(crate::auto_run::reports_dir(&local_inbox).join("t-x.md").exists());
     }
@@ -900,7 +1050,7 @@ mod tests {
     #[test]
     fn inbox_falls_back_to_app_data_and_fails_without_either() {
         let dir = tempfile::tempdir().unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0 };
         assert_eq!(call(&["add", "Task"], &env, "").0, 0);
         assert_eq!(written(&dir.path().join("work-inbox")).len(), 1);
         let (code, _, err) = call(&["add", "Task"], &TaskEnv::default(), "");
@@ -998,7 +1148,7 @@ mod tests {
             {"id":"w0","title":"Old","body":"","status":"done","order":0},
             {"id":"w3","title":"Ship","body":"","status":"review","order":0,"dependsOn":["w0"],"plan":true}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0 };
         assert_eq!(call(&["add", "Pending"], &env, "").0, 0);
         let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
@@ -1007,10 +1157,10 @@ mod tests {
         assert_eq!(call(&["list", "x"], &env, "").0, 2);
         let empty = tempfile::tempdir().unwrap();
         std::fs::write(empty.path().join("work-items.json"), r#"[{"id":"w1","title":"a\u001b]52;c;aGk=\u0007b\tc\u009b","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0 };
         assert_eq!(call(&["list"], &env, "").1, "w1  [todo]  @unassigned  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
         std::fs::remove_file(empty.path().join("work-items.json")).unwrap();
-        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None }, "").1, "(no tasks)\n");
+        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0 }, "").1, "(no tasks)\n");
     }
 
     #[test]
@@ -1018,7 +1168,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"p1","name":"하나"},{"id":"p2","name":"둘"},{"id":"p3","name":"둘"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[{"id":"w1","title":"A","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0 };
         let (_, pending, _) = call(&["add", "Pending"], &env, "");
         // 아는 담당(id·유일한 이름)과 보드·수신함에 있는 선행은 조용하다. 기본 담당은 확인하지 않는다.
         for args in [vec!["add", "--to", "p2", "x"], vec!["add", "--to", " 하나 ", "x"], vec!["add", "--after", &format!("w1,{}", pending.trim()), "x"], vec!["add", "x"]] {
@@ -1035,13 +1185,59 @@ mod tests {
     }
 
     #[test]
+    fn import_checks_the_plan_and_writes_one_inbox_request() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"Builder"}]}"#).unwrap();
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0 };
+        let inbox = dir.path().join("work-inbox");
+        // 필수값이 없으면 줄 번호와 함께 모두 알리고 쓰지 않는다.
+        let (code, _, err) = call(&["import", "-"], &env, "# \n\n## Step\n\n```step\nto: Nobody\n```\n");
+        assert_eq!(code, 1);
+        assert!(err.contains("line 1: the heading has no title") && err.contains("plan memo"), "{err}");
+        assert!(!inbox.exists());
+        let (code, out, _) = call(&["template"], &env, "");
+        assert_eq!(code, 0);
+        let template = out;
+        let (code, out, _) = call(&["import", "--dry-run", "-"], &env, &template);
+        assert!(code == 0 && out.contains("(dry run") && out.contains("4 created"), "{out}");
+        assert!(!inbox.exists());
+        let (code, out, err) = call(&["import", "-"], &env, &template);
+        assert_eq!(code, 0, "{err}");
+        let root = out.lines().next().unwrap().split_whitespace().nth(1).unwrap().to_string();
+        let entries = scan(&inbox, std::time::SystemTime::now()).unwrap();
+        assert_eq!(entries.len(), 1);
+        let plan = entries[0].plan_import.as_ref().unwrap();
+        assert_eq!(plan.root_id, root);
+        assert_eq!(plan.new_ids.len(), 4);
+        assert!(plan.markdown.contains(&format!("id: {root}")));
+        // 앱이 반영한 보드를 내보내면 같은 문서로 돌아온다.
+        let doc = crate::plan_md::parse(&plan.markdown).unwrap();
+        let empty = std::collections::HashSet::new();
+        let new: std::collections::HashSet<String> = plan.new_ids.iter().cloned().collect();
+        let members = vec![("a1".to_string(), "Builder".to_string())];
+        let change = crate::plan_md::resolve(&doc, &[], &crate::plan_md::ResolveOpts { members: &members, accept_remote_ids: false, force: false, new_ids: &new, pending: &empty }).unwrap();
+        let items: Vec<serde_json::Value> = change.creates.iter().enumerate().map(|(n, c)| serde_json::json!({
+            "id": c.id, "title": c.title, "body": c.body, "status": "todo", "order": n, "sessionIds": [], "dependsOn": c.depends_on,
+            "plan": c.plan, "createdAt": 0, "updatedAt": 0,
+        })).collect();
+        std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
+        std::fs::remove_dir_all(&inbox).unwrap();
+        let (code, exported, err) = call(&["export", &root], &env, "");
+        assert_eq!(code, 0, "{err}");
+        let (code, out, _) = call(&["import", "-"], &env, &exported);
+        assert!(code == 0 && out.contains("nothing to change"), "{out}");
+        assert_eq!(call(&["export", "t-nope"], &env, "").0, 1);
+        assert_eq!(call(&["import"], &env, "").0, 2);
+    }
+
+    #[test]
     fn done_writes_a_completion_request_only_for_known_open_tasks() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[
             {"id":"w1","title":"A","body":"","status":"in_progress","order":0},
             {"id":"w0","title":"Old","body":"","status":"done","order":0}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0 };
         let (code, _, err) = call(&["done", "w1", "nope"], &env, "");
         assert_eq!(code, 1);
         assert!(err.contains("no such task: nope"));
@@ -1068,7 +1264,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"하나"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), items).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0 };
         (dir, env)
     }
     fn requests(dir: &Path) -> Vec<Parsed> {

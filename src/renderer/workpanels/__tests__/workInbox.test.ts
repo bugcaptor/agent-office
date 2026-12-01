@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentProfile, InboxEntry, WorkItem } from "@shared/types";
+import type { AgentProfile, InboxEntry, PlanChange, WorkItem } from "@shared/types";
 const { api } = vi.hoisted(() => ({
-  api: { loadWorkItems: vi.fn(), saveWorkItems: vi.fn(), scanWorkInbox: vi.fn(), ackWorkInbox: vi.fn(), rejectWorkInbox: vi.fn(), warnWorkInbox: vi.fn() },
+  api: { loadWorkItems: vi.fn(), saveWorkItems: vi.fn(), scanWorkInbox: vi.fn(), ackWorkInbox: vi.fn(), rejectWorkInbox: vi.fn(), warnWorkInbox: vi.fn(), planMdResolve: vi.fn() },
 }));
 vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 import { useAppStore } from "../../store/appStore";
@@ -276,5 +276,47 @@ describe("receive loop", () => {
     useWorkItemStore.setState({ loaded: false, error: "load" });
     startWorkInbox(); await vi.advanceTimersByTimeAsync(3000);
     expect(api.scanWorkInbox).not.toHaveBeenCalled();
+  });
+});
+
+describe("플랜 마크다운 가져오기", () => {
+  const change = (extra: Partial<PlanChange> = {}): PlanChange => ({
+    rootId: "t-root", rootTitle: "Plan", createdPlan: true, unchanged: 0, warnings: [], updates: [], deletes: [],
+    creates: [
+      { id: "t-s1", title: "Step 1", body: "do", dependsOn: [], plan: false, assigneeAgentId: "a" },
+      { id: "t-root", title: "Plan", body: "memo", dependsOn: ["t-s1"], plan: true },
+    ],
+    ...extra,
+  });
+  it("지우기·고치기·만들기를 한 번에 적용하고 실행 내용이 바뀐 업무의 켜진 예약은 끈다", () => {
+    const store = useWorkItemStore.getState();
+    expect(store.applyPlanChange(change())).toBe(true);
+    let items = useWorkItemStore.getState().items;
+    expect(items.find((i) => i.id === "t-root")).toMatchObject({ plan: true, dependsOn: ["t-s1"], status: "todo" });
+    expect(items.find((i) => i.id === "t-s1")?.assigneeAgentId).toBe("a");
+    useWorkItemStore.getState().setSchedule("t-root", { rule: { kind: "daily", time: "09:00" }, enabled: true, nextAt: 1 });
+    store.applyPlanChange(change({
+      createdPlan: false, creates: [{ id: "t-s2", title: "Step 2", body: "", dependsOn: [], plan: false }],
+      updates: [{ id: "t-root", title: "Plan", fields: ["after", "to"], patch: { dependsOn: ["t-s2"], assigneeAgentId: null } }],
+      deletes: [{ id: "t-s1", title: "Step 1" }],
+    }));
+    items = useWorkItemStore.getState().items;
+    expect(items.map((i) => i.id).sort()).toEqual(["t-root", "t-s2"]);
+    const root = items.find((i) => i.id === "t-root")!;
+    expect(root).toMatchObject({ dependsOn: ["t-s2"], assigneeAgentId: undefined });
+    expect(root.schedule?.enabled).toBe(false);
+  });
+  it("수신함 요청을 지금 보드와 다시 맞춰 적용하고, 맞지 않으면 사유와 함께 거부한다", async () => {
+    api.planMdResolve.mockResolvedValueOnce({ ok: true, change: change() })
+      .mockResolvedValueOnce({ ok: false, issues: [{ code: "history-step", line: 9, value: "t-x", message: "step t-x has already been sent" }] });
+    api.scanWorkInbox.mockResolvedValue([
+      entry("1.md", "", { planImport: { rootId: "t-root", newIds: ["t-s1", "t-root"], force: false, markdown: "# Plan" } }),
+      entry("2.md", "", { planImport: { rootId: "t-old", newIds: [], force: false, markdown: "# Old" } }),
+    ]);
+    startWorkInbox(); await vi.advanceTimersByTimeAsync(3000);
+    expect(api.planMdResolve).toHaveBeenNthCalledWith(1, expect.objectContaining({ markdown: "# Plan", newIds: ["t-s1", "t-root"], force: false }));
+    expect(api.ackWorkInbox).toHaveBeenCalledWith(["1.md"]);
+    expect(api.rejectWorkInbox).toHaveBeenCalledWith([{ fileName: "2.md", reason: "plan-invalid", detail: "line 9: step t-x has already been sent" }]);
+    expect(useWorkItemStore.getState().items.find((i) => i.id === "t-root")?.plan).toBe(true);
   });
 });

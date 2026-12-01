@@ -18,6 +18,7 @@ import { dependentCount, pendingPrerequisites } from "./workDependencies";
 import { WorkDialog } from "./WorkDialog";
 import { TaskChatButton, useTaskChatButton } from "./TaskChatButton";
 import { WorkTransferDialog } from "./WorkTransferDialog";
+import { PlanMarkdownDialog } from "./PlanMarkdownDialog";
 import { AutoRunSection, blockedText } from "./AutoRunSection";
 import { endAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
 import { planLayout } from "./workPlans";
@@ -72,6 +73,7 @@ export function WorkItemsPanel() {
   const clearEdit = (id: string) => setEdits((current) => { const next = { ...current }; delete next[id]; return next; });
   const [deleting, setDeleting] = useState<WorkItem | null>(null);
   const [transferring, setTransferring] = useState(false);
+  const [planImporting, setPlanImporting] = useState(false);
   // 대화가 열리면 그 태스크 팝업을 닫는다(초안은 edits에 남는다).
   const closeIfOpen = (id: string) => { if (useWorkItemStore.getState().selectedId === id) select(null); };
   const chat = useTaskChatButton(selectedId ?? undefined, closeIfOpen);
@@ -241,6 +243,7 @@ export function WorkItemsPanel() {
     <div className="work-panel-actions">
       <button className="pixel-btn work-new-btn" disabled={!loaded} aria-expanded={creating} onClick={() => { setDraft((current) => current ?? { ...EMPTY_WORK_DRAFT }); setCreating(!creating); setTransferring(false); select(null); }}>{t(draft && !creating ? "resumeNewWork" : "newWork")}</button>
       <button className="pixel-btn" disabled={!loaded} aria-haspopup="dialog" aria-expanded={transferring} aria-label={t("transfer.open")} title={t("transfer.open")} onClick={() => { setTransferring(true); setCreating(false); select(null); }}>⇅</button>
+      <button className="pixel-btn" disabled={!loaded} aria-haspopup="dialog" aria-expanded={planImporting} aria-label={t("planMd.button")} title={t("planMd.button")} onClick={() => { setPlanImporting(true); setCreating(false); select(null); }}>M↓</button>
       <button className="pixel-btn work-roles-btn" aria-haspopup="dialog" aria-label={t("discussion:roles.open")} title={t("discussion:roles.open")} onClick={() => useAppStore.getState().openModal({ kind: "roles" })}>🎭</button>
       <button className="pixel-btn work-discussion-btn" aria-haspopup="dialog" aria-label={t("discussion:board.open")} title={t("discussion:board.open")} onClick={() => { setCreating(false); setTransferring(false); select(null); useDiscussionStore.getState().openDialog({ kind: "new" }); }}>🗣</button>
     </div>
@@ -282,6 +285,7 @@ export function WorkItemsPanel() {
         onDiscard={() => { setDraft(null); setCreating(false); }} />
     </WorkDialog>}
     {transferring && <WorkTransferDialog onClose={() => setTransferring(false)} />}
+    {planImporting && <PlanMarkdownDialog onClose={() => setPlanImporting(false)} />}
     {!deleting && !confirmation && detail()}
     </>}
     {/* 보내기 재시작 확인은 다른 머신 보드를 보고 있어도 띄운다(이 머신 보내기가 기다린다). */}

@@ -6,6 +6,8 @@ use sha2::{Digest, Sha256};
 use std::{fs, io::{Read, Write}, path::Path, time::{Duration, SystemTime}};
 
 pub const MAX_BYTES: usize = 64 * 1024;
+/// 플랜 가져오기 요청(`plan-import:`) 파일 상한. 문서 하나에 단계가 여럿이라 따로 크게 둔다.
+pub const MAX_PLAN_BYTES: usize = crate::plan_md::MAX_DOC_BYTES + 4096;
 const MAX_BATCH: usize = 50;
 pub const WARNINGS_LOG: &str = "warnings.log";
 /// 이보다 커지면 `warnings.log.1` 하나만 남기고 새로 쓴다.
@@ -217,6 +219,43 @@ pub struct InboxEntry {
     pub delete: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<Edit>,
+    /// 플랜 가져오기 요청. 있으면 다른 필드는 비어 있다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_import: Option<PlanImport>,
+}
+
+/// `office-task import`가 쓴 플랜 마크다운 가져오기. 렌더러가 지금 보드와 다시 맞춰(`plan_md::resolve`) 한 번에 적용한다.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanImport {
+    pub root_id: String,
+    /// CLI가 정한 새 업무 id. 보드에 없으면 이 id로 만든다.
+    pub new_ids: Vec<String>,
+    pub force: bool,
+    pub markdown: String,
+}
+
+/// 플랜 가져오기 요청 파일이면 `Some`. 머리(`---`)의 `plan-import:` 키로 알아본다.
+pub fn parse_plan_import(bytes: &[u8]) -> Option<Result<PlanImport, RejectReason>> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
+    let rest = text.strip_prefix("---\n")?;
+    let (head, markdown) = rest.split_once("\n---\n")?;
+    let mut root_id = None;
+    let (mut new_ids, mut force) = (vec![], false);
+    for line in head.lines() {
+        match line.split_once(':').map(|(k, v)| (k.trim(), v.trim())) {
+            Some(("plan-import", v)) => root_id = Some(v.to_string()),
+            Some(("new", v)) => new_ids = parse_after(v),
+            Some(("force", v)) => force = parse_flag(v).unwrap_or(false),
+            _ => {}
+        }
+    }
+    let root_id = root_id?;
+    if bytes.len() > MAX_PLAN_BYTES { return Some(Err(RejectReason::TooLarge)); }
+    if !valid_task_id(&root_id) || markdown.trim().is_empty() { return Some(Err(RejectReason::Empty)); }
+    if let Some(c) = forbidden_control(markdown) { return Some(Err(RejectReason::ControlChar(c))); }
+    Some(Ok(PlanImport { root_id, new_ids, force, markdown: markdown.to_string() }))
 }
 
 /// 수신함으로 지정할 수 있는 업무 id. 앱이 만든 id(nanoid)도 이 형식이다.
@@ -384,13 +423,20 @@ pub fn scan(root: &Path, now: SystemTime) -> Result<Vec<InboxEntry>, String> {
             Err(e) => return Err(e.to_string()),
         };
         let mut bytes = vec![];
-        file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        file.take((MAX_PLAN_BYTES + 1) as u64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        let mut hash = Sha256::new();
+        hash.update(name.as_bytes()); hash.update([0]); hash.update(&bytes);
+        let key = format!("{:x}", hash.finalize())[..16].to_string();
+        if let Some(plan) = parse_plan_import(&bytes) {
+            match plan {
+                Ok(plan) => entries.push(InboxEntry { file_name: name, key, title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None, plan_import: Some(plan) }),
+                Err(reason) => reject(root, &name, reason.code(), reason.detail().as_deref()).map_err(|e| e.to_string())?,
+            }
+            continue;
+        }
         match parse(&name, &bytes) {
             Ok(parsed) => {
-                let mut hash = Sha256::new();
-                hash.update(name.as_bytes()); hash.update([0]); hash.update(&bytes);
-                let key = format!("{:x}", hash.finalize())[..16].to_string();
-                entries.push(InboxEntry { file_name: name, key, title: parsed.title, body: parsed.body, assignee: parsed.assignee, id: parsed.id, after: parsed.after, plan: parsed.plan, limits: parsed.limits, schedule: parsed.schedule, done: parsed.done, delete: parsed.delete, edit: parsed.edit });
+                entries.push(InboxEntry { file_name: name, key, title: parsed.title, body: parsed.body, assignee: parsed.assignee, id: parsed.id, after: parsed.after, plan: parsed.plan, limits: parsed.limits, schedule: parsed.schedule, done: parsed.done, delete: parsed.delete, edit: parsed.edit, plan_import: None });
             }
             Err(reason) => reject(root, &name, reason.code(), reason.detail().as_deref()).map_err(|e| e.to_string())?,
         }

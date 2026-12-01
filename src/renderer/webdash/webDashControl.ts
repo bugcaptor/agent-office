@@ -13,6 +13,7 @@ import { requestWorkSend, workSendDisabledReason } from "../workpanels/workSendS
 import { endAutoRun, pauseAutoRun, resumeAutoRun, setAutoRunUsageGuard, startAutoRun } from "../workpanels/autoRun";
 import { validWorkLimits } from "../workpanels/autoRunLimits";
 import { pendingPrerequisites } from "../workpanels/workDependencies";
+import { importPlanMarkdown } from "../workpanels/planMarkdown";
 import { hasWorkContent, type WorkItemDraft } from "../workpanels/workItemDraft";
 import { disabledSchedule, enabledSchedule, scheduleTemplateOf } from "../workpanels/workSchedule";
 import { handleDiscussionControl } from "../discussion/discussionControl";
@@ -107,6 +108,13 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
         fireAndForget("work send", requestWorkSend(id, { restartConfirmed: request.restartConfirmed === true }));
       }
       return { data: { itemId: id } };
+    }
+    case "work-plan-import": {
+      if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };
+      if (typeof request.markdown !== "string" || !request.markdown.trim()) return { error: "bad-request" };
+      const outcome = await importPlanMarkdown(request.markdown, { force: request.force === true, dryRun: request.dryRun === true });
+      if ("error" in outcome) return { error: "work-not-loaded" };
+      return { data: outcome };
     }
     case "work-edit": {
       if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };

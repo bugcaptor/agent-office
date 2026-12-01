@@ -10,6 +10,7 @@ import { TaskChatButton, useTaskChatButton } from "./TaskChatButton";
 import { AutoRunUsage, UsageWaitDetail } from "./AutoRunUsage";
 import { AUTO_RUN_LIMITS, effectiveLimit } from "./autoRunLimits";
 import { remoteName } from "../link/remoteWork";
+import { PlanMarkdownActions } from "./PlanMarkdownDialog";
 import { busyRunRoot, endAutoRun, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
 
 
@@ -88,6 +89,7 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
     {blocked && <p id={`auto-run-hint-${root.id}`} className="work-send-hint">{blockedText(t, blocked, root, items)}
       {busyRoot && <> <button type="button" className="pixel-btn" onClick={() => select(busyRoot.id)}>{t("autoRun.openBusy")}</button></>}</p>}
     {run && run.state !== "running" && <p className="work-muted">{t("autoRun.endHint")}</p>}
+    {root.plan && <PlanMarkdownActions rootId={root.id} title={workItemTitle(root)} />}
     {run && run.log.length > 0 && <details className="work-auto-run-log">
       <summary>{t("autoRun.log", { count: run.log.length })}</summary>
       <ol>{run.log.map((entry, n) => <LogLine key={`${entry.at}-${n}`} entry={entry} titles={titles} />)}</ol>

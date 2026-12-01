@@ -261,6 +261,8 @@ export interface WebDashControlRequest {
   op:
     | "restart" | "terminate" | "resume" | "open-session"
     | "work-create" | "work-edit" | "work-delete" | "work-reorder" | "work-send" | "work-done" | "work-schedule"
+    /** 플랜 마크다운 가져오기(`markdown`·`force`·`dryRun`). 결과는 `{ok, change}` 또는 `{ok: false, issues}`. */
+    | "work-plan-import"
     | "autorun-start" | "autorun-pause" | "autorun-resume" | "autorun-end" | "autorun-usage-guard"
     | "discuss-start" | "discuss-answer"
     | "office-agent-open" | "office-agent-close"
@@ -296,6 +298,10 @@ export interface WebDashControlRequest {
   auto?: boolean;
   hostName?: string;
   sendSeq?: number | null;
+  /** work-plan-import: 문서, 이력 있는 단계도 고칠지, 맞춰 보기만 할지. */
+  markdown?: string;
+  force?: boolean;
+  dryRun?: boolean;
 }
 
 /** 웹 상태판에 넘기는 캐릭터 라벨(렌더러에만 있는 값). */

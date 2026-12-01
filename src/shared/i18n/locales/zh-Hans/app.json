@@ -112,6 +112,7 @@
       "work-send": "🌐 网页:向 {{name}} 发送任务 — {{detail}}",
       "work-done": "🌐 网页:完成 {{name}} 的任务 — {{detail}}",
       "work-schedule": "🌐 网页:修改任务计划 — {{detail}}",
+      "work-plan-import": "🌐 网页:导入了 Markdown 计划 — {{detail}}",
       "autorun-start": "🌐 网页:开始自动推进 — {{detail}}",
       "autorun-pause": "🌐 网页:暂停自动推进 — {{detail}}",
       "autorun-resume": "🌐 网页:继续自动推进 — {{detail}}",

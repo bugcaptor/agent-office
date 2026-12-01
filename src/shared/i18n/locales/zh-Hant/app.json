@@ -112,6 +112,7 @@
       "work-send": "🌐 網頁:向 {{name}} 送出任務 — {{detail}}",
       "work-done": "🌐 網頁:完成 {{name}} 的任務 — {{detail}}",
       "work-schedule": "🌐 網頁:修改任務排程 — {{detail}}",
+      "work-plan-import": "🌐 網頁:匯入了 Markdown 計畫 — {{detail}}",
       "autorun-start": "🌐 網頁:開始自動推進 — {{detail}}",
       "autorun-pause": "🌐 網頁:暫停自動推進 — {{detail}}",
       "autorun-resume": "🌐 網頁:繼續自動推進 — {{detail}}",

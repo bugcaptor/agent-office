@@ -112,6 +112,7 @@
       "work-send": "🌐 웹: {{name}}에게 업무 보냄 — {{detail}}",
       "work-done": "🌐 웹: {{name}} 업무 완료 — {{detail}}",
       "work-schedule": "🌐 웹: 업무 예약 바꿈 — {{detail}}",
+      "work-plan-import": "🌐 웹: 마크다운 플랜 가져옴 — {{detail}}",
       "autorun-start": "🌐 웹: 자동 진행 시작 — {{detail}}",
       "autorun-pause": "🌐 웹: 자동 진행 일시정지 — {{detail}}",
       "autorun-resume": "🌐 웹: 자동 진행 계속 — {{detail}}",

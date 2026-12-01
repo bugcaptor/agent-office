@@ -97,6 +97,17 @@
 .work-detail-dialog .work-transfer-replace label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; margin: 0; }
 .work-transfer-section p { margin: 6px 0 0; }
 .work-transfer-note { margin: 12px 0 0; }
+.work-plan-md-dialog { width: min(860px, calc(100vw - 32px)); }
+.work-detail-dialog textarea.work-plan-md-text { width: 100%; box-sizing: border-box; min-height: 320px; max-height: 55vh; resize: vertical; margin-top: 8px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; line-height: 1.45; tab-size: 2; }
+.work-plan-md-force { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+.work-plan-md-issues { border: 1px solid var(--accent-error); padding: 4px 10px; margin-top: 8px; }
+.work-plan-md-issues ul, .work-plan-md-summary ul { margin: 4px 0; padding-left: 18px; max-height: 30vh; overflow: auto; }
+.work-plan-md-summary { border: 1px solid var(--border-dark); padding: 4px 10px; margin-top: 8px; }
+.work-plan-md-summary p { margin: 4px 0; }
+.work-plan-md-summary ul { list-style: none; padding-left: 4px; }
+.work-plan-md-add { color: var(--accent-ok, inherit); }
+.work-plan-md-del { color: var(--accent-error); }
+.work-plan-md-actions { margin-top: 8px; align-items: center; }
 
 /* 업무 목록 캐릭터 묶음: 머리에 얼굴·이름·프로젝트, 안에 상태 칩을 단 카드와 접힌 완료 묶음. */
 .work-panel-actions .work-new-btn { flex: 1; }

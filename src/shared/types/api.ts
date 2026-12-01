@@ -3,7 +3,7 @@
 // Domain slice: the renderer-facing AgentOfficeApi surface itself.
 // See src/shared/types.ts for the frozen-contract overview.
 
-import type { InboxEntry, InboxRejection, InboxWarning, WorkItem, SessionSummary, WorkSendTarget, WorkSendRequest, WorkSendResult, WorkFollowUpRequest, AutoRunJudgeRequest, AutoRunJudgeResult, TaskChatRequest, TaskChatResult, OfficeAgentRequest } from './workPanels';
+import type { InboxEntry, InboxRejection, InboxWarning, WorkItem, SessionSummary, WorkSendTarget, WorkSendRequest, WorkSendResult, WorkFollowUpRequest, AutoRunJudgeRequest, AutoRunJudgeResult, TaskChatRequest, TaskChatResult, OfficeAgentRequest, PlanResolveResult } from './workPanels';
 import type { AgentId } from './common';
 import type { RolesFile } from './role';
 import type { Discussion, DiscussionSessionRequest, DiscussionSessionResult, DiscussionCollectRequest, CollectedUtterance } from './discussion';
@@ -355,6 +355,16 @@ export interface AgentOfficeApi {
   exportWorkItemsFile(defaultName: string, filterName: string, content: string): Promise<string | null>;
   /** 업무 목록 가져오기 — 열기 다이얼로그로 고른 파일 텍스트. 취소 시 null. */
   importWorkItemsFile(filterName: string): Promise<string | null>;
+  /** 플랜 마크다운을 주어진 보드와 맞춘다(쓰지 않는다). `members`는 담당 해석용 (id, 이름). */
+  planMdResolve(request: { markdown: string; items: WorkItem[]; members: { id: string; name: string }[]; force: boolean; newIds?: string[] }): Promise<PlanResolveResult>;
+  /** 플랜 하나를 마크다운으로. 실패하면 `PlanIssue`로 거절한다. */
+  planMdExport(rootId: string, items: WorkItem[], members: { id: string; name: string }[]): Promise<string>;
+  /** 채워 쓸 플랜 템플릿(설명은 `lang`). */
+  planMdTemplate(lang: string): Promise<string>;
+  /** 플랜 마크다운 저장(.md). 저장한 경로, 취소 시 null. */
+  savePlanMdFile(defaultName: string, filterName: string, content: string): Promise<string | null>;
+  /** 플랜 마크다운 열기. 텍스트, 취소 시 null. */
+  openPlanMdFile(filterName: string): Promise<string | null>;
   /** Returns an unsubscribe function. `bytes` is the raw stream byte count of
    * this batch (#49); the renderer accumulates it on write to derive snapshot
    * offsets. Restore snapshots deliver `bytes === 0`. */

@@ -99,6 +99,18 @@ const T = {
     groupAssignee: "담당자별", groupRepo: "저장소별", groupHint: "업무를 담당자별로 묶거나 저장소별로 묶어 봅니다(캐릭터 목록의 머신별 | 저장소별과 함께 바뀝니다)",
     repoNone: "저장소 없음", repoField: "저장소", worktree: "워크트리",
     repoFieldHint: "다른 머신 캐릭터에게 맡길 때 그 머신의 이 저장소 클론에서 일합니다(앱 업무 패널에서 정합니다).",
+    pmButton: "M↓ 마크다운 플랜", pmButtonHint: "마크다운 문서로 플랜 만들기·고치기",
+    pmTitle: "마크다운 플랜 가져오기", pmEditTitle: "플랜을 마크다운으로 고치기",
+    pmHint: "# 제목은 플랜 루트(플랜 메모), ## 제목은 단계이며 순서대로 앞 단계를 기다립니다. 템플릿에서 시작하세요. id가 있는 문서는 그 플랜을 고치고, 문서에서 뺀 단계는 지웁니다. 검사한 뒤 적용합니다.",
+    pmTemplate: "템플릿 넣기", pmOpenFile: "파일 열기…", pmForce: "이미 진행한 단계도 고치기·지우기(--force)", pmCheck: "검사", pmApply: "적용", pmClose: "닫기",
+    pmPlaceholder: "# 플랜 제목\n\n플랜 메모(목표·맥락)\n\n## 첫 단계\n\n할 일",
+    pmRejected: (n) => `가져올 수 없습니다. 문제 ${n}개:`, pmNewPlan: (t) => `새 플랜 「${t}」`, pmUpdatePlan: (t) => `플랜 「${t}」 고치기`,
+    pmCounts: (c, u, d, n) => `만들기 ${c} · 고치기 ${u} · 지우기 ${d} · 그대로 ${n}`, pmNoop: "바뀔 것이 없습니다.", pmRoot: "플랜 루트",
+    pmCreated: (t) => `플랜 「${t}」을(를) 만들었습니다.`, pmUpdated: (t) => `플랜 「${t}」을(를) 고쳤습니다.`,
+    pmLabel: "마크다운", pmEdit: "마크다운으로 고치기", pmDownload: ".md 내려받기", pmCopy: "복사",
+    pmAtLine: (line, text) => `${line}번째 줄: ${text}`,
+    pmFields: {"title": "제목", "body": "본문", "to": "담당", "cli": "CLI·모델", "after": "선행", "max-follow-ups": "후속 지시 한도", "permission-wait-minutes": "승인 대기"},
+    pmIssues: {"too-large": "문서가 256 KiB를 넘습니다.", "control-char": "쓸 수 없는 제어 문자({{value}})가 있습니다. 탭과 줄바꿈만 됩니다.", "text-before-title": "# 플랜 제목보다 앞에 글이 있습니다. 문서는 # <플랜 제목>으로 시작해야 합니다.", "missing-title": "# <플랜 제목> 줄이 없습니다. 플랜 루트에 제목이 필요합니다.", "multiple-titles": "# 제목이 또 있습니다. 문서 하나에 플랜 하나입니다(단계는 ##, 글자 그대로 쓰려면 \\#).", "empty-title": "제목이 비어 있습니다.", "empty-plan-memo": "플랜 메모(# 제목 아래 글)가 비어 있습니다. 모든 단계가 받으니 목표와 맥락을 쓰세요.", "no-steps": "## 단계가 없습니다. 단계가 하나 이상 필요합니다.", "too-many-steps": "단계가 100개를 넘습니다.", "title-too-long": "제목이 1024바이트를 넘습니다.", "body-too-long": "본문이 64 KiB를 넘습니다.", "unclosed-fence": "여기서 연 코드 블록이 닫히지 않았습니다.", "unclosed-comment": "여기서 연 HTML 주석이 닫히지 않았습니다(-->).", "unclosed-meta": "여기서 연 메타데이터 블록이 닫히지 않았습니다.", "wrong-meta-block": "```{{value}} 블록 위치가 틀렸습니다. # 제목 아래는 ```plan, ## 단계 아래는 ```step입니다.", "bad-meta-line": "\"{{value}}\"은(는) 키: 값 모양이 아닙니다.", "unknown-key": "모르는 메타데이터 키 \"{{value}}\"입니다.", "duplicate-key": "메타데이터 키 \"{{value}}\"이(가) 두 번 나옵니다.", "bad-id": "\"{{value}}\"은(는) 업무 id가 아닙니다(영문·숫자·-·_).", "duplicate-id": "업무 id {{value}}이(가) 문서에 두 번 나옵니다.", "bad-cli": "모르는 cli \"{{value}}\"입니다. claude·codex·agy·kilo·pi 중 하나를 쓰세요.", "needs-cli": "model·effort를 쓰려면 cli도 정해야 합니다.", "bad-value": "값 \"{{value}}\"이(가) 올바르지 않습니다.", "bad-limit": "자동 진행 한도가 범위를 벗어났습니다(max-follow-ups 0~99, permission-wait-minutes 1~1440, 또는 inherit).", "bad-key": "단계 key \"{{value}}\"은(는) 영문·숫자·-·_로 64자까지 씁니다.", "duplicate-step-key": "단계 key \"{{value}}\"을(를) 두 단계가 씁니다.", "unknown-after": "after: \"{{value}}\"은(는) 이 문서의 단계 key·id도, 보드의 업무도 아닙니다.", "self-after": "단계가 자기 자신을 기다릴 수 없습니다.", "after-root": "단계가 플랜 루트를 기다릴 수 없습니다.", "after-removed": "after: {{value}}은(는) 이 문서가 빼는 이 플랜의 단계입니다.", "cycle": "선행 관계가 {{value}}을(를) 거쳐 돌고 있습니다.", "unknown-assignee": "이름이나 id가 \"{{value}}\"인 캐릭터가 없습니다.", "ambiguous-assignee": "\"{{value}}\" 이름의 캐릭터가 여럿입니다. id를 쓰세요.", "unknown-id": "보드에 업무 {{value}}이(가) 없습니다. 새로 만들려면 id 줄을 지우세요.", "not-plan-root": "{{value}}은(는) 보드에 있지만 플랜 루트가 아닙니다.", "not-in-plan": "{{value}}은(는) 보드에 있지만 이 플랜의 단계가 아닙니다.", "step-is-root": "{{value}}은(는) 플랜 루트라 단계가 될 수 없습니다.", "history-step": "단계 {{value}}은(는) 이미 보낸 적이 있습니다(진행 이력). 고치거나 지우려면 '이미 진행한 단계도 고치기'(--force)를 켜세요.", "current-step": "단계 {{value}}은(는) 지금 자동 진행 중이라 플랜 가져오기로는 바꾸지 않습니다(--force로도). office-task edit·report로 바꾸거나 플랜을 먼저 멈추세요.", "external-dependents": "플랜 밖 업무가 {{value}}을(를) 기다립니다. 지우면 그 선행이 풀립니다.", "not-found": "보드에 업무 {{value}}이(가) 없습니다.", "not-a-plan": "{{value}}은(는) 플랜 루트(단계를 기다리는 --plan 업무)가 아닙니다.", "unsafe-body": "업무 {{value}}의 글이 마크다운으로 되돌아오지 않습니다(닫히지 않은 코드 블록?)."},
   },
   en: {
     newWork: "+ New task", resumeNew: "+ Resume draft", newWorkTitle: "New task",
@@ -191,6 +203,18 @@ const T = {
     groupAssignee: "By assignee", groupRepo: "By repository", groupHint: "Group tasks by assignee or by repository (switches together with the character list's By machine | By repository)",
     repoNone: "No repository", repoField: "Repository", worktree: "worktree",
     repoFieldHint: "When given to a character on another machine, the work happens in that machine's clone of this repository (set in the app's task panel).",
+    pmButton: "M↓ Markdown plan", pmButtonHint: "Create or edit a plan from a Markdown document",
+    pmTitle: "Import Markdown plan", pmEditTitle: "Edit plan as Markdown",
+    pmHint: "# title is the plan root (the plan memo); each ## title is a step that waits on the one before it. Start from the template. A document with an id updates that plan and deletes steps it leaves out. Check, then apply.",
+    pmTemplate: "Insert template", pmOpenFile: "Open file…", pmForce: "Also change or remove steps that already ran (--force)", pmCheck: "Check", pmApply: "Apply", pmClose: "Close",
+    pmPlaceholder: "# Plan title\n\nPlan memo (goal, context)\n\n## First step\n\nWhat to do",
+    pmRejected: (n) => `Can't import: ${n} problem(s):`, pmNewPlan: (t) => `New plan “${t}”`, pmUpdatePlan: (t) => `Update plan “${t}”`,
+    pmCounts: (c, u, d, n) => `${c} created · ${u} updated · ${d} deleted · ${n} unchanged`, pmNoop: "Nothing to change.", pmRoot: "plan root",
+    pmCreated: (t) => `Created the plan “${t}”.`, pmUpdated: (t) => `Updated the plan “${t}”.`,
+    pmLabel: "Markdown", pmEdit: "Edit as Markdown", pmDownload: "Download .md", pmCopy: "Copy",
+    pmAtLine: (line, text) => `Line ${line}: ${text}`,
+    pmFields: {"title": "title", "body": "text", "to": "assignee", "cli": "CLI/model", "after": "prerequisites", "max-follow-ups": "follow-up limit", "permission-wait-minutes": "approval wait"},
+    pmIssues: {},
   },
 }[L];
 
@@ -219,6 +243,8 @@ let fallback = null;
 let selectAt = 0;
 let lastBoardKey = "";
 let createDraft = null;
+// 마크다운 플랜 화면(`{ board, text, force, checked, busy, editing }`). 보드마다 하나이고 업무를 고르면 닫는다.
+let planMd = null;
 const edits = new Map(); // itemId -> partial patch
 const schedEditors = new Map(); // itemId -> { open, draft }
 const usageGuardPicks = new Map(); // itemId -> boolean
@@ -602,12 +628,14 @@ function boardDraft() { return createDraft && createDraft.board === boardId() ? 
 function startCreate(assigneeAgentId) {
   createDraft = boardDraft() ? { ...createDraft, ...(assigneeAgentId != null ? { assigneeAgentId } : {}) } : emptyCreateDraft(assigneeAgentId);
   creating = true;
+  planMd = null;
   view.task = null;
   D.render();
   if (!WIDE.matches) window.scrollTo(0, 0);
 }
 function selectTask(id) {
   creating = false;
+  planMd = null;
   view.task = id;
   D.render();
   if (!WIDE.matches && id) window.scrollTo(0, 0);
@@ -653,6 +681,7 @@ function renderBoardList() {
 
   const topbar = el("div", { class: "tb-topbar" },
     el("button", { class: "b primary", type: "button", disabled: ro, text: boardDraft() && !creating ? T.resumeNew : T.newWork, onclick: () => startCreate() }),
+    el("button", { class: "b", type: "button", disabled: ro, title: T.pmButtonHint, text: T.pmButton, onclick: () => startPlanMd("") }),
     el("span", { class: "grow", text: `${(td.open || []).length} / ${items.length}` }));
   wrap.append(topbar);
 
@@ -1471,10 +1500,134 @@ function renderDetailPanel(item) {
     }),
     lastErr,
     renderAutoRunSection(item),
+    item.plan && (item.dependsOn || []).length > 0 && renderPlanMdActions(item),
     renderScheduleSection(item),
     renderSendActions(item));
 
   panel.append(card);
+  return panel;
+}
+
+// ── 마크다운 플랜 (가져오기·고치기·내보내기) ──
+// 검사·적용은 앱 렌더러가 지금 보드와 맞춰 한다(CLI·앱과 같은 규칙). 검사한 뒤 글이나 force를 바꾸면 다시 검사한다.
+function startPlanMd(text, editing) {
+  creating = false;
+  view.task = null;
+  planMd = { board: boardId(), text: text || "", force: false, checked: null, busy: false, editing: !!editing };
+  D.render();
+  if (!WIDE.matches) window.scrollTo(0, 0);
+}
+function closePlanMd() { planMd = null; D.render(); }
+function planIssueText(issue) {
+  const known = T.pmIssues[issue.code];
+  const text = known ? known.replace(/\{\{value\}\}/g, issue.value || "") : issue.message;
+  return issue.line ? T.pmAtLine(issue.line, text) : text;
+}
+async function fetchPlanMd(id) {
+  try { return await api(bq(`/tasks/${encodeURIComponent(id)}/plan-md`)); }
+  catch (e) { toast(e.message); return null; }
+}
+function renderPlanMdActions(item) {
+  return el("section", { class: "tb-section tb-plan-md-actions" },
+    el("h3", { text: T.pmLabel }),
+    el("div", { class: "tb-actions" },
+      el("button", { class: "b", type: "button", disabled: readOnly(), text: T.pmEdit, onclick: async () => { const r = await fetchPlanMd(item.id); if (r) startPlanMd(r.text, true); } }),
+      el("button", { class: "b", type: "button", "data-ro-ok": "", text: T.pmDownload, onclick: async () => {
+        const r = await fetchPlanMd(item.id);
+        if (!r) return;
+        const name = `${(r.title || "plan").replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "plan"}.md`;
+        const url = URL.createObjectURL(new Blob([r.text], { type: "text/markdown;charset=utf-8" }));
+        const a = el("a", { href: url, download: name });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } }),
+      el("button", { class: "b", type: "button", "data-ro-ok": "", text: T.pmCopy, onclick: async () => { const r = await fetchPlanMd(item.id); if (r) copyText(r.text); } })));
+}
+function renderPlanMdSummary(change) {
+  const box = el("div", { class: "tb-plan-md-summary", role: "status" },
+    el("p", null, el("strong", { text: change.createdPlan ? T.pmNewPlan(change.rootTitle) : T.pmUpdatePlan(change.rootTitle) }), " ",
+      T.pmCounts(change.creates.length, change.updates.length, change.deletes.length, change.unchanged)));
+  if (!change.creates.length && !change.updates.length && !change.deletes.length) box.append(el("p", { class: "tb-hint", text: T.pmNoop }));
+  else {
+    const ul = el("ul");
+    for (const c of change.creates) ul.append(el("li", { class: "add", text: `+ ${c.title}${c.plan ? ` · ${T.pmRoot}` : ""}` }));
+    for (const u of change.updates) ul.append(el("li", { class: "edit", text: `~ ${u.title} (${u.fields.map((f) => T.pmFields[f] || f).join(", ")})` }));
+    for (const d of change.deletes) ul.append(el("li", { class: "del", text: `− ${d.title}` }));
+    box.append(ul);
+  }
+  for (const w of change.warnings || []) box.append(el("div", { class: "tb-hint err", text: planIssueText(w) }));
+  return box;
+}
+function renderPlanMdPanel() {
+  const pm = planMd;
+  const panel = el("div", { class: "tb-detail", id: "tb-detail", "data-mode": "plan-md" });
+  if (!WIDE.matches) panel.append(el("button", { class: "back", type: "button", text: S.back, onclick: closePlanMd }));
+  const result = el("div", { id: "tb-plan-md-result" });
+  const paintResult = () => {
+    const f = pm.checked && pm.checked.text === pm.text && pm.checked.force === pm.force ? pm.checked : null;
+    result.replaceChildren();
+    if (f && f.issues) {
+      const ul = el("ul");
+      for (const i of f.issues) ul.append(el("li", { text: planIssueText(i) }));
+      result.append(el("div", { class: "tb-plan-md-issues", role: "alert" }, el("p", null, el("strong", { text: T.pmRejected(f.issues.length) })), ul));
+    } else if (f && f.change) result.append(renderPlanMdSummary(f.change));
+    const ready = !!(f && f.change && (f.change.creates.length || f.change.updates.length || f.change.deletes.length));
+    applyBtn.disabled = pm.busy || !ready || readOnly();
+    checkBtn.disabled = pm.busy || !pm.text.trim() || readOnly();
+  };
+  const run = async (dryRun) => {
+    if (pm.busy) return;
+    pm.busy = true; paintResult();
+    const text = pm.text, force = pm.force;
+    try {
+      const r = await api(bq("/tasks/plan-import"), { method: "POST", body: { markdown: text, force, dryRun } });
+      if (r && r.ok && !dryRun && r.applied) {
+        toast(r.change.createdPlan ? T.pmCreated(r.change.rootTitle) : T.pmUpdated(r.change.rootTitle));
+        planMd = null;
+        view.task = r.change.rootId;
+        D.invalidateChars();
+        await D.refreshTasksNow(allDone).catch(() => {});
+        D.render();
+        return;
+      }
+      pm.checked = r && r.ok ? { text, force, change: r.change } : { text, force, issues: (r && r.issues) || [] };
+    } catch (e) { toast(e.message); }
+    finally { pm.busy = false; }
+    if (planMd === pm) paintResult();
+  };
+  const area = el("textarea", { class: "tb-plan-md-text", spellcheck: "false", placeholder: T.pmPlaceholder, "aria-label": pm.editing ? T.pmEditTitle : T.pmTitle });
+  area.value = pm.text;
+  area.addEventListener("input", () => { pm.text = area.value; paintResult(); });
+  const force = el("input", { type: "checkbox" });
+  force.checked = pm.force;
+  force.addEventListener("change", () => { pm.force = force.checked; paintResult(); });
+  const file = el("input", { type: "file", accept: ".md,.markdown,.txt,text/markdown,text/plain", style: "display:none" });
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    pm.text = await f.text(); area.value = pm.text; file.value = ""; paintResult();
+  });
+  const checkBtn = el("button", { class: "b", type: "button", text: T.pmCheck, onclick: () => run(true) });
+  const applyBtn = el("button", { class: "b primary", type: "button", text: T.pmApply, onclick: () => run(false) });
+  const card = el("div", { class: "card" },
+    el("div", { class: "tb-panel-head" },
+      el("h2", { text: pm.editing ? T.pmEditTitle : T.pmTitle }),
+      WIDE.matches && el("button", { class: "b", type: "button", text: "×", onclick: closePlanMd })),
+    el("div", { class: "tb-hint", text: T.pmHint }),
+    el("div", { class: "tb-actions" },
+      el("button", { class: "b", type: "button", text: T.pmTemplate, onclick: async () => {
+        try { const r = await api(`/tasks/plan-template?lang=${encodeURIComponent(navigator.language || L)}`); pm.text = r.text; area.value = pm.text; paintResult(); }
+        catch (e) { toast(e.message); }
+      } }),
+      el("button", { class: "b", type: "button", text: T.pmOpenFile, onclick: () => file.click() }), file),
+    area,
+    el("label", { class: "tb-plan-md-force" }, force, " ", T.pmForce),
+    result,
+    el("div", { class: "tb-actions" },
+      el("button", { class: "b", type: "button", text: T.pmClose, onclick: closePlanMd }),
+      el("span", { style: "flex:1" }), checkBtn, applyBtn));
+  panel.append(roLock(card));
+  paintResult();
   return panel;
 }
 
@@ -1540,7 +1693,9 @@ function renderTasks(main) {
   if (selected) fallback = null;
   selectAt = 0;
 
+  if (planMd && planMd.board !== boardId()) planMd = null;
   if (!WIDE.matches) {
+    if (planMd) { main.replaceChildren(renderBoardBar(false), renderPlanMdPanel()); return; }
     if (creating) { main.replaceChildren(renderBoardBar(false), renderCreatePanel()); return; }
     if (selected) { main.replaceChildren(renderBoardBar(false), renderDetailPanel(selected)); return; }
     main.replaceChildren(renderBoardBar(true), renderBoardList());
@@ -1550,7 +1705,9 @@ function renderTasks(main) {
 
   const list = renderBoardList();
   lastListKey = listFingerprint();
-  const detail = creating
+  const detail = planMd
+    ? renderPlanMdPanel()
+    : creating
     ? renderCreatePanel()
     : selected
       ? renderDetailPanel(selected)
@@ -1611,7 +1768,7 @@ function onTick(stateChanged, tasksChanged) {
 
 D.tasks = {
   get allDone() { return allDone; },
-  onSelect(id, fallbackBoard) { creating = false; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
+  onSelect(id, fallbackBoard) { creating = false; planMd = null; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
 
 
   render: renderTasks,

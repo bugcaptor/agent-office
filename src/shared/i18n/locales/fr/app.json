@@ -112,6 +112,7 @@
       "work-send": "🌐 Web : tâche envoyée à {{name}} — {{detail}}",
       "work-done": "🌐 Web : tâche de {{name}} terminée — {{detail}}",
       "work-schedule": "🌐 Web : planification modifiée — {{detail}}",
+      "work-plan-import": "🌐 Web : plan Markdown importé — {{detail}}",
       "autorun-start": "🌐 Web : exécution auto lancée — {{detail}}",
       "autorun-pause": "🌐 Web : exécution auto en pause — {{detail}}",
       "autorun-resume": "🌐 Web : exécution auto reprise — {{detail}}",

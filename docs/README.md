@@ -40,6 +40,7 @@
 | 영속화(설정·프로필·업무·메모·일기·어워드·역할·토의) | `persistence/` (예약 명세 파싱은 `work_inbox.rs`의 `normalize_schedule`) |
 | 업무 보내기·자동 진행·태스크 대화·일반 에이전트 | `work_send.rs`, `work_send/`, `auto_run.rs`, `task_chat.rs`, `office_agent.rs` |
 | 에이전트 CLI·공통 안내문·문서 뷰어 | `work_inbox_cli.rs`, `role_cli.rs`, `office_instructions.rs`, `office_help.rs`, `doc_view.rs`, `doc_view_cli.rs` |
+| 플랜 마크다운(`# 루트`·`## 단계` 파싱·검사·보드와 맞추기·내보내기·템플릿, CLI·웹·앱 공용) | `plan_md.rs`(`parse`·`resolve`·`export`·`template`·`inbox_request`, 테스트 `plan_md/tests.rs`), CLI `work_inbox_cli.rs` `import`·`export`·`template`, 수신함 `plan-import:` 요청 `persistence/work_inbox.rs` `parse_plan_import`, IPC `plan_md_*`, 웹 `/api/tasks/plan-import`·`/:id/plan-md`·`/plan-template`(`webdash/board.rs` `PlanImport`·`PlanExport`), 렌더러 `workpanels/planMarkdown.ts`·`PlanMarkdownDialog.tsx`·저장소 `applyPlanChange`, 웹 `web/tasks.js` `renderPlanMdPanel` |
 | 외부 CLI 제어 `ctl`·플랜 위임·턴 관측 | `control/` (`client.rs`, `routes.rs`, `autorun.rs`, `discussion.rs`, `files.rs`, `turns.rs`) |
 | 작업 폴더·Git·마크다운·파일 색인·외부 앱·전원 | `workdir/`, `markdown.rs`, `file_index/`, `file_scan.rs`, `file_manager.rs`, `editor.rs`, `terminal.rs`, `shell_export.rs`, `run_recipes/`, `power.rs` |
 
