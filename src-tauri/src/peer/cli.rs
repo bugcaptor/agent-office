@@ -27,7 +27,12 @@ const USAGE: &str = "usage: office-peer agents [--json]
 Looks up and talks to other Agent Office characters on this machine and on linked machines.
 <character> is a character name or <character>@<machine> (see `agents`). `-` reads the text from stdin.
 `ask` puts the message into that character's session and waits for its `reply` (default 100 s,
---wait up to 600); if it does not come in time, the reply is put into your session when it arrives.
+--wait up to 600; raise your shell timeout to match). Without a reply in time it exits with code 8 and
+the reply is put into your session when it arrives; `threads` also shows it. A message you receive that
+starts with `[Agent Office · message <id> from ...]` waits for one `reply <id>`; do not ask the sender back.
+`agents` lists every character and its state; `status` and `log` show one, `threads` your conversations.
+`ask`, `launch` and `resume` are fine on your own judgment; `interrupt` and `unqueue` only when the user or
+the task asks. Hourly and depth limits apply to asks.
 ";
 
 const EXIT_FAIL: i32 = 1;

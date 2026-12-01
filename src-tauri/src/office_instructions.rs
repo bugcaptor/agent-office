@@ -37,10 +37,10 @@ pub fn guide(g: &Guide) -> Option<String> {
     }
     out.push_str("\n\n## What you want → command\n");
     if g.peer.is_some() {
-        out.push_str("- Have another character (on this machine or a linked one) do work now, or ask it something → `office-peer ask <character> \"<message>\"`. It works even when that character has no session or no agent CLI running: Agent Office opens its terminal, starts its CLI and gives your message as the first prompt. Write the message so it stands alone (the other agent does not see your conversation), and add `--no-wait` when the work takes longer than a quick answer.\n");
+        out.push_str("- Have another character (here or on a linked machine) do work now, or ask it something → `office-peer ask <character> \"<message>\"`. It works even when that character has no session running. Write the message so it stands alone; add `--no-wait` for work longer than a quick answer.\n");
     }
     if g.memo.is_some() {
-        out.push_str("- Read or record what this git repository's code and history do not show (environment, conventions, pitfalls, the current situation and handoff), shared with every machine and character working in the same repository → `office-memo`.\n");
+        out.push_str("- Facts this git repository's code and history do not show (environment, conventions, pitfalls, current situation, handoff), shared with every machine and character in it → `office-memo`.\n");
     }
     if g.task.is_some() {
         out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later or schedule a run → `office-task add` (only `add` creates a task). Split work into a plan or change one → `office-task import` (read `office-task import --help` first).\n");
@@ -52,7 +52,7 @@ pub fn guide(g: &Guide) -> Option<String> {
         ));
     }
     if g.md.is_some() {
-        out.push_str("- Show a Markdown document in the browser → `office-md <file.md>` (`--latest` for the newest `.md` here). Only when the user asks.\n");
+        out.push_str("- Show a Markdown document in the browser → `office-md` (see `office-md --help`). Only when the user asks.\n");
     }
     if g.task.is_some() {
         out.push_str("- A team discussion between colleagues → `office-task discuss` (see `office-task discuss --help`). Only when the user asks.\n");
@@ -61,11 +61,8 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str(
             r#"
 ## Task board rules
-- Leave a task when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up, one task, written so someone without this conversation can act on it. It is yours unless you pass `--to <colleague>`. Tell the user in one line after leaving tasks.
-- `done` and `delete` only on the user's instruction. Schedules (`--at`, `--every`) you set start turned off; tell the user to turn them on in the task's Schedule section.
-- When an auto-run prompt asks for a report, write it with `office-task report <id> -` before your turn ends.
-- In a session running a task sent from the host, task commands go to the host's board; elsewhere use `--host` only when the user asks.
-- A discussion you create waits in the ready state: tell the user to start it from its card; its decision memo is saved as `$AGENT_OFFICE_APP_DATA/discussions/memos/<id>.md`.
+- Leave a task only when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up per task, written so someone without this conversation can act on it; yours unless `--to <colleague>`. Tell the user in one line.
+- `done` and `delete` only on the user's instruction.
 "#,
         );
     }
@@ -73,9 +70,8 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str(
             r#"
 ## Agent talk rules
-- For a message starting with `[Agent Office · message <id> from <character>@<machine>]`, answer it once with `office-peer reply <id> "<answer>"`, even if only to say you cannot help; the sender is waiting. Do not ask the sender back while it waits.
-- `ask` waits 100 s for the reply by default (`--wait` up to 600; raise your shell timeout to match). Without a reply in time it exits with code 8 and the reply is put into this session when it arrives.
-- `office-peer agents` lists every character and its state; `status`, `log`, `threads` show more. You may `ask`, `launch` and `resume` on your own judgment; use `interrupt` and `unqueue` on another character only when the user or the task asks. Hourly and depth limits apply.
+- A message starting with `[Agent Office · message <id> from <character>@<machine>]` is waiting for you: answer it once with `office-peer reply <id> "<answer>"`, even if only to say you cannot help, and do not ask the sender back.
+- `interrupt` and `unqueue` another character only when the user or the task asks.
 "#,
         );
     }
@@ -83,7 +79,7 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str(
             r#"
 ## Repository memo rules
-- Write on your own judgment, at two moments: the user asks you to remember something, or you learn a fact the code and git history cannot tell (environment, conventions, pitfalls). One entry holds one fact: `office-memo add --title <t> --summary <one line> <body>`. If an entry already covers it, `office-memo edit <id>` instead of adding. Keep the current situation and handoff in the context memo (`office-memo context set|append`).
+- Add an entry on your own judgment when the user asks you to remember something or you learn a fact the code and git history cannot tell; keep the current situation and handoff in the context memo (`office-memo --help`).
 "#,
         );
         if let Some(index) = g.memo_index.map(str::trim).filter(|i| !i.is_empty()) {
@@ -91,9 +87,6 @@ pub fn guide(g: &Guide) -> Option<String> {
             out.push_str(index);
             out.push('\n');
         }
-    }
-    if g.md.is_some() {
-        out.push_str("\n## Document viewer\nWith no file named, open the Markdown document you last created or edited here, else `office-md --latest`. Tell the user in one line which document opened; if it fails, give them the printed HTML path or the error.\n");
     }
     Some(out.trim_end().to_string())
 }
@@ -282,12 +275,15 @@ mod tests {
         // 플랜 형식·단계 나누기는 `office-task import --help`에 있고 안내문엔 목차 한 줄만 둔다.
         assert!(all.contains("read `office-task import --help` first"));
         assert!(!all.contains("Size plan steps") && !all.contains("```step"));
-        assert!(all.contains("discussions/memos/<id>.md"));
         assert!(all.contains("Only when the user asks"));
+        // 스스로 알아챌 수 없는 규칙(받은 메시지에 답하기·남의 세션 끊기)만 싣고, 옵션·출력이 알려 주는 것은 각 명령으로 옮겼다.
+        for moved in ["exits with code 8", "Hourly and depth limits", "discussions/memos", "Schedules (`--at`", "Document viewer"] {
+            assert!(!all.contains(moved), "{moved}");
+        }
 
         // 문서 뷰어만 켜진 세션: 다른 기능 이름이 나오지 않는다.
         let md_only = guide(&Guide { md: Some(md), help: Some(help), ..Guide::default() }).unwrap();
-        assert!(md_only.contains("office-md <file.md>"));
+        assert!(md_only.contains("`office-md` (see `office-md --help`)"));
         for absent in ["office-task", "office-peer", "office-file", "office-memo", "Task board rules", "Agent talk rules", "Repository memo"] {
             assert!(!md_only.contains(absent), "{absent}");
         }
@@ -304,7 +300,7 @@ mod tests {
         assert!(g.contains("`office-memo` = `/tmp/ao/bin/office-memo`"));
         assert!(g.contains("→ `office-memo`."));
         assert!(g.contains("## Repository memo rules"));
-        assert!(g.contains("`office-memo edit <id>` instead of adding"));
+        assert!(g.contains("context memo (`office-memo --help`)"));
         assert!(g.ends_with(index), "{g}");
         // 목차 없이(저장소가 아닌 폴더) 명령·규칙만.
         let bare = guide(&Guide { memo: Some(memo), memo_index: None, ..Guide::default() }).unwrap();

@@ -281,7 +281,8 @@ pub fn create(
     let path = dir.join(format!("{}-{}.json", now.format("%Y%m%dT%H%M%S%3fZ"), &random[8..16]));
     match write_atomic(&path, &bytes) {
         Ok(()) => {
-            let _ = writeln!(err, "office-task: the discussion is ready; a person starts it from its card in the app");
+            let memo = crate::persistence::discussion_store::memos_dir(data_dir).join(format!("{}.md", request.id));
+            let _ = writeln!(err, "office-task: the discussion is ready; tell the user to start it from its card in the app. Its decision memo will be saved as {}", memo.display());
             let _ = writeln!(out, "{}", request.id);
             0
         }
@@ -505,7 +506,7 @@ mod tests {
         let tmp = team(true);
         let (code, out, err) = create_call(&["--moderator", "Mo", "--with", "Ada", "--with", "p-bo1", "저장 형식을  바꿀까", "-"], &create_env(tmp.path()), "맥락\r\n둘째 줄\n");
         assert_eq!(code, 0, "{err}");
-        assert!(err.contains("a person starts it"), "{err}");
+        assert!(err.contains("tell the user to start it from its card") && err.contains("discussions/memos/disc-"), "{err}");
         let [request] = requests(tmp.path()).try_into().unwrap();
         assert_eq!(out, format!("{}\n", request.id));
         assert!(request.id.starts_with("disc-") && crate::persistence::work_inbox::valid_task_id(&request.id));

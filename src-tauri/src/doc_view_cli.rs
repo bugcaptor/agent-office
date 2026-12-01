@@ -13,6 +13,9 @@ const USAGE: &str = "usage: office-md [--no-open] <file.md>
 Converts a Markdown file to HTML and opens it in the default browser.
 --latest picks the most recently modified .md under dir (default: the current folder).
 --no-open only converts. Prints the absolute path of the generated HTML.
+Use it only when the user asks. When they name no file, open the Markdown document you last created or
+edited, else --latest. Tell the user in one line which document opened; if it fails, give them the printed
+HTML path or the error.
 ";
 
 const EXIT_FAIL: i32 = 1;

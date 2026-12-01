@@ -43,7 +43,10 @@ discuss creates a ready team discussion that a person starts in the app (office-
 roles lists the discussion roles; role-add, role-edit and role-delete change them (office-task roles --help).
 --host first uses the board of the Agent Office host this machine is linked to (as a client); --local
 first uses this machine's board. In a session running a task received from the host, the host's board is
-the default.
+the default; otherwise use --host only when the user asks.
+Leave a task when the user asks you to note something for later, or for follow-up outside the current scope.
+done and delete only on the user's instruction. When an auto-run prompt asks for a report, write it with
+report before your turn ends.
 Outside an Agent Office session the default app data folder is used.
 ";
 
