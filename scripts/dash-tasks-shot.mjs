@@ -2,7 +2,7 @@
 //
 // 웹 상태판 업무 탭(src-tauri/web/tasks.js)의 보드 고르기·저장소별 묶기를 가짜 API로 띄워 찍고 흐름을 확인한다.
 //   node scripts/dash-tasks-shot.mjs [출력 폴더(기본 /tmp/dash-tasks-shot)]
-// 찍는 것: 머신 연동 호스트의 `이 머신 | 머신 …` 보드 고르기, 붙은 머신 보드(그 머신 캐릭터만 담당 후보, 사본 `agents`로
+// 찍는 것: 머신 연동 호스트의 `🏠 호스트 | 💻 머신 …` 보드 고르기, 붙은 머신 보드(그 머신 캐릭터만 담당 후보, 사본 `agents`로
 // 채운 캐릭터)에서 업무 만들기·수정·보내기(`?machine=`, 담당은 `기기id:` 원격 id), 끊긴 머신 보드(읽기 전용 띠·조작 단추 꺼짐),
 // 옛 앱 머신(업데이트 안내), 고른 보드 기억, 저장소별 묶기(업무 `repoRef` 먼저·담당 캐릭터 저장소·플랜 단계는 루트 묶음·
 // 저장소 없음은 맨 끝·묶음 머리 `📝 메모 n`), 캐릭터 화면 업무 배지 → 그 머신 보드의 그 업무(없으면 이 머신 보드),
@@ -152,8 +152,8 @@ const lastPost = () => posts.at(-1);
 
 // 1. 이 머신 보드: 보드 고르기가 보이고 이 머신 캐릭터 묶음.
 await seg.waitFor();
-assert.deepEqual((await seg.locator("button").allTextContents()).map((t) => t.trim()), ["이 머신", "studio", "laptop", "old-mac"]);
-assert.equal(await pressed(), "이 머신");
+assert.deepEqual((await seg.locator("button").allTextContents()).map((t) => t.trim()), ["🏠 맥미니", "💻 studio", "💻 laptop", "💻 old-mac"]);
+assert.equal(await pressed(), "🏠 맥미니");
 await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor();
 assert.deepEqual(await groupNames(), ["에이다", "보리", "Bob · studio", "미배정"], "이 머신 보드: 이 머신 캐릭터 → 앱이 맡긴 다른 머신 캐릭터 → 미배정");
 await p.screenshot({ path: `${outDir}/host-board.png` });
@@ -225,10 +225,10 @@ await p.screenshot({ path: `${outDir}/remote-board-old.png` });
 // 7. 고른 보드는 다시 열어도 남는다.
 await p.reload();
 await p.locator(".tb-band.old").waitFor();
-assert.equal(await pressed(), "old-mac");
+assert.equal(await pressed(), "💻 old-mac");
 
 // 8. 저장소별 묶기: 업무 repoRef → 담당 캐릭터 저장소, 플랜 단계는 루트 묶음, 저장소 없음은 끝.
-await seg.getByRole("button", { name: "이 머신" }).click();
+await seg.getByRole("button", { name: "🏠 맥미니" }).click();
 await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor();
 await p.locator(".tb-boardbar .seg:not(.tb-board-seg)").getByRole("button", { name: "저장소별" }).click();
 await p.locator(".tb-group.by-repo").first().waitFor();
@@ -255,24 +255,24 @@ await p.locator(".tb-boardbar .seg:not(.tb-board-seg)").getByRole("button", { na
 await p.locator(".tb-group:not(.by-repo)").first().waitFor();
 
 // 9. 캐릭터 화면 업무 배지 → 그 머신 보드의 그 업무. 없으면(호스트가 맡긴 업무) 이 머신 보드에서.
-await seg.getByRole("button", { name: "이 머신" }).click();
+await seg.getByRole("button", { name: "🏠 맥미니" }).click();
 await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor();
 await p.getByRole("button", { name: "캐릭터" }).click();
 // 목록 카드의 업무 배지도 같은 곳으로 간다.
 await p.locator(".card", { hasText: "Ada" }).first().locator(".work").click();
 await p.locator("#tb-detail[data-mode=item] h2", { hasText: "API 테스트 고치기" }).waitFor();
-await seg.getByRole("button", { name: "이 머신" }).click();
+await seg.getByRole("button", { name: "🏠 맥미니" }).click();
 await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor();
 await p.getByRole("button", { name: "캐릭터" }).click();
 await p.locator(".card .name", { hasText: "Ada" }).first().click();
 await p.locator("#head .work").click();
 await p.locator("#tb-detail[data-mode=item] h2", { hasText: "API 테스트 고치기" }).waitFor();
-assert.equal(await pressed(), "studio");
+assert.equal(await pressed(), "💻 studio");
 await p.getByRole("button", { name: "캐릭터" }).click();
 await p.locator(".card .name", { hasText: "Bob" }).first().click();
 await p.locator("#head .work").click();
 await p.locator("#tb-detail[data-mode=item] h2", { hasText: "호스트가 맡긴 업무" }).waitFor();
-assert.equal(await pressed(), "이 머신", "그 머신 보드에 없어 이 머신 보드에서 찾았다");
+assert.equal(await pressed(), "🏠 맥미니", "그 머신 보드에 없어 호스트 보드에서 찾았다");
 
 // 10. 다른 머신 캐릭터 화면: 업무 보내기는 그 머신 보드로, 보낸 업무는 그 머신 보드에서.
 await p.getByRole("button", { name: "캐릭터" }).click();

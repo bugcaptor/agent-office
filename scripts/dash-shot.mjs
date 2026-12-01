@@ -553,7 +553,7 @@ characters.push(
 rev++;
 await p.getByRole("button", { name: "캐릭터" }).click();
 await p.locator(".machine-h", { hasText: "studio-pc" }).waitFor();
-assert.equal(await p.locator(".machine-h").count(), 3, "이 머신 + 붙은 머신 + 끊긴 머신");
+assert.equal(await p.locator(".machine-h").count(), 3, "🏠 호스트 + 💻 붙은 머신 + 💻 끊긴 머신");
 assert.equal(await p.locator(".card.offline", { hasText: "Cleo" }).count(), 1);
 // 머신은 구역 머리에만 — 카드 아랫줄 그 자리는 폴더 말단 이름(·브랜치)이다.
 assert.equal(await p.locator(".card", { hasText: "Ada" }).locator(".sub").first().textContent(), "api ⎇ main");
@@ -596,7 +596,7 @@ await p.locator("#head").waitFor();
 assert.equal(await p.locator("#msgform").count(), 0, "끊긴 머신 캐릭터에는 입력이 없다");
 assert.equal(await p.locator("#head .btns").count(), 0, "끊긴 머신 캐릭터에는 조작 단추가 없다");
 await p.screenshot({ path: `${outDir}/agent-remote-offline.png`, fullPage: true });
-// 업무 탭 담당 고르기에는 이 머신 캐릭터만
+// 업무 탭 담당 고르기에는 호스트 캐릭터만
 assert.ok(!(await p.evaluate(() => window.Dash.getChars().some((c) => c.remote))));
 
 // 저장소별 묶기: 원격 저장소(이름순) → 원격 없는 로컬 저장소 → 저장소 없음. 같은 저장소면 머신이 달라도 한 구역.
@@ -631,7 +631,7 @@ await backendHead.locator(".group-memo", { hasText: "📝 메모 3" }).waitFor()
 assert.equal(await p.locator(".group-h", { hasText: "acme/agent-office" }).locator(".group-memo").textContent(), "📝 메모 0", "메모가 없는 저장소도 단추(0)");
 assert.equal(await p.locator(".group-h", { hasText: "저장소 없음" }).locator(".group-memo").count(), 0);
 assert.equal(await p.locator(".card", { hasText: "Ada" }).locator(".machine-tag").textContent(), "💻 studio-pc");
-assert.equal(await p.locator(".card", { hasText: "보리" }).locator(".machine-tag").textContent(), "💻 회사 맥북 프로", "섞인 구역에선 이 머신 캐릭터에도 머신 표");
+assert.equal(await p.locator(".card", { hasText: "보리" }).locator(".machine-tag").textContent(), "🏠 회사 맥북 프로", "섞인 구역에선 호스트 캐릭터에도 머신 표(🏠)");
 await p.screenshot({ path: `${outDir}/list-repo.png`, fullPage: true });
 // 저장소 구역도 접는다(접힘은 머신 구역과 같은 곳에 남는다).
 await backendHead.locator(".machine-h").click();

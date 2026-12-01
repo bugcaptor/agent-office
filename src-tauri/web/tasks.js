@@ -90,7 +90,7 @@ const T = {
     scInvalidPast: "지금보다 뒤의 시각을 고르세요.", scInvalidInterval: "간격은 5분에서 30일 사이여야 합니다.", scInvalidDays: "요일을 하나 이상 고르세요.", scInvalidTime: "시각을 입력하세요.",
     scSkipReasons: { missed: "예정 시각을 놓침", "previous-open": "지난 회차가 아직 끝나지 않음", "agent-working": "캐릭터가 작업 중", "agent-session": "터미널에 CLI가 열려 있음", blocked: "보내기 조건이 막힘", failed: "시작 실패" },
     // 보드 고르기·저장소별 묶기
-    boardHere: "이 머신", boardPick: "업무 보드: 이 머신이나 연동된 다른 머신의 보드를 고릅니다",
+    boardPick: "업무 보드: 호스트(🏠)나 연동된 클라이언트(💻)의 보드를 고릅니다",
     roBand: (when) => `끊김 · 읽기 전용 · ${when}`, copyAgo: (t) => `${t} 사본`, noCopy: "받은 사본 없음",
     agoNow: "방금", agoMin: (n) => `${n}분 전`, agoHour: (n) => `${n}시간 전`, agoDay: (n) => `${n}일 전`,
     roHint: "다시 붙으면 조작할 수 있습니다.",
@@ -182,7 +182,7 @@ const T = {
     scHintRecPlan: "Recurring plans clone the root and all steps for each run.",
     scInvalidPast: "Pick a time in the future.", scInvalidInterval: "Interval must be between 5 minutes and 30 days.", scInvalidDays: "Pick at least one day.", scInvalidTime: "Enter a time.",
     scSkipReasons: { missed: "Missed scheduled time", "previous-open": "Previous run still open", "agent-working": "Character is working", "agent-session": "CLI is open in terminal", blocked: "Send blocked", failed: "Failed to start" },
-    boardHere: "This machine", boardPick: "Task board: pick this machine's board or a linked machine's",
+    boardPick: "Task board: pick the host's (🏠) board or a linked client's (💻)",
     roBand: (when) => `Offline · read-only · ${when}`, copyAgo: (t) => `copy from ${t}`, noCopy: "no copy received",
     agoNow: "just now", agoMin: (n) => `${n}m ago`, agoHour: (n) => `${n}h ago`, agoDay: (n) => `${n}d ago`,
     roHint: "Controls come back when it reconnects.",
@@ -1479,7 +1479,7 @@ function renderDetailPanel(item) {
 }
 
 // ── 보드 고르기 · 묶기 · 읽기 전용 띠 (업무 탭 맨 위) ──
-// 보드 고르기는 머신 연동 호스트일 때만(`이 머신 | 머신 A | …`, 끊긴 머신은 흐림). 묶기(`담당자별 | 저장소별`)는
+// 보드 고르기는 머신 연동 호스트일 때만(`🏠 호스트 | 💻 머신 A | …`, 끊긴 머신은 흐림). 묶기(`담당자별 | 저장소별`)는
 // 캐릭터 목록의 `머신별 | 저장소별`과 같은 값이다. 다른 머신 보드가 끊겼으면 읽기 전용 띠, 옛 앱이면 업데이트 안내.
 function renderBoardBar(picker) {
   const td = D.getTasks();
@@ -1493,7 +1493,7 @@ function renderBoardBar(picker) {
     const seg = (id, label, online) => el("button", { type: "button", "data-ro-ok": "", class: online ? null : "off", "aria-pressed": String(cur === id), onclick: () => switchBoard(id) },
       id && el("span", { class: "machine-dot" + (online ? " on" : "") }), label);
     bar.append(el("div", { class: "seg tb-board-seg", role: "group", title: T.boardPick, "aria-label": T.boardPick },
-      seg("", T.boardHere, true), ...machines.map((m) => seg(m.id, m.name, m.online))));
+      seg("", D.hostLabel(D.hostName()), true), ...machines.map((m) => seg(m.id, D.clientLabel(m.name), m.online))));
   }
   if (picker) {
     const g = (k, label) => el("button", { type: "button", "data-ro-ok": "", "aria-pressed": String(D.groupBy() === k), onclick: () => D.setGroupBy(k) }, label);

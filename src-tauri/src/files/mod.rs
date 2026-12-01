@@ -396,6 +396,20 @@ impl FilesState {
         out
     }
 
+    /// 연동 호스트의 머신 id(웹 상태판 표기용). 호스트면 이 머신, 클라이언트면 호스트가 내려 준 목록에서 호스트 자신의
+    /// 항목(호스트가 본 연동 기기 id가 없는 것). 연동이 꺼졌거나 아직 목록을 못 받았으면 None.
+    pub fn host_machine_id(&self) -> Option<String> {
+        let link = self.link()?;
+        match link.config().mode {
+            LinkMode::Off => None,
+            LinkMode::Host => Some(self.machine_id.clone()),
+            LinkMode::Client => {
+                let targets = self.host_targets.lock().unwrap();
+                targets.iter().find(|t| t.device_id.is_none() && t.machine_id != self.machine_id).map(|t| t.machine_id.clone())
+            }
+        }
+    }
+
     /// 보낼 수 있는 곳(이 머신이 먼저). 호스트는 붙은 머신과 그 캐릭터, 클라이언트는 호스트가 내려 준 목록.
     pub fn targets(&self) -> Vec<Target> {
         let mut out = self.local_targets();

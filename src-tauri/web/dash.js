@@ -32,7 +32,7 @@ const S = {
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
     stalled: "응답 없음", shellChip: "셸 캐릭터",
     sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
-    machineLocal: (name) => name ? `이 머신 · ${name}` : "이 머신", machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 이 머신 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
+    machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
     remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작·업무 보내기는 그 머신에 넘깁니다(보낸 업무는 그 머신 보드에 들어갑니다).`,
     remoteOffNote: (m) => `${m}이(가) 끊겼습니다. 마지막으로 본 명단만 보이고, 다시 붙을 때까지 조작할 수 없습니다.`,
@@ -93,7 +93,7 @@ const S = {
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
     stalled: "No response", shellChip: "Shell",
     sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
-    machineLocal: (name) => name ? `This machine · ${name}` : "This machine", machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand this machine's characters", machineWaiting: (n) => `${n} waiting`,
+    machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand these characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
     remoteNote: (m) => `A character on ${m}. Messages, permission answers, session controls and tasks go to that machine (tasks you send land on that machine's board).`,
     remoteOffNote: (m) => `${m} is offline. Showing the last roster seen; controls come back when it reconnects.`,
@@ -388,15 +388,19 @@ function placeLine(c, text, withSync) {
   if (!tag) return el("div", { class: "sub", title: cwdOf(c), text });
   return el("div", { class: "sub place", title: cwdOf(c) }, el("span", { class: "place-text", text }), tag);
 }
+// 머신 표기: 연동 호스트 🏠, 클라이언트 💻. "이 머신"이라 쓰지 않는다 — 상태판을 다른 머신 브라우저에서 볼 수도 있다.
+const HOST_MARK = "🏠", CLIENT_MARK = "💻";
+function hostLabel(name) { return name ? `${HOST_MARK} ${name}` : HOST_MARK; }
+function clientLabel(name) { return name ? `${CLIENT_MARK} ${name}` : CLIENT_MARK; }
 /** 다른 머신 캐릭터의 머신 표(구역 밖에서 보일 때 — 분할 칸 머리). */
 function machineTag(c) {
-  return c.remote && c.machine ? el("span", { class: "machine-tag" + (c.machine.online ? "" : " off"), text: "💻 " + c.machine.name }) : null;
+  return c.remote && c.machine ? el("span", { class: "machine-tag" + (c.machine.online ? "" : " off"), text: clientLabel(c.machine.name) }) : null;
 }
-/** 연동 중일 때 캐릭터가 어느 머신인지(다른 머신이면 그 머신, 이 머신이면 호스트 이름). 연동 안 했으면 null. */
+/** 연동 중일 때 캐릭터가 어느 머신인지(클라이언트 캐릭터면 그 머신, 호스트 캐릭터면 호스트 이름). 연동 안 했으면 null. */
 function anyMachineTag(c) {
   if (c.office) return null;
   if (c.remote) return machineTag(c);
-  return machines.length ? el("span", { class: "machine-tag", text: "💻 " + (hostName || S.machineLocal("")) }) : null;
+  return machines.length ? el("span", { class: "machine-tag", text: hostLabel(hostName) }) : null;
 }
 /** 저장소별 구역 안 카드의 머신 표. 구역에 여러 머신이 섞이니 연동 중이면 이 머신 캐릭터에도 단다. */
 function cardMachineTag(c) { return groupBy === "repo" ? anyMachineTag(c) : null; }
@@ -602,10 +606,10 @@ function renderChars() {
   // 머신 연동 호스트: 이 머신 캐릭터 뒤에 붙은 머신마다 구역을 둔다(`machines`, 이름 순).
   if (machines.length) {
     const mine = sortedChars().filter((c) => !c.remote);
-    const out = [renderListBar(), ...groupSection(machineGroup("local", S.machineLocal(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
+    const out = [renderListBar(), ...groupSection(machineGroup("local", hostLabel(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
     for (const m of machines) {
       const list = sortedChars().filter((c) => c.remote && c.machine && c.machine.id === m.id);
-      out.push(...groupSection(machineGroup(m.id, m.name, m.online, list), list, charCard));
+      out.push(...groupSection(machineGroup(m.id, clientLabel(m.name), m.online, list), list, charCard));
     }
     return out;
   }
@@ -766,10 +770,10 @@ function sideCards(others) {
   if (!machines.length) return others.map(sideCard);
   const out = [];
   const mine = others.filter((c) => !c.remote);
-  if (mine.length) out.push(...groupSection(machineGroup("local", S.machineLocal(hostName), true, mine), mine, sideCard));
+  if (mine.length) out.push(...groupSection(machineGroup("local", hostLabel(hostName), true, mine), mine, sideCard));
   for (const m of machines) {
     const list = others.filter((c) => c.remote && c.machine && c.machine.id === m.id);
-    if (list.length) out.push(...groupSection(machineGroup(m.id, m.name, m.online, list), list, sideCard));
+    if (list.length) out.push(...groupSection(machineGroup(m.id, clientLabel(m.name), m.online, list), list, sideCard));
   }
   return out;
 }
@@ -1983,7 +1987,7 @@ window.Dash = {
   // 그 보드 사본을 마지막으로 받은(바뀌지 않았어도) 시각.
   boardFetchedAt: (b) => (boards.get(b) || {}).at || 0,
 
-  getMachines: () => machines, hostName: () => hostName,
+  getMachines: () => machines, hostName: () => hostName, hostLabel, clientLabel,
   groupBy: () => groupBy, setGroupBy,
   refreshTasksNow: async (allDone) => { const b = boardOf(); invalidateBoard(b); await refreshTasks(allDone, b); },
   invalidateTasks: () => invalidateBoard(boardOf()),

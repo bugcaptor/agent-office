@@ -15,10 +15,10 @@ const T = {
   ko: {
     button: (n) => `📝 메모 ${n}`, buttonHint: "이 저장소의 공유 메모(항목·컨텍스트)를 엽니다", chipHint: (name) => `${name} 저장소 메모 열기`,
     title: "저장소 메모", close: "닫기", kindLocal: "원격 없는 저장소", kindRemote: "원격 저장소",
-    localNote: "원격이 없는 저장소라 이 머신 안의 캐릭터끼리만 공유합니다.",
+    localNote: "원격이 없는 저장소라 같은 머신 안의 캐릭터끼리만 공유합니다.",
     clientNote: "연동 클라이언트입니다. 호스트의 사본을 보고, 고친 것은 호스트로 올립니다.",
     offlineNote: "호스트에 연결되어 있지 않습니다. 고친 것은 쌓아 두었다가 다시 붙으면 올립니다.",
-    offNote: "이 머신 설정에서 저장소 메모를 꺼서 보기만 합니다(앱 설정 › 머신 연동).",
+    offNote: "상태판을 띄운 앱의 설정에서 저장소 메모를 꺼서 보기만 합니다(앱 설정 › 머신 연동).",
     context: "컨텍스트 메모", contextHelp: "지금 상황·인계를 자유 Markdown으로 적습니다. 세션에는 있는지만 알립니다.", noContext: "아직 컨텍스트 메모가 없습니다.",
     entries: (n) => `항목 ${n}`, entriesHelp: "항목 하나에 사실 하나. 세션에는 제목·요약 목차만 들어갑니다.", noEntries: "아직 항목이 없습니다.",
     add: "+ 새 항목", edit: "편집", del: "삭제", save: "저장", saveForce: "덮어써 저장", cancel: "취소", reload: "새 내용 불러오기",
@@ -34,10 +34,10 @@ const T = {
   en: {
     button: (n) => `📝 Memo ${n}`, buttonHint: "Open this repository's shared memo (entries and context)", chipHint: (name) => `Open the ${name} repository memo`,
     title: "Repository memo", close: "Close", kindLocal: "No remote", kindRemote: "Remote repository",
-    localNote: "This repository has no remote, so only characters on this machine share it.",
-    clientNote: "This machine is a linked client. It shows the host's copy and sends edits to the host.",
+    localNote: "This repository has no remote, so only characters on the same machine share it.",
+    clientNote: "Linked client. It shows the host's copy and sends edits to the host.",
     offlineNote: "Not connected to the host. Edits are queued and sent when it reconnects.",
-    offNote: "Repository memos are off in this machine's settings, so this is read-only (Settings › Machines).",
+    offNote: "Repository memos are off in the settings of the app serving this dashboard, so this is read-only (Settings › Machines).",
     context: "Context memo", contextHelp: "Where things stand and handoff notes, in free Markdown. Sessions only learn that it exists.", noContext: "No context memo yet.",
     entries: (n) => `${n} ${n === 1 ? "entry" : "entries"}`, entriesHelp: "One fact per entry. Sessions get only the titles and summaries.", noEntries: "No entries yet.",
     add: "+ New entry", edit: "Edit", del: "Delete", save: "Save", saveForce: "Save and overwrite", cancel: "Cancel", reload: "Load the new version",
@@ -52,8 +52,8 @@ const T = {
   },
 }[L];
 const ERR = {
-  ko: { "repo-memo-off": "이 머신 설정에서 저장소 메모를 껐습니다", "repo-memo-no-repo": "git 저장소가 아니라 메모가 없습니다", "repo-memo-bad-key": "저장소를 알 수 없습니다", "repo-memo-bad-id": "항목 id가 올바르지 않습니다", "repo-memo-not-found": "항목이 없습니다(다른 곳에서 지웠을 수 있습니다)", "repo-memo-invalid": "내용이 상한을 넘거나 비었습니다", "repo-memo-io": "파일을 쓰지 못했습니다" },
-  en: { "repo-memo-off": "Repository memos are off in this machine's settings", "repo-memo-no-repo": "Not a git repository, so there is no memo", "repo-memo-bad-key": "Unknown repository", "repo-memo-bad-id": "Invalid entry id", "repo-memo-not-found": "No such entry (it may have been deleted elsewhere)", "repo-memo-invalid": "Too long or empty", "repo-memo-io": "Could not write the file" },
+  ko: { "repo-memo-off": "상태판을 띄운 앱의 설정에서 저장소 메모를 껐습니다", "repo-memo-no-repo": "git 저장소가 아니라 메모가 없습니다", "repo-memo-bad-key": "저장소를 알 수 없습니다", "repo-memo-bad-id": "항목 id가 올바르지 않습니다", "repo-memo-not-found": "항목이 없습니다(다른 곳에서 지웠을 수 있습니다)", "repo-memo-invalid": "내용이 상한을 넘거나 비었습니다", "repo-memo-io": "파일을 쓰지 못했습니다" },
+  en: { "repo-memo-off": "Repository memos are off in the settings of the app serving this dashboard", "repo-memo-no-repo": "Not a git repository, so there is no memo", "repo-memo-bad-key": "Unknown repository", "repo-memo-bad-id": "Invalid entry id", "repo-memo-not-found": "No such entry (it may have been deleted elsewhere)", "repo-memo-invalid": "Too long or empty", "repo-memo-io": "Could not write the file" },
 }[L];
 const MAX_TITLE = 120, MAX_SUMMARY = 240;
 

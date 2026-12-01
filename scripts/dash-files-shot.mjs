@@ -31,6 +31,7 @@ const overview = {
     { ...PC, agentId: "r1", agentName: "보리", deviceId: "d-1", local: false, online: true, receive: true },
     { machineId: "m-old", machineName: "old-laptop", deviceId: "d-2", local: false, online: false, receive: false },
   ],
+  hostMachineId: "m-host",
   sources: [{ machineId: "m-host", name: "집 맥미니", local: true, online: true }, { machineId: "m-pc", name: "studio-pc", deviceId: "d-1", local: false, online: true }],
   transfers: [
     { id: "f-1", createdAt: now - 60000, updatedAt: now, from: HOST, to: { ...PC, agentId: "r1", agentName: "보리" }, items: ["dataset"],
@@ -91,6 +92,7 @@ assert.equal(await p.locator('#fhist a[href*="/api/files/t/f-2/file/0?t=abc"]').
 await p.screenshot({ path: `${outDir}/files-history.png`, fullPage: true });
 
 // 이 기기에서 올려 다른 머신 캐릭터에게.
+assert.deepEqual(await p.locator("select.files-target optgroup").evaluateAll((gs) => gs.map((g) => g.label)), ["🏠 집 맥미니", "💻 studio-pc", "💻 old-laptop"], "받는 곳 묶음: 호스트 🏠 · 클라이언트 💻");
 await p.locator("select.files-target").selectOption("m-pc|r1");
 const big = resolve(outDir, "photo.jpg");
 await writeFile(big, Buffer.alloc(5 * 1024 * 1024 + 10, 1));

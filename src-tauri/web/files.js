@@ -10,7 +10,7 @@ const { L, el, toast, api, confirmBtn, fmtTime, view } = D;
 const T = {
   ko: {
     receiveOn: (name, dir) => `${name}: 파일 받기 켜짐 · ${dir}`, receiveOff: (name) => `${name}: 파일 받기 꺼짐(앱 설정 › 머신 연동에서 켭니다)`,
-    send: "보내기", to: "받는 곳", choose: "머신이나 캐릭터를 고르세요", thisMachine: (n) => `${n} (이 머신)`, machineItself: (n) => `${n} 받은 파일 폴더`,
+    send: "보내기", to: "받는 곳", choose: "머신이나 캐릭터를 고르세요", machineItself: (n) => `${n} 받은 파일 폴더`,
     offline: "연결 끊김", receiveOffShort: "받기 꺼짐",
     fromDevice: "이 기기에서 올리기", fromMachine: "머신에서 고르기",
     pick: "파일 고르기", noPicked: "보낼 파일을 고르세요.", remove: "빼기",
@@ -25,7 +25,7 @@ const T = {
   },
   en: {
     receiveOn: (name, dir) => `${name}: receiving files on · ${dir}`, receiveOff: (name) => `${name}: receiving files off (turn it on in the app under Settings › Machines)`,
-    send: "Send", to: "To", choose: "Choose a machine or character", thisMachine: (n) => `${n} (this machine)`, machineItself: (n) => `${n} received files folder`,
+    send: "Send", to: "To", choose: "Choose a machine or character", machineItself: (n) => `${n} received files folder`,
     offline: "offline", receiveOffShort: "receiving off",
     fromDevice: "Upload from this device", fromMachine: "Pick on a machine",
     pick: "Choose files", noPicked: "Choose files to send.", remove: "Remove",
@@ -107,18 +107,24 @@ function renderStatus() {
   return el("p", { class: "muted files-status", text: s.config.receiveEnabled ? T.receiveOn(s.machineName, s.receiveDir) : T.receiveOff(s.machineName) });
 }
 
+/** 머신 표기: 연동 호스트 🏠, 클라이언트 💻(연동이 꺼졌으면 이름만). 상태판은 다른 머신 브라우저에서도 보므로 "이 머신"이라 쓰지 않는다. */
+function machineLabel(id, name) {
+  const host = data && data.hostMachineId;
+  return host ? `${id === host ? "🏠" : "💻"} ${name}` : name;
+}
+
 function chosenTarget() { return (data.targets || []).find((t) => keyOf(t) === st.target); }
 function unavailable(t) { return !t.online ? T.offline : !t.receive ? T.receiveOffShort : null; }
 
 function renderSend() {
   const groups = new Map();
   for (const t of data.targets || []) {
-    const g = groups.get(t.machineId) || { name: t.machineName, local: t.local, items: [] };
+    const g = groups.get(t.machineId) || { id: t.machineId, name: t.machineName, items: [] };
     g.items.push(t); groups.set(t.machineId, g);
   }
   const select = el("select", { class: "files-target", onchange: (e) => { st.target = e.target.value; const t = chosenTarget(); st.notify = !!(t && t.agentId); render(document.getElementById("main")); } },
     el("option", { value: "", text: T.choose }),
-    ...[...groups.values()].map((g) => el("optgroup", { label: g.local ? T.thisMachine(g.name) : g.name },
+    ...[...groups.values()].map((g) => el("optgroup", { label: machineLabel(g.id, g.name) },
       ...g.items.map((t) => {
         const why = unavailable(t);
         const name = t.agentName ? `${t.agentName} · ${t.machineName}` : T.machineItself(t.machineName);
@@ -177,7 +183,7 @@ function renderBrowse() {
   const pickSource = sources.length > 1 && el("label", { class: "files-field" }, el("span", { text: T.source }),
     el("select", { onchange: (e) => { b.selected.clear(); loadBrowse(e.target.value, null); } },
       ...sources.map((s) => el("option", { value: s.machineId, disabled: !s.online, selected: s.machineId === b.machineId,
-        text: s.local ? T.thisMachine(s.name) : s.online ? s.name : `${s.name} (${T.offline})` }))));
+        text: s.online ? machineLabel(s.machineId, s.name) : `${machineLabel(s.machineId, s.name)} (${T.offline})` }))));
   const v = b.view;
   const roots = v && el("div", { class: "files-roots" }, el("small", { class: "muted", text: T.roots }),
     ...(v.roots || []).filter((r) => r.exists).map((r) => el("button", { class: v.path && v.path.startsWith(r.path) ? "b active" : "b", type: "button", text: r.name,

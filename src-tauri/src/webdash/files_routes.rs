@@ -84,7 +84,7 @@ async fn overview() -> Json<Value> {
     }
     let mut transfers = files.list();
     transfers.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    ok(json!({ "status": status, "targets": files.targets(), "transfers": transfers, "sources": sources }))
+    ok(json!({ "status": status, "targets": files.targets(), "transfers": transfers, "sources": sources, "hostMachineId": files.host_machine_id() }))
 }
 
 #[derive(Deserialize)]
