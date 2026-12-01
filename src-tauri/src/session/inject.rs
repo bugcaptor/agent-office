@@ -170,6 +170,11 @@ pub trait InputSink: Send + Sync {
     fn last_output_ms(&self, _agent_id: &str) -> Option<u64> {
         None
     }
+    /// 지금 세션의 (sid, PTY를 띄운 유닉스 ms). 대화 보기가 세션이 바뀐 것을 알아채고
+    /// 그 전에 끝난 전사를 붙이지 않는 데 쓴다. 세션이 없으면 None.
+    fn session_mark(&self, _agent_id: &str) -> Option<(String, Option<u64>)> {
+        None
+    }
 }
 
 /// SessionManager를 감싼 기본 InputSink 구현.
@@ -206,6 +211,9 @@ impl InputSink for ManagerSink {
     }
     fn last_output_ms(&self, agent_id: &str) -> Option<u64> {
         self.manager.last_output_ms(agent_id)
+    }
+    fn session_mark(&self, agent_id: &str) -> Option<(String, Option<u64>)> {
+        self.manager.session_mark(agent_id)
     }
 }
 

@@ -349,10 +349,10 @@ impl PeerState {
 
     async fn local_log(&self, agent: &str, turns: usize) -> Result<Value, String> {
         let (ctl, dash) = self.ctx()?;
-        let cwd = crate::webdash::snapshot::agent_cwd(ctl, agent).ok_or("peer-unknown-character")?;
+        let target = crate::webdash::snapshot::agent_log_target(ctl, agent).ok_or("peer-unknown-character")?;
         let dash = dash.clone();
         let agent = agent.to_string();
-        let page = tokio::task::spawn_blocking(move || dash.app_logs.read(&agent, &cwd, None, None)).await.map_err(|e| e.to_string())?;
+        let page = tokio::task::spawn_blocking(move || dash.app_logs.read(&agent, &target, None, None)).await.map_err(|e| e.to_string())?;
         if !page.attached {
             return Ok(json!({ "attached": false, "items": [] }));
         }

@@ -303,6 +303,9 @@ pub struct AgentSessionSnapshot {
     /// 있으면 이게 정답이다: 사용자가 `CLAUDE_CONFIG_DIR`을 어디로 옮겼든
     /// 실제로 쓰고 있는 파일이라 경로를 추측할 필요가 없다.
     pub transcript_path: Option<String>,
+    /// 훅이 이 세션을 마지막으로 기록한 시각(유닉스 ms). 터미널 세션 시작 뒤라면 그
+    /// 터미널에서 도는 세션이 맞다 — 전사가 아직 안 쓰였어도(리줌 직후) 믿는다.
+    pub reported_ms: Option<u64>,
 }
 
 /// 에이전트별 "지금 이 캐릭터가 쓰고 있는 네이티브 세션"을 알려주는 조회기.
@@ -321,11 +324,31 @@ pub trait TranscriptSource: Send + Sync {
     /// JSONL 한 줄 → 구조화된 항목들. 남길 것이 없으면 빈 벡터.
     /// **포맷 결합(claude/codex 스키마)은 이 함수 하나에만 있다.**
     fn parse(&self, raw: &str) -> Vec<TranscriptItem>;
+    /// 터미널 세션이 `since_ms`(유닉스 ms)에 시작했을 때 붙을 전사 파일. 기본은
+    /// `locate`가 찾은 파일이 그 뒤에 쓰였을 때만 — 셸을 다시 띄웠는데 새 CLI 세션이
+    /// 아직 아무것도 안 썼으면 앞 세션 파일(같은 폴더의 옛 Codex rollout, 훅 저장소에
+    /// 남은 옛 Claude 세션)을 지금 대화처럼 붙이지 않는다.
+    fn locate_since(&mut self, agent_id: &str, cwd: &str, since_ms: Option<u64>) -> Option<PathBuf> {
+        let path = self.locate(agent_id, cwd)?;
+        written_since(&path, since_ms).then_some(path)
+    }
     /// JSONL 한 줄 → 로그 줄들. 기본 구현이 `parse` + 포매터라 로그와 채팅이
     /// 절대 어긋나지 않는다(테스트용 가짜 소스만 이걸 덮어쓴다).
     fn render(&self, raw: &str) -> Vec<String> {
         format_items(&self.parse(raw))
     }
+}
+
+/// `path`가 `since_ms`(유닉스 ms) 이후에 쓰였는가. 기준이 없으면 늘 참, 파일을 못 보면 거짓.
+pub(crate) fn written_since(path: &Path, since_ms: Option<u64>) -> bool {
+    let Some(since) = since_ms else {
+        return true;
+    };
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .is_some_and(|d| d.as_millis() as u64 >= since)
 }
 
 /// 파일 하나를 어디까지 읽었는지.
@@ -344,6 +367,8 @@ pub struct TranscriptTailer {
     tails: HashMap<PathBuf, Tail>,
     /// 소스별로 지금 붙어 있는 파일(바뀌면 마커를 남긴다).
     current: HashMap<&'static str, PathBuf>,
+    /// 터미널 세션 시작 시각(유닉스 ms). 그 전에 마지막으로 쓰인 전사는 앞 세션 것이다.
+    since_ms: Option<u64>,
 }
 
 impl TranscriptTailer {
@@ -354,7 +379,14 @@ impl TranscriptTailer {
             sources,
             tails: HashMap::new(),
             current: HashMap::new(),
+            since_ms: None,
         }
+    }
+
+    /// 터미널 세션 시작 시각(`TranscriptSource::locate_since`). 모르면(입양한 세션 등) None.
+    pub fn with_since(mut self, since_ms: Option<u64>) -> Self {
+        self.since_ms = since_ms;
+        self
     }
 
     pub fn is_empty(&self) -> bool {
@@ -441,10 +473,13 @@ impl TranscriptTailer {
         // sources를 &mut로 쓰면서 self의 다른 필드도 건드려야 해서 잠시 꺼낸다.
         let mut sources = std::mem::take(&mut self.sources);
         for source in sources.iter_mut() {
-            let Some(path) = source.locate(&self.agent_id, &self.cwd) else {
+            let label = source.label();
+            let Some(path) = source.locate_since(&self.agent_id, &self.cwd, self.since_ms) else {
+                // 붙어 있던 파일이 더는 이 세션 것이 아니다(새 CLI 세션이 아직 안 썼다,
+                // CLI가 바뀌었다). 붙잡고 있으면 끝난 대화가 진행 중처럼 보인다 — 뗀다.
+                self.current.remove(label);
                 continue;
             };
-            let label = source.label();
             let known = self.current.get(label) == Some(&path);
             if !known {
                 let start = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
@@ -1058,6 +1093,48 @@ mod tests {
         t.tick_items();
         let items = t.backfill(BACKFILL_MAX_BYTES, 100);
         assert_eq!(items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["새 세션"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 소스가 바꿀 수 있는 경로를 내는 가짜(없으면 None).
+    struct SwitchSource(std::sync::Arc<std::sync::Mutex<Option<PathBuf>>>);
+    impl TranscriptSource for SwitchSource {
+        fn label(&self) -> &'static str {
+            "switch"
+        }
+        fn locate(&mut self, _: &str, _: &str) -> Option<PathBuf> {
+            self.0.lock().unwrap().clone()
+        }
+        fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
+            vec![TranscriptItem::speech(ItemRole::User, raw)]
+        }
+    }
+
+    /// 소스가 더는 파일을 내지 않으면(새 CLI 세션이 아직 안 썼다) 붙어 있던 파일을 뗀다.
+    /// 터미널 세션 시작 전에 마지막으로 쓰인 파일은 처음부터 붙지 않는다.
+    #[test]
+    fn tailer_detaches_a_lost_target_and_skips_files_older_than_the_session() {
+        let dir = scratch();
+        let path = dir.join("t.jsonl");
+        append(&path, "x\n");
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(path.clone())));
+        let mut t = TranscriptTailer::new("a1", "/tmp", vec![Box::new(SwitchSource(slot.clone()))]);
+        t.tick_items();
+        assert_eq!(t.targets(), [path.clone()]);
+        *slot.lock().unwrap() = None;
+        t.tick_items();
+        assert!(!t.has_target());
+
+        *slot.lock().unwrap() = Some(path.clone());
+        let written = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let written_ms = written.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let mut later = TranscriptTailer::new("a1", "/tmp", vec![Box::new(SwitchSource(slot.clone()))])
+            .with_since(Some(written_ms + 1));
+        later.tick_items();
+        assert!(!later.has_target());
+        let mut same = TranscriptTailer::new("a1", "/tmp", vec![Box::new(SwitchSource(slot))]).with_since(Some(written_ms));
+        same.tick_items();
+        assert!(same.has_target());
         std::fs::remove_dir_all(&dir).ok();
     }
 
