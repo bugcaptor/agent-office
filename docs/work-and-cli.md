@@ -36,7 +36,7 @@
 안내를 덧붙일 수 없는 환경(예: Windows의 `agy`처럼 훅을 설치하지 않는 CLI)에서는 앱이 세션에 넣어 주는 `AGENT_OFFICE_TASK`(명령 경로)만 받습니다. 프로젝트의 `AGENTS.md`에 아래처럼 한 줄 적어 두면 같은 방식으로 쓸 수 있습니다. (macOS·Linux의 `agy`는 전역 `~/.gemini/config/hooks.json`의 `SessionStart` 훅으로 Claude·Codex와 같이 안내를 받습니다.)
 
 ```markdown
-- 나중에 할 후속 작업은 `"$AGENT_OFFICE_TASK" "제목" - <<'EOF'` … `EOF` 로 Agent Office 업무 목록에 남긴다(본문에 맥락을 쓴다).
+- 나중에 할 후속 작업은 `"$AGENT_OFFICE_TASK" add "제목" - <<'EOF'` … `EOF` 로 Agent Office 업무 목록에 남긴다(본문에 맥락을 쓴다).
 ```
 
 ## 업무 수신함
@@ -56,7 +56,7 @@
 
 #### 플랜 루트 vs 일반 루트
 
-- **플랜 루트 (플랜 메모 전용)**: 루트 자체는 실행하지 않고, 기다리는 단계를 모두 마치면 루트를 검토 대기로 옮깁니다. `office-task --plan`으로 만들거나 팝업에서 체크합니다(기다리는 태스크가 있을 때만 표시, **보내기** 불가).
+- **플랜 루트 (플랜 메모 전용)**: 루트 자체는 실행하지 않고, 기다리는 단계를 모두 마치면 루트를 검토 대기로 옮깁니다. `office-task add --plan`으로 만들거나 팝업에서 체크합니다(기다리는 태스크가 있을 때만 표시, **보내기** 불가).
 - **일반 루트 (루트 작업 포함)**: 기다리는 단계를 마친 뒤 루트도 마지막 단계로 실행합니다. 진행도에도 루트가 포함됩니다.
 
 #### 진행 방식과 상세 설정
@@ -93,7 +93,7 @@
   - 지난 회차가 아직 할 일·진행 중이거나 자동 진행이 끝나지 않았을 때
   - 담당 캐릭터 터미널에 CLI가 이미 떠 있을 때(쉬는 중이어도 대화 단절 방지를 위해 건너뜀 — 터미널이 없거나 셸 프롬프트일 때만 실행)
   - 터미널에 쓰다 만 입력이 있거나, 퇴근했거나, 다른 자동 진행을 쥐고 있을 때
-- **CLI 예약**: `office-task --at "2026-11-20 09:00"` 또는 `--every <규칙>`(`30m`·`2h`·`1d`·`daily@09:00`·`mon,wed@09:00`·`weekdays@09:00`, 해제 `--no-schedule`)으로 설정합니다. CLI·수신함·파일 직접 수정으로 만들거나 바꾼 예약은 **꺼진 채로** 생기며, 켜진 예약의 내용·담당·선행 작업을 외부에서 바꿔도 안전을 위해 꺼집니다. 사람이 팝업에서 **켜기**를 눌러야 실행됩니다.
+- **CLI 예약**: `office-task add|edit --at "2026-11-20 09:00"` 또는 `--every <규칙>`(`30m`·`2h`·`1d`·`daily@09:00`·`mon,wed@09:00`·`weekdays@09:00`, 해제 `--no-schedule`)으로 설정합니다. CLI·수신함·파일 직접 수정으로 만들거나 바꾼 예약은 **꺼진 채로** 생기며, 켜진 예약의 내용·담당·선행 작업을 외부에서 바꿔도 안전을 위해 꺼집니다. 사람이 팝업에서 **켜기**를 눌러야 실행됩니다.
 
 ### 태스크 대화·ID 복사
 
@@ -196,11 +196,11 @@ agent-office ctl settings set typingSoundEnabled=false
 외부 에이전트나 스크립트가 플랜을 만들어 자동 진행으로 돌리고 단계별 보고를 받을 수 있습니다. 시작·재개·멈춤·끝내기와 `ctl ask`는 승인 뒤에 나타나는 **CLI 자동 진행 허용**을 추가로 켜야 합니다(상태 조회와 사람에게 넘기기는 없이도 가능).
 
 ```bash
-A=$(agent-office task "원인 파악" - <<'EOF'
+A=$(agent-office task add "원인 파악" - <<'EOF'
 로그인 세션 만료 뒤 재로그인이 실패한다.
 EOF
 )
-R=$(agent-office task --plan --after "$A" --to 하나 "로그인 회귀 수정" - <<'EOF'
+R=$(agent-office task add --plan --after "$A" --to 하나 "로그인 회귀 수정" - <<'EOF'
 목표·제약·완료 기준
 EOF
 )
@@ -213,7 +213,7 @@ case $? in
 esac
 ```
 
-- `task`는 앱 밖에서도 오프라인으로 동작합니다. 업무 목록 반영에 몇 초 걸리므로 `auto-run-no-plan`이면 잠시 뒤 다시 시도하세요. `task --show <id> --json`으로 자동 진행 상태까지 JSON 조회할 수 있습니다.
+- `task`는 앱 밖에서도 오프라인으로 동작합니다. 업무 목록 반영에 몇 초 걸리므로 `auto-run-no-plan`이면 잠시 뒤 다시 시도하세요. `task show <id> --json`으로 자동 진행 상태까지 JSON 조회할 수 있습니다.
 - `status`의 `state`는 `none`·`running`·`waiting-usage`·`paused`·`needs-human`·`finished`입니다. 멈추면 `attention.actions`(`answer`·`send`·`split`·`edit`·`create`·`focus`·`resume`·`escalate`·`end`·`wait`)가 다음 동작을 안내합니다.
 - CLI 재개는 같은 단계에서 2회까지이며, 그 뒤에는 `ctl autorun escalate <rootId> "<사람에게 전할 말>"`로 사람에게 넘겨야 합니다. 사람이 멈추거나 넘긴 실행은 사람만 이어 갈 수 있습니다(진행 중인 단계가 있으면 사람이 그 진행자 터미널에서 답해도 이어 갑니다).
 - 단발 질문은 `ctl ask <agentId> "<프롬프트>" --timeout 600`을 씁니다(쓰다 만 입력이 있으면 거절). `ctl state <agentId>`는 턴 상태(`working`·`needs-human`·`idle`·`ended`·`none`)를 바로 반환합니다.
@@ -224,7 +224,7 @@ esac
 에이전트나 스크립트가 팀 토의를 만들고 진행을 관찰하거나 결정 메모를 받을 수 있습니다.
 
 ```bash
-D=$(agent-office task --discuss --moderator 하나 --with 둘 --with 셋 --role 셋=비판자 --rounds 3 "저장 형식을 바꿀까" - <<'EOF'
+D=$(agent-office task discuss --moderator 하나 --with 둘 --with 셋 --role 셋=비판자 --rounds 3 "저장 형식을 바꿀까" - <<'EOF'
 배경·선택지·제약
 EOF
 )
@@ -238,21 +238,21 @@ case $? in
 esac
 ```
 
-- `task --discuss`는 앱 밖에서도 동작합니다(전체 옵션: `task --discuss --help`). 팀원은 이름/id, 역할은 이름/id(`--role <팀원>=none`은 역할 없음)로 지정합니다.
+- `task discuss`는 앱 밖에서도 동작합니다(전체 옵션: `task discuss --help`). 팀원은 이름/id, 역할은 이름/id(`--role <팀원>=none`은 역할 없음)로 지정합니다.
 - `ctl discuss start`와 `ctl discuss answer <id> "<답>"`은 **CLI 자동 진행 허용**이 필요합니다. 목록(`discuss list`)·상태·메모 조회는 없이도 됩니다.
 - `discuss watch <id> [--timeout S]`는 `rev`가 바뀔 때마다 `status`와 같은 data를 한 줄 JSON으로 출력하며, 결론(`review`·`finished`)이면 0, `--timeout` 초과면 11로 끝납니다. 결론 확인(`review` → `finished`)은 사람이 카드에서 합니다.
 
 토의 역할 카드도 CLI로 조회·편집할 수 있습니다(수신함 `work-inbox/roles/`를 통해 몇 초 내 반영, 역할 목록 창이 열려 있으면 닫힐 때 적용):
 
 ```bash
-agent-office task --roles                       # 목록 (--json 지원)
-R=$(agent-office task --role-add "보안 검토자" --stance critical \
+agent-office task roles                       # 목록 (--json 지원)
+R=$(agent-office task role-add "보안 검토자" --stance critical \
       --perspective "공격 경로와 권한 경계를 본다" --criteria - --cli codex <<'EOF'
 근거 없는 "안전함" 판정을 하지 않는다.
 EOF
 )
-agent-office task --role-edit "보안 검토자" --stance devils_advocate --no-cli
-agent-office task --role-delete "$R"
+agent-office task role-edit "보안 검토자" --stance devils_advocate --no-cli
+agent-office task role-delete "$R"
 ```
 
 스탠스 값: `moderator`(사회자 칸 전용), `free`, `supportive`, `critical`, `devils_advocate`, `divergent`, `synthesizer`.

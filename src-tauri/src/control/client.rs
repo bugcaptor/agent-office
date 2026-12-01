@@ -445,7 +445,7 @@ agent-office ctl — 실행 중인 Agent Office를 조종하는 CLI (이슈 #55)
   discuss start <id>              준비된 토의를 시작한다(카드의 시작과 같다)
   discuss answer <id> <답>        사회자가 사용자에게 한 질문에 답한다
   discuss memo <id>               결정 메모(Markdown)를 출력한다
-  토의 만들기는 office-task --discuss(준비 상태로 생기고 사람이 카드에서 시작).
+  토의 만들기는 office-task discuss(준비 상태로 생기고 사람이 카드에서 시작).
   결론 확인(review → finished)은 앱에서 사람이 한다.
 
 파일 보내기(머신 연동, 받는 머신에서 '파일 받기'를 켜야 함):

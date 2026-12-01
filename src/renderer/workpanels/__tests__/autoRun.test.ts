@@ -159,7 +159,7 @@ describe("자동 진행 루프", () => {
     expect(api.workLastReply).toHaveBeenCalledWith("a", "claude", "/work");
     // 보고는 이번 턴을 보낸 뒤에 쓰인 것만 읽고, 작업자 프롬프트는 그 태스크 id로 보고를 요청한다.
     expect(api.autoRunReport).toHaveBeenCalledWith(a, expect.any(Number));
-    expect(api.sendWorkItem.mock.calls[0][0].body).toContain(`--report ${a}`);
+    expect(api.sendWorkItem.mock.calls[0][0].body).toContain(`office-task report ${a}`);
     expect(get(a).status).toBe("done");
     // 다음 태스크는 앞 태스크의 인계 메모를 받는다.
     expect(api.sendWorkItem.mock.calls[1][0].body).toContain("Tables live in db/schema.sql");
@@ -203,7 +203,7 @@ describe("자동 진행 루프", () => {
     expect(get(root).autoRun).toMatchObject({ state: "running", currentId: root });
     const body = api.sendWorkItem.mock.calls[2][0].body as string;
     expect(body).toContain("3/3");
-    expect(body).toContain(`--report ${root}`);
+    expect(body).toContain(`office-task report ${root}`);
     // 루트 본문은 곧 태스크 본문이라 플랜 메모로 다시 붙이지 않는다.
     expect(body.split("Use Postgres.").length).toBe(2);
     turnEnded(root);

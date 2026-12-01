@@ -84,7 +84,7 @@ pub fn schedule_at(value: &str) -> Result<String, String> {
     let date = chrono::NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").map_err(|_| format!("invalid date {date:?}; use YYYY-MM-DD"))?;
     Ok(format!("at {} {}", date.format("%Y-%m-%d"), schedule_time(time.trim())?))
 }
-/// `office-task --every` 값. `30m`·`2h`·`1d`는 간격, `daily@09:00`은 매일, `mon,wed@09:00`은 매주다.
+/// `office-task add --every` 값. `30m`·`2h`·`1d`는 간격, `daily@09:00`은 매일, `mon,wed@09:00`은 매주다.
 pub fn schedule_every(value: &str) -> Result<String, String> {
     let value = value.trim();
     match value.split_once('@') {
@@ -171,7 +171,7 @@ impl Edit {
             && self.add_after.is_empty() && self.remove_after.is_empty() && self.status.is_none() && self.plan.is_none() && self.limits == RunLimitsPatch::default() && self.schedule.is_none()
     }
 }
-/// 업무 상태 값. `office-task --edit --status`와 수신함 `status` 키가 받는 값이다.
+/// 업무 상태 값. `office-task edit --status`와 수신함 `status` 키가 받는 값이다.
 pub const STATUSES: [&str; 4] = ["todo", "in_progress", "review", "done"];
 #[derive(Debug, PartialEq)]
 pub enum RejectReason { InvalidUtf8, TooLarge, UnclosedFrontmatter, Empty, InvalidLimit(String), InvalidSchedule(String), ControlChar(char) }
@@ -305,7 +305,7 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
         return Ok(Parsed { title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done, delete, edit: Some(edit) });
     }
     if title.is_empty() && body.trim().is_empty() { return Err(RejectReason::Empty); }
-    // ESC 등이 남으면 `office-task --list`·터미널에서 해석되고 업무 보내기도 거절하므로 받지 않는다.
+    // ESC 등이 남으면 `office-task list`·터미널에서 해석되고 업무 보내기도 거절하므로 받지 않는다.
     if let Some(c) = forbidden_control(&title).or_else(|| forbidden_control(&body)) { return Err(RejectReason::ControlChar(c)); }
     let plan = edit.plan.unwrap_or(false);
     // 새 업무에서 `none`은 예약이 없는 것과 같다.

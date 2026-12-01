@@ -96,14 +96,14 @@ export interface AgentOfficeApi {
   collectDiscussionUtterance(request: DiscussionCollectRequest): Promise<CollectedUtterance | null>;
   /** 그 캐릭터 세션의 마지막 에이전트 응답(claude·codex 전사). 못 찾으면 null. */
   workLastReply(agentId: string, cli: string, cwd: string): Promise<string | null>;
-  /** 작업자가 `office-task --report`로 남긴 그 태스크의 보고. `since`(epoch ms) 전에 쓰였거나 없으면 null. */
+  /** 작업자가 `office-task report`로 남긴 그 태스크의 보고. `since`(epoch ms) 전에 쓰였거나 없으면 null. */
   autoRunReport(taskId: string, since: number): Promise<string | null>;
   autoRunJudge(request: AutoRunJudgeRequest): Promise<AutoRunJudgeResult>;
   /** CLI 자동 진행 요청(`autorun-control` 이벤트)에 답한다. `error`가 있으면 거절이다. */
   autoRunControlReply(requestId: string, error?: string): Promise<boolean>;
   /** CLI 토의 요청(`discussion-control` 이벤트)에 답한다. `error`가 있으면 거절이다. */
   discussionControlReply(requestId: string, error?: string): Promise<boolean>;
-  /** 에이전트·CLI(`office-task --discuss`)가 남긴 토의를 저장하고, 새로 저장한 것(준비 상태)만 돌려준다. */
+  /** 에이전트·CLI(`office-task discuss`)가 남긴 토의를 저장하고, 새로 저장한 것(준비 상태)만 돌려준다. */
   scanDiscussionInbox(): Promise<Discussion[]>;
   scanWorkInbox(): Promise<InboxEntry[]>;
   ackWorkInbox(fileNames: string[]): Promise<void>;
@@ -113,7 +113,7 @@ export interface AgentOfficeApi {
   loadRoles(): Promise<RolesFile | null>;
   /** 목록 전체를 바꾼다. id 중복·빈 이름은 invalid-roles. */
   saveRoles(file: RolesFile): Promise<void>;
-  /** 에이전트·CLI(`office-task --role-add` 등)가 남긴 역할 변경을 적용한다. 바뀌었으면 새 목록, 아니면 null. */
+  /** 에이전트·CLI(`office-task role-add` 등)가 남긴 역할 변경을 적용한다. 바뀌었으면 새 목록, 아니면 null. */
   scanRoleInbox(): Promise<RolesFile | null>;
   /** 팀 토의 목록. 파일이 없으면 빈 목록. 손상·미래 버전 파일은 reject. */
   loadDiscussions(): Promise<Discussion[]>;

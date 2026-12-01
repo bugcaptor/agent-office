@@ -1,6 +1,6 @@
 // src-tauri/src/persistence/role_inbox.rs
 //
-// 에이전트·CLI(`office-task --role-add` 등)가 남긴 토의 역할 변경의 수신함.
+// 에이전트·CLI(`office-task role-add` 등)가 남긴 토의 역할 변경의 수신함.
 // `<work-inbox>/roles/<시각>-<난수>.json`에 요청 하나를 원자적으로 쓰고, 렌더러의 수신함 주기가
 // `scan_role_inbox`로 `roles.json`에 적용한다. CLI가 `roles.json`을 직접 쓰지 않는 까닭:
 // 렌더러는 목록 전체를 캐시에서 저장하므로 CLI 변경을 덮고, 파일이 없을 때만 프리셋을 시드하며,

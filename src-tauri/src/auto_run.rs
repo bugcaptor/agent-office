@@ -21,7 +21,7 @@ pub const MAX_REPORT_CHARS: usize = 16_000;
 /// 이보다 오래된 보고는 읽을 때 지운다. 끝난 실행의 보고가 쌓이지 않게 한다.
 const REPORT_KEEP: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-/// 작업자가 `office-task --report`로 남기는 보고가 사는 폴더. 수신함 아래에 두어
+/// 작업자가 `office-task report`로 남기는 보고가 사는 폴더. 수신함 아래에 두어
 /// Codex 쓰기 허용 경로와 Claude 사전 승인 명령을 그대로 쓴다. 수신함 scan은 파일만 본다.
 pub fn reports_dir(inbox: &Path) -> PathBuf {
     inbox.join("reports")

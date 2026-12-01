@@ -374,7 +374,7 @@ pub async fn load_roles(app_state: State<'_, AppState>) -> Result<Option<RolesFi
 pub async fn save_roles(app_state: State<'_, AppState>, file: RolesFile) -> Result<(), String> {
     app_state.role_store.save(&file)
 }
-/// 에이전트·CLI(`office-task --role-add` 등)가 남긴 역할 변경을 `roles.json`에 적용한다. 바뀌었으면 새 목록,
+/// 에이전트·CLI(`office-task role-add` 등)가 남긴 역할 변경을 `roles.json`에 적용한다. 바뀌었으면 새 목록,
 /// 아니면 null. 파일이 아직 없으면(프리셋 시드 전) 적용하지 않는다. 어긋나는 요청은 `rejected/`로 옮긴다.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn scan_role_inbox(app_state: State<'_, AppState>) -> Result<Option<RolesFile>, String> {
@@ -400,7 +400,7 @@ pub async fn delete_discussion(app_state: State<'_, AppState>, id: String) -> Re
 pub async fn save_discussion_memo(app_state: State<'_, AppState>, id: String, markdown: String) -> Result<String, String> {
     app_state.discussion_store.write_memo(&id, &markdown).map(|p| p.to_string_lossy().into_owned())
 }
-/// 에이전트·CLI(`office-task --discuss`)가 남긴 토의를 수신함에서 가져와 저장하고, 새로 저장한 것만 돌려준다.
+/// 에이전트·CLI(`office-task discuss`)가 남긴 토의를 수신함에서 가져와 저장하고, 새로 저장한 것만 돌려준다.
 /// 늘 준비 상태로 들어오고 사람이 카드에서 시작한다. 없는 팀원을 넣은 요청은 `rejected/`로 옮긴다.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn scan_discussion_inbox(app_state: State<'_, AppState>) -> Result<Vec<Discussion>, String> {

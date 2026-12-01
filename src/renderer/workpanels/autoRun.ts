@@ -155,7 +155,7 @@ export function workerContext(root: WorkItem, plan: WorkItem[], task: WorkItem, 
   return parts.join("\n\n");
 }
 
-const JUDGE_RULES = `You supervise an automatic task run in Agent Office. A coding agent (the worker) runs the tasks of a plan one at a time in a terminal. Nobody watches the worker: between tasks you stand in for the human. Every task starts in a fresh worker session. After each worker turn you get the worker's report, if it wrote one this turn (made with office-task --report; fields status, changed, verified, decisions, needs_human, and answered when a human answered it in its terminal), and its final reply. You have no tools: judge only from what you are given.
+const JUDGE_RULES = `You supervise an automatic task run in Agent Office. A coding agent (the worker) runs the tasks of a plan one at a time in a terminal. Nobody watches the worker: between tasks you stand in for the human. Every task starts in a fresh worker session. After each worker turn you get the worker's report, if it wrote one this turn (made with office-task report; fields status, changed, verified, decisions, needs_human, and answered when a human answered it in its terminal), and its final reply. You have no tools: judge only from what you are given.
 
 Decisions:
 - "next": the current task is done well enough. Accept it when the report or the reply says what changed and how it was verified (commands run and their results). For work with nothing to run (docs, notes, design), a clear account of what changed is enough. It is marked done and the next task starts in a fresh session. Put in "note" what later tasks must know (decisions, names of files or APIs, caveats); it is handed to them. Leave "message" empty.
@@ -169,7 +169,7 @@ export interface JudgeTurn {
   task: WorkItem;
   followUps: number;
   reply: string | null;
-  /** 이번 턴에 작업자가 `office-task --report`로 남긴 보고. */
+  /** 이번 턴에 작업자가 `office-task report`로 남긴 보고. */
   report: string | null;
   /** 판단자 세션의 첫 호출인가. */
   first: boolean;

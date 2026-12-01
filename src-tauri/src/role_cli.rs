@@ -1,4 +1,4 @@
-//! `office-task --roles` · `--role-add` · `--role-edit` · `--role-delete`: 토의 역할 목록 보기·바꾸기.
+//! `office-task roles` · `role-add` · `role-edit` · `role-delete`: 토의 역할 목록 보기·바꾸기.
 //! 바꾸기는 수신함(`<work-inbox>/roles/`)에 요청 파일 하나를 쓰고 앱이 몇 초 안에 적용한다
 //! (`persistence::role_inbox`). 목록과 이름 찾기는 아직 적용되지 않은 요청까지 겹쳐 본다.
 
@@ -9,15 +9,15 @@ use crate::types::{DiscussionRole, DiscussionStance};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-pub const USAGE: &str = "usage: office-task --roles [--json]
-       office-task --role-add <name> --stance <stance> [--perspective <text | ->] [--criteria <text | ->]
+pub const USAGE: &str = "usage: office-task roles [--json]
+       office-task role-add <name> --stance <stance> [--perspective <text | ->] [--criteria <text | ->]
                    [--cli <cli>[:<model>]]
-       office-task --role-edit <role> [--name <name>] [--stance <stance>] [--perspective <text | ->]
+       office-task role-edit <role> [--name <name>] [--stance <stance>] [--perspective <text | ->]
                    [--criteria <text | ->] [--cli <cli>[:<model>] | --no-cli]
-       office-task --role-delete <role>...
+       office-task role-delete <role>...
 Lists or changes the discussion roles (role cards) that members take in a team discussion.
---role-add prints the new role id. <role> is a role name or id. Changes are applied by the app within a few
-seconds, in the order you run them; a role you just added can already be used with --discuss --role.
+role-add prints the new role id. <role> is a role name or id. Changes are applied by the app within a few
+seconds, in the order you run them; a role you just added can already be used with discuss --role.
 Stances: moderator (neutral; only a moderator can take it), free, supportive, critical, devils_advocate,
 divergent, synthesizer. --perspective is the role's perspective and responsibility, --criteria its criteria
 and things not to do; use - to read one of them from stdin. --cli sets the CLI (claude, codex, agy, kilo or pi)
@@ -32,7 +32,7 @@ pub struct RoleEnv {
     pub agent_id: Option<String>,
 }
 
-/// `office-task <--roles | --role-add | --role-edit | --role-delete> <args>`.
+/// `office-task <roles | role-add | role-edit | role-delete> <args>`.
 pub fn run(
     command: &str,
     args: &[String],
@@ -56,10 +56,10 @@ pub fn run(
     let seeded = saved.is_some();
     let roles = role_inbox::with_pending(inbox, saved.unwrap_or_default());
     let ops = match command {
-        "--roles" => return list(args, &roles, seeded, out, err),
-        "--role-add" => add(args, &roles, stdin),
-        "--role-edit" => edit(args, &roles, stdin),
-        "--role-delete" => delete(args, &roles),
+        "roles" => return list(args, &roles, seeded, out, err),
+        "role-add" => add(args, &roles, stdin),
+        "role-edit" => edit(args, &roles, stdin),
+        "role-delete" => delete(args, &roles),
         _ => Err(Problem::Usage(format!("unknown command {command}"))),
     };
     let ops = match ops {
@@ -99,7 +99,7 @@ fn list(args: &[String], roles: &[DiscussionRole], seeded: bool, out: &mut dyn W
     let json = match args {
         [] => false,
         [flag] if flag == "--json" => true,
-        _ => return usage_error(err, "--roles takes only --json"),
+        _ => return usage_error(err, "roles takes only --json"),
     };
     if !seeded {
         let _ = writeln!(err, "office-task: no roles are saved yet; the app seeds the preset roles when it opens");
@@ -261,45 +261,45 @@ mod tests {
     #[test]
     fn add_then_edit_then_delete_round_trip_through_the_app_inbox() {
         let f = fixture(true);
-        let (code, out, err) = call(&f, "--role-add", &["보안 검토자", "--stance", "critical", "--perspective", "-", "--cli", "codex:gpt-5"], "공격 경로를 본다\r\n");
+        let (code, out, err) = call(&f, "role-add", &["보안 검토자", "--stance", "critical", "--perspective", "-", "--cli", "codex:gpt-5"], "공격 경로를 본다\r\n");
         assert_eq!(code, 0, "{err}");
         let id = out.trim().to_string();
         assert!(id.starts_with("role-"), "{out}");
         // 앱이 적용하기 전에도 목록·이름 찾기에 보인다.
-        let (_, listed, _) = call(&f, "--roles", &[], "");
+        let (_, listed, _) = call(&f, "roles", &[], "");
         assert!(listed.contains(&format!("{id}\tcritical\t보안 검토자\tcodex:gpt-5")), "{listed}");
-        assert_eq!(call(&f, "--role-edit", &["보안 검토자", "--stance", "devils-advocate", "--no-cli"], "").0, 0);
+        assert_eq!(call(&f, "role-edit", &["보안 검토자", "--stance", "devils-advocate", "--no-cli"], "").0, 0);
 
         let roles = import(&f);
         let added = roles.iter().find(|r| r.id == id).unwrap();
         assert_eq!((added.perspective.as_str(), added.stance, added.agent.clone()), ("공격 경로를 본다", DiscussionStance::DevilsAdvocate, None));
 
-        assert_eq!(call(&f, "--role-delete", &[&id, "비판자"], "").0, 0);
+        assert_eq!(call(&f, "role-delete", &[&id, "비판자"], "").0, 0);
         assert!(import(&f).is_empty());
     }
 
     #[test]
     fn add_rejects_a_taken_name_a_missing_stance_and_two_stdin_fields_without_writing() {
         let f = fixture(true);
-        let (code, _, err) = call(&f, "--role-add", &[" 비판자 ", "--stance", "free"], "");
+        let (code, _, err) = call(&f, "role-add", &[" 비판자 ", "--stance", "free"], "");
         assert_eq!(code, 1);
         assert!(err.contains("already exists"), "{err}");
-        assert_eq!(call(&f, "--role-add", &["새 역할"], "").0, 2);
-        assert_eq!(call(&f, "--role-add", &["새 역할", "--stance", "angry"], "").0, 2);
-        assert_eq!(call(&f, "--role-add", &["새 역할", "--stance", "free", "--perspective", "-", "--criteria", "-"], "x").0, 2);
-        assert_eq!(call(&f, "--role-edit", &["비판자"], "").0, 2, "nothing to change");
-        assert_eq!(call(&f, "--role-edit", &["없는 역할", "--stance", "free"], "").0, 1);
-        assert_eq!(call(&f, "--role-add", &["a\u{7}b", "--stance", "free"], "").0, 1, "the app would reject it");
+        assert_eq!(call(&f, "role-add", &["새 역할"], "").0, 2);
+        assert_eq!(call(&f, "role-add", &["새 역할", "--stance", "angry"], "").0, 2);
+        assert_eq!(call(&f, "role-add", &["새 역할", "--stance", "free", "--perspective", "-", "--criteria", "-"], "x").0, 2);
+        assert_eq!(call(&f, "role-edit", &["비판자"], "").0, 2, "nothing to change");
+        assert_eq!(call(&f, "role-edit", &["없는 역할", "--stance", "free"], "").0, 1);
+        assert_eq!(call(&f, "role-add", &["a\u{7}b", "--stance", "free"], "").0, 1, "the app would reject it");
         assert!(!role_inbox::inbox_dir(f.env.inbox.as_deref().unwrap()).exists());
     }
 
     #[test]
     fn before_presets_are_seeded_the_request_waits_and_says_so() {
         let f = fixture(false);
-        let (code, out, err) = call(&f, "--role-add", &["새 역할", "--stance", "synthesizer", "--cli", "claude"], "");
+        let (code, out, err) = call(&f, "role-add", &["새 역할", "--stance", "synthesizer", "--cli", "claude"], "");
         assert_eq!(code, 0);
         assert!(err.contains("no roles are saved yet"), "{err}");
-        let (_, json, _) = call(&f, "--roles", &["--json"], "");
+        let (_, json, _) = call(&f, "roles", &["--json"], "");
         let roles: Vec<DiscussionRole> = serde_json::from_str(&json).unwrap();
         assert_eq!(roles.len(), 1);
         assert_eq!((roles[0].id.as_str(), roles[0].agent.as_ref().map(|a| a.cli.clone())), (out.trim(), Some(WorkCli::Claude)));

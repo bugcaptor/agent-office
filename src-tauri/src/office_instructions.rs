@@ -43,7 +43,7 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str("- Read or record what this git repository's code and history do not show (environment, conventions, pitfalls, the current situation and handoff), shared with every machine and character working in the same repository → `office-memo`.\n");
     }
     if g.task.is_some() {
-        out.push_str("- Leave a follow-up for later, split work into a plan, or schedule a run → `office-task` (the shared task board).\n");
+        out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later, split work into a plan, or schedule a run → `office-task add` (only `add` creates a task).\n");
     }
     if g.file.is_some() {
         out.push_str(&format!(
@@ -55,17 +55,17 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str("- Show a Markdown document in the browser → `office-md <file.md>` (`--latest` for the newest `.md` here). Only when the user asks.\n");
     }
     if g.task.is_some() {
-        out.push_str("- A team discussion between colleagues → `office-task --discuss` (see `office-task --discuss --help`). Only when the user asks.\n");
+        out.push_str("- A team discussion between colleagues → `office-task discuss` (see `office-task discuss --help`). Only when the user asks.\n");
     }
     if g.task.is_some() {
         out.push_str(
             r#"
 ## Task board rules
 - Leave a task when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up, one task, written so someone without this conversation can act on it. It is yours unless you pass `--to <colleague>`. Tell the user in one line after leaving tasks.
-- Plans: make each piece of work its own step task, chained with `--after <id>` (each create prints its id), then create the root last with `--plan --after <last step>`; its body is the plan memo and it holds no work.
+- Plans: make each piece of work its own step task, chained with `--after <id>` (each `office-task add` prints its id), then create the root last with `add --plan --after <last step>`; its body is the plan memo and it holds no work.
 - Size plan steps by context: each step starts a fresh session with only the plan memo and the previous step's handoff. Keep work that reads the same files or builds on the same findings in one step, so it reuses the warm context and prompt cache instead of rediscovering it; split where the goal or area of code changes, where one session would fill up, or where a result should be checked before going on. Each step should end in a state its handoff can describe in a few lines.
-- `--done` and `--delete` only on the user's instruction. Schedules (`--at`, `--every`) you set start turned off; tell the user to turn them on in the task's Schedule section.
-- When an auto-run prompt asks for a report, write it with `office-task --report <id> -` before your turn ends.
+- `done` and `delete` only on the user's instruction. Schedules (`--at`, `--every`) you set start turned off; tell the user to turn them on in the task's Schedule section.
+- When an auto-run prompt asks for a report, write it with `office-task report <id> -` before your turn ends.
 - In a session running a task sent from the host, task commands go to the host's board; elsewhere use `--host` only when the user asks.
 - A discussion you create waits in the ready state: tell the user to start it from its card; its decision memo is saved as `$AGENT_OFFICE_APP_DATA/discussions/memos/<id>.md`.
 "#,
@@ -280,7 +280,7 @@ mod tests {
         assert!(all.contains("office-peer reply <id>"));
         assert!(!all.contains("not the user"));
         assert!(!all.contains("another agent"));
-        assert!(all.contains("`--done` and `--delete` only on the user's instruction"));
+        assert!(all.contains("`done` and `delete` only on the user's instruction") && all.contains("`office-task add`"));
         assert!(all.contains("--plan --after <last step>"));
         assert!(all.contains("Size plan steps by context"));
         assert!(all.contains("discussions/memos/<id>.md"));

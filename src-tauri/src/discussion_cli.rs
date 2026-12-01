@@ -82,9 +82,9 @@ fn say(args: &[String], env: &DiscussEnv, stdin: &mut dyn Read, err: &mut dyn Wr
     }
 }
 
-// ── 토의 만들기(`office-task --discuss`) ─────────────────────────────
+// ── 토의 만들기(`office-task discuss`) ─────────────────────────────
 
-pub const CREATE_USAGE: &str = "usage: office-task --discuss --moderator <name|id> --with <name|id>... [--role <name|id>=<role|none>]...
+pub const CREATE_USAGE: &str = "usage: office-task discuss --moderator <name|id> --with <name|id>... [--role <name|id>=<role|none>]...
                    [--cli <name|id>=<cli>[:<model>]]... [--rounds N] [--minutes N] [--cost USD]
                    [--no-usage-guard] [--cwd DIR] <topic> [context | -]
 Creates a team discussion in the ready state and prints its id. A person starts it from its card in the app.
@@ -96,7 +96,7 @@ Limits default to 4 rounds, 30 minutes and $5 (ranges 1-12, 5-240, 0.5-50). --cw
 Participants run read-only: they can read code, docs and the web but must not change files.
 ";
 
-/// `office-task --discuss`의 실행 환경.
+/// `office-task discuss`의 실행 환경.
 pub struct CreateEnv {
     /// 업무 수신함 폴더. 요청은 그 아래 `discussions/`에 쓴다.
     pub inbox: Option<PathBuf>,
@@ -108,7 +108,7 @@ pub struct CreateEnv {
 
 struct Member { query: String, role: Option<Option<String>>, agent: Option<crate::types::WorkAgent> }
 
-/// `office-task --discuss <args>`. 수신함에 요청 파일 하나를 쓰고 토의 id를 출력한다.
+/// `office-task discuss <args>`. 수신함에 요청 파일 하나를 쓰고 토의 id를 출력한다.
 pub fn create(
     args: &[String],
     env: &CreateEnv,
@@ -196,7 +196,7 @@ pub fn create(
         },
         Err(e) => return create_fail(err, &format!("cannot read team members (profiles.json): {e}")),
     };
-    // 앱이 아직 적용하지 않은 역할 변경(`office-task --role-add` 등)도 겹쳐 본다. 방금 만든 역할을 바로 쓸 수 있다.
+    // 앱이 아직 적용하지 않은 역할 변경(`office-task role-add` 등)도 겹쳐 본다. 방금 만든 역할을 바로 쓸 수 있다.
     let role_list = match crate::persistence::role_store::RoleStore::new(data_dir.to_path_buf()).load() {
         Ok(file) => Some(crate::persistence::role_inbox::with_pending(inbox, file.map(|f| f.roles).unwrap_or_default())).filter(|r| !r.is_empty()),
         Err(e) => return create_fail(err, &format!("cannot read discussion roles (roles.json): {e}")),
@@ -602,7 +602,7 @@ mod tests {
         let roles = crate::role_cli::RoleEnv { inbox: Some(tmp.path().join("work-inbox")), data_dir: Some(tmp.path().to_path_buf()), agent_id: None };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let args: Vec<String> = ["보안 검토자", "--stance", "critical", "--cli", "codex"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(crate::role_cli::run("--role-add", &args, &roles, &mut "".as_bytes(), &mut out, &mut err, chrono::Utc::now()), 0);
+        assert_eq!(crate::role_cli::run("role-add", &args, &roles, &mut "".as_bytes(), &mut out, &mut err, chrono::Utc::now()), 0);
         let id = String::from_utf8(out).unwrap().trim().to_string();
         let (code, _, err) = create_call(&["--moderator", "Mo", "--with", "Ada", "--role", "Ada=보안 검토자", "주제"], &create_env(tmp.path()), "");
         assert_eq!(code, 0, "{err}");
@@ -628,7 +628,7 @@ mod tests {
     fn office_task_routes_discuss_to_create() {
         let tmp = team(true);
         let env = crate::work_inbox_cli::TaskEnv { work_inbox: None, app_data: Some(tmp.path().into()), agent_id: None, session_id: None };
-        let args: Vec<String> = ["--discuss", "--moderator", "Mo", "--with", "Ada", "주제"].iter().map(|s| s.to_string()).collect();
+        let args: Vec<String> = ["discuss", "--moderator", "Mo", "--with", "Ada", "주제"].iter().map(|s| s.to_string()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = crate::work_inbox_cli::run_with(&args, &env, &mut "".as_bytes(), &mut out, &mut err, chrono::Utc::now());
         assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));

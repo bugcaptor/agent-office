@@ -6,35 +6,37 @@ use crate::persistence::work_inbox::{forbidden_control, parse_after, schedule_at
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: office-task [--host | --local] [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
-       office-task --list [--all]
-       office-task --show <id> [--json]
-       office-task --edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
+const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
+       office-task add [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
+       office-task list [--all]
+       office-task show <id> [--json]
+       office-task edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
                    [--status todo|in_progress|review|done] [--plan | --no-plan]
                    [--after <id>... | --no-after | --add-after <id>... --remove-after <id>...]
                    [--at <when> | --every <rule> | --no-schedule]
-       office-task --done <id>...
-       office-task --delete <id>...
-       office-task --report <id> [text | -]
-       office-task --discuss --moderator <name|id> --with <name|id>... [options] <topic> [context | -]
-       office-task --roles | --role-add <name> --stance <stance> [options] | --role-edit <role> [options] | --role-delete <role>...
-Prints the new task id. Pass it to --after to make a later task wait for this one.
---edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
+       office-task done <id>...
+       office-task delete <id>...
+       office-task report <id> [text | -]
+       office-task discuss --moderator <name|id> --with <name|id>... [options] <topic> [context | -]
+       office-task roles | role-add <name> --stance <stance> [options] | role-edit <role> [options] | role-delete <role>...
+Only add creates a task; any other first word that is not a command is an error, so a mistyped command
+never creates one. add prints the new task id. Pass it to --after to make a later task wait for this one.
+edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
 --plan makes the task a plan root: it holds only the plan memo, and auto-run runs the tasks it
 waits on, never the root itself. It needs --after. A root without --plan is run as the last step.
 Each plan step runs in a fresh session that gets only the plan memo and the previous step's handoff.
 Group work that shares files and findings into one step (warm context, prompt cache); split where the
 goal or code area changes, where one session would fill up, or where a result needs checking first.
-On create or edit, --max-follow-ups <0..99|inherit> and --permission-wait-minutes <1..1440|inherit>
+On add or edit, --max-follow-ups <0..99|inherit> and --permission-wait-minutes <1..1440|inherit>
 set the auto-run limits. A task inherits unspecified limits from the running plan.
 --at \"YYYY-MM-DD HH:MM\" schedules one run of the task at that local time. --every <rule> makes the
 task a recurring template that is copied and run each time: 30m, 2h or 1d (interval), daily@HH:MM, or
 mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan with auto-run.
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
---report leaves the auto-run report for a task; writing it again replaces it.
---show --json prints the stored task as JSON, including its auto-run state.
---discuss creates a ready team discussion that a person starts in the app (office-task --discuss --help).
---roles lists the discussion roles; --role-add, --role-edit and --role-delete change them (office-task --roles --help).
+report leaves the auto-run report for a task; writing it again replaces it.
+show --json prints the stored task as JSON, including its auto-run state.
+discuss creates a ready team discussion that a person starts in the app (office-task discuss --help).
+roles lists the discussion roles; role-add, role-edit and role-delete change them (office-task roles --help).
 --host first uses the board of the Agent Office host this machine is linked to (as a client); --local
 first uses this machine's board. In a session running a task received from the host, the host's board is
 the default.
@@ -107,14 +109,27 @@ pub fn run_with(
     err: &mut dyn Write,
     now: chrono::DateTime<chrono::Utc>,
 ) -> i32 {
-    // 보드 고르기: `--host`는 호스트 보드, `--local`은 이 머신 보드. 둘 다 없으면 호스트에서 받은 업무를
-    // 실행하는 세션만 호스트 보드를 쓴다. 토의·역할은 늘 이 머신 것이다.
-    let (choice, args) = match args.first().map(String::as_str) {
-        Some("--host") => (Some(true), &args[1..]),
-        Some("--local") => (Some(false), &args[1..]),
-        _ => (None, args),
+    // 보드 고르기: `--host`는 호스트 보드, `--local`은 이 머신 보드. 명령 앞이나 바로 뒤에 둔다. 둘 다 없으면
+    // 호스트에서 받은 업무를 실행하는 세션만 호스트 보드를 쓴다. 토의·역할은 늘 이 머신 것이다.
+    let mut choice = None;
+    let mut args = args;
+    let mut take_board = |args: &mut &[String]| match args.first().map(String::as_str) {
+        Some("--host") => { choice = Some(true); *args = &args[1..]; }
+        Some("--local") => { choice = Some(false); *args = &args[1..]; }
+        _ => {}
     };
-    let board_command = !matches!(args.first().map(String::as_str), Some("--discuss" | "--roles" | "--role-add" | "--role-edit" | "--role-delete"));
+    take_board(&mut args);
+    let Some((first, rest)) = args.split_first() else { return usage_error(err, "missing command") };
+    let Some(command) = command_name(first) else {
+        if ADD_FLAGS.contains(&first.as_str()) {
+            return usage_error(err, &format!("{first} belongs to add; to create a task run: office-task add {first} ..."));
+        }
+        return usage_error(err, &format!("unknown command {first:?}; to create a task run: office-task add <title> [body | -]"));
+    };
+    let mut args = rest;
+    take_board(&mut args);
+    if command == "help" { let _ = out.write_all(USAGE.as_bytes()); return 0; }
+    let board_command = !matches!(command, "discuss" | "roles" | "role-add" | "role-edit" | "role-delete");
     let host = match choice {
         Some(true) => match env.host_board() {
             Some(host) => Some(host),
@@ -128,39 +143,53 @@ pub fn run_with(
         Some(host) if board_command => host,
         _ => env,
     };
-    if matches!(args.first().map(String::as_str), Some("--list")) {
-        return match &args[1..] {
+    let wants_help = args.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help"));
+    if wants_help && board_command { let _ = out.write_all(USAGE.as_bytes()); return 0; }
+    match command {
+        "add" => add(args, env, stdin, out, err, now),
+        "list" => match args {
             [] => list(env, false, out, err),
             [all] if all == "--all" => list(env, true, out, err),
-            _ => usage_error(err, "--list takes only --all"),
-        };
-    }
-    match args.first().map(String::as_str) {
-        Some("--done") => return done(&args[1..], env, out, err, now),
-        Some("--delete") => return delete(&args[1..], env, out, err, now),
-        Some("--edit") => return edit(&args[1..], env, stdin, out, err, now),
-        Some("--report") => return report(&args[1..], env, stdin, err),
-        Some("--discuss") => {
+            _ => usage_error(err, "list takes only --all"),
+        },
+        "show" => match args {
+            [id] => show(id, false, env, out, err),
+            [id, flag] | [flag, id] if flag == "--json" => show(id, true, env, out, err),
+            _ => usage_error(err, "show takes one task id (and optionally --json)"),
+        },
+        "done" => done(args, env, out, err, now),
+        "delete" => delete(args, env, out, err, now),
+        "edit" => edit(args, env, stdin, out, err, now),
+        "report" => report(args, env, stdin, err),
+        "discuss" => {
             let create = crate::discussion_cli::CreateEnv {
                 inbox: env.inbox(),
                 data_dir: env.data_dir(),
                 agent_id: env.agent_id.clone(),
                 cwd: std::env::current_dir().ok(),
             };
-            return crate::discussion_cli::create(&args[1..], &create, stdin, out, err, now);
+            crate::discussion_cli::create(args, &create, stdin, out, err, now)
         }
-        Some(command @ ("--roles" | "--role-add" | "--role-edit" | "--role-delete")) => {
+        _ => {
             let roles = crate::role_cli::RoleEnv { inbox: env.inbox(), data_dir: env.data_dir(), agent_id: env.agent_id.clone() };
-            return crate::role_cli::run(command, &args[1..], &roles, stdin, out, err, now);
+            crate::role_cli::run(command, args, &roles, stdin, out, err, now)
         }
-        Some("--show") => return match &args[1..] {
-            [id] => show(id, false, env, out, err),
-            [id, flag] if flag == "--json" => show(id, true, env, out, err),
-            [flag, id] if flag == "--json" => show(id, true, env, out, err),
-            _ => usage_error(err, "--show takes one task id (and optionally --json)"),
-        },
-        _ => {}
     }
+}
+
+/// 명령 이름. 예전 `--list` 같은 대시 형태도 받는다(이미 그 안내를 읽은 세션용). 만들기는 대시 없는 `add`뿐이다.
+fn command_name(arg: &str) -> Option<&'static str> {
+    if matches!(arg, "-h" | "--help") { return Some("help"); }
+    let (name, legacy) = match arg.strip_prefix("--") { Some(name) => (name, true), None => (arg, false) };
+    COMMANDS.iter().copied().find(|c| *c == name).filter(|c| !legacy || *c != "add")
+}
+
+const COMMANDS: [&str; 13] = ["add", "list", "show", "edit", "done", "delete", "report", "discuss", "roles", "role-add", "role-edit", "role-delete", "help"];
+/// 예전 만들기 옵션. 명령 없이 쓰면 `add`를 앞에 두라고 알린다.
+const ADD_FLAGS: [&str; 9] = ["--to", "--unassigned", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--"];
+
+/// `add`: 새 업무 파일 하나를 수신함에 쓰고 id를 출력한다.
+fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
     let mut assignee = Assignee::Default;
     let mut after: Vec<String> = vec![];
     let mut plan = false;
@@ -170,7 +199,6 @@ pub fn run_with(
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "-h" | "--help" if positional.is_empty() => { let _ = out.write_all(USAGE.as_bytes()); return 0; }
             "--to" if positional.is_empty() => match iter.next() {
                 Some(value) => assignee = Assignee::To(value.clone()),
                 None => return usage_error(err, "--to requires a value"),
@@ -341,7 +369,7 @@ fn warn_unknown_references(env: &TaskEnv, to: Option<&str>, after: &[String], er
         .filter(|id| !items.iter().any(|item| item.get("id").and_then(|v| v.as_str()) == Some(id)) && !pending.iter().any(|p| p == id))
         .collect();
     if !unknown.is_empty() {
-        let _ = writeln!(err, "office-task: warning: --after {}: no such task (see office-task --list); the app will drop it", unknown.join(", "));
+        let _ = writeln!(err, "office-task: warning: --after {}: no such task (see office-task list); the app will drop it", unknown.join(", "));
     }
 }
 
@@ -396,9 +424,9 @@ fn report(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, err: &mut dyn Wr
     let (id, text) = match args {
         [id] => (id, "-"),
         [id, text] => (id, text.as_str()),
-        _ => return usage_error(err, "--report takes a task id and [text | -]"),
+        _ => return usage_error(err, "report takes a task id and [text | -]"),
     };
-    if !valid_task_id(id) { return usage_error(err, &format!("invalid task id for --report: {id:?}")); }
+    if !valid_task_id(id) { return usage_error(err, &format!("invalid task id for report: {id:?}")); }
     let body = match read_body(text, stdin, err) { Ok(body) => body, Err(code) => return code };
     let body = body.trim_matches('\n');
     if body.trim().is_empty() { return fail(err, "the report is empty"); }
@@ -424,10 +452,10 @@ fn target_ids(args: &[String], flag: &str, err: &mut dyn Write) -> Result<Vec<St
 /// 완료 요청 파일을 쓴다. 보드나 수신함에 없는 id면 아무것도 쓰지 않고 1로 끝나
 /// 에이전트가 잘못된 id를 바로 알 수 있게 한다. 이미 완료된 업무는 건너뛴다.
 fn done(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
-    let requested = match target_ids(args, "--done", err) { Ok(ids) => ids, Err(code) => return code };
+    let requested = match target_ids(args, "done", err) { Ok(ids) => ids, Err(code) => return code };
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let unknown = board.unknown(&requested);
-    if !unknown.is_empty() { return fail(err, &format!("no such task: {} (see office-task --list)", unknown.join(", "))); }
+    if !unknown.is_empty() { return fail(err, &format!("no such task: {} (see office-task list)", unknown.join(", "))); }
     let (already, targets): (Vec<String>, Vec<String>) = requested.into_iter().partition(|id| board.status(id).as_deref() == Some("done"));
     for id in &already { let _ = writeln!(err, "office-task: {id} is already done"); }
     if targets.is_empty() { return 0; }
@@ -440,10 +468,10 @@ fn done(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write
 /// 삭제 요청 파일을 쓴다. 없는 id가 하나라도 있으면 아무것도 쓰지 않고 1이다.
 /// 지운 업무를 기다리던 후속 업무는 그 선행만 풀리므로 stderr로 알린다.
 fn delete(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
-    let targets = match target_ids(args, "--delete", err) { Ok(ids) => ids, Err(code) => return code };
+    let targets = match target_ids(args, "delete", err) { Ok(ids) => ids, Err(code) => return code };
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let unknown = board.unknown(&targets);
-    if !unknown.is_empty() { return fail(err, &format!("no such task: {} (see office-task --list)", unknown.join(", "))); }
+    if !unknown.is_empty() { return fail(err, &format!("no such task: {} (see office-task list)", unknown.join(", "))); }
     if let Err(code) = write_request(&board, &format!("---\ndelete: {}\n---\n", targets.join(", ")), now, err) { return code; }
     for id in &targets {
         let waiting: Vec<String> = board.dependents(id).into_iter().filter(|d| !targets.contains(d)).collect();
@@ -455,8 +483,8 @@ fn delete(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Wri
 
 /// 수정 요청 파일을 쓴다. 준 필드만 바꾼다. 대상이 없으면 1, 인자 오류는 2다.
 fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
-    let Some((id, args)) = args.split_first() else { return usage_error(err, "--edit requires a task id") };
-    if !valid_task_id(id) { return usage_error(err, &format!("invalid task id for --edit: {id:?}")); }
+    let Some((id, args)) = args.split_first() else { return usage_error(err, "edit requires a task id") };
+    if !valid_task_id(id) { return usage_error(err, &format!("invalid task id for edit: {id:?}")); }
     let mut title: Option<String> = None;
     let mut body: Option<String> = None;
     let mut assignee: Option<Option<String>> = None;
@@ -500,7 +528,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
             "--no-schedule" => { schedule = Some("none".into()); Ok(()) }
             "--add-after" => push_ids(&mut add, iter.next(), "--add-after", err),
             "--remove-after" => push_ids(&mut remove, iter.next(), "--remove-after", err),
-            other => Err(usage_error(err, &format!("unknown argument for --edit: {other:?}"))),
+            other => Err(usage_error(err, &format!("unknown argument for edit: {other:?}"))),
         };
         if let Err(code) = result { return code; }
     }
@@ -511,13 +539,13 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
         return usage_error(err, "--after/--no-after replace all prerequisites; do not combine them with --add-after/--remove-after");
     }
     if title.is_none() && body.is_none() && assignee.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty() {
-        return usage_error(err, "--edit needs at least one change");
+        return usage_error(err, "edit needs at least one change");
     }
     if let Some(c) = title.as_deref().and_then(forbidden_control).or_else(|| body.as_deref().and_then(forbidden_control)) {
         return fail(err, &format!("title or body contains control character U+{:04X}; only tab and newline are allowed", c as u32));
     }
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
-    if !board.unknown(std::slice::from_ref(id)).is_empty() { return fail(err, &format!("no such task: {id} (see office-task --list)")); }
+    if !board.unknown(std::slice::from_ref(id)).is_empty() { return fail(err, &format!("no such task: {id} (see office-task list)")); }
     if let Some(item) = board.item(id) {
         let field = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
         let next_title = title.clone().unwrap_or_else(|| field("title"));
@@ -559,7 +587,7 @@ fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn 
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let Some(item) = board.item(id) else {
         if board.pending.iter().any(|p| p == id) { return fail(err, &format!("{id} is in the inbox and not on the board yet; try again in a few seconds")); }
-        return fail(err, &format!("no such task: {id} (see office-task --list)"));
+        return fail(err, &format!("no such task: {id} (see office-task list)"));
     };
     if json {
         let mut value = item.clone();
@@ -766,19 +794,42 @@ mod tests {
     }
 
     #[test]
+    fn only_add_creates_and_a_mistyped_command_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = env(dir.path(), Some("a"));
+        // 예전엔 제목으로 읽혀 `show` 업무가 생겼다.
+        for args in [vec!["show"], vec!["shwo", "t-1"], vec!["My task"], vec!["--to", "a", "x"], vec!["--plan", "x"], vec!["--add", "x"], vec!["--", "x"]] {
+            let (code, out, err) = call(&args, &env, "");
+            assert!(code == 2 && out.is_empty() && err.contains("office-task add"), "{args:?}: {err}");
+        }
+        assert_eq!(call(&["show"], &env, "").0, 2);
+        assert!(written(dir.path()).is_empty());
+        // 예전 대시 형태는 같은 명령으로 받는다. 만들기만 `add`가 필요하다.
+        assert!(call(&["--list"], &env, "").1.contains("(no tasks)"));
+        assert_eq!(call(&["--show", "t-nope0000"], &env, "").0, 1);
+        // `--host`·`--local`은 명령 앞이나 바로 뒤에, 명령마다 --help가 된다.
+        assert_eq!(call(&["add", "--local", "x"], &env, "").0, 0);
+        for args in [vec!["help"], vec!["-h"], vec!["show", "--help"], vec!["add", "--help"]] {
+            let (code, out, _) = call(&args, &env, "");
+            assert!(code == 0 && out.starts_with("usage: office-task"), "{args:?}");
+        }
+        assert_eq!(written(dir.path()).len(), 1);
+    }
+
+    #[test]
     fn report_overwrites_one_file_per_task_outside_the_request_queue() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("a"));
-        assert_eq!(call(&["--report", "t-1", "-"], &env, "status: done\r\nchanged: x\n\n"), (0, String::new(), String::new()));
-        assert_eq!(call(&["--report", "t-1", "status: blocked"], &env, "").0, 0);
+        assert_eq!(call(&["report", "t-1", "-"], &env, "status: done\r\nchanged: x\n\n"), (0, String::new(), String::new()));
+        assert_eq!(call(&["report", "t-1", "status: blocked"], &env, "").0, 0);
         let report = crate::auto_run::reports_dir(dir.path()).join("t-1.md");
         assert_eq!(std::fs::read_to_string(&report).unwrap(), "status: blocked\n");
         // 수신함 scan은 하위 폴더를 건너뛰므로 보고가 요청으로 읽히지 않는다.
         assert!(scan(dir.path(), std::time::SystemTime::now()).unwrap().is_empty());
-        assert_eq!(call(&["--report", "t-1"], &env, "  \n").0, 1);
-        assert_eq!(call(&["--report", "../x", "hi"], &env, "").0, 2);
-        assert_eq!(call(&["--report"], &env, "").0, 2);
-        assert_eq!(call(&["--report", "t-1", "bad\u{7}"], &env, "").0, 1);
+        assert_eq!(call(&["report", "t-1"], &env, "  \n").0, 1);
+        assert_eq!(call(&["report", "../x", "hi"], &env, "").0, 2);
+        assert_eq!(call(&["report"], &env, "").0, 2);
+        assert_eq!(call(&["report", "t-1", "bad\u{7}"], &env, "").0, 1);
     }
 
     #[test]
@@ -787,7 +838,7 @@ mod tests {
         let app = dir.path();
         let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()) };
         // 호스트 보드를 받기 전에는 --host가 실패하고 아무것도 쓰지 않는다.
-        let (code, _, err) = call(&["--host", "Up"], &env, "");
+        let (code, _, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!(code, 1);
         assert!(err.contains("host board"), "{err}");
         crate::link::work::ClientWork::new(app.into()).write_board(&serde_json::json!({
@@ -798,27 +849,27 @@ mod tests {
         let host_inbox = crate::link::work::host_board_inbox(app);
         let local_inbox = app.join("work-inbox");
         // --host: 호스트 보드 수신함에, 담당 기본값은 이 캐릭터의 원격 id.
-        let (code, out, err) = call(&["--host", "Up"], &env, "");
+        let (code, out, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!((code, err.as_str()), (0, ""));
         let (_, parsed) = written(&host_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
         assert_eq!(parsed.assignee.as_deref(), Some("d-7:a1"));
         assert!(!local_inbox.exists());
         // 호스트 보드 사본으로 목록·대상 확인을 한다.
-        assert!(call(&["--host", "--list"], &env, "").1.contains("On host"));
-        assert_eq!(call(&["--host", "--done", "t-host"], &env, "").0, 0);
-        assert_eq!(call(&["--done", "t-host"], &env, "").0, 1, "이 머신 보드에는 없다");
+        assert!(call(&["--host", "list"], &env, "").1.contains("On host"));
+        assert_eq!(call(&["--host", "done", "t-host"], &env, "").0, 0);
+        assert_eq!(call(&["done", "t-host"], &env, "").0, 1, "이 머신 보드에는 없다");
         // 받은 업무 세션이면 기본이 호스트 보드다. --local이면 이 머신 보드.
         crate::link::work::ClientWork::new(app.into()).remember_session("s-recv", "t-host");
-        assert_eq!(call(&["--report", "t-host", "status: done"], &env, "").0, 0);
+        assert_eq!(call(&["report", "t-host", "status: done"], &env, "").0, 0);
         assert!(crate::auto_run::reports_dir(&host_inbox).join("t-host.md").exists());
         assert!(!crate::auto_run::reports_dir(&local_inbox).join("t-host.md").exists());
-        let (code, out, _) = call(&["--local", "Here"], &env, "");
+        let (code, out, _) = call(&["--local", "add", "Here"], &env, "");
         assert_eq!(code, 0);
         let (_, parsed) = written(&local_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
         assert_eq!(parsed.assignee.as_deref(), Some("a1"));
         // 다른 세션은 이 머신 보드.
         let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None } };
-        assert_eq!(call(&["--report", "t-x", "status: done"], &other, "").0, 0);
+        assert_eq!(call(&["report", "t-x", "status: done"], &other, "").0, 0);
         assert!(crate::auto_run::reports_dir(&local_inbox).join("t-x.md").exists());
     }
 
@@ -826,9 +877,9 @@ mod tests {
     fn assigns_to_flag_unassigned_or_session_agent() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("agent-1"));
-        assert_eq!(call(&["Mine"], &env, "").0, 0);
-        assert_eq!(call(&["--to", " 하나 ", "Theirs"], &env, "").0, 0);
-        assert_eq!(call(&["--unassigned", "Nobody"], &env, "").0, 0);
+        assert_eq!(call(&["add", "Mine"], &env, "").0, 0);
+        assert_eq!(call(&["add", "--to", " 하나 ", "Theirs"], &env, "").0, 0);
+        assert_eq!(call(&["add", "--unassigned", "Nobody"], &env, "").0, 0);
         let mut got: Vec<_> = written(dir.path()).into_iter().map(|(_, p)| (p.title, p.assignee)).collect();
         got.sort();
         assert_eq!(got, vec![("Mine".into(), Some("agent-1".into())), ("Nobody".into(), None), ("Theirs".into(), Some("하나".into()))]);
@@ -837,7 +888,7 @@ mod tests {
     #[test]
     fn missing_agent_id_warns_and_writes_unassigned() {
         let dir = tempfile::tempdir().unwrap();
-        let (code, out, err) = call(&["Task"], &env(dir.path(), None), "");
+        let (code, out, err) = call(&["add", "Task"], &env(dir.path(), None), "");
         assert_eq!(code, 0);
         assert!(err.contains("AGENT_OFFICE_AGENT_ID"));
         let (name, parsed) = written(dir.path()).remove(0);
@@ -850,9 +901,9 @@ mod tests {
     fn inbox_falls_back_to_app_data_and_fails_without_either() {
         let dir = tempfile::tempdir().unwrap();
         let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None };
-        assert_eq!(call(&["Task"], &env, "").0, 0);
+        assert_eq!(call(&["add", "Task"], &env, "").0, 0);
         assert_eq!(written(&dir.path().join("work-inbox")).len(), 1);
-        let (code, _, err) = call(&["Task"], &TaskEnv::default(), "");
+        let (code, _, err) = call(&["add", "Task"], &TaskEnv::default(), "");
         assert_eq!(code, 1);
         assert!(err.contains("AGENT_OFFICE_WORK_INBOX"));
     }
@@ -861,8 +912,8 @@ mod tests {
     fn reads_body_from_stdin_and_round_trips_through_scan() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("a"));
-        assert_eq!(call(&["Title\nwith break", "-"], &env, "\r\n---\n  indented\r\n\n").0, 0);
-        assert_eq!(call(&["", "Body only"], &env, "").0, 0);
+        assert_eq!(call(&["add", "Title\nwith break", "-"], &env, "\r\n---\n  indented\r\n\n").0, 0);
+        assert_eq!(call(&["add", "", "Body only"], &env, "").0, 0);
         let entries = scan(dir.path(), std::time::SystemTime::now()).unwrap();
         let mut got: Vec<_> = entries.iter().map(|e| (e.title.as_str(), e.body.as_str())).collect();
         got.sort();
@@ -875,15 +926,15 @@ mod tests {
     fn rejects_empty_oversized_and_bad_arguments_without_writing() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("a"));
-        assert_eq!(call(&[" ", "\n"], &env, "").0, 1);
-        assert_eq!(call(&["Big", "-"], &env, &"a".repeat(MAX_BYTES)).0, 1);
-        let (code, _, err) = call(&["Esc\u{1b}[8m"], &env, "");
+        assert_eq!(call(&["add", " ", "\n"], &env, "").0, 1);
+        assert_eq!(call(&["add", "Big", "-"], &env, &"a".repeat(MAX_BYTES)).0, 1);
+        let (code, _, err) = call(&["add", "Esc\u{1b}[8m"], &env, "");
         assert!(code == 1 && err.contains("U+001B"), "{err}");
-        assert_eq!(call(&["Body", "-"], &env, "line\rover").0, 1);
-        assert_eq!(call(&["--to", "a\nb", "Task"], &env, "").0, 2);
-        assert_eq!(call(&["--to"], &env, "").0, 2);
+        assert_eq!(call(&["add", "Body", "-"], &env, "line\rover").0, 1);
+        assert_eq!(call(&["add", "--to", "a\nb", "Task"], &env, "").0, 2);
+        assert_eq!(call(&["add", "--to"], &env, "").0, 2);
         assert_eq!(call(&[], &env, "").0, 2);
-        assert_eq!(call(&["a", "b", "c"], &env, "").0, 2);
+        assert_eq!(call(&["add", "a", "b", "c"], &env, "").0, 2);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
         assert_eq!(call(&["--help"], &env, "").0, 0);
     }
@@ -892,7 +943,7 @@ mod tests {
     fn flags_after_title_are_text_and_double_dash_ends_flags() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("a"));
-        assert_eq!(call(&["--", "--to", "--unassigned"], &env, "").0, 0);
+        assert_eq!(call(&["add", "--", "--to", "--unassigned"], &env, "").0, 0);
         let (_, parsed) = written(dir.path()).remove(0);
         assert_eq!((parsed.title.as_str(), parsed.body.as_str(), parsed.assignee.as_deref()), ("--to", "--unassigned", Some("a")));
     }
@@ -901,19 +952,19 @@ mod tests {
     fn after_links_prerequisites_by_the_printed_id() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("a"));
-        let (code, first, _) = call(&["Step 1"], &env, "");
+        let (code, first, _) = call(&["add", "Step 1"], &env, "");
         assert_eq!(code, 0);
         let first = first.trim().to_string();
         assert!(first.starts_with("t-") && valid_task_id(&first));
-        let (code, second, _) = call(&["--after", &first, "--after", &format!("w-x,{first}"), "Step 2"], &env, "");
+        let (code, second, _) = call(&["add", "--after", &first, "--after", &format!("w-x,{first}"), "Step 2"], &env, "");
         assert_eq!(code, 0);
         let entries = scan(dir.path(), std::time::SystemTime::now()).unwrap();
         let step2 = entries.iter().find(|e| e.title == "Step 2").unwrap();
         assert_eq!(step2.id.as_deref(), Some(second.trim()));
         assert_eq!(step2.after, vec![first.clone(), "w-x".to_string()]);
         assert_eq!(entries.iter().find(|e| e.title == "Step 1").unwrap().id.as_deref(), Some(first.as_str()));
-        assert_eq!(call(&["--after", "bad id!", "Step 3"], &env, "").0, 2);
-        assert_eq!(call(&["--after"], &env, "").0, 2);
+        assert_eq!(call(&["add", "--after", "bad id!", "Step 3"], &env, "").0, 2);
+        assert_eq!(call(&["add", "--after"], &env, "").0, 2);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
@@ -921,18 +972,18 @@ mod tests {
     fn plan_marks_a_root_that_waits_on_steps() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("a"));
-        let (code, err_out, err) = call(&["--plan", "Goal"], &env, "");
+        let (code, err_out, err) = call(&["add", "--plan", "Goal"], &env, "");
         assert!(code == 2 && err_out.is_empty() && err.contains("--plan needs --after"), "{err}");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-        let (_, step, _) = call(&["Step"], &env, "");
-        let (code, root, _) = call(&["--after", step.trim(), "--plan", "Goal", "memo"], &env, "");
+        let (_, step, _) = call(&["add", "Step"], &env, "");
+        let (code, root, _) = call(&["add", "--after", step.trim(), "--plan", "Goal", "memo"], &env, "");
         assert_eq!(code, 0);
         let entries = scan(dir.path(), std::time::SystemTime::now()).unwrap();
         let goal = entries.iter().find(|e| e.id.as_deref() == Some(root.trim())).unwrap();
         assert!(goal.plan && goal.after == vec![step.trim().to_string()]);
         assert!(!entries.iter().find(|e| e.title == "Step").unwrap().plan);
         // 제목 뒤의 --plan은 본문 글자다.
-        assert_eq!(call(&["Title", "--plan"], &env, "").0, 0);
+        assert_eq!(call(&["add", "Title", "--plan"], &env, "").0, 0);
         let entries = scan(dir.path(), std::time::SystemTime::now()).unwrap();
         assert!(!entries.iter().find(|e| e.title == "Title").unwrap().plan);
     }
@@ -948,18 +999,18 @@ mod tests {
             {"id":"w3","title":"Ship","body":"","status":"review","order":0,"dependsOn":["w0"],"plan":true}
         ]"#).unwrap();
         let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None };
-        assert_eq!(call(&["Pending"], &env, "").0, 0);
-        let (code, out, _) = call(&["--list"], &env, "");
+        assert_eq!(call(&["add", "Pending"], &env, "").0, 0);
+        let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
         assert_eq!(out, "w3  [review]  @unassigned  Ship  (plan root)  after: w0\nw1  [todo]  @하나  Design\nw2  [todo]  @unassigned  Build the thing  after: w1 (blocked)\n(1 inbox request(s) are not applied to the board yet)\n");
-        assert!(call(&["--list", "--all"], &env, "").1.contains("w0  [done]"));
-        assert_eq!(call(&["--list", "x"], &env, "").0, 2);
+        assert!(call(&["list", "--all"], &env, "").1.contains("w0  [done]"));
+        assert_eq!(call(&["list", "x"], &env, "").0, 2);
         let empty = tempfile::tempdir().unwrap();
         std::fs::write(empty.path().join("work-items.json"), r#"[{"id":"w1","title":"a\u001b]52;c;aGk=\u0007b\tc\u009b","body":"","status":"todo","order":0}]"#).unwrap();
         let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None };
-        assert_eq!(call(&["--list"], &env, "").1, "w1  [todo]  @unassigned  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
+        assert_eq!(call(&["list"], &env, "").1, "w1  [todo]  @unassigned  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
         std::fs::remove_file(empty.path().join("work-items.json")).unwrap();
-        assert_eq!(call(&["--list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None }, "").1, "(no tasks)\n");
+        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None }, "").1, "(no tasks)\n");
     }
 
     #[test]
@@ -968,17 +1019,17 @@ mod tests {
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"p1","name":"하나"},{"id":"p2","name":"둘"},{"id":"p3","name":"둘"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[{"id":"w1","title":"A","body":"","status":"todo","order":0}]"#).unwrap();
         let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None };
-        let (_, pending, _) = call(&["Pending"], &env, "");
+        let (_, pending, _) = call(&["add", "Pending"], &env, "");
         // 아는 담당(id·유일한 이름)과 보드·수신함에 있는 선행은 조용하다. 기본 담당은 확인하지 않는다.
-        for args in [vec!["--to", "p2", "x"], vec!["--to", " 하나 ", "x"], vec!["--after", &format!("w1,{}", pending.trim()), "x"], vec!["x"]] {
+        for args in [vec!["add", "--to", "p2", "x"], vec!["add", "--to", " 하나 ", "x"], vec!["add", "--after", &format!("w1,{}", pending.trim()), "x"], vec!["add", "x"]] {
             let (code, _, err) = call(&args, &env, "");
             assert_eq!((code, err.as_str()), (0, ""), "{args:?}");
         }
-        let (code, out, err) = call(&["--to", "없는사람", "x"], &env, "");
+        let (code, out, err) = call(&["add", "--to", "없는사람", "x"], &env, "");
         assert!(code == 0 && out.starts_with("t-") && err.contains("--to \"없는사람\": no character") && err.contains("unassigned"), "{err}");
-        let (code, _, err) = call(&["--to", "둘", "x"], &env, "");
+        let (code, _, err) = call(&["add", "--to", "둘", "x"], &env, "");
         assert!(code == 0 && err.contains("several characters"), "{err}");
-        let (code, _, err) = call(&["--after", "w1", "--after", "t-ghost0000", "x"], &env, "");
+        let (code, _, err) = call(&["add", "--after", "w1", "--after", "t-ghost0000", "x"], &env, "");
         assert!(code == 0 && err.contains("--after t-ghost0000: no such task") && !err.contains("w1"), "{err}");
         assert_eq!(std::fs::read_dir(dir.path().join("work-inbox")).unwrap().count(), 8);
     }
@@ -991,16 +1042,16 @@ mod tests {
             {"id":"w0","title":"Old","body":"","status":"done","order":0}
         ]"#).unwrap();
         let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None };
-        let (code, _, err) = call(&["--done", "w1", "nope"], &env, "");
+        let (code, _, err) = call(&["done", "w1", "nope"], &env, "");
         assert_eq!(code, 1);
         assert!(err.contains("no such task: nope"));
         assert!(!dir.path().join("work-inbox").exists());
-        let (code, out, err) = call(&["--done", "w1,w0"], &env, "");
+        let (code, out, err) = call(&["done", "w1,w0"], &env, "");
         assert_eq!((code, out.as_str()), (0, "w1\n"));
         assert!(err.contains("w0 is already done"));
         // 수신함에만 있는 업무도 완료할 수 있다.
-        let (_, pending, _) = call(&["Fresh"], &env, "");
-        assert_eq!(call(&["--done", pending.trim()], &env, "").0, 0);
+        let (_, pending, _) = call(&["add", "Fresh"], &env, "");
+        assert_eq!(call(&["done", pending.trim()], &env, "").0, 0);
         let entries = scan(&dir.path().join("work-inbox"), std::time::SystemTime::now()).unwrap();
         // 테스트 시각이 고정이라 파일 이름순이 임의값 순서다.
         let mut requests: Vec<_> = entries.iter().filter(|e| !e.done.is_empty()).map(|e| e.done.clone()).collect();
@@ -1008,9 +1059,9 @@ mod tests {
         let mut expected = vec![vec!["w1".to_string()], vec![pending.trim().to_string()]];
         expected.sort();
         assert_eq!(requests, expected);
-        assert_eq!(call(&["--done", "w0"], &env, "").0, 0);
-        assert_eq!(call(&["--done"], &env, "").0, 2);
-        assert_eq!(call(&["--done", "bad id!"], &env, "").0, 2);
+        assert_eq!(call(&["done", "w0"], &env, "").0, 0);
+        assert_eq!(call(&["done"], &env, "").0, 2);
+        assert_eq!(call(&["done", "bad id!"], &env, "").0, 2);
     }
 
     fn board(items: &str) -> (tempfile::TempDir, TaskEnv) {
@@ -1028,32 +1079,32 @@ mod tests {
     fn schedules_start_off_and_show_their_state() {
         let dir = tempfile::tempdir().unwrap();
         let inbox = env(dir.path(), Some("a"));
-        let (code, _, err) = call(&["--every", "mon,wed@9:00", "Weekly check"], &inbox, "");
+        let (code, _, err) = call(&["add", "--every", "mon,wed@9:00", "Weekly check"], &inbox, "");
         assert_eq!(code, 0);
         assert!(err.contains("turned off"), "{err}");
         assert_eq!(written(dir.path())[0].1.schedule.as_deref(), Some("weekly mon,wed 09:00"));
-        assert_eq!(call(&["--at", "2026-11-20 25:00", "Bad"], &inbox, "").0, 2);
-        assert_eq!(call(&["--at", "2026-11-20 09:00", "--every", "30m", "Both"], &inbox, "").0, 2);
-        assert_eq!(call(&["--every", "1m", "Too often"], &inbox, "").0, 2);
+        assert_eq!(call(&["add", "--at", "2026-11-20 25:00", "Bad"], &inbox, "").0, 2);
+        assert_eq!(call(&["add", "--at", "2026-11-20 09:00", "--every", "30m", "Both"], &inbox, "").0, 2);
+        assert_eq!(call(&["add", "--every", "1m", "Too often"], &inbox, "").0, 2);
 
         let (dir, env) = board(r#"[
             {"id":"w1","title":"A","body":"","status":"todo","order":0,"schedule":{"rule":{"kind":"daily","time":"09:00"},"enabled":true,"nextAt":1795000000000}},
             {"id":"w2","title":"B","body":"","status":"todo","order":1,"scheduledFrom":"w1"}
         ]"#);
-        let (code, out, _) = call(&["--list"], &env, "");
+        let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
         assert!(out.contains("w1  [todo]  @unassigned  A  (schedule: daily 09:00 (on, next "), "{out}");
-        let (_, out, _) = call(&["--show", "w2"], &env, "");
+        let (_, out, _) = call(&["show", "w2"], &env, "");
         assert!(out.contains("scheduled run of: w1"), "{out}");
         // 켜진 예약의 실행 내용을 바꾸면 꺼진다고 알린다. 상태만 바꾸면 알리지 않는다.
-        let (code, _, err) = call(&["--edit", "w1", "--title", "New"], &env, "");
+        let (code, _, err) = call(&["edit", "w1", "--title", "New"], &env, "");
         assert_eq!(code, 0);
         assert!(err.contains("will be turned off"), "{err}");
-        assert!(!call(&["--edit", "w1", "--status", "review"], &env, "").2.contains("turned off"));
-        let (code, _, _) = call(&["--edit", "w1", "--no-schedule"], &env, "");
+        assert!(!call(&["edit", "w1", "--status", "review"], &env, "").2.contains("turned off"));
+        let (code, _, _) = call(&["edit", "w1", "--no-schedule"], &env, "");
         assert_eq!(code, 0);
         assert!(requests(dir.path()).iter().any(|p| p.edit.as_ref().and_then(|e| e.schedule.as_deref()) == Some("none")));
-        assert_eq!(call(&["--edit", "w1", "--no-schedule", "--every", "2h"], &env, "").0, 2);
+        assert_eq!(call(&["edit", "w1", "--no-schedule", "--every", "2h"], &env, "").0, 2);
     }
 
     #[test]
@@ -1062,27 +1113,27 @@ mod tests {
             {"id":"w1","title":"A","body":"","status":"todo","order":0},
             {"id":"w2","title":"B","body":"","status":"todo","order":1,"dependsOn":["w1"]}
         ]"#);
-        let (code, _, err) = call(&["--delete", "w1", "nope"], &env, "");
+        let (code, _, err) = call(&["delete", "w1", "nope"], &env, "");
         assert!(code == 1 && err.contains("no such task: nope"), "{err}");
         assert!(!dir.path().join("work-inbox").exists());
-        let (code, out, err) = call(&["--delete", "w1"], &env, "");
+        let (code, out, err) = call(&["delete", "w1"], &env, "");
         assert_eq!((code, out.as_str()), (0, "w1\n"));
         assert!(err.contains("w2 no longer wait(s) on w1"), "{err}");
         // 함께 지우는 후속 업무는 알리지 않는다.
-        let (_, _, err) = call(&["--delete", "w1,w2"], &env, "");
+        let (_, _, err) = call(&["delete", "w1,w2"], &env, "");
         assert_eq!(err, "");
         let deletes: Vec<_> = requests(dir.path()).into_iter().map(|p| p.delete).collect();
         assert!(deletes.contains(&vec!["w1".to_string()]) && deletes.contains(&vec!["w1".to_string(), "w2".to_string()]));
-        assert_eq!(call(&["--delete"], &env, "").0, 2);
+        assert_eq!(call(&["delete"], &env, "").0, 2);
     }
 
     #[test]
     fn run_limit_flags_roundtrip_through_inbox_and_distinguish_inherit_from_omitted() {
         let (dir, env) = board(r#"[{"id":"w","title":"Existing","body":"","status":"todo","order":0}]"#);
-        assert_eq!(call(&["--permission-wait-minutes", "0", "Bad"], &env, "").0, 2);
-        assert_eq!(call(&["--edit", "w", "--max-follow-ups", "100"], &env, "").0, 2);
-        assert_eq!(call(&["--max-follow-ups", "0", "Step"], &env, "").0, 0);
-        assert_eq!(call(&["--edit", "w", "--max-follow-ups", "inherit", "--permission-wait-minutes", "42"], &env, "").0, 0);
+        assert_eq!(call(&["add", "--permission-wait-minutes", "0", "Bad"], &env, "").0, 2);
+        assert_eq!(call(&["edit", "w", "--max-follow-ups", "100"], &env, "").0, 2);
+        assert_eq!(call(&["add", "--max-follow-ups", "0", "Step"], &env, "").0, 0);
+        assert_eq!(call(&["edit", "w", "--max-follow-ups", "inherit", "--permission-wait-minutes", "42"], &env, "").0, 0);
         let entries = scan(&dir.path().join("work-inbox"), std::time::SystemTime::now()).unwrap();
         assert_eq!(entries.len(), 2);
         let added = serde_json::to_value(entries.iter().find(|entry| entry.title == "Step").unwrap()).unwrap();
@@ -1099,7 +1150,7 @@ mod tests {
             {"id":"w0","title":"Z","body":"","status":"todo","order":1},
             {"id":"w3","title":"","body":"only body","status":"todo","order":2}
         ]"#);
-        let (code, out, err) = call(&["--edit", "w1", "--title", " New   title ", "--to", "하나", "--status", "review", "--add-after", "w3", "--remove-after", "w0", "--body", "-"], &env, "# heading\r\n  kept\n");
+        let (code, out, err) = call(&["edit", "w1", "--title", " New   title ", "--to", "하나", "--status", "review", "--add-after", "w3", "--remove-after", "w0", "--body", "-"], &env, "# heading\r\n  kept\n");
         assert_eq!((code, out.as_str(), err.as_str()), (0, "w1\n", ""));
         let edit = requests(dir.path()).remove(0).edit.unwrap();
         assert_eq!(edit, crate::persistence::work_inbox::Edit {
@@ -1107,30 +1158,30 @@ mod tests {
             after: None, add_after: vec!["w3".into()], remove_after: vec!["w0".into()], status: Some("review".into()), plan: None, limits: Default::default(), schedule: None,
         });
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
-        assert_eq!(call(&["--edit", "w1", "--unassigned", "--no-after"], &env, "").0, 0);
+        assert_eq!(call(&["edit", "w1", "--unassigned", "--no-after"], &env, "").0, 0);
         let edit = requests(dir.path()).remove(0).edit.unwrap();
         assert_eq!((edit.assignee.as_deref(), edit.after, edit.title, edit.body), (Some(""), Some(vec![]), None, None));
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
-        assert_eq!(call(&["--edit", "w1", "--plan"], &env, "").0, 0);
+        assert_eq!(call(&["edit", "w1", "--plan"], &env, "").0, 0);
         assert_eq!(requests(dir.path()).remove(0).edit.unwrap().plan, Some(true));
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
-        assert_eq!(call(&["--edit", "w1", "--no-plan"], &env, "").0, 0);
+        assert_eq!(call(&["edit", "w1", "--no-plan"], &env, "").0, 0);
         assert_eq!(requests(dir.path()).remove(0).edit.unwrap().plan, Some(false));
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
         // 잘못된 요청은 아무것도 쓰지 않는다.
         for (args, code) in [
-            (vec!["--edit", "w1"], 2), (vec!["--edit"], 2), (vec!["--edit", "w1", "--status", "later"], 2),
-            (vec!["--edit", "w1", "--after", "w0", "--no-after"], 2), (vec!["--edit", "w1", "--after", "w0", "--add-after", "w3"], 2),
-            (vec!["--edit", "w1", "--after", "w1"], 2), (vec!["--edit", "w1", "--bogus"], 2), (vec!["--edit", "w1", "--to", " "], 2),
-            (vec!["--edit", "w1", "--plan", "--no-plan"], 2),
-            (vec!["--edit", "nope", "--title", "x"], 1), (vec!["--edit", "w3", "--body", ""], 1), (vec!["--edit", "w1", "--title", "a\u{1b}b"], 1),
+            (vec!["edit", "w1"], 2), (vec!["edit"], 2), (vec!["edit", "w1", "--status", "later"], 2),
+            (vec!["edit", "w1", "--after", "w0", "--no-after"], 2), (vec!["edit", "w1", "--after", "w0", "--add-after", "w3"], 2),
+            (vec!["edit", "w1", "--after", "w1"], 2), (vec!["edit", "w1", "--bogus"], 2), (vec!["edit", "w1", "--to", " "], 2),
+            (vec!["edit", "w1", "--plan", "--no-plan"], 2),
+            (vec!["edit", "nope", "--title", "x"], 1), (vec!["edit", "w3", "--body", ""], 1), (vec!["edit", "w1", "--title", "a\u{1b}b"], 1),
         ] {
             assert_eq!(call(&args, &env, "").0, code, "{args:?}");
         }
         assert!(!dir.path().join("work-inbox").exists());
         // 모르는 담당·선행은 알리되 쓴다. 수신함에만 있는 업무도 고칠 수 있다.
-        let (_, pending, _) = call(&["Fresh"], &env, "");
-        let (code, _, err) = call(&["--edit", pending.trim(), "--to", "없는사람", "--add-after", "t-ghost"], &env, "");
+        let (_, pending, _) = call(&["add", "Fresh"], &env, "");
+        let (code, _, err) = call(&["edit", pending.trim(), "--to", "없는사람", "--add-after", "t-ghost"], &env, "");
         assert!(code == 0 && err.contains("no character") && err.contains("t-ghost"), "{err}");
     }
 
@@ -1141,22 +1192,22 @@ mod tests {
             {"id":"w0","title":"Z","body":"","status":"done","order":0},
             {"id":"w2","title":"B","body":"","status":"todo","order":1,"dependsOn":["w1"],"plan":true}
         ]"#);
-        let (code, out, _) = call(&["--show", "w1"], &env, "");
+        let (code, out, _) = call(&["show", "w1"], &env, "");
         assert_eq!(code, 0);
         assert_eq!(out, "id: w1\nstatus: todo\nassignee: 하나 (a1)\ntitle: A\nafter: w0 [done], gone [deleted]\nwaited on by: w2\n\nline 1\n\tline 2\\x1b[8m\n");
-        assert!(call(&["--show", "w2"], &env, "").1.contains("after: w1 [todo]\nplan root: yes"));
-        assert_eq!(call(&["--show", "w0"], &env, "").1, "id: w0\nstatus: done\nassignee: unassigned\ntitle: Z\nwaited on by: w1\n");
-        assert_eq!(call(&["--show", "nope"], &env, "").0, 1);
-        let (_, pending, _) = call(&["Fresh"], &env, "");
-        let (code, _, err) = call(&["--show", pending.trim()], &env, "");
+        assert!(call(&["show", "w2"], &env, "").1.contains("after: w1 [todo]\nplan root: yes"));
+        assert_eq!(call(&["show", "w0"], &env, "").1, "id: w0\nstatus: done\nassignee: unassigned\ntitle: Z\nwaited on by: w1\n");
+        assert_eq!(call(&["show", "nope"], &env, "").0, 1);
+        let (_, pending, _) = call(&["add", "Fresh"], &env, "");
+        let (code, _, err) = call(&["show", pending.trim()], &env, "");
         assert!(code == 1 && err.contains("not on the board yet"), "{err}");
-        assert_eq!(call(&["--show"], &env, "").0, 2);
-        let (code, json, _) = call(&["--show", "--json", "w0"], &env, "");
+        assert_eq!(call(&["show"], &env, "").0, 2);
+        let (code, json, _) = call(&["show", "--json", "w0"], &env, "");
         assert_eq!(code, 0);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!((value["id"].as_str(), value["waitedOnBy"].clone()), (Some("w0"), serde_json::json!(["w1"])));
-        assert_eq!(call(&["--show", "w0", "--json"], &env, "").1, json);
-        assert_eq!(call(&["--show", "w1", "w2"], &env, "").0, 2);
+        assert_eq!(call(&["show", "w0", "--json"], &env, "").1, json);
+        assert_eq!(call(&["show", "w1", "w2"], &env, "").0, 2);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // src-tauri/src/persistence/discussion_inbox.rs
 //
-// 에이전트·CLI가 만든 토의의 수신함. `office-task --discuss`가
+// 에이전트·CLI가 만든 토의의 수신함. `office-task discuss`가
 // `<work-inbox>/discussions/<시각>-<난수>.json`에 요청 하나를 원자적으로 쓰고, 렌더러의 수신함 주기가
 // `scan_discussion_inbox`로 가져간다. 업무 수신함 폴더 아래라 Codex 샌드박스 쓰기 허용을 그대로 쓴다.
 //

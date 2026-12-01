@@ -258,7 +258,7 @@ export interface InboxEntry {
   id?: string;
   /** 선행 업무 id. */
   after?: string[];
-  /** 플랜 루트(`office-task --plan`). */
+  /** 플랜 루트(`office-task add --plan`). */
   plan?: boolean;
   maxFollowUps?: number | null;
   permissionWaitMinutes?: number | null;
