@@ -322,19 +322,20 @@ impl PermissionRelay {
 
     /// 같은 도구 호출이 끝났다(터미널에서 허용했다). 입력이 같은 대기를 푼다.
     pub fn settle_tool(&self, session_id: &str, tool_name: &str, tool_input: &Value) {
-        let key = without_answers(tool_input);
+        let key = settle_key(tool_name, tool_input);
         self.entries.lock().unwrap().retain(|_, e| {
-            !(e.session_id == session_id && e.view.tool_name == tool_name && without_answers(&e.input) == key)
+            !(e.session_id == session_id && e.view.tool_name == tool_name && settle_key(tool_name, &e.input) == key)
         });
     }
 }
 
-fn without_answers(input: &Value) -> Value {
-    let mut v = input.clone();
-    if let Some(map) = v.as_object_mut() {
-        map.remove("answers");
+/// PostToolUse 입력과 대기 항목을 맞춰 볼 열쇠. AskUserQuestion은 답한 뒤 입력에 `answers`와
+/// `annotations`(2.1.333 실측, 메모가 없어도 `{}`) 같은 답 필드가 붙어 오므로 `questions`만 본다.
+fn settle_key(tool_name: &str, input: &Value) -> Value {
+    if tool_name == "AskUserQuestion" {
+        return input.get("questions").cloned().unwrap_or(Value::Null);
     }
-    v
+    input.clone()
 }
 
 /// AskUserQuestion 답 검사: 질문마다 비지 않은 답이 하나씩, 질문에 없는 키는 받지 않는다.
@@ -593,11 +594,17 @@ mod tests {
     fn answered_question_is_settled_by_post_tool_use_even_with_answers_attached() {
         let r = relay();
         let (_id, _rx) = r.open("s", &ask_body()).unwrap();
+        let other = String::from_utf8(ask_body()).unwrap().replace("Color?", "Size?");
+        let (_other, _rx_other) = r.open("s", other.as_bytes()).unwrap();
         let body: Value = serde_json::from_slice(&ask_body()).unwrap();
         let mut input = body["tool_input"].clone();
         input["answers"] = json!({ "Color?": "Red" });
+        // 2.1.333 PostToolUse 실측: 메모가 없어도 `annotations: {}`가 붙는다.
+        input["annotations"] = json!({});
         r.settle_tool("s", "AskUserQuestion", &input);
-        assert!(r.list("s").is_empty());
+        let left = r.list("s");
+        assert_eq!(left.len(), 1, "only the answered question settles");
+        assert_eq!(left[0].tool_input["questions"][0]["question"], "Size?");
     }
 
     fn agy_body(id: &str) -> Value {
