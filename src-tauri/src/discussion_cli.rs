@@ -87,7 +87,8 @@ fn say(args: &[String], env: &DiscussEnv, stdin: &mut dyn Read, err: &mut dyn Wr
 pub const CREATE_USAGE: &str = "usage: office-task discuss --moderator <name|id> --with <name|id>... [--role <name|id>=<role|none>]...
                    [--cli <name|id>=<cli>[:<model>]]... [--rounds N] [--minutes N] [--cost USD]
                    [--no-usage-guard] [--cwd DIR] <topic> [context | -]
-Creates a team discussion in the ready state and prints its id. A person starts it from its card in the app.
+Creates a team discussion in the ready state and prints its id. A person starts it from its card in the app,
+so tell the user to. Its decision memo is saved as $AGENT_OFFICE_APP_DATA/discussions/memos/<id>.md.
 --moderator picks the neutral moderator; --with adds a debater (1 to 4, repeatable).
 --role sets a member's discussion role by role name or id (none = no role); members default to their profile role.
 The moderator needs a moderator role and debaters a non-moderator role.
