@@ -236,6 +236,18 @@ pub(crate) fn agent_cwd(ctl: &ControlContext, agent: &str) -> Option<String> {
     Some(ctl.gate.sink().cwd_of(agent).or(profile_cwd).unwrap_or_else(crate::session::manager::home_dir))
 }
 
+/// 대화 로그를 붙일 곳: 작업 폴더(`agent_cwd`)와 지금 터미널 세션. 세션이 바뀌면 로그 수집기가
+/// 새로 붙어 앞 세션 대화를 지금 것처럼 보이지 않는다(`log::LogCache::read`).
+pub(crate) fn agent_log_target(ctl: &ControlContext, agent: &str) -> Option<super::log::LogTarget> {
+    let cwd = agent_cwd(ctl, agent)?;
+    Some(log_target(cwd, ctl.gate.sink().session_mark(agent)))
+}
+
+pub(crate) fn log_target(cwd: String, mark: Option<(String, Option<u64>)>) -> super::log::LogTarget {
+    let (session, started_ms) = mark.map_or((None, None), |(sid, at)| (Some(sid), at));
+    super::log::LogTarget { cwd, session, started_ms }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

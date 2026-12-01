@@ -75,9 +75,12 @@ pub async fn chat_view_log(
         let ask = serde_json::json!({ "agentId": agent, "after": after, "epoch": epoch, "view": "app" });
         return remote.request(&device, "log", ask).await;
     }
-    let cwd = agent_cwd(&app_state, &agent_id);
+    let target = crate::webdash::snapshot::log_target(
+        agent_cwd(&app_state, &agent_id),
+        app_state.control_ctx.gate.sink().session_mark(&agent_id),
+    );
     let dash = app_state.web_dash.clone();
-    let page: LogPage = tokio::task::spawn_blocking(move || dash.app_logs.read(&agent_id, &cwd, after, epoch))
+    let page: LogPage = tokio::task::spawn_blocking(move || dash.app_logs.read(&agent_id, &target, after, epoch))
         .await
         .map_err(|e| e.to_string())?;
     serde_json::to_value(page).map_err(|e| e.to_string())

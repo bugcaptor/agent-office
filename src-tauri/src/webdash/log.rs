@@ -94,8 +94,26 @@ impl LogPage {
     }
 }
 
+/// 로그를 붙일 곳: 작업 폴더와 지금 터미널 세션.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LogTarget {
+    pub cwd: String,
+    /// 지금 터미널 세션 id. 바뀌면(셸 재시작·새 세션) 들고 있던 로그를 버리고 새로 붙는다.
+    pub session: Option<String>,
+    /// 그 세션 PTY를 띄운 시각(유닉스 ms). 그 전에 끝난 전사는 붙이지 않는다.
+    pub started_ms: Option<u64>,
+}
+
+impl LogTarget {
+    /// 세션을 모르는 대상(작업 폴더만).
+    pub fn cwd(cwd: impl Into<String>) -> Self {
+        Self { cwd: cwd.into(), ..Self::default() }
+    }
+}
+
 struct AgentLog {
     cwd: String,
+    session: Option<String>,
     file_root: Option<PathBuf>,
     tailer: TranscriptTailer,
     targets: Vec<PathBuf>,
@@ -293,13 +311,21 @@ impl LogCache {
     }
 
     /// 한 캐릭터의 로그 쪽. 파일을 읽으므로 블로킹 스레드에서 부른다.
-    pub fn read(&self, agent_id: &str, cwd: &str, after: Option<u64>, epoch: Option<u64>) -> LogPage {
+    ///
+    /// 터미널 세션이 바뀌었으면(셸 재시작, 새 세션) 들고 있던 수집기를 버린다 — 새 수집기는
+    /// 그 세션이 뜬 뒤에 쓰인 전사에만 붙는다. 새 CLI가 아직 아무것도 안 썼으면 붙은 파일이
+    /// 없어(attached=false) 앞 세션 대화를 진행 중처럼 보이지 않는다. 세션이 끝나 없을 때는
+    /// 들고 있던 로그를 그대로 둔다(마지막 대화).
+    pub fn read(&self, agent_id: &str, target: &LogTarget, after: Option<u64>, epoch: Option<u64>) -> LogPage {
+        let cwd = target.cwd.as_str();
         let entry = {
             let mut agents = self.agents.lock().unwrap();
             agents.retain(|_, log| log.lock().map(|l| l.last_access.elapsed() < IDLE_DROP).unwrap_or(false));
-            let stale = agents
-                .get(agent_id)
-                .is_some_and(|log| log.lock().map(|l| l.cwd != cwd).unwrap_or(true));
+            let stale = agents.get(agent_id).is_some_and(|log| {
+                log.lock()
+                    .map(|l| l.cwd != cwd || (target.session.is_some() && l.session != target.session))
+                    .unwrap_or(true)
+            });
             if stale {
                 agents.remove(agent_id);
             }
@@ -308,8 +334,9 @@ impl LogCache {
                 .or_insert_with(|| {
                     Arc::new(Mutex::new(AgentLog {
                         cwd: cwd.to_string(),
+                        session: target.session.clone(),
                         file_root: files::working_root(cwd),
-                        tailer: TranscriptTailer::new(agent_id, cwd, (self.sources)()),
+                        tailer: TranscriptTailer::new(agent_id, cwd, (self.sources)()).with_since(target.started_ms),
                         targets: Vec::new(),
                         items: VecDeque::new(),
                         next_seq: 0,
@@ -377,7 +404,7 @@ mod tests {
             let path = path.clone();
             Arc::new(move || vec![Box::new(ImageSource(path.clone())) as Box<dyn TranscriptSource>])
         }, false);
-        let page = cache.read("x", "/w", None, None);
+        let page = cache.read("x", &LogTarget::cwd("/w"), None, None);
         let images: Vec<&ImageMeta> = page.items.iter().filter_map(|i| i.image.as_ref()).collect();
         // 풀 수 없는 base64는 버리고, 글 항목은 그대로 남는다.
         assert_eq!(images.len(), 1);
@@ -391,7 +418,7 @@ mod tests {
 
         cache.set_show_images(false);
         assert!(cache.image("x", &images[0].id).is_none());
-        let off = cache.read("x", "/w", None, None);
+        let off = cache.read("x", &LogTarget::cwd("/w"), None, None);
         assert_ne!(off.epoch, page.epoch);
         assert!(off.items.iter().all(|i| i.item.kind != ItemKind::Image));
         let _ = std::fs::remove_dir_all(&dir);
@@ -420,7 +447,7 @@ mod tests {
         let cache = LogCache::new(Arc::new(move || {
             vec![Box::new(FileSource(current.clone(), ItemRole::Assistant))]
         }), false);
-        let page = cache.read("a", workspace.to_str().unwrap(), None, None);
+        let page = cache.read("a", &LogTarget::cwd(workspace.to_str().unwrap()), None, None);
         let seq = page.items[0].seq;
         let wire = serde_json::to_value(&page.items[0]).unwrap();
         assert_eq!(wire["files"], serde_json::json!([{ "name": "실행 결과.pdf" }]));
@@ -437,6 +464,52 @@ mod tests {
         assert!(cache.file("a", page.epoch, seq, 0).is_none());
     }
 
+    fn mtime_ms(path: &PathBuf) -> u64 {
+        let t = std::fs::metadata(path).unwrap().modified().unwrap();
+        t.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64
+    }
+
+    /// 셸을 다시 띄우면(세션 id가 바뀌면) 앞 세션 전사가 아직 "가장 새 파일"이어도 붙지 않는다.
+    /// 새 CLI가 쓰기 시작하면 그 파일로 붙고, 세션이 그대로면 수집기·epoch도 그대로다.
+    #[test]
+    fn a_new_terminal_session_drops_the_previous_transcript_until_the_new_one_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("old.jsonl");
+        let new = dir.path().join("new.jsonl");
+        append(&old, "옛 세션 대화");
+        let current = Arc::new(Mutex::new(old.clone()));
+        let cache = LogCache::new({
+            let current = current.clone();
+            Arc::new(move || vec![Box::new(FileSource(current.clone(), ItemRole::User)) as Box<dyn TranscriptSource>])
+        }, false);
+        let target = |sid: &str, started_ms: u64| LogTarget { cwd: "/w".into(), session: Some(sid.into()), started_ms: Some(started_ms) };
+
+        let before = cache.read("x", &target("s1", 0), None, None);
+        assert!(before.attached);
+        assert_eq!(before.items.len(), 1);
+
+        // 새 터미널 세션: 옛 파일은 그 전에 쓰였다 — 붙지 않고 로그가 비워진다.
+        let restart = mtime_ms(&old) + 1;
+        let fresh = cache.read("x", &target("s2", restart), Some(before.last), Some(before.epoch));
+        assert!(!fresh.attached);
+        assert!(fresh.items.is_empty());
+        assert_ne!(fresh.epoch, before.epoch);
+
+        // 새 CLI 세션이 쓰기 시작하면 그 파일에 붙는다.
+        std::thread::sleep(Duration::from_millis(30));
+        append(&new, "새 세션 첫 줄");
+        *current.lock().unwrap() = new.clone();
+        cache.agents.lock().unwrap()["x"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
+        let live = cache.read("x", &target("s2", restart), Some(fresh.last), Some(fresh.epoch));
+        assert!(live.attached);
+        assert_eq!(live.items.iter().map(|i| i.item.text.as_str()).collect::<Vec<_>>(), ["새 세션 첫 줄"]);
+
+        // 세션이 끝나 모르게 되면(None) 들고 있던 로그를 그대로 둔다.
+        let ended = cache.read("x", &LogTarget::cwd("/w"), Some(live.last), Some(live.epoch));
+        assert_eq!(ended.epoch, live.epoch);
+        assert!(ended.attached);
+    }
+
     #[test]
     fn backfills_then_streams_new_items_and_resets_on_file_switch() {
         let dir = std::env::temp_dir().join(format!("webdash-log-{}", uuid::Uuid::new_v4()));
@@ -451,28 +524,28 @@ mod tests {
             Arc::new(move || vec![Box::new(FileSource(current.clone(), ItemRole::User)) as Box<dyn TranscriptSource>])
         }, false);
 
-        let first = cache.read("x", "/w", None, None);
+        let first = cache.read("x", &LogTarget::cwd("/w"), None, None);
         assert!(first.attached);
         assert_eq!(first.items.iter().map(|i| i.item.text.as_str()).collect::<Vec<_>>(), ["one", "two"]);
 
         append(&a, "three");
         // 최소 간격 안에서는 다시 읽지 않는다.
         cache.agents.lock().unwrap()["x"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
-        let next = cache.read("x", "/w", Some(first.last), Some(first.epoch));
+        let next = cache.read("x", &LogTarget::cwd("/w"), Some(first.last), Some(first.epoch));
         assert_eq!(next.epoch, first.epoch);
         assert_eq!(next.items.iter().map(|i| i.item.text.as_str()).collect::<Vec<_>>(), ["three"]);
 
         append(&b, "fresh");
         *current.lock().unwrap() = b.clone();
         cache.agents.lock().unwrap()["x"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
-        let switched = cache.read("x", "/w", Some(next.last), Some(next.epoch));
+        let switched = cache.read("x", &LogTarget::cwd("/w"), Some(next.last), Some(next.epoch));
         assert_ne!(switched.epoch, first.epoch);
         assert_eq!(switched.items.iter().map(|i| i.item.text.as_str()).collect::<Vec<_>>(), ["fresh"]);
 
         // 미리보기는 최근 항목만 받는다. 순번(`last`)은 그대로라 이어 받기가 된다.
         append(&b, "later");
         cache.agents.lock().unwrap()["x"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
-        let tail = cache.read("x", "/w", None, None).keep_last(1);
+        let tail = cache.read("x", &LogTarget::cwd("/w"), None, None).keep_last(1);
         assert_eq!(tail.items.iter().map(|i| i.item.text.as_str()).collect::<Vec<_>>(), ["later"]);
         assert_eq!(tail.last, switched.last + 1);
         let _ = std::fs::remove_dir_all(&dir);

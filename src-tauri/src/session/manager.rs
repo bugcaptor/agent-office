@@ -45,6 +45,9 @@ pub(super) struct Session {
     /// 시작 작업 디렉터리(세션 수명 동안 불변 -- `cd`는 추적하지 않는다).
     /// 핸드오프 시 Handoff 메시지의 진단/List용 메타데이터로 실어 보낸다.
     pub(super) cwd: String,
+    /// 이 앱이 PTY를 띄운 시각(유닉스 ms). 대화 보기가 그 전에 끝난 전사를 이 세션 것으로
+    /// 붙이지 않는 기준이다. 입양한 세션은 셸이 언제 떴는지 몰라 None.
+    started_ms: Option<u64>,
     /// 자동화 CLI 전환이 실제로 제출할 셸 프로그램. 직접 관리하는 PTY를 만들 때만
     /// 기록한다. 외부 attach·입양·tmux 호스팅은 반환 receipt를 증명할 수 없으므로
     /// None으로 남겨 자동 반환 확인 capability를 광고하지 않는다.
@@ -943,6 +946,8 @@ impl SessionManager {
             )
             .map(Arc::new)
         });
+        // 입양(initial_output 있음)은 데몬이 넘겨준 이미 돌던 셸이라 시작 시각을 모른다.
+        let started_ms = initial_output.is_none().then(now_ms);
         let session = Arc::new(Session {
             session_id: session_id.clone(),
             agent_id: agent_id.clone(),
@@ -953,6 +958,7 @@ impl SessionManager {
             kill_requested: AtomicBool::new(false),
             log: log.clone(),
             cwd,
+            started_ms,
             shell_path: Mutex::new(None),
             size: Mutex::new(size),
             handed_off: AtomicBool::new(false),
@@ -1287,6 +1293,11 @@ impl SessionManager {
     /// 세션은 None. `expand_tilde`가 이미 적용된 실제 경로다.
     pub fn cwd_of(&self, agent_id: &str) -> Option<String> {
         self.find(agent_id).map(|s| s.cwd.clone())
+    }
+
+    /// 지금 세션의 (sid, PTY를 띄운 시각). 시각은 이 앱이 띄운 세션만 안다.
+    pub fn session_mark(&self, agent_id: &str) -> Option<(SessionId, Option<u64>)> {
+        self.find(agent_id).map(|s| (s.session_id.clone(), s.started_ms))
     }
 
     pub fn pending_notifications(&self, agent_id: &str) -> Vec<NotificationEvent> {

@@ -113,6 +113,21 @@ impl TranscriptSource for ClaudeSource {
         self.find(&session.session_id, &cwd, session.transcript_path.as_deref())
     }
 
+    /// 훅이 터미널 세션 시작 뒤에 이 세션을 알려 왔으면 그 터미널의 세션이다(리줌 직후라
+    /// 전사가 아직 안 쓰였어도 붙는다). 그 전 기록이면 저장소에 남은 앞 세션일 수 있어
+    /// 파일이 그 뒤에 쓰였을 때만 붙는다.
+    fn locate_since(&mut self, agent_id: &str, cwd: &str, since_ms: Option<u64>) -> Option<PathBuf> {
+        let session = self.lookup.latest_session(agent_id)?;
+        let reported_here = match (since_ms, session.reported_ms) {
+            (None, _) => true,
+            (Some(since), Some(at)) => at >= since,
+            (Some(_), None) => false,
+        };
+        let cwd = session.cwd.unwrap_or_else(|| cwd.to_string());
+        let path = self.find(&session.session_id, &cwd, session.transcript_path.as_deref())?;
+        (reported_here || super::written_since(&path, since_ms)).then_some(path)
+    }
+
     fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
         let Ok(v) = serde_json::from_str::<Value>(raw) else {
             return Vec::new();
@@ -331,6 +346,7 @@ impl AgentSessionLookup for crate::persistence::claude_resume_store::ClaudeResum
             session_id: entry.session_id.clone(),
             cwd: entry.cwd.clone(),
             transcript_path: entry.transcript_path.clone(),
+            reported_ms: Some(entry.updated_at),
         })
     }
 }
@@ -363,6 +379,7 @@ mod tests {
             session_id: session_id.to_string(),
             cwd: cwd.map(str::to_string),
             transcript_path: None,
+            reported_ms: None,
         }
     }
 
@@ -615,6 +632,7 @@ mod tests {
                 session_id: "sess-9".to_string(),
                 cwd: Some("/w/proj".to_string()),
                 transcript_path: Some(transcript.to_string_lossy().into_owned()),
+                reported_ms: None,
             })));
             ClaudeSource::new(root, lookup)
         };
@@ -635,6 +653,34 @@ mod tests {
         assert_eq!(gone.locate("a1", "/w/proj"), None);
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 터미널을 다시 띄운 뒤: 저장소에 남은 앞 세션(그 전에 기록되고 그 전에 쓰인 전사)은
+    /// 붙지 않는다. 훅이 새 터미널에서 알려 온 세션은 전사가 그 전에 쓰였어도(리줌) 붙는다.
+    #[test]
+    fn locate_since_skips_a_session_left_over_from_the_previous_terminal() {
+        let dir = tempfile::tempdir().unwrap();
+        let transcript = dir.path().join("sess-1.jsonl");
+        std::fs::write(&transcript, b"{}\n").unwrap();
+        let written = std::fs::metadata(&transcript).unwrap().modified().unwrap();
+        let written_ms = written.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let since = written_ms + 60_000;
+        let source = |reported_ms: Option<u64>| {
+            ClaudeSource::new(
+                None,
+                Arc::new(FixedLookup(Some(AgentSessionSnapshot {
+                    session_id: "sess-1".into(),
+                    cwd: Some("/w".into()),
+                    transcript_path: Some(transcript.to_string_lossy().into_owned()),
+                    reported_ms,
+                }))),
+            )
+        };
+        assert_eq!(source(Some(written_ms)).locate_since("a1", "/w", Some(since)), None);
+        assert_eq!(source(None).locate_since("a1", "/w", Some(since)), None);
+        assert_eq!(source(Some(since + 5)).locate_since("a1", "/w", Some(since)), Some(transcript.clone()));
+        // 기준을 모르면(입양한 세션) 예전처럼 붙는다.
+        assert_eq!(source(Some(written_ms)).locate_since("a1", "/w", None), Some(transcript.clone()));
     }
 
     /// 기준 루트는 CLAUDE_CONFIG_DIR을 존중해야 한다(빈 값은 미설정 취급).

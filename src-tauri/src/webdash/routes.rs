@@ -328,11 +328,11 @@ async fn log(State(ctx): Ctx, Path(agent): Path<String>, Query(q): Query<LogQuer
             Err(e) => fail(e),
         };
     }
-    let Some(cwd) = super::snapshot::agent_cwd(&ctx.ctl, &agent) else {
+    let Some(target) = super::snapshot::agent_log_target(&ctx.ctl, &agent) else {
         return fail("unknown-agent");
     };
     let dash = ctx.dash.clone();
-    match tokio::task::spawn_blocking(move || dash.logs.read(&agent, &cwd, q.after, q.epoch)).await {
+    match tokio::task::spawn_blocking(move || dash.logs.read(&agent, &target, q.after, q.epoch)).await {
         Ok(page) => ok(match q.tail {
             Some(n) => page.keep_last(n),
             None => page,

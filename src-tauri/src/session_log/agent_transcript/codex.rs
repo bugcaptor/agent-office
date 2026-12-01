@@ -163,7 +163,10 @@ impl TranscriptSource for CodexSource {
                 return cached.clone();
             }
         }
-        let found = self.newest_for(cwd, now);
+        // 붙어 있던 rollout이 창(30분)보다 오래 조용해도 더 새 파일이 없으면 놓지 않는다 —
+        // 쉬는 세션이 떨어져 나가지 않게(놓친 대상은 수집기가 뗀다).
+        let kept = self.last_scan.take().filter(|(_, scanned, _)| scanned == cwd).and_then(|(_, _, p)| p);
+        let found = self.newest_for(cwd, now).or_else(|| kept.filter(|p| p.is_file()));
         self.last_scan = Some((now, cwd.to_string(), found.clone()));
         found
     }

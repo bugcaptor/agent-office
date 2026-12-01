@@ -144,14 +144,14 @@ async fn answer(ctl: &Arc<ControlContext>, dash: &Arc<WebDashState>, kind: &str,
     let app = data.get("view").and_then(Value::as_str) == Some("app");
     match kind {
         "log" => {
-            let cwd = crate::webdash::snapshot::agent_cwd(ctl, &agent).ok_or("unknown-agent")?;
+            let target = crate::webdash::snapshot::agent_log_target(ctl, &agent).ok_or("unknown-agent")?;
             let after = data.get("after").and_then(Value::as_u64);
             let epoch = data.get("epoch").and_then(Value::as_u64);
             let tail = data.get("tail").and_then(Value::as_u64).map(|n| n as usize);
             let dash = dash.clone();
             let page = tokio::task::spawn_blocking(move || {
                 let logs = if app { &dash.app_logs } else { &dash.logs };
-                logs.read(&agent, &cwd, after, epoch)
+                logs.read(&agent, &target, after, epoch)
             })
             .await
             .map_err(|e| e.to_string())?;
