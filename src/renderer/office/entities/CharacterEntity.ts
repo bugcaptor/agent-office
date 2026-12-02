@@ -28,6 +28,7 @@
 //
 // 책상 없음(핫데스킹): 월드가 책상을 주지 않으면 `seat`이 null이다. 그런 캐릭터는 탕비실에서 시작하고,
 // 활성이 돼도 탕비실에 남으며(줄·회의실은 평소대로), `setSeat`으로 책상을 받으면 그때 자리로 걸어간다.
+// 탕비실 타일은 예약해 겹쳐 서지 않고, 꽉 차면 그 곁의 다른 바닥으로 흩어진다(pathing.overflowTiles).
 
 import { Container, Rectangle, Sprite } from "pixi.js";
 
@@ -35,7 +36,7 @@ import type { CharacterAssets } from "../gen/characterFactory";
 import type { MinimiAssets } from "../gen/minimiFactory";
 import { BREAK_ROOM_RECT, OfficeMap, QUEUE_SLOTS, TILE_SIZE } from "../map/mapData";
 import type { MeetingSeat } from "../map/mapData";
-import { GridPos, pickBreakTarget, tileCenterPx, tileKey } from "../world/pathing";
+import { GridPos, pickBreakTarget, pickOverflowTarget, tileCenterPx, tileKey } from "../world/pathing";
 import { BehaviorState, stepBehavior } from "./behaviorFsm";
 import { ExclamationOverlay } from "./ExclamationOverlay";
 import {
@@ -447,11 +448,13 @@ export class CharacterEntity {
 
   /**
    * 탕비실 타일을 골라 예약한다(이전 예약은 해제). 도착 전(목적지 선정 시점)부터 예약해, 같은 타일로 동시에
-   * 걸어가는 경합까지 막는다. 책상 없는 캐릭터는 돌아갈 자리가 없으므로, 빈 타일이 없으면 예약 없이 겹쳐 선다
-   * (넘칠 때 흩어지기는 다음 단계 몫). 못 고르면 null.
+   * 걸어가는 경합까지 막는다. 탕비실이 꽉 차면 그 곁의 다른 바닥(`pickOverflowTarget`)으로 흩어진다. 그마저
+   * 없으면 책상 있는 캐릭터는 자리에 남고(다음 틱에 다시 시도), 돌아갈 자리가 없는 책상 없는 캐릭터만 예약 없이
+   * 탕비실에 겹쳐 선다. 못 고르면 null.
    */
   private pickBreakTile(): { x: number; y: number } | null {
     let p = pickBreakTarget(this.map, this.rand, this.breakReservations);
+    if (!p && this.breakReservations) p = pickOverflowTarget(this.map, this.rand, this.breakReservations);
     let reserve = true;
     if (!p && this.seat === null) {
       p = pickBreakTarget(this.map, this.rand);

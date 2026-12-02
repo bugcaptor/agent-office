@@ -741,6 +741,43 @@ describe("boss desk queue orchestration", () => {
     expect(posOf(world, "a")).toEqual(queuePos(0));
   });
 
+  it("줄이 슬롯 수를 넘으면 맨 뒤에 \"+N\" 표지를 띄우고, 줄어들면·휴가·다른 층에서는 숨긴다", () => {
+    const { world, bus } = makeWorld(OFFICE_MAP);
+    const ids = Array.from({ length: QUEUE_SLOTS.length + 2 }, (_, i) => `q${String(i).padStart(2, "0")}`);
+    world.syncAgents(ids.map(profile));
+    for (const id of ids.slice(0, QUEUE_SLOTS.length)) bus.triggerNotificationChanged(id, true);
+    expect(world.queueOverflowText).toBe(""); // 딱 맞으면 표지 없음
+    for (const id of ids.slice(QUEUE_SLOTS.length)) bus.triggerNotificationChanged(id, true);
+    expect(world.queueOverflowText).toBe("+2명");
+    settle(world);
+    // 줄 슬롯은 먼저 온 순서대로 다 찼고, 넘친 둘은 줄 밖에 있다.
+    QUEUE_SLOTS.forEach((_, i) => expect(posOf(world, ids[i])).toEqual(queuePos(i)));
+    bus.triggerNotificationChanged(ids[0], false);
+    expect(world.queueOverflowText).toBe("+1명");
+    world.setHidden(true);
+    expect(world.queueOverflowText).toBe("");
+    world.setHidden(false);
+    expect(world.queueOverflowText).toBe("+1명");
+    bus.triggerVacationModeChanged(true);
+    expect(world.queueOverflowText).toBe("");
+  });
+
+  it("\"+N\" 표지 문구는 언어를 바꾸면 따라 바뀐다", async () => {
+    const { initI18nForTest } = await import("../../../i18n");
+    const { world, bus } = makeWorld(OFFICE_MAP);
+    const ids = Array.from({ length: QUEUE_SLOTS.length + 1 }, (_, i) => `q${String(i).padStart(2, "0")}`);
+    world.syncAgents(ids.map(profile));
+    for (const id of ids) bus.triggerNotificationChanged(id, true);
+    expect(world.queueOverflowText).toBe("+1명");
+    try {
+      await initI18nForTest("ja");
+      expect(world.queueOverflowText).toBe("+1人");
+    } finally {
+      await initI18nForTest();
+      world.destroy();
+    }
+  });
+
   it("책상이 없는 에이전트도 대기 중이면 도착 순서대로 줄을 선다", () => {
     const { world, bus } = makeWorld(OFFICE_MAP);
     // 책상 8개를 전부 수동 지정으로 채워 extra는 자리를 못 받게 한다.

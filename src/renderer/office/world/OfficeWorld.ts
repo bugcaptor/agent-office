@@ -37,11 +37,13 @@ import { CharacterEntity } from "../entities/CharacterEntity";
 import { MeetingAvatar } from "../entities/MeetingAvatar";
 import type { CharacterDiscussionRole } from "../entities/CharacterEntity";
 import { mulberry32, hashStringToSeed } from "../gen/prng";
+import { QueueOverflowOverlay } from "../entities/QueueOverflowOverlay";
+import { queueMarkerTile, tileCenterPx } from "./pathing";
 
 export interface OfficeWorldOptions {
   bus: OfficeBus;
   characterLayer: Container; // sortable layer entities are parented into (zIndex = worldY)
-  overlayLayer: Container; // reserved for future non-per-entity overlays; unused for now
+  overlayLayer: Container; // 엔티티에 속하지 않는 표시(줄 넘침 "+N" 표지)
   map: OfficeMap;
   /** 책상 배정이 바뀔 때(수상자 트로피처럼 책상 위치를 따르는 것을 다시 맞출 때). */
   onDesksChanged?: () => void;
@@ -136,8 +138,13 @@ export class OfficeWorld {
   private hidden = false;
   // 캐릭터별 불투명도(끊긴 머신의 캐릭터를 흐리게). 엔티티를 다시 만들어도 남는다.
   private alphas = new Map<string, number>();
+  // 줄이 슬롯 수를 넘을 때 맨 뒤에 띄우는 "+N" 표지(맵의 줄 끝 칸에 놓는다).
+  private queueMore = new QueueOverflowOverlay();
 
   constructor(private o: OfficeWorldOptions) {
+    o.overlayLayer.addChild(this.queueMore.root);
+    this.placeQueueMore();
+    this.queueMore.setTextScale(1 / DEFAULT_RENDER_SCALE);
     this.unsub.push(
       o.bus.onNotificationChanged((id, hasPending) => {
         this.entities.get(id)?.setPending(hasPending);
@@ -191,6 +198,22 @@ export class OfficeWorld {
       const i = order.indexOf(id);
       e.setQueueSlot(i === -1 || i >= slots.length ? null : i);
     }
+    this.queueMore.setCount(Math.max(0, order.length - slots.length));
+  }
+
+  /** 줄 넘침 표지 "+N" 문구(테스트·진단용). 줄이 넘치지 않으면 빈 문자열. */
+  get queueOverflowText(): string {
+    return this.queueMore.text;
+  }
+
+  /** "+N" 표지를 맵의 줄 끝 칸(마지막 슬롯 다음)에, 캐릭터 머리 높이로 놓는다. 그 칸이 맵 밖이면 마지막 슬롯 위. */
+  private placeQueueMore(): void {
+    const slots = this.o.map.queueSlots ?? QUEUE_SLOTS;
+    let tile = queueMarkerTile(slots);
+    if (tile && (tile.tx < 0 || tile.ty < 0 || tile.tx >= this.o.map.width || tile.ty >= this.o.map.height)) tile = slots[slots.length - 1];
+    if (!tile) return;
+    const p = tileCenterPx(tile);
+    this.queueMore.root.position.set(p.x, p.y);
   }
 
   /**
@@ -255,6 +278,7 @@ export class OfficeWorld {
     if (this.hidden === hidden) return;
     this.hidden = hidden;
     for (const e of this.entities.values()) e.root.visible = !hidden;
+    this.queueMore.setHidden(hidden);
     this.refreshAvatarVisibility();
   }
 
@@ -399,6 +423,7 @@ export class OfficeWorld {
     this.desks = new Map();
     this.destroyAvatars(); // 의자 좌표가 바뀌었다 — syncAgents 끝에서 새 맵의 회의실로 다시 만든다
     this.o.map = map;
+    this.placeQueueMore();
     this.syncAgents(profiles);
   }
 
@@ -413,6 +438,7 @@ export class OfficeWorld {
    */
   setRenderScale(scale: number): void {
     const s = Math.max(1, Math.round(scale));
+    this.queueMore.setTextScale(1 / s); // 글씨는 월드 배율을 상쇄한다(휴가 팻말과 같은 규칙)
     if (s === this.renderScale) return;
     this.renderScale = s;
     for (const [id, entity] of this.entities) {
@@ -471,6 +497,7 @@ export class OfficeWorld {
     for (const entity of this.entities.values()) entity.destroy();
     this.entities.clear();
     this.destroyAvatars();
+    this.queueMore.destroy();
     this.appearanceKeys.clear();
     this.sessionActive.clear();
     this.subagentCounts.clear();

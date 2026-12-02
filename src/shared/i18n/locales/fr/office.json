@@ -47,6 +47,9 @@
   "sign": {
     "vacation": "EN CONGÉ"
   },
+  "queue": {
+    "more": "+{{count}}"
+  },
   "desk": {
     "ownerHeader": "Occupant du bureau {{index}}",
     "unassign": "Libérer"

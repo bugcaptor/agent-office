@@ -30,7 +30,7 @@ import { Rectangle, type Sprite } from "pixi.js";
 import { CharacterEntity, SEAT_SINK_PX } from "../CharacterEntity";
 import { makeTestCharacterAssets } from "./helpers";
 import { OFFICE_MAP, QUEUE_SLOTS, Tile, TILE_SIZE, type OfficeMap } from "../../map/mapData";
-import { tileCenterPx } from "../../world/pathing";
+import { overflowTiles, tileCenterPx } from "../../world/pathing";
 
 /** 5x5 map: Wall border, Floor interior (tx/ty in [1,3]). No break-room tiles reachable. */
 const makeMap = (): OfficeMap => {
@@ -397,7 +397,7 @@ describe("CharacterEntity: break-room tile reservations (no overlap while restin
     expect(reservations.size).toBe(0);
   });
 
-  it("stays seated (and retries later) when every break-room tile is reserved", () => {
+  it("heads to an overflow floor tile next to the break room when every break-room tile is reserved", () => {
     const reservations = new Set<string>();
     for (let ty = 10; ty < 12; ty++) for (let tx = 11; tx < 16; tx++) reservations.add(`${tx},${ty}`);
     const e = new CharacterEntity(
@@ -408,9 +408,31 @@ describe("CharacterEntity: break-room tile reservations (no overlap while restin
       () => 0.4,
       reservations,
     );
+    e.update(2001); // linger 끝 -> 넘침 칸을 골라 예약하고 걸어간다
+    const mine = [...reservations].filter((k) => !/^1[1-5],1[01]$/.test(k));
+    expect(mine).toHaveLength(1);
+    const [tx, ty] = mine[0].split(",").map(Number);
+    expect(overflowTiles(OFFICE_MAP)).toContainEqual({ tx, ty });
+    e.update(20000);
+    expect({ x: e.root.x, y: e.root.y }).toEqual(feetOf({ tx, ty }));
+    expect(e.behaviorState).toBe("breakIdle");
+  });
+
+  it("stays seated (and retries later) when the break room and every overflow tile are reserved", () => {
+    const reservations = new Set<string>();
+    for (let ty = 10; ty < 12; ty++) for (let tx = 11; tx < 16; tx++) reservations.add(`${tx},${ty}`);
+    for (const t of overflowTiles(OFFICE_MAP)) reservations.add(`${t.tx},${t.ty}`);
+    const e = new CharacterEntity(
+      "agent-a",
+      makeTestCharacterAssets(),
+      OFFICE_SEAT,
+      OFFICE_MAP,
+      () => 0.4,
+      reservations,
+    );
     const seatX = e.root.x;
     const seatY = e.root.y;
-    e.update(8000); // wants a break, but the room is full -> stays at its own (unique) seat
+    e.update(8000); // wants a break, but there is nowhere free -> stays at its own (unique) seat
     expect(e.root.x).toBe(seatX);
     expect(e.root.y).toBe(seatY);
   });
@@ -906,12 +928,26 @@ describe("CharacterEntity: 책상 없음(핫데스킹)", () => {
     expect(e.deskless).toBe(true);
   });
 
-  it("탕비실 빈 타일이 없어도 책상 없는 캐릭터는 겹쳐서라도 탕비실에 선다", () => {
+  it("탕비실이 꽉 차면 책상 없는 캐릭터는 곁의 넘침 칸에 서서 시작한다", () => {
     const full = new Set<string>();
     for (let ty = rect.y; ty < rect.y + rect.h; ty++) for (let tx = rect.x; tx < rect.x + rect.w; tx++) full.add(`${tx},${ty}`);
     const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), null, OFFICE_MAP, rand, full);
+    expect(inBreak(e)).toBe(false);
+    const tile = { tx: Math.floor(e.root.x / TILE_SIZE), ty: Math.floor((e.root.y - 1) / TILE_SIZE) };
+    expect(overflowTiles(OFFICE_MAP)).toContainEqual(tile);
+    expect(full.has(`${tile.tx},${tile.ty}`)).toBe(true); // 넘침 칸도 예약한다
+    e.destroy();
+    expect(full.size).toBe(rect.w * rect.h); // 자기 예약만 지운다
+  });
+
+  it("탕비실과 넘침 칸이 모두 차도 책상 없는 캐릭터는 겹쳐서라도 탕비실에 선다", () => {
+    const full = new Set<string>();
+    for (let ty = rect.y; ty < rect.y + rect.h; ty++) for (let tx = rect.x; tx < rect.x + rect.w; tx++) full.add(`${tx},${ty}`);
+    for (const t of overflowTiles(OFFICE_MAP)) full.add(`${t.tx},${t.ty}`);
+    const size = full.size;
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), null, OFFICE_MAP, rand, full);
     expect(inBreak(e)).toBe(true);
     e.destroy();
-    expect(full.size).toBe(rect.w * rect.h); // 남의 예약을 지우지 않는다
+    expect(full.size).toBe(size); // 남의 예약을 지우지 않는다
   });
 });

@@ -51,6 +51,7 @@
 | 진입·부팅·종료 가드 | `main.tsx`, `bootstrap.ts`, `App.tsx`, `quitGuard.ts` |
 | 전역 상태·파생값·백엔드 이벤트 브리지 | `store/appStore.ts`, `store/selectors.ts`, `ipc/sessionBridge.ts` |
 | 오피스 씬(PixiJS)·풍경 10종·캐릭터 생성 | `office/` (`OfficeScene.ts`, 풍경 `office/scenes/`, 생성기 `office/gen/`, 맵 `office/map/`) |
+| 책상 배정(핫데스킹: 지정석·등급·직전 배정·양보)·캐릭터 동선·탕비실 넘침·줄 넘침 표지 | 배정 `office/map/deskAssignment.ts` `assignDesks`, 월드 배선(등급 판정·재배정 시점·줄 슬롯·`+N` 표지) `office/world/OfficeWorld.ts`, 캐릭터 FSM `office/entities/behaviorFsm.ts`·`CharacterEntity.ts`, 탕비실 타일 고르기·넘침 칸 `office/world/pathing.ts` `pickBreakTarget`·`overflowTiles`·`pickOverflowTarget`, 표지 `office/entities/QueueOverflowOverlay.ts`, gui 확인 시나리오 `crowd`·`scripts/gui-steps/crowd.mjs` |
 | 테마 4종·소리·단축키·레이아웃·전원 | `theme/`, `sound/`, `shortcuts/`, `layout/`, `power/`, `ui/` |
 | 터미널 탭·xterm·대화 보기 | `terminal/` (`TerminalHost.tsx`, `TerminalRegistry.ts`, `AgentTabStrip.tsx`), `chatView/` (`ChatView.tsx`, `chatViewModel.ts`, `chatViewStore.ts`, CLI 감싸기 태그 카드·주소 링크 `ChatTagParts.tsx`·`ChatLinkText.tsx`·`chatTags.ts`) |
 | 프로필·외형·책상 지정·출퇴근·라벨 | `profile/`, `portrait/`, `sprite/`, `desk/`, `agent/`, `labels/` |

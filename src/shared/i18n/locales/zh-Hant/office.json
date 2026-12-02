@@ -47,6 +47,9 @@
   "sign": {
     "vacation": "休假中"
   },
+  "queue": {
+    "more": "+{{count}}人"
+  },
   "desk": {
     "ownerHeader": "{{index}} 號桌主人",
     "unassign": "取消指定"

@@ -267,6 +267,41 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       ],
     };
   },
+  /**
+   * 핫데스킹: 캐릭터 12명(책상 8·10석보다 많다). 일곱이 일하고 둘이 답을 기다리고(활성 9), 하나는 셸만 켜 두고
+   * (쉬는 쪽), 하나는 퇴근(0번 지정석 주인 — 씬에서 빠지고 그 자리를 다른 캐릭터가 임시로 쓴다), 하나는 쉰다.
+   * 다른 머신(crowd-pc)에도 같은 구성의 12명이 있다. 스크립트가 세션을 바꿔 자리를 넘겨주는 흐름을 본다.
+   */
+  crowd: (lang) => {
+    const b = base(lang);
+    const names = ["Ada", "Bo", "Cy", "Dee", "Eun", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kai", "Lia"];
+    const agents = names.map((n, i) => {
+      const p = profile(`c${i + 1}`, n, `crowd-${n.toLowerCase()}`, i);
+      if (n === "Jun") return { ...p, shellAssist: true };
+      if (n === "Kai") return { ...p, clockedOut: true, assignedDeskIndex: 0 };
+      return p;
+    });
+    const busy = agents.slice(0, 9).map((a) => a.id); // Ada..Ivo
+    const now = Date.now();
+    const remote = linkRemoteFixture as RemoteOffice;
+    const crowdPc: RemoteOffice["machines"][number] = {
+      deviceId: "d-c0ffee00", name: "crowd-pc", online: true, repos: [],
+      characters: names.map((n, i) => ({
+        id: `d-c0ffee00:r${i + 1}`, agentId: `r${i + 1}`, name: n, role: "",
+        appearance: { archetype: null, seed: `remote-${n.toLowerCase()}`, colors: null },
+        sessionState: i < 9 ? "running" : "exited", needsHuman: i === 7 || i === 8, clockedOut: n === "Kai",
+      })),
+    };
+    return {
+      ...b,
+      state: { ...b.state, agents },
+      remote: { machines: [...remote.machines, crowdPc] },
+      adopted: [...busy, "c10"].map((agentId, i) => ({ agentId, sessionId: `cs${i + 1}`, cols: 100, rows: 30 })),
+      notifications: ["c8", "c9"].map((agentId, i) => ({
+        id: `cn${i}`, sessionId: `cs${8 + i}`, agentId, source: "hook" as const, message: "needs input", dedupKey: `hook:cs${8 + i}`, at: now - 60_000 + i,
+      })),
+    };
+  },
   /** 세션 둘이 돌고 하나는 입력을 기다리는 상태. */
   working: (lang) => ({
     ...base(lang),

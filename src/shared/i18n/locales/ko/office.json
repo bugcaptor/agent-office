@@ -47,6 +47,9 @@
   "sign": {
     "vacation": "휴가중"
   },
+  "queue": {
+    "more": "+{{count}}명"
+  },
   "desk": {
     "ownerHeader": "{{index}}번 책상 주인",
     "unassign": "지정 해제"

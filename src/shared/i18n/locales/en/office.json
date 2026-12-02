@@ -47,6 +47,9 @@
   "sign": {
     "vacation": "ON LEAVE"
   },
+  "queue": {
+    "more": "+{{count}}"
+  },
   "desk": {
     "ownerHeader": "Desk {{index}} owner",
     "unassign": "Unassign"

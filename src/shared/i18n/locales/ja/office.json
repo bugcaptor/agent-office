@@ -47,6 +47,9 @@
   "sign": {
     "vacation": "休暇中"
   },
+  "queue": {
+    "more": "+{{count}}人"
+  },
   "desk": {
     "ownerHeader": "{{index}}番デスクの担当",
     "unassign": "指定解除"
