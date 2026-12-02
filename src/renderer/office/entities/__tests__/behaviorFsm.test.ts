@@ -28,6 +28,7 @@ const ctx = (overrides: Partial<FsmContext> = {}): FsmContext => ({
   sessionActive: false,
   shouldQueue: false,
   shouldMeet: false,
+  hasDesk: true,
   timerMs: 0,
   rand: 0.999, // 기본값: "전이 안 함" 쪽으로 치우친 난수
   ...overrides,
@@ -165,5 +166,42 @@ describe("stepBehavior: 토의 회의실", () => {
 
   it("meeting: 토의가 끝나 의자가 풀리면 탕비실로 돌아간다", () => {
     expect(stepBehavior("meeting", ctx({ shouldMeet: false }), 16)).toEqual({ next: "walking", requestBreakTarget: true });
+  });
+});
+
+describe("stepBehavior: 책상 없음(핫데스킹)", () => {
+  it("앉아 있다가 책상을 잃으면 머뭇거림 없이 탕비실로 간다(활성이어도)", () => {
+    const r = stepBehavior("sitting", ctx({ hasDesk: false, sessionActive: true, timerMs: 0 }), 16);
+    expect(r).toEqual({ next: "walking", requestBreakTarget: true });
+  });
+
+  it("책상을 잃은 토의 참가자는 회의실로 간다", () => {
+    const r = stepBehavior("sitting", ctx({ hasDesk: false, shouldMeet: true }), 16);
+    expect(r).toEqual({ next: "walking", requestMeetingSeat: true });
+  });
+
+  it("책상을 잃어도 줄 설 일이 먼저다", () => {
+    const r = stepBehavior("sitting", ctx({ hasDesk: false, hasPending: true, shouldQueue: true }), 16);
+    expect(r).toEqual({ next: "walking", requestQueueSlot: true });
+  });
+
+  it("탕비실에서 활성이 돼도 책상이 없으면 남는다", () => {
+    const r = stepBehavior("breakIdle", ctx({ hasDesk: false, sessionActive: true, hasPending: true }), 16);
+    expect(r).toEqual({ next: "breakIdle" });
+  });
+
+  it("탕비실에 남은 활성 캐릭터가 책상을 받으면 자리로 간다", () => {
+    const r = stepBehavior("breakIdle", ctx({ hasDesk: true, sessionActive: true }), 16);
+    expect(r).toEqual({ next: "walking", requestReturnToDesk: true });
+  });
+
+  it("책상 없이 줄에서 빠지면 탕비실로 돌아간다", () => {
+    const r = stepBehavior("queueing", ctx({ hasDesk: false, shouldQueue: false }), 16);
+    expect(r).toEqual({ next: "walking", requestBreakTarget: true });
+  });
+
+  it("책상 없는 활성 토의 참가자는 회의실에 남는다", () => {
+    const r = stepBehavior("meeting", ctx({ hasDesk: false, sessionActive: true, shouldMeet: true }), 16);
+    expect(r).toEqual({ next: "meeting" });
   });
 });

@@ -102,8 +102,6 @@ export class OfficeScene {
   /** 확정 수상자 최신값 — 씬 재구축 후 표시 상태를 되살리기 위해 보관(bus는 값이
    * 바뀔 때만 발화하므로 재구축 직후엔 replay가 안 온다 — vacationOn과 동일 이유). */
   private awardee: OfficeAwardee | null = null;
-  /** 트로피 좌석 계산에 쓰는 최신 로스터 — syncAgents가 채운다. */
-  private profiles: readonly AgentProfile[] = [];
   private awardPortraitReq = 0;
   private awardPortraitTexture?: Texture;
   /** 디코드한 초상 원본 — 카메라 정수 스케일 S가 바뀌면 여기서 텍스처를 다시
@@ -149,6 +147,7 @@ export class OfficeScene {
       characterLayer: this.sortableLayer,
       overlayLayer: this.overlayLayer,
       map: this.scene.map,
+      onDesksChanged: () => this.updateTrophy(), // 핫데스킹으로 수상자 책상이 바뀌면 트로피도 옮긴다
     });
     this.remote = new RemoteFloor({
       characterLayer: this.sortableLayer,
@@ -392,7 +391,7 @@ export class OfficeScene {
 
   /**
    * "이 달의 우수사원" 표시객체(책상 트로피 + 벽 폴라로이드)를 만들고 bus를
-   * 구독한다. 좌표/가시성은 최신 awardee + profiles로 결정되므로, 구독 전에
+   * 구독한다. 좌표/가시성은 최신 awardee + 월드의 책상 배정으로 결정되므로, 구독 전에
    * 한 번 `updateAwardDisplays()`로 최신 상태를 먼저 복원한다 — 휴가 팻말과
    * 같은 이유(bus replay는 subscribe 시점에만 오고, 값이 안 바뀌었으면
    * 재구축 후에도 다시 안 온다).
@@ -422,14 +421,14 @@ export class OfficeScene {
     });
   }
 
-  /** 트로피 좌석 + 벽 폴라로이드 표시 여부를 최신 awardee/profiles로 재계산한다. */
+  /** 트로피 좌석 + 벽 폴라로이드 표시 여부를 최신 awardee·책상 배정으로 재계산한다. */
   private updateAwardDisplays(): void {
     this.updateTrophy();
     this.updateAwardFrame();
   }
 
-  /** 수상자 좌석(책상) 위치로 트로피를 옮긴다. 좌석이 없으면(프로필 삭제/책상
-   * 부족) 숨긴다. 책상 쌍의 오른쪽 타일(랩탑이 없는 쪽 — officeTileDraw의
+  /** 수상자 좌석(책상) 위치로 트로피를 옮긴다. 좌석이 없으면(프로필 삭제/퇴근/
+   * 핫데스킹으로 자리를 내줌) 숨긴다. 책상 쌍의 오른쪽 타일(랩탑이 없는 쪽 — officeTileDraw의
    * DeskTop 케이스는 왼쪽 타일에만 랩탑을 그린다) 위에 얹는다. */
   private updateTrophy(): void {
     if (!this.trophyOverlay) return;
@@ -438,7 +437,7 @@ export class OfficeScene {
       this.trophyOverlay.setVisible(false);
       return;
     }
-    const seat = resolveAwardeeSeat(this.map, this.awardee?.agentId ?? null, this.profiles);
+    const seat = resolveAwardeeSeat(this.awardee?.agentId ?? null, (id) => this.world.deskOf(id));
     if (!seat) {
       this.trophyOverlay.setVisible(false);
       return;
@@ -695,7 +694,6 @@ export class OfficeScene {
    */
   syncAgents(profiles: readonly AgentProfile[]): void {
     if (!this.started) return; // init() hasn't finished; nothing to sync into yet
-    this.profiles = profiles; // 트로피 좌석 계산(updateTrophy)이 최신 로스터를 참조
     this.world.syncAgents(profiles);
     this.updateTrophy(); // 로스터/책상 배정이 바뀌면 수상자 좌석도 바뀔 수 있다
   }

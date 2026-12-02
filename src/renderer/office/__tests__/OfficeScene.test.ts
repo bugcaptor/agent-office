@@ -551,7 +551,6 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
   });
 
   it("수상자가 발화되면 좌석 위치에 트로피가, 벽에 액자 콘텐츠가 표시된다", async () => {
-    const { resolveAwardeeSeat } = await import("../awardee");
     const { OFFICE_MAP } = await import("../map/mapData");
     const { tileCenterPx } = await import("../world/pathing");
     const { officeScene, bus } = await makeStartedScene();
@@ -560,7 +559,7 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
     officeScene.syncAgents(profiles);
     bus.triggerAwardeeChanged({ agentId: "a1", name: "하나", month: "2026-07", hasPortrait: false });
 
-    const seat = resolveAwardeeSeat(OFFICE_MAP, "a1", profiles)!;
+    const seat = OFFICE_MAP.desks[0].seat;
     const expected = tileCenterPx({ tx: seat.tx + 1, ty: seat.ty + 1 });
     const internals = officeScene as unknown as Internals;
 
@@ -594,8 +593,34 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
     officeScene.destroy();
   });
 
+  it("수상자가 퇴근하거나 핫데스킹으로 책상을 내주면 트로피를 숨기고, 다시 책상을 받으면 놓는다", async () => {
+    const { officeScene, bus } = await makeStartedScene();
+    const internals = officeScene as unknown as Internals;
+    const base = (id: string) => ({ id, name: id, role: "eng", seed: id });
+    // 책상 8개를 활성 캐릭터 8명이 차지하고, 수상자 a0는 쉬고 있다.
+    const workers = Array.from({ length: 8 }, (_, i) => base(`w${i}`));
+    officeScene.syncAgents([base("a0"), ...workers.slice(0, 7)]);
+    bus.triggerAwardeeChanged({ agentId: "a0", name: "a0", month: "2026-07", hasPortrait: false });
+    expect(internals.trophyOverlay?.root.visible).toBe(true);
+
+    officeScene.syncAgents([base("a0"), ...workers]);
+    for (const w of workers) bus.triggerSessionStateChanged(w.id, "running");
+    expect(internals.trophyOverlay?.root.visible).toBe(false); // 가장 오래 쉰 a0가 자리를 내줬다
+
+    bus.triggerSessionStateChanged("a0", "running");
+    bus.triggerSessionStateChanged("w7", "exited");
+    bus.triggerSessionStateChanged("w6", "exited");
+    // w6·w7 중 누가 비켜도 a0는 활성이라 책상을 되찾는다.
+    officeScene.syncAgents([base("a0"), ...workers.slice(0, 7)]);
+    expect(internals.trophyOverlay?.root.visible).toBe(true);
+
+    officeScene.syncAgents([{ ...base("a0"), clockedOut: true }, ...workers.slice(0, 7)]);
+    expect(internals.trophyOverlay?.root.visible).toBe(false);
+
+    officeScene.destroy();
+  });
+
   it("수상자가 교체되면 트로피 위치가 새 좌석으로 갱신된다", async () => {
-    const { resolveAwardeeSeat } = await import("../awardee");
     const { OFFICE_MAP } = await import("../map/mapData");
     const { tileCenterPx } = await import("../world/pathing");
     const { officeScene, bus } = await makeStartedScene();
@@ -607,12 +632,12 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
 
     bus.triggerAwardeeChanged({ agentId: "a1", name: "하나", month: "2026-07", hasPortrait: false });
     const internals = officeScene as unknown as Internals;
-    const seat1 = resolveAwardeeSeat(OFFICE_MAP, "a1", profiles)!;
+    const seat1 = OFFICE_MAP.desks[0].seat;
     const p1 = tileCenterPx({ tx: seat1.tx + 1, ty: seat1.ty + 1 });
     expect(internals.trophyOverlay?.root.x).toBe(p1.x);
 
     bus.triggerAwardeeChanged({ agentId: "a2", name: "두리", month: "2026-08", hasPortrait: false });
-    const seat2 = resolveAwardeeSeat(OFFICE_MAP, "a2", profiles)!;
+    const seat2 = OFFICE_MAP.desks[1].seat;
     const p2 = tileCenterPx({ tx: seat2.tx + 1, ty: seat2.ty + 1 });
     expect(internals.trophyOverlay?.root.x).toBe(p2.x);
     expect(p2.x).not.toBe(p1.x); // 실제로 다른 책상으로 옮겨졌는지 확인(픽스처가 우연히 같은 좌표를 고르지 않도록)

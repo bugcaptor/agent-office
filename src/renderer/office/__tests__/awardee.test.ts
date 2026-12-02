@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import type { AwardRecord } from "@shared/types";
 import { latestAwardee, awardeeEquals, resolveAwardeeSeat, shouldShowAwardFrame } from "../awardee";
 import { Tile, type OfficeMap, type DeskSlot } from "../map/mapData";
-import type { AgentProfile } from "../types";
 
 function mkRecord(month: string, winnerAgentId: string | null): AwardRecord {
   return {
@@ -97,40 +96,21 @@ function makeMap(deskCount = 2): OfficeMap {
   return { width: 5, height: 5, tiles, desks };
 }
 
-const profile = (id: string, overrides: Partial<AgentProfile> = {}): AgentProfile => ({
-  id,
-  name: id,
-  role: "eng",
-  seed: id,
-  ...overrides,
-});
-
 describe("resolveAwardeeSeat", () => {
+  const map = () => makeMap(2);
+  const deskOf = (desks: Record<string, DeskSlot>) => (id: string) => desks[id] ?? null;
+
   it("agentId가 null이면 null", () => {
-    expect(resolveAwardeeSeat(makeMap(), null, [profile("a1")])).toBeNull();
+    expect(resolveAwardeeSeat(null, deskOf({ a1: map().desks[0] }))).toBeNull();
   });
 
-  it("수상자가 로스터에 없으면(프로필 삭제) null", () => {
-    expect(resolveAwardeeSeat(makeMap(), "gone", [profile("a1")])).toBeNull();
+  it("수상자가 지금 책상이 없으면(프로필 삭제·퇴근·핫데스킹으로 자리를 내줌) null", () => {
+    expect(resolveAwardeeSeat("gone", deskOf({ a1: map().desks[0] }))).toBeNull();
   });
 
-  it("수상자가 좌석을 배정받으면 그 좌석을 돌려준다(수동 지정 없이도 assignDesks의 배정을 그대로 따른다)", () => {
-    const map = makeMap();
-    const seat = resolveAwardeeSeat(map, "a1", [profile("a1")]);
-    expect(map.desks.map((d) => d.seat)).toContainEqual(seat);
-  });
-
-  it("책상이 부족해 수상자가 배정을 못 받으면 null", () => {
-    const map = makeMap(1); // 책상 1개
-    // a1이 정렬상 밀려 책상을 못 받도록 다른 에이전트에 수동 배정을 준다.
-    const profiles = [profile("a1"), profile("a2", { assignedDeskIndex: 0 })];
-    expect(resolveAwardeeSeat(map, "a1", profiles)).toBeNull();
-  });
-
-  it("assignedDeskIndex(수동 지정)를 반영한다", () => {
-    const map = makeMap(2);
-    const profiles = [profile("a1", { assignedDeskIndex: 1 })];
-    expect(resolveAwardeeSeat(map, "a1", profiles)).toEqual(map.desks[1].seat);
+  it("월드의 지금 배정을 그대로 따른다", () => {
+    const m = map();
+    expect(resolveAwardeeSeat("a1", deskOf({ a1: m.desks[1] }))).toEqual(m.desks[1].seat);
   });
 });
 

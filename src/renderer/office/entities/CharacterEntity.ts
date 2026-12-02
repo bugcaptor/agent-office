@@ -25,12 +25,15 @@
 // in it, until the session re-activates (or a notification arrives), at
 // which point it heads straight back to its desk — even pre-empting an
 // in-progress stroll toward the break room.
+//
+// 책상 없음(핫데스킹): 월드가 책상을 주지 않으면 `seat`이 null이다. 그런 캐릭터는 탕비실에서 시작하고,
+// 활성이 돼도 탕비실에 남으며(줄·회의실은 평소대로), `setSeat`으로 책상을 받으면 그때 자리로 걸어간다.
 
 import { Container, Rectangle, Sprite } from "pixi.js";
 
 import type { CharacterAssets } from "../gen/characterFactory";
 import type { MinimiAssets } from "../gen/minimiFactory";
-import { OfficeMap, QUEUE_SLOTS, TILE_SIZE } from "../map/mapData";
+import { BREAK_ROOM_RECT, OfficeMap, QUEUE_SLOTS, TILE_SIZE } from "../map/mapData";
 import type { MeetingSeat } from "../map/mapData";
 import { GridPos, pickBreakTarget, tileCenterPx, tileKey } from "../world/pathing";
 import { BehaviorState, stepBehavior } from "./behaviorFsm";
@@ -111,7 +114,8 @@ export class CharacterEntity {
   constructor(
     readonly agentId: string,
     private assets: CharacterAssets,
-    private seat: GridPos,
+    // null = 책상 없음(핫데스킹으로 자리를 못 받음).
+    private seat: GridPos | null,
     private map: OfficeMap,
     private rand: () => number,
     // 월드가 소유한 탕비실 타일 예약 집합(tileKey). 모든 캐릭터가 공유해
@@ -149,9 +153,14 @@ export class CharacterEntity {
     this.moderatorBadge.root.position.set(MODERATOR_BADGE_POS.x, MODERATOR_BADGE_POS.y);
     this.root.addChild(this.moderatorBadge.root);
 
-    // Seated placement (feet sunk toward the desk so it overlaps the legs).
-    const p = tileCenterPx(seat);
-    this.root.position.set(p.x, p.y + TILE_SIZE / 2 + SEAT_SINK_PX);
+    if (seat) {
+      // Seated placement (feet sunk toward the desk so it overlaps the legs).
+      const p = tileCenterPx(seat);
+      this.root.position.set(p.x, p.y + TILE_SIZE / 2 + SEAT_SINK_PX);
+    } else {
+      // 책상 없음: 탕비실에 서서 시작한다.
+      this.placeInBreakRoom();
+    }
     this.root.zIndex = this.root.y;
 
     // Click hit test: eventMode + explicit hit area (the 16x16 sprite is
@@ -167,6 +176,16 @@ export class CharacterEntity {
     this.sprite.eventMode = "static";
     this.sprite.cursor = "pointer";
     this.sprite.hitArea = new Rectangle(-n / 2, -n, n, n);
+  }
+
+  /** 책상이 없다(핫데스킹으로 자리를 못 받음). */
+  get deskless(): boolean {
+    return this.seat === null;
+  }
+
+  /** 지금 행동 상태(테스트·진단용). */
+  get behaviorState(): BehaviorState {
+    return this.state;
   }
 
   /** 회의실 의자에 앉아 있다(도착함). 월드는 이때 그 의자의 분신을 숨긴다. */
@@ -253,15 +272,19 @@ export class CharacterEntity {
   }
 
   /** 좌석(책상 지정) 변경. 앉아 있거나 자리로 걸어가는 중이면 즉시 새
-   * 좌석으로 걸어간다. 휴식 중이면 그대로 두고, 복귀 시점에 새 좌석을 쓴다. */
-  setSeat(seat: GridPos): void {
-    if (seat.tx === this.seat.tx && seat.ty === this.seat.ty) return;
+   * 좌석으로 걸어간다. 휴식 중이면 그대로 두고, 복귀 시점에 새 좌석을 쓴다.
+   * null = 책상을 잃음: 앉아 있거나 자리로 가던 중이면 탕비실(토의 중이면 회의실)로 비켜 준다.
+   * 책상 없이 쉬던 캐릭터가 책상을 받으면, 활성일 때 FSM이 다음 틱에 자리로 데려간다. */
+  setSeat(seat: GridPos | null): void {
+    if (seat === this.seat || (seat && this.seat && seat.tx === this.seat.tx && seat.ty === this.seat.ty)) return;
     this.seat = seat;
-    if (this.state === "sitting" || (this.state === "walking" && this.targetKind === "seat")) {
-      this.setSeatTarget();
-      this.state = "walking";
-      this.stateTimer = 0;
-    }
+    const atOrToSeat = this.state === "sitting" || (this.state === "walking" && this.targetKind === "seat");
+    if (!atOrToSeat) return;
+    if (seat) this.setSeatTarget();
+    else if (this.meetingSeat) this.setMeetingTarget();
+    else if (!this.setBreakTarget()) return; // 탕비실 타일이 없으면 FSM이 다음 틱에 다시 시도한다
+    this.state = "walking";
+    this.stateTimer = 0;
   }
 
   /** 보스 책상 줄 슬롯 배정/해제(월드가 호출). null = 줄에서 빠짐. */
@@ -274,7 +297,7 @@ export class CharacterEntity {
       this.stateTimer = 0;
     } else if (this.state === "queueing" || (this.state === "walking" && this.targetKind === "queue")) {
       // 이동 중 해제도 즉시 자리로 리타깃 — FSM은 queueing 상태에서만 복귀를 처리한다.
-      this.setSeatTarget();
+      this.goHome();
       this.state = "walking";
       this.stateTimer = 0;
     }
@@ -295,7 +318,7 @@ export class CharacterEntity {
     const toMeeting = this.state === "meeting" || (this.state === "walking" && this.targetKind === "meeting");
     if (seat === null) {
       if (!toMeeting) return;
-      if (!this.setBreakTarget()) this.setSeatTarget();
+      if (!this.setBreakTarget()) this.setSeatTarget(); // 책상도 없으면 setSeatTarget은 아무것도 안 한다
       this.state = "walking";
       this.stateTimer = 0;
       return;
@@ -330,6 +353,7 @@ export class CharacterEntity {
         sessionActive: this.sessionActive,
         shouldQueue: this.queueSlot !== null,
         shouldMeet: this.meetingSeat !== null,
+        hasDesk: this.seat !== null,
         timerMs: this.stateTimer,
         rand: r,
       },
@@ -341,7 +365,7 @@ export class CharacterEntity {
       if (res.requestBreakTarget || res.requestBreakWander) {
         accepted = this.setBreakTarget();
       } else if (res.requestReturnToDesk) {
-        this.setSeatTarget();
+        this.goHome();
       } else if (res.requestQueueSlot) {
         this.setQueueTarget(this.queueSlot!); // shouldQueue=true일 때만 오므로 non-null
       } else if (res.requestMeetingSeat) {
@@ -358,14 +382,14 @@ export class CharacterEntity {
     // Responsiveness: a session activating (or a notification arriving)
     // mid-stroll toward the break room pre-empts the stroll — retarget to
     // the seat (or the queue slot, if one is assigned) immediately rather
-    // than finishing the walk.
+    // than finishing the walk. 책상이 없으면 줄로 갈 때만 리타깃한다(탕비실·회의실에 남는다).
     if (
       this.state === "walking" &&
       (this.targetKind === "break" || this.targetKind === "meeting") &&
       (this.sessionActive || this.hasPending)
     ) {
       if (this.queueSlot !== null) this.setQueueTarget(this.queueSlot);
-      else this.setSeatTarget();
+      else if (this.seat) this.setSeatTarget();
     }
 
     if (this.targetPx) this.moveToward(dt);
@@ -398,7 +422,14 @@ export class CharacterEntity {
     this.minimi?.dispose?.(); // 커스텀 미니미도 같은 이유로 해제
   }
 
+  /** 자리로, 책상이 없으면 탕비실로. */
+  private goHome(): void {
+    if (this.seat) this.setSeatTarget();
+    else this.setBreakTarget();
+  }
+
   private setSeatTarget(): void {
+    if (!this.seat) return;
     this.releaseBreakTile();
     const p = tileCenterPx(this.seat);
     this.targetPx = { x: p.x, y: p.y + TILE_SIZE / 2 + SEAT_SINK_PX };
@@ -407,16 +438,45 @@ export class CharacterEntity {
 
   /** Returns false (and leaves targetPx/targetKind untouched) if no reachable break-room tile was found. */
   private setBreakTarget(): boolean {
-    const p = pickBreakTarget(this.map, this.rand, this.breakReservations);
+    const p = this.pickBreakTile();
     if (!p) return false;
-    // 도착 전(목적지 선정 시점)부터 예약해, 같은 타일로 동시에 걸어가는
-    // 경합까지 막는다. 이전 예약(산책 전 타일)은 이때 해제.
-    this.releaseBreakTile();
-    this.reservedBreakKey = tileKey(Math.floor(p.x / TILE_SIZE), Math.floor(p.y / TILE_SIZE));
-    this.breakReservations?.add(this.reservedBreakKey);
     this.targetPx = { x: p.x, y: p.y + TILE_SIZE / 2 };
     this.targetKind = "break";
     return true;
+  }
+
+  /**
+   * 탕비실 타일을 골라 예약한다(이전 예약은 해제). 도착 전(목적지 선정 시점)부터 예약해, 같은 타일로 동시에
+   * 걸어가는 경합까지 막는다. 책상 없는 캐릭터는 돌아갈 자리가 없으므로, 빈 타일이 없으면 예약 없이 겹쳐 선다
+   * (넘칠 때 흩어지기는 다음 단계 몫). 못 고르면 null.
+   */
+  private pickBreakTile(): { x: number; y: number } | null {
+    let p = pickBreakTarget(this.map, this.rand, this.breakReservations);
+    let reserve = true;
+    if (!p && this.seat === null) {
+      p = pickBreakTarget(this.map, this.rand);
+      reserve = false;
+    }
+    if (!p) return null;
+    this.releaseBreakTile();
+    if (reserve) {
+      this.reservedBreakKey = tileKey(Math.floor(p.x / TILE_SIZE), Math.floor(p.y / TILE_SIZE));
+      this.breakReservations?.add(this.reservedBreakKey);
+    }
+    return p;
+  }
+
+  /** 책상 없이 시작할 때: 탕비실 타일에 바로 세운다(못 고르면 탕비실 사각형 가운데). */
+  private placeInBreakRoom(): void {
+    const p = this.pickBreakTile();
+    if (p) {
+      this.root.position.set(p.x, p.y + TILE_SIZE / 2);
+    } else {
+      const rect = this.map.breakRoom ?? BREAK_ROOM_RECT;
+      const c = tileCenterPx({ tx: rect.x + Math.floor(rect.w / 2), ty: rect.y + Math.floor(rect.h / 2) });
+      this.root.position.set(c.x, c.y + TILE_SIZE / 2);
+    }
+    this.state = "breakIdle";
   }
 
   private setQueueTarget(slot: number): void {

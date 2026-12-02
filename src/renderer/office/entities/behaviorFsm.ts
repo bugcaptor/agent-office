@@ -19,6 +19,10 @@
 // 토의(회의실): 월드가 회의실 의자를 배정하면(`shouldMeet`) 탕비실로 가던 자리에 의자가 들어선다.
 // 본업이 쉬는 동안에만 회의실에 앉고, 본업이 다시 돌면(세션 활성·알림) 자리로, 줄을 서야 하면 줄로,
 // 의자가 풀리면(토의 끝) 탕비실로 간다 — 본업 우선 규칙은 탕비실과 같다.
+//
+// 책상 없음(핫데스킹, `hasDesk` false): 책상이 캐릭터보다 적으면 월드가 일부에게 책상을 주지 않는다.
+// 그런 캐릭터는 활성이 돼도 탕비실(또는 회의실)에 남고, 줄을 다 서면 탕비실로 돌아간다. 앉아 있다가 책상을
+// 잃으면 곧장 일어나 탕비실로 간다. 책상을 다시 받으면 위의 평소 규칙대로 자리로 걸어간다.
 
 export type BehaviorState = "sitting" | "walking" | "breakIdle" | "queueing" | "meeting";
 
@@ -27,6 +31,7 @@ export interface FsmContext {
   sessionActive: boolean; // 세션이 starting/running 인가 (있으면 자리 지킴/즉시 복귀)
   shouldQueue: boolean; // 보스 줄에 서야 하는가 — 월드가 계산(hasPending && !휴가 && 슬롯 배정)
   shouldMeet: boolean; // 회의실 의자를 배정받았는가(진행 중인 토의 참가자 + 이 맵에 회의실이 있음)
+  hasDesk: boolean; // 월드가 책상을 배정했는가(핫데스킹으로 없을 수 있다)
   timerMs: number; // 현재 상태 경과
   rand: number; // [0,1) 이번 틱 난수
 }
@@ -36,7 +41,7 @@ export interface FsmResult {
   // walking 진입 시 목적지 요청 플래그
   requestBreakTarget?: boolean; // sitting -> walking: 탕비실로 이동
   requestBreakWander?: boolean; // breakIdle -> walking: 탕비실 내 다른 타일로 산책
-  requestReturnToDesk?: boolean; // breakIdle -> walking: 자기 자리로 복귀
+  requestReturnToDesk?: boolean; // breakIdle -> walking: 자기 자리로 복귀(책상이 있을 때만 온다)
   requestQueueSlot?: boolean; // walking 진입: 보스 책상 줄 슬롯으로 이동
   requestMeetingSeat?: boolean; // walking 진입: 회의실 의자로 이동
 }
@@ -49,6 +54,10 @@ export function stepBehavior(state: BehaviorState, c: FsmContext, dtMs: number):
   switch (state) {
     case "sitting": {
       if (c.shouldQueue) return { next: "walking", requestQueueSlot: true };
+      // 책상을 잃었다 — 머뭇거리지 않고 비켜 준다.
+      if (!c.hasDesk) {
+        return c.shouldMeet ? { next: "walking", requestMeetingSeat: true } : { next: "walking", requestBreakTarget: true };
+      }
       // 세션이 활성 상태이거나 알림 대기 중이면 자리 고정 — 배회하지 않는다.
       if (c.sessionActive || c.hasPending) return { next: "sitting" };
       if (c.timerMs < SIT_LINGER_MS) return { next: "sitting" };
@@ -60,13 +69,15 @@ export function stepBehavior(state: BehaviorState, c: FsmContext, dtMs: number):
       return { next: "walking" };
     }
     case "queueing": {
-      if (!c.shouldQueue) return { next: "walking", requestReturnToDesk: true };
+      if (!c.shouldQueue) {
+        return c.hasDesk ? { next: "walking", requestReturnToDesk: true } : { next: "walking", requestBreakTarget: true };
+      }
       return { next: "queueing" };
     }
     case "breakIdle": {
       if (c.shouldQueue) return { next: "walking", requestQueueSlot: true };
-      // 세션이 다시 활성화되거나 알림이 오면 즉시 자리로 복귀.
-      if (c.sessionActive || c.hasPending) {
+      // 세션이 다시 활성화되거나 알림이 오면 즉시 자리로 복귀(책상이 없으면 탕비실에 남는다).
+      if (c.hasDesk && (c.sessionActive || c.hasPending)) {
         return { next: "walking", requestReturnToDesk: true };
       }
       if (c.shouldMeet) return { next: "walking", requestMeetingSeat: true };
@@ -77,7 +88,7 @@ export function stepBehavior(state: BehaviorState, c: FsmContext, dtMs: number):
     }
     case "meeting": {
       if (c.shouldQueue) return { next: "walking", requestQueueSlot: true };
-      if (c.sessionActive || c.hasPending) return { next: "walking", requestReturnToDesk: true };
+      if (c.hasDesk && (c.sessionActive || c.hasPending)) return { next: "walking", requestReturnToDesk: true };
       if (!c.shouldMeet) return { next: "walking", requestBreakTarget: true };
       return { next: "meeting" };
     }

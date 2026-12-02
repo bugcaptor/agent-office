@@ -855,3 +855,63 @@ describe("CharacterEntity: 토의 연출", () => {
     expect(speechRootOf(e).visible).toBe(true);
   });
 });
+
+describe("CharacterEntity: 책상 없음(핫데스킹)", () => {
+  const rect = OFFICE_MAP.breakRoom!;
+  const inBreak = (e: CharacterEntity) => {
+    const tx = Math.floor(e.root.x / TILE_SIZE);
+    const ty = Math.floor((e.root.y - 1) / TILE_SIZE);
+    return tx >= rect.x && tx < rect.x + rect.w && ty >= rect.y && ty < rect.y + rect.h;
+  };
+  let seed = 1;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const tick = (e: CharacterEntity, n = 1000) => {
+    for (let i = 0; i < n; i++) e.update(16);
+  };
+
+  it("책상 없이 만들면 탕비실에 서서 시작하고, 활성이 돼도 남는다", () => {
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), null, OFFICE_MAP, rand, new Set());
+    expect(e.deskless).toBe(true);
+    expect(e.behaviorState).toBe("breakIdle");
+    expect(inBreak(e)).toBe(true);
+    e.setSessionActive(true);
+    tick(e);
+    expect(inBreak(e)).toBe(true);
+    expect(e.behaviorState).not.toBe("sitting");
+  });
+
+  it("책상을 받으면 활성일 때 그 자리로 걸어가 앉는다", () => {
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), null, OFFICE_MAP, rand, new Set());
+    e.setSessionActive(true);
+    e.setSeat(OFFICE_SEAT);
+    tick(e);
+    const p = tileCenterPx(OFFICE_SEAT);
+    expect(e.behaviorState).toBe("sitting");
+    expect(e.root.x).toBe(p.x);
+    expect(e.root.y).toBe(p.y + TILE_SIZE / 2 + SEAT_SINK_PX);
+  });
+
+  it("앉아 있다가 책상을 잃으면 활성이어도 곧장 탕비실로 비켜 준다", () => {
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), OFFICE_SEAT, OFFICE_MAP, rand, new Set());
+    e.setSessionActive(true);
+    tick(e, 10);
+    expect(e.behaviorState).toBe("sitting");
+    e.setSeat(null);
+    expect(e.behaviorState).toBe("walking");
+    tick(e);
+    expect(inBreak(e)).toBe(true);
+    expect(e.deskless).toBe(true);
+  });
+
+  it("탕비실 빈 타일이 없어도 책상 없는 캐릭터는 겹쳐서라도 탕비실에 선다", () => {
+    const full = new Set<string>();
+    for (let ty = rect.y; ty < rect.y + rect.h; ty++) for (let tx = rect.x; tx < rect.x + rect.w; tx++) full.add(`${tx},${ty}`);
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), null, OFFICE_MAP, rand, full);
+    expect(inBreak(e)).toBe(true);
+    e.destroy();
+    expect(full.size).toBe(rect.w * rect.h); // 남의 예약을 지우지 않는다
+  });
+});
