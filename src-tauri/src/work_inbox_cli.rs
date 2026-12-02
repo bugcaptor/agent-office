@@ -39,8 +39,8 @@ mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan wi
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
 --queue <id> adds a request to a work queue: a queue root that a person made and turned on in the app. Its
 character runs the requests one by one in arrival order, each in a fresh session, and records you as the
-requester. A failed request is reported back to your session with the reason; fix it and add it again with
---retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
+requester. A failed request is reported back to your session with the reason (show <id> shows it too); fix
+it and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
 --queue takes no --to, --after, --plan, schedule or limits. A queue cannot be made or turned on from here,
 and changing a queue root's body or assignee here turns it off.
 report leaves the auto-run report for a task; writing it again replaces it.
@@ -872,6 +872,7 @@ fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn 
     if json {
         let mut value = item.clone();
         value["waitedOnBy"] = serde_json::json!(board.dependents(id));
+        if let Some(failure) = queue_failure_of(&board, item) { value["queueFailure"] = failure.clone(); }
         let _ = writeln!(out, "{}", serde_json::to_string_pretty(&value).unwrap_or_default());
         return 0;
     }
@@ -895,6 +896,7 @@ fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn 
     if let Some(schedule) = describe_schedule(item) { lines.push(format!("schedule: {schedule}")); }
     if let Some(from) = item.get("scheduledFrom").and_then(|v| v.as_str()) { lines.push(format!("scheduled run of: {from}")); }
     lines.extend(describe_queue(item));
+    lines.extend(describe_queue_failure(id, item, queue_failure_of(&board, item)));
     let dependents = board.dependents(id);
     if !dependents.is_empty() { lines.push(format!("waited on by: {}", dependents.join(", "))); }
     for line in lines { let _ = writeln!(out, "{}", escape_controls(&line)); }
@@ -973,6 +975,39 @@ fn describe_queue(item: &serde_json::Value) -> Vec<String> {
         };
         lines.push(format!("requested by: {text}"));
     }
+    lines
+}
+
+/// 큐 요청의 가장 최근 실패 보고(루트 `queue.failures`, 렌더러 `queueFailureOf`와 같다).
+fn queue_failure_of<'a>(board: &'a Board, item: &serde_json::Value) -> Option<&'a serde_json::Value> {
+    let id = item.get("id").and_then(|v| v.as_str())?;
+    let root = board.item(item.get("queueRoot").and_then(|v| v.as_str())?)?;
+    root.get("queue")?.get("failures")?.as_array()?.iter().rev().find(|f| f.get("taskId").and_then(|v| v.as_str()) == Some(id))
+}
+
+/// `show`의 실패 줄: 판정 이유·작업자가 쓴 이유와 다시 넣는 법. 완료됐거나 다시 할 일로 돌렸으면 보이지 않는다.
+fn describe_queue_failure(id: &str, item: &serde_json::Value, failure: Option<&serde_json::Value>) -> Vec<String> {
+    let Some(failure) = failure.filter(|_| item.get("status").and_then(|v| v.as_str()) == Some("review")) else { return vec![] };
+    let reason = match failure.get("reason").and_then(|v| v.as_str()).unwrap_or("") {
+        "reported-failed" => "the worker reported failed",
+        "no-report" => "the worker left no report",
+        "permission-timeout" => "a permission prompt waited too long, so the session was stopped",
+        "session-ended" => "the session ended before a report",
+        "send-failed" => "the request could not be sent to the worker",
+        "app-restarted" => "the app restarted twice while it ran",
+        other => other,
+    };
+    let mut lines = vec![format!("failed: {reason}")];
+    if let Some(detail) = failure.get("detail").and_then(|v| v.as_str()).map(str::trim).filter(|d| !d.is_empty()) {
+        lines.push(format!("failure reason: {}", detail.replace(['\r', '\n'], " ")));
+    }
+    let attempt = item.get("attempt").and_then(|v| v.as_u64()).unwrap_or(1);
+    let root = item.get("queueRoot").and_then(|v| v.as_str()).unwrap_or("");
+    lines.push(if attempt < MAX_QUEUE_ATTEMPTS as u64 {
+        format!("retry: fix the cause, then office-task add --queue {root} --retry-of {id} <title> [body|-]")
+    } else {
+        format!("retry: none left ({attempt} of {MAX_QUEUE_ATTEMPTS} tries used); fix the cause yourself or ask a person")
+    });
     lines
 }
 
@@ -1416,6 +1451,36 @@ mod tests {
         assert!(code == 0 && err.contains("a person's"), "{err}");
         let queue = scan(&inbox, std::time::SystemTime::now()).unwrap()[0].queue.clone().unwrap();
         assert_eq!((queue.requester, queue.requester_session, queue.requester_label), (None, None, None));
+    }
+
+    #[test]
+    fn show_explains_a_failed_queue_request_and_how_to_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let items = serde_json::json!([
+            {"id":"q-root","title":"Docs","body":"","assigneeAgentId":"w1","status":"todo","order":0,"sessionIds":[],"createdAt":1,"updatedAt":1,
+             "queue":{"enabled":true,"failures":[
+                {"at":1,"taskId":"t-a","title":"A","reason":"no-report","requester":{"kind":"human"},"attempt":1},
+                {"at":2,"taskId":"t-a","title":"A","reason":"reported-failed","detail":"no such page\nfix the link","requester":{"kind":"human"},"attempt":1},
+                {"at":3,"taskId":"t-c","title":"C","reason":"session-ended","requester":{"kind":"human"},"attempt":3}]}},
+            {"id":"t-a","title":"A","body":"","status":"review","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":1,"createdAt":1,"updatedAt":1},
+            {"id":"t-b","title":"B","body":"","status":"done","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":1,"createdAt":1,"updatedAt":1},
+            {"id":"t-c","title":"C","body":"","status":"review","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":3,"createdAt":1,"updatedAt":1},
+        ]);
+        std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        // 가장 최근 실패 보고를 보이고, 여러 줄 이유는 한 줄로 편다.
+        let (_, out, _) = call(&["show", "t-a"], &env, "");
+        assert!(out.contains("failed: the worker reported failed") && out.contains("failure reason: no such page fix the link"), "{out}");
+        assert!(out.contains("retry: fix the cause, then office-task add --queue q-root --retry-of t-a"), "{out}");
+        // 시도를 다 썼으면 다시 넣지 말라고 한다.
+        let (_, out, _) = call(&["show", "t-c"], &env, "");
+        assert!(out.contains("failed: the session ended") && out.contains("retry: none left (3 of 3"), "{out}");
+        // 실패 보고가 없거나 완료된 요청은 실패 줄이 없다.
+        let (_, out, _) = call(&["show", "t-b"], &env, "");
+        assert!(!out.contains("failed:"), "{out}");
+        let (_, out, _) = call(&["show", "--json", "t-a"], &env, "");
+        let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(value["queueFailure"]["at"], 2);
     }
 
     #[test]

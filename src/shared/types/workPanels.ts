@@ -125,6 +125,8 @@ export interface WorkQueueRejection {
   attempt: number;
   retryOf?: string;
   requester: WorkRequester;
+  /** 사람에게 앱 알림을 보냈다(`queueDelivery.ts`). 다시 켜도 또 알리지 않는다. */
+  notified?: boolean;
   /** 사람이 알림을 확인했다. */
   seen?: boolean;
 }

@@ -128,3 +128,16 @@ fn summary_keeps_what_agents_need() {
     assert_eq!(d["queue"][0], json!({ "id": "q1", "text": "first" }));
     assert_eq!(d["waitingFor"], "Bash: rm");
 }
+
+#[tokio::test]
+async fn queue_reports_do_not_need_peer_talk_but_check_the_request() {
+    // 에이전트끼리 대화가 꺼진 머신도 큐 실패 보고는 받는다(꺼짐 오류가 아니라 세션 넣기 단계까지 간다).
+    let p = state();
+    assert!(!p.config().enabled);
+    let data = json!({ "agentId": "a", "text": "[Agent Office · work queue] failed" });
+    assert_eq!(p.exec_local(QUEUE_REPORT_OP, data).await, Err("peer-not-ready".into()));
+    assert_eq!(p.exec_local(QUEUE_REPORT_OP, json!({ "text": "x" })).await, Err("bad-request".into()));
+    assert_eq!(p.exec_local(QUEUE_REPORT_OP, json!({ "agentId": "a" })).await, Err("bad-request".into()));
+    // 빈 글은 넣지 않는다.
+    assert!(p.deliver_queue_report("a", "  ").await.is_err());
+}

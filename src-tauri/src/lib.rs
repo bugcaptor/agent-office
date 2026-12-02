@@ -983,6 +983,7 @@ pub fn run() {
             ipc::commands::send_discussion_turn,
             ipc::commands::collect_discussion_utterance,
             ipc::commands::send_work_follow_up,
+            ipc::commands::deliver_queue_report,
             ipc::commands::work_last_reply,
             ipc::commands::auto_run_report,
             ipc::commands::autorun_control_reply,

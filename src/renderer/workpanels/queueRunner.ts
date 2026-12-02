@@ -18,7 +18,7 @@ import { workItemTitle } from "./workItemDraft";
 import { effectiveLimit } from "./autoRunLimits";
 import { parseQueueReport, queueFailure, queueStep, queueVerdict, withFailure, withoutCurrent } from "./workQueueRun";
 
-/** 실패 보고 이벤트. 다음 단계가 의뢰한 쪽 세션(사람이면 앱 알림)으로 전달한다. 같은 내용이 루트 `queue.failures`에도 남는다. */
+/** 실패 보고 이벤트. 같은 내용이 루트 `queue.failures`에 먼저 남고, `queueDelivery.ts`가 그것을 의뢰한 쪽 세션(사람이면 앱 알림)에 전한다. */
 export interface QueueFailureEvent extends WorkQueueFailure { rootId: string }
 
 /** 잠시 보낼 수 없을 때(다른 보내기와 겹침·사람 입력) 다시 보는 간격. */

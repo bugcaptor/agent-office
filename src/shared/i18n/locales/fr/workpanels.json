@@ -548,6 +548,30 @@
       "report": "Traitez uniquement cette demande. Personne ne regarde et il n'y a pas de juge : ne posez pas de question à une personne pour attendre sa réponse.\n- Faites vous-même les choix réversibles, selon les consignes permanentes et la demande.\n- Si vous ne pouvez pas la terminer (demande floue, élément manquant, travail que les consignes permanentes n'autorisent pas), écrivez status failed et indiquez dans reason pourquoi et comment le demandeur peut corriger puis renvoyer la demande. L'échec est renvoyé tel quel au demandeur et la file passe à la demande suivante.\n- Avant de terminer votre tour, écrivez un rapport avec la commande office-task du guide du tableau de travail Agent Office (sans guide, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Sans rapport, la demande échoue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (seulement si failed) pourquoi c'est un échec et ce que le demandeur doit corriger\nchanged: ce que vous avez modifié\nverified: les vérifications lancées et leurs résultats\nEOF"
     },
     "nudge": "[File de travail] Cette demande n'a pas de rapport. Écrivez-le maintenant avec office-task report {{id}} : status: done, ou status: failed avec reason. Sans rapport cette fois encore, la demande échoue.",
-    "requesterHuman": "une personne"
+    "requesterHuman": "une personne",
+    "report": {
+      "header": "[Agent Office · échec de la file de travail] Votre demande {{id}} « {{title}} » dans la file de travail « {{queue}} » a échoué (essai {{attempt}} sur {{max}}). La file est passée à la demande suivante.",
+      "reason": "Raison : {{reason}}",
+      "detail": "Le responsable a écrit : {{detail}}",
+      "error": "Erreur : {{detail}}",
+      "show": "Détails : office-task show {{id}}",
+      "retry": "Pour réessayer : corrigez la cause, puis ajoutez-la de nouveau avec office-task add --queue {{root}} --retry-of {{id}} \"<titre>\" \"<texte>\" ({{left}} essai(s) restant(s)). Inutile de répondre à ce message.",
+      "lastTry": "Il ne reste aucun essai (les {{max}} sont utilisés). Si vous l'ajoutez de nouveau, la file ne la prendra pas et une personne sera prévenue. Corrigez la cause vous-même ou laissez-la à une personne. Inutile de répondre à ce message."
+    },
+    "failReason": {
+      "reported-failed": "Le responsable l'a signalée en échec.",
+      "no-report": "Le responsable n'a laissé aucun rapport.",
+      "permission-timeout": "Une demande d'autorisation ou une question a attendu trop longtemps ; la session a été arrêtée.",
+      "session-ended": "La session de travail s'est terminée avant le rapport.",
+      "send-failed": "La demande n'a pas pu être envoyée au responsable.",
+      "app-restarted": "L'application a redémarré deux fois pendant le traitement."
+    },
+    "notify": {
+      "failedTitle": "File de travail « {{queue}} » : une demande a échoué",
+      "failedBody": "« {{title}} » ({{id}}, essai {{attempt}} sur {{max}}) — {{reason}}",
+      "undelivered": "Le rapport d'échec n'a pas pu être transmis au personnage demandeur ({{requester}}).",
+      "rejectedTitle": "File de travail « {{queue}} » : limite d'essais atteinte",
+      "rejectedBody": "{{requester}} a ajouté de nouveau « {{title}} » (essai {{attempt}}, reprise de {{retryOf}}) au-delà de la limite de {{max}} essais ; elle n'a pas été mise en file. La file continue de tourner."
+    }
   }
 }

@@ -58,6 +58,10 @@ const KEEP_CHARS: usize = 4000;
 const MAX_LOG_ITEMS: usize = 40;
 const LOG_ITEM_CHARS: usize = 2000;
 
+/// 작업 큐 실패 보고를 넣는 머신 사이 일. 호스트만 보낸다(클라이언트끼리 중계하지 않는다, `link/peer.rs`).
+/// 에이전트끼리 대화 설정과 상관없이 받는다 — 의뢰한 캐릭터가 큐에 요청을 넣은 답이다.
+pub const QUEUE_REPORT_OP: &str = "queue-report";
+
 /// 상대에게 시킬 수 있는 조작(웹 상태판 조작 이름). 권한 답·끝내기·재시작은 넣지 않는다.
 const AGENT_OPS: &[&str] = &["launch", "resume", "interrupt", "queue-cancel"];
 
@@ -394,6 +398,11 @@ impl PeerState {
                 self.deliver(t).await
             }
             "reply" => self.receive_reply(&data),
+            QUEUE_REPORT_OP => {
+                let agent = data.get("agentId").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("bad-request")?;
+                let text = data.get("text").and_then(Value::as_str).ok_or("bad-request")?;
+                self.local_queue_report(agent, text).await
+            }
             "exec" => {
                 self.require_enabled()?;
                 let agent = data.get("agentId").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("bad-request")?.to_string();
@@ -496,6 +505,25 @@ impl PeerState {
             let _ = ctl.chat_queue.send(ctl, &agent, &late_reply_message(&t, &text)).await;
         });
         Ok(json!({}))
+    }
+
+    /// 작업 큐 실패 보고를 의뢰한 캐릭터 세션에 넣는다(늦은 답처럼 대기열로, 세션이 없으면 `deliver`처럼 열어서).
+    /// 다른 머신 캐릭터(호스트 보드의 `기기id:캐릭터id`)는 연동으로 그 머신에 넘긴다.
+    pub async fn deliver_queue_report(self: &Arc<Self>, agent: &str, text: &str) -> Result<Value, String> {
+        crate::chat_queue::check_text(text)?;
+        if let Some((link, (device, id))) = self.link().and_then(|link| link.remote.resolve(agent).map(|r| (link, r))) {
+            let ask = json!({ "op": QUEUE_REPORT_OP, "data": { "agentId": id, "text": text } });
+            return link.remote.request_with(&device, crate::link::peer::REQ_PEER, ask, ROUTE_TIMEOUT).await;
+        }
+        self.local_queue_report(agent, text).await
+    }
+
+    async fn local_queue_report(&self, agent: &str, text: &str) -> Result<Value, String> {
+        crate::chat_queue::check_text(text)?;
+        let (ctl, dash) = self.ctx()?;
+        let body = crate::webdash::AgentCommandBody { cli: None, text: Some(text.to_string()), id: None, now: false, quiet: true, open: true };
+        let v = crate::webdash::agent_op(ctl.clone(), dash.clone(), agent, "message", body).await?;
+        Ok(json!({ "outcome": v.get("outcome").cloned().unwrap_or(Value::Null) }))
     }
 
     /// 머신 하나에 일을 넘긴다(이 머신이면 바로).

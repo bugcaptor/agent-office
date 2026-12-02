@@ -11,6 +11,7 @@ export const Commands = {
   inspectWorkSendTarget: "inspect_work_send_target",
   sendWorkItem: "send_work_item",
   sendWorkFollowUp: "send_work_follow_up",
+  deliverQueueReport: "deliver_queue_report",
   openTaskChat: "open_task_chat",
   openOfficeAgent: "open_office_agent",
   openDiscussionSession: "open_discussion_session",

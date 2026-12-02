@@ -548,6 +548,30 @@
       "report": "この依頼だけを処理してください。見ている人も判定役もいないので、人に質問して待たないでください。\n- 元に戻せる選択は、常設指示と依頼に合わせて自分で決めてください。\n- 終えられない場合(依頼が不明確、必要なものがない、常設指示が許さない作業など)は status を failed にし、reason に理由と、依頼元が直して入れ直す方法を書いてください。失敗はそのまま依頼元に伝わり、キューは次の依頼に進みます。\n- ターンを終える前に、Agent Office 作業ボード案内の office-task コマンド(案内がなければ環境変数 AGENT_OFFICE_TASK のパス)で報告を残してください。報告がなければ失敗として扱います。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed のときだけ) 失敗した理由と依頼元が直すこと\nchanged: 変更したこと\nverified: 実行した確認コマンドと結果\nEOF"
     },
     "nudge": "[作業キュー] この依頼の報告がありません。今すぐ office-task report {{id}} で status: done、または status: failed と reason を残してください。今回も報告がなければ失敗として扱います。",
-    "requesterHuman": "人"
+    "requesterHuman": "人",
+    "report": {
+      "header": "[Agent Office · 作業キュー失敗] 作業キュー「{{queue}}」に入れた依頼 {{id}}「{{title}}」が失敗しました({{attempt}}/{{max}}回目の試行)。キューは次の依頼に進みました。",
+      "reason": "理由: {{reason}}",
+      "detail": "作業者が残した内容: {{detail}}",
+      "error": "エラー: {{detail}}",
+      "show": "詳細: office-task show {{id}}",
+      "retry": "入れ直し: 原因を直してから office-task add --queue {{root}} --retry-of {{id}} \"<タイトル>\" \"<本文>\" で入れ直してください(残り {{left}} 回)。このメッセージに返信する必要はありません。",
+      "lastTry": "残りの試行はありません({{max}}回すべて使用)。入れ直してもキューは受け付けず、人に知らせます。原因を自分で解決するか、人に任せてください。このメッセージに返信する必要はありません。"
+    },
+    "failReason": {
+      "reported-failed": "作業者が失敗と報告しました。",
+      "no-report": "作業者が報告を残しませんでした。",
+      "permission-timeout": "権限の承認・質問を長く待ちすぎたため、セッションを切りました。",
+      "session-ended": "報告を残す前に作業セッションが終わりました。",
+      "send-failed": "依頼を作業者に送れませんでした。",
+      "app-restarted": "処理中にアプリが2回再起動しました。"
+    },
+    "notify": {
+      "failedTitle": "作業キュー「{{queue}}」: 依頼が失敗",
+      "failedBody": "「{{title}}」({{id}}、{{attempt}}/{{max}}回目の試行) — {{reason}}",
+      "undelivered": "依頼したキャラクター({{requester}})に失敗報告を届けられませんでした。",
+      "rejectedTitle": "作業キュー「{{queue}}」: 再試行の上限超過",
+      "rejectedBody": "{{requester}} が入れ直した「{{title}}」({{attempt}}回目、前の試行 {{retryOf}})は上限 {{max}} 回を超えたため受け付けませんでした。キューは動き続けます。"
+    }
   }
 }

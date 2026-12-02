@@ -86,6 +86,11 @@ export interface AgentOfficeApi {
   inspectWorkSendTarget(agentId: string): Promise<WorkSendTarget>;
   sendWorkItem(request: WorkSendRequest): Promise<WorkSendResult>;
   sendWorkFollowUp(request: WorkFollowUpRequest): Promise<WorkSendResult>;
+  /**
+   * 작업 큐 실패 보고를 의뢰한 캐릭터 세션에 넣는다(늦은 peer 답과 같은 대기열, 세션이 없으면 열어서).
+   * 다른 머신 캐릭터(`기기id:캐릭터id`)는 연동으로 그 머신에 넘긴다. 실패하면 오류 코드로 거절한다.
+   */
+  deliverQueueReport(agentId: string, text: string): Promise<unknown>;
   /** 태스크 대화 세션(`task-chat-<taskId>`)을 만들고 맥락 묶음을 첫 프롬프트로 넣는다. 업무 상태는 바꾸지 않는다. */
   openTaskChat(request: TaskChatRequest): Promise<TaskChatResult>;
   /** 일반 에이전트 세션(`office-agent`)을 만들고 지시를 첫 프롬프트로 넣는다. `restart`면 살아 있는 세션을 버리고 연다. */

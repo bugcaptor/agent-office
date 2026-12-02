@@ -68,6 +68,13 @@ pub async fn send_work_follow_up(
     app_state.gate.release_stale_uncommitted(&request.agent_id);
     app_state.work_send_runtime.follow_up(&app_state.gate, request).await
 }
+/// 작업 큐 실패 보고를 의뢰한 캐릭터 세션에 넣는다(`crate::peer::PeerState::deliver_queue_report`).
+/// 세션이 꺼져 있으면 열어서 넣고, 다른 머신 캐릭터(`기기id:캐릭터id`)는 연동으로 넘긴다.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn deliver_queue_report(agent_id: String, text: String) -> Result<serde_json::Value, String> {
+    let peer = crate::peer::current().ok_or("peer-not-ready")?;
+    peer.deliver_queue_report(&agent_id, &text).await
+}
 /// 그 캐릭터 세션의 마지막 에이전트 응답. Claude는 훅이 알려 준 전사, Codex는 cwd의 최신 rollout.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn work_last_reply(

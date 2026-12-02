@@ -53,6 +53,7 @@ import { installRemoteWork } from "./link/remoteWork";
 import { installReceivedWork } from "./link/receivedWork";
 import { installScheduleRunner } from "./workpanels/scheduleRunner";
 import { installQueueRunner } from "./workpanels/queueRunner";
+import { installQueueDelivery } from "./workpanels/queueDelivery";
 import { installUsageForecast } from "./usage/usageForecastStore";
 import { installWorkInboxLifecycle } from "./workpanels/lifecycle";
 import { stopWorkInbox } from "./workpanels/workInbox";
@@ -206,6 +207,8 @@ export async function bootApp(): Promise<() => void> {
   const offScheduleRunner = installScheduleRunner();
   // 작업 큐 실행기. 보내기·모니터를 쓰므로 그 뒤에 건다. 켜진 큐는 재시작 뒤 스스로 이어 간다.
   const offQueueRunner = installQueueRunner();
+  // 작업 큐 실패 보고를 의뢰한 쪽 세션(사람이면 앱 알림)으로, 재시도 한도 거절을 사람에게 알린다.
+  const offQueueDelivery = installQueueDelivery();
   const offWorkInbox = installWorkInboxLifecycle();
   const offBridge = installSessionBridge();
   // 데스크톱 마스코트(이슈 #72) — 세션 브리지 직후. officeBus(=emitAgentClicked)를
@@ -273,6 +276,7 @@ export async function bootApp(): Promise<() => void> {
     offReceivedWork();
     offScheduleRunner();
     offQueueRunner();
+    offQueueDelivery();
     offUsageForecast();
     offWorkInbox();
     void stopWorkInbox().then(() => useWorkItemStore.getState().flush());

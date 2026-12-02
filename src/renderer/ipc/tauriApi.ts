@@ -66,6 +66,7 @@ export const tauriApi: AgentOfficeApi = {
   async inspectWorkSendTarget(agentId) { return await invoke(Commands.inspectWorkSendTarget, { agentId }); },
   async sendWorkItem(request) { return await invoke(Commands.sendWorkItem, { request }); },
   async sendWorkFollowUp(request) { return await invoke(Commands.sendWorkFollowUp, { request }); },
+  async deliverQueueReport(agentId, text) { return await invoke(Commands.deliverQueueReport, { agentId, text }); },
   async openTaskChat(request) { return await invoke(Commands.openTaskChat, { request }); },
   async openOfficeAgent(request, restart) { return await invoke(Commands.openOfficeAgent, { request, restart: restart ?? false }); },
   async openDiscussionSession(request) { return await invoke(Commands.openDiscussionSession, { request }); },

@@ -105,6 +105,8 @@ pub fn host_event(link: &std::sync::Arc<LinkState>, device: &str, kind: &str, da
         let result = match crate::peer::current() {
             None => Err("peer-not-ready".to_string()),
             Some(peer) if op == "roster-all" && to.is_empty() => Ok(json!(peer.roster_all(Some(&d.machine_id)).await)),
+            // 작업 큐 실패 보고는 호스트 보드의 큐만 보낸다. 클라이언트가 다른 머신 세션에 넣게 중계하지 않는다.
+            Some(_) if op == crate::peer::QUEUE_REPORT_OP => Err("bad-request".to_string()),
             // 클라이언트는 자기 머신 일을 호스트에 넘기지 않는다.
             Some(_) if to == d.machine_id || to.is_empty() => Err("bad-request".to_string()),
             Some(peer) => peer.route(&to, &op, body).await,
