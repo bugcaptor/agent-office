@@ -46,6 +46,8 @@ export interface Scenario {
   /** 파일 보내기 대상·기록(없으면 빈 목록). */
   fileTargets?: FileTarget[];
   fileTransfers?: FileTransfer[];
+  /** 업무별 작업자 보고(`office-task report`, 없으면 보고 없음). */
+  workReports?: Record<string, string>;
 }
 
 const HOST = { machineId: "m-host", machineName: "Studio" };
@@ -183,6 +185,45 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
         work("w15", "Clean build caches", "todo", "p2", 14, { schedule: { rule: { kind: "interval", minutes: 360 }, enabled: false } }),
         work("w16", "Tag release candidate", "todo", "p3", 15, { schedule: { rule: { kind: "once", at: Date.now() + 26 * 3600_000 }, enabled: true, nextAt: Date.now() + 26 * 3600_000 } }),
       ],
+    };
+  },
+  /**
+   * 작업 큐: Cy가 맡은 문서 사이트 큐(켜짐, 요청 하나 처리 중·대기·실패·완료 분리·재시도 한도 거절)와
+   * 담당이 없어 보내지 못하는 큐, 꺼진 빈 큐. 관찰이 꺼져 있어 실행기가 하던 요청을 다시 보내지 않는다(장면 고정).
+   */
+  queue: (lang) => {
+    const w = SCENARIOS.workpanels(lang);
+    const now = Date.now();
+    const ada = { kind: "agent" as const, agentId: "p1", sessionId: "s-ada", label: "Ada@studio" };
+    const bo = { kind: "agent" as const, agentId: "p2", label: "Bo@studio" };
+    const remoteAgent = { kind: "agent" as const, agentId: "d-9f8e7d6c:agent-b", label: "Bo@old-laptop" };
+    return {
+      ...w,
+      workItems: [
+        ...w.workItems,
+        work("q1", "Docs site updates", "todo", "p3", 20, { body: "Keep docs/ in sync with the app. Build the site with npm run docs:build before you report done.", queue: {
+          enabled: true,
+          current: { taskId: "q3", agentId: "p3", startedAt: now - 6 * 60_000, sentAt: now - 6 * 60_000 },
+          failures: [
+            { at: now - 3 * 3600_000, taskId: "q6", title: "Document the --queue flag", reason: "reported-failed", detail: "docs/work-and-cli.md has no CLI section yet. Add the section outline first, then send this again.", requester: ada, attempt: 1, delivered: true },
+            { at: now - 50 * 60_000, taskId: "q4", title: "Document the --queue flag", reason: "no-report", requester: ada, attempt: 2, delivered: true },
+          ],
+          rejections: [{ at: now - 20 * 60_000, title: "Document the --queue flag", attempt: 4, retryOf: "q4", requester: ada, notified: true }],
+        } }),
+        work("q3", "Add work queue screenshots", "in_progress", "p3", 21, { queueRoot: "q1", requester: { kind: "human" }, attempt: 1, sessionIds: ["s-q3"], createdAt: now - 7 * 60_000 }),
+        work("q2", "Explain floor tabs", "todo", undefined, 22, { queueRoot: "q1", requester: bo, attempt: 1, createdAt: now - 5 * 60_000 }),
+        work("q7", "Fix broken link on the CLI page", "todo", undefined, 23, { queueRoot: "q1", requester: remoteAgent, attempt: 1, createdAt: now - 2 * 60_000 }),
+        work("q4", "Document the --queue flag", "review", "p3", 24, { queueRoot: "q1", requester: ada, attempt: 2, retryOf: "q6", createdAt: now - 60 * 60_000 }),
+        work("q6", "Document the --queue flag", "review", "p3", 25, { queueRoot: "q1", requester: ada, attempt: 1, createdAt: now - 4 * 3600_000 }),
+        work("q5", "Update the guide for hot-desking", "done", "p3", 26, { queueRoot: "q1", requester: bo, attempt: 1, createdAt: now - 5 * 3600_000 }),
+        work("q8", "Release notes queue", "todo", undefined, 27, { body: "Collect release note lines into CHANGELOG.md.", queue: { enabled: true } }),
+        work("q9", "Add 2.1 line", "todo", undefined, 28, { queueRoot: "q8", requester: ada, attempt: 1 }),
+        work("q10", "Translation queue", "todo", "p2", 29, { body: "Translate new UI strings into all six locales.", queue: { enabled: false } }),
+      ],
+      workReports: {
+        q5: "status: done\nchanged: docs/guide.md hot-desking section\nverified: npm run docs:build — ok",
+        q6: "status: failed\nreason: docs/work-and-cli.md has no CLI section yet. Add the section outline first, then send this again.",
+      },
     };
   },
   /** 업무 패널 + 팀원 다섯 명. 토의 열기 대화상자를 사회자 1 + 토론자 4로 꽉 채워 보는 장면. */

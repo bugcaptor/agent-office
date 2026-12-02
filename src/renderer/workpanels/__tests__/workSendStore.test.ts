@@ -31,6 +31,19 @@ beforeEach(() => {
 });
 afterEach(async () => { await settleWorkSends(); await useWorkItemStore.getState().flush(); });
 describe("업무 보내기", () => {
+  it("작업 큐 루트는 보내지 않고, 큐 요청은 큐 실행기(auto)만 보낸다", async () => {
+    const root = item("Queue"); const req = item("Request");
+    useWorkItemStore.getState().setQueue(root, { enabled: true });
+    useWorkItemStore.setState({ items: useWorkItemStore.getState().items.map((i) => i.id === req ? { ...i, queueRoot: root, requester: { kind: "human" }, attempt: 1 } : i) });
+    await requestWorkSend(root);
+    await requestWorkSend(req);
+    expect(api.inspectWorkSendTarget).not.toHaveBeenCalled();
+    const get = (id: string) => useWorkItemStore.getState().items.find((i) => i.id === id)!;
+    expect(get(root).lastError).toBe("work-send-queue-root");
+    expect(get(req).lastError).toBe("work-send-queue-request");
+    await requestWorkSend(req, { auto: true, overHumanInput: true });
+    expect(api.sendWorkItem).toHaveBeenCalledTimes(1);
+  });
   it("선행 작업이 끝나지 않으면 점검·입력 없이 오류만 남기고 완료되면 보낸다", async () => {
     const first = item("First"); const second = item("Second");
     useWorkItemStore.getState().edit(second, { dependsOn: [first] });

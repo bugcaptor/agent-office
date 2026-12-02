@@ -125,7 +125,9 @@
     "noWorkDir": "請指定儲存庫，或為該角色設定起始資料夾。",
     "linkTimeout": "該機器沒有回報傳送結果。請查看該機器的終端機。",
     "linkUnsupported": "該機器上的應用程式無法接收任務。請更新該機器上的應用程式。",
-    "remoteObserverOff": "請在該機器上開啟代理觀察。"
+    "remoteObserverOff": "請在該機器上開啟代理觀察。",
+    "queueRoot": "工作佇列根不會直接傳送。正文是常設指示；佇列開啟時，負責角色會逐一處理收到的請求。",
+    "queueRequest": "工作佇列的請求由佇列依到達順序傳送。請不要手動傳送。"
   },
   "resumeNewWork": "繼續編寫新任務",
   "add": "新增",
@@ -572,6 +574,74 @@
       "undelivered": "未能把失敗回報轉達給請求的角色({{requester}})。",
       "rejectedTitle": "工作佇列「{{queue}}」:超過重試上限",
       "rejectedBody": "{{requester}} 重新放入的「{{title}}」(第 {{attempt}} 次,前一次 {{retryOf}})超過上限 {{max}} 次,未被接收。佇列持續運作。"
+    },
+    "title": "工作佇列",
+    "chip": "佇列",
+    "toggle": "摺疊/展開佇列請求",
+    "none": "設為工作佇列後，此任務的正文成為常設指示，其他角色用 office-task add --queue 放入的請求會由負責角色依到達順序逐一在新工作階段中處理。",
+    "make": "設為工作佇列",
+    "turnOn": "開啟",
+    "turnOff": "關閉",
+    "remove": "解除佇列",
+    "removeHint": "仍有請求或正在處理時無法解除佇列。",
+    "state": {
+      "off": "已關閉",
+      "idle": "已開啟 · 等待",
+      "waiting": "已開啟 · 即將傳送",
+      "running": "處理中",
+      "blocked": "已開啟 · 受阻"
+    },
+    "text": {
+      "off": "已關閉。會先收下請求，但開啟前不處理。",
+      "idle": "已開啟。正在等待請求。",
+      "waiting": "已開啟。輪到傳送下一個請求。",
+      "running": "正在處理「{{title}}」",
+      "offRunning": "只把正在處理的請求判定完，不再傳送新請求。",
+      "blocked": "已開啟。有請求在等待，但現在無法傳送。"
+    },
+    "blockedBy": "現在無法傳送的原因：{{reason}}",
+    "blocked": {
+      "queue-no-assignee": "請指定負責角色。佇列的請求由根任務的負責角色處理。",
+      "queue-remote-assignee": "由其他機器角色負責的佇列不會在本機執行。請指定本機角色為負責人。",
+      "queue-runner-busy": "負責角色正在處理其他自動推進或工作佇列。完成後再傳送。"
+    },
+    "counts": "等待 {{pending}} · 失敗 {{failed}} · 完成 {{detached}}",
+    "detachedHint": "完成的請求會從佇列分離，單獨列在此群組的完成清單中。",
+    "membersTitle": "佇列中的請求（{{n}}）",
+    "failuresTitle": "最近失敗（{{n}}）",
+    "rejectionsTitle": "超出重試上限被拒（{{n}}）",
+    "rejectionsHint": "超過 {{max}} 次後再次放入的請求未被佇列接收。佇列繼續運作。",
+    "unseen": "新拒絕 {{n}}",
+    "markSeen": "已查看",
+    "delivered": "已送達報告",
+    "undelivered": "報告尚未送達",
+    "attempt": "第 {{attempt}}/{{max}} 次嘗試",
+    "attemptOver": "第 {{attempt}} 次嘗試（上限 {{max}} 次）",
+    "howTo": "放入請求：office-task add --queue {{id}} \"<標題>\" \"<正文>\"",
+    "onHint": "正文、負責角色、CLI 或儲存庫在應用程式外（CLI、收件匣、外部編輯、網頁狀態板、遠端看板）被修改時，佇列會關閉。只能在應用程式中重新開啟。",
+    "offHint": "只有應用程式可以開啟佇列。CLI、收件匣和網頁狀態板都不能開啟。",
+    "cardCount": "請求 {{n}}",
+    "chips": {
+      "from": "← {{name}}",
+      "detached": "佇列完成 · {{queue}}"
+    },
+    "result": {
+      "queued": "排隊第 {{position}} 位",
+      "running": "處理中",
+      "failed": "失敗",
+      "failedWhy": "失敗：{{reason}}",
+      "done": "完成（已從佇列分離）",
+      "stray": "未處理（沒有佇列或不是待辦狀態）"
+    },
+    "request": {
+      "title": "工作佇列請求",
+      "queue": "佇列：",
+      "requester": "請求方：{{name}}",
+      "retryOf": "上次嘗試 {{id}}",
+      "failedHint": "失敗報告會送達請求方。修正後重新放入：office-task add --queue {{root}} --retry-of {{id}}。",
+      "report": "執行者報告",
+      "noReport": "沒有報告。",
+      "hint": "此請求由佇列處理。請不要手動傳送。"
     }
   }
 }

@@ -174,7 +174,8 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const item = all.find((i) => i.id === request.itemId);
       if (!item) return { error: "task-not-found" };
       if (!item.assigneeAgentId) return { error: "work-send-agent-missing" };
-      const blocked = scheduleTemplateOf(item, all) ? "work-send-schedule-template"
+      const blocked = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" ? "work-send-queue-request"
+        : scheduleTemplateOf(item, all) ? "work-send-schedule-template"
         : item.plan ? "work-send-plan-root"
         : pendingPrerequisites(item, all).length ? "work-send-blocked"
         : isRemoteAgentId(item.assigneeAgentId) ? remoteSendBlocked(item)

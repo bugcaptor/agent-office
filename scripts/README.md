@@ -10,7 +10,7 @@
 | `make-signing-cert.sh`, `sign-macos.sh` | macOS 자체 서명 인증서 생성 및 `.app` 서명·설치 |
 | `bump-version.mjs` | 버전이 들어 있는 5개 파일 일괄 갱신 |
 | `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
-| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
+| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs`, `dash-queue-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
 | `render-scenes.mjs` | 10개 풍경 × 4개 테마 배경 및 캐릭터 가독성 PNG 렌더링 |
 
 ## 빌드 앤 런 (build-and-run.sh / .cmd / .ps1)

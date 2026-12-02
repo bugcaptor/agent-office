@@ -241,7 +241,7 @@ pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<St
         done.truncate(DONE_TASKS);
     }
     let row = |i: &WorkItem| {
-        json!({
+        let mut row = json!({
             "id": i.id,
             "title": i.title,
             "body": i.body,
@@ -265,7 +265,21 @@ pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<St
             "lastError": i.last_error,
             "createdAt": i.created_at,
             "updatedAt": i.updated_at,
-        })
+        });
+        // 작업 큐(웹은 보기만): 루트 상태·처리 중·실패·거절, 요청의 큐·요청한 쪽·시도 횟수. 큐가 아닌 업무 행은 그대로다.
+        let queue = [
+            ("queue", i.queue.clone()),
+            ("queueRoot", i.queue_root.clone().map(Value::String)),
+            ("requester", i.requester.clone()),
+            ("attempt", i.attempt.map(Value::from)),
+            ("retryOf", i.retry_of.clone().map(Value::String)),
+        ];
+        for (key, value) in queue {
+            if let Some(value) = value {
+                row[key] = value;
+            }
+        }
+        row
     };
     json!({
         "open": open.into_iter().map(row).collect::<Vec<_>>(),
@@ -740,6 +754,26 @@ mod tests {
         assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
         assert_eq!(own["allDone"], json!(true));
         assert_eq!(all["open"][0]["repoRef"], Value::Null);
+    }
+
+    #[test]
+    fn board_view_carries_work_queue_fields_only_when_set() {
+        let items: Vec<WorkItem> = serde_json::from_value(json!([
+            { "id": "q-root", "title": "Docs", "body": "", "status": "todo", "order": 0, "sessionIds": [], "createdAt": 1, "updatedAt": 1,
+              "queue": { "enabled": true, "current": { "taskId": "q-1", "agentId": "a1", "startedAt": 5, "sentAt": 5 } } },
+            { "id": "q-1", "title": "Req", "body": "", "status": "review", "order": 1, "sessionIds": [], "createdAt": 2, "updatedAt": 2,
+              "queueRoot": "q-root", "requester": { "kind": "agent", "agentId": "a2", "label": "Bo@pc" }, "attempt": 2, "retryOf": "q-0" },
+            { "id": "t-plain", "title": "Plain", "body": "", "status": "todo", "order": 2, "sessionIds": [], "createdAt": 3, "updatedAt": 3 },
+        ]))
+        .unwrap();
+        let view = board_view(&items, &|_| None, false, false);
+        let row = |id: &str| view["open"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
+        assert_eq!(row("q-root")["queue"]["current"]["taskId"], json!("q-1"));
+        let req = row("q-1");
+        assert_eq!((req["queueRoot"].clone(), req["attempt"].clone(), req["retryOf"].clone()), (json!("q-root"), json!(2), json!("q-0")));
+        assert_eq!(req["requester"]["label"], json!("Bo@pc"));
+        let plain = row("t-plain");
+        assert!(["queue", "queueRoot", "requester", "attempt", "retryOf"].iter().all(|k| plain.get(*k).is_none()), "큐가 아닌 행은 그대로");
     }
 
     /// 앱 업무 패널 원격 보드와 gui 하네스가 쓰는 `link_board_list` 응답 픽스처: 행은 `board_view`가 내는 모양

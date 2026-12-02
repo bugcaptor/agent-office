@@ -77,7 +77,8 @@ export function WorkScheduleSection({ item, remote }: { item: WorkItem; remote?:
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => draftOf(schedule?.rule, Date.now()));
   // 예약 회차(복제본)에는 새 예약을 걸지 않는다. 회차가 또 템플릿이 되면 헷갈린다.
-  if (!schedule && (item.status === "done" || item.scheduledFrom)) return null;
+  // 작업 큐 루트·요청에도 걸지 않는다(큐는 켜진 동안 계속 돈다).
+  if (!schedule && (item.status === "done" || item.scheduledFrom || item.queue || item.queueRoot)) return null;
   const plan = planItems(item, items).length > 0;
   const rule = ruleOf(draft);
   const now = Date.now();

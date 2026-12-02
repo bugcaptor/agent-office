@@ -57,7 +57,7 @@
 | 터미널 탭·xterm·대화 보기 | `terminal/` (`TerminalHost.tsx`, `TerminalRegistry.ts`, `AgentTabStrip.tsx`), `chatView/` (`ChatView.tsx`, `chatViewModel.ts`, `chatViewStore.ts`, CLI 감싸기 태그 카드·주소 링크 `ChatTagParts.tsx`·`ChatLinkText.tsx`·`chatTags.ts`) |
 | 프로필·외형·책상 지정·출퇴근·라벨 | `profile/`, `portrait/`, `sprite/`, `desk/`, `agent/`, `labels/` |
 | 업무 패널·자동 진행·예약·태스크 대화·일반 에이전트 | `workpanels/` (`workSchedule.ts`, `scheduleRunner.ts`, `autoRun.ts`, `autoRunControl.ts` 등), `officeAgent/officeAgentStore.ts` |
-| 작업 큐(큐 루트·요청·재시도 한도·켜짐/꺼짐) | 타입 `shared/types/workPanels.ts` `WorkQueue`·`WorkRequester`·`InboxQueue`, 순수 계산 `workpanels/workQueue.ts`(`guardQueue`·`queueAttempt`·`inboxRequester`), 실행 판단 `workpanels/workQueueRun.ts`(`queueStep`·`queueVerdict`·`parseQueueReport`·`queueMembers`), 실행기 `workpanels/queueRunner.ts`(`installQueueRunner`·`onQueueFailure` 실패 보고 이벤트), 실패 보고 글·고르기 `workpanels/workQueueReport.ts`, 전달·거절 알림 `workpanels/queueDelivery.ts`(`installQueueDelivery`) → Rust `peer::deliver_queue_report`(명령 `deliver_queue_report`, 머신 사이 `queue-report`), 저장소 `workItemStore.ts` `importInbox`·`noteQueueRejections`·`setQueue`·`reconcile`, 수신함 `persistence/work_inbox.rs` `QueueRequest`, CLI `work_inbox_cli.rs` `add_queued` |
+| 작업 큐(큐 루트·요청·재시도 한도·켜짐/꺼짐) | 타입 `shared/types/workPanels.ts` `WorkQueue`·`WorkRequester`·`InboxQueue`, 순수 계산 `workpanels/workQueue.ts`(`guardQueue`·`queueAttempt`·`inboxRequester`), 실행 판단 `workpanels/workQueueRun.ts`(`queueStep`·`queueVerdict`·`parseQueueReport`·`queueMembers`), 실행기 `workpanels/queueRunner.ts`(`installQueueRunner`·`onQueueFailure` 실패 보고 이벤트), 실패 보고 글·고르기 `workpanels/workQueueReport.ts`, 화면 계산 `workpanels/workQueueView.ts`(`queueSummary`·`queueRequestResult`·`queueCreateBlocked`), 화면 `workpanels/WorkQueueSection.tsx`(상세 영역)·`WorkItemsPanel.tsx`(`queueBlock`·칩), 웹 업무 탭 `src-tauri/web/tasks.js` `renderQueueSection`(보기 전용, 행 필드는 `webdash/board.rs` `board_view`), 전달·거절 알림 `workpanels/queueDelivery.ts`(`installQueueDelivery`) → Rust `peer::deliver_queue_report`(명령 `deliver_queue_report`, 머신 사이 `queue-report`), 저장소 `workItemStore.ts` `importInbox`·`noteQueueRejections`·`setQueue`·`reconcile`, 수신함 `persistence/work_inbox.rs` `QueueRequest`, CLI `work_inbox_cli.rs` `add_queued` |
 | 작업 폴더·문서 팔레트·포스트잇 메모·실행 레시피·저장소 점검 | `workdir/`, `markdown/`, `memo/`, `run/`, `repository-audit/` |
 | 알림·사용량·세션 시간·분석·우수사원·일기·세션 로그 | `notification/`, `usage/`, `timeline/`, `analytics/`, `awards/`, `diary/`, `sessionlog/` |
 | 마스코트 창·신호등·말풍선 | `mascot/`, `store/mascotLights.ts`, `store/mascotSpeech.ts`, `ipc/mascotBridge.ts` |
@@ -77,8 +77,8 @@
 | 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `settings/WebDashSection.tsx` |
 | 셸 캐릭터 백엔드(OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs` |
 | 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
-| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기),
- 앱: `scripts/gui-steps/web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
+| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기),`dash-queue-shot.mjs`(업무 탭 작업 큐 표시),
+ 앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐 화면)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
 
 ### 머신 연동·파일 보내기·에이전트 대화
 

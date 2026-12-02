@@ -125,7 +125,9 @@
     "noWorkDir": "Pick a repository or give the character a start folder.",
     "linkTimeout": "That machine did not report the result of the send. Check its terminal.",
     "linkUnsupported": "The app on that machine cannot receive tasks. Update the app there.",
-    "remoteObserverOff": "Turn on agent observation on that machine."
+    "remoteObserverOff": "Turn on agent observation on that machine.",
+    "queueRoot": "A work queue root is not sent directly. Its body is the standing instructions; while the queue is on, the assignee handles incoming requests one at a time.",
+    "queueRequest": "Work queue requests are sent by the queue in the order they came in. Don't send them yourself."
   },
   "resumeNewWork": "Resume new task",
   "add": "Add",
@@ -572,6 +574,74 @@
       "undelivered": "The failure report could not be passed to the requesting character ({{requester}}).",
       "rejectedTitle": "Work queue \"{{queue}}\": retry limit reached",
       "rejectedBody": "{{requester}} added \"{{title}}\" again (attempt {{attempt}}, retry of {{retryOf}}), over the limit of {{max}} tries, so it was not queued. The queue keeps running."
+    },
+    "title": "Work queue",
+    "chip": "Queue",
+    "toggle": "Collapse/expand queue requests",
+    "none": "As a work queue, this task's body becomes the standing instructions, and the assignee handles requests other characters add with office-task add --queue, one at a time in a fresh session, in the order they came in.",
+    "make": "Make work queue",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "remove": "Remove queue",
+    "removeHint": "A queue can't be removed while requests are attached or one is running.",
+    "state": {
+      "off": "Off",
+      "idle": "On · idle",
+      "waiting": "On · next up",
+      "running": "Running",
+      "blocked": "On · blocked"
+    },
+    "text": {
+      "off": "Off. Requests are kept but not handled until you turn it on.",
+      "idle": "On. Waiting for requests.",
+      "waiting": "On. The next request is about to be sent.",
+      "running": "Working on \"{{title}}\"",
+      "offRunning": "Only the running request is judged to the end; no new requests are sent.",
+      "blocked": "On. Requests are waiting but can't be sent right now."
+    },
+    "blockedBy": "Can't send right now: {{reason}}",
+    "blocked": {
+      "queue-no-assignee": "Choose an assignee. The root's assignee handles the queue's requests.",
+      "queue-remote-assignee": "A queue assigned to a character on another machine doesn't run here. Assign a character on this machine.",
+      "queue-runner-busy": "The assignee is busy with another auto-run or work queue. The request goes out when it's done."
+    },
+    "counts": "Waiting {{pending}} · Failed {{failed}} · Done {{detached}}",
+    "detachedHint": "Finished requests detach from the queue and are listed separately under Done in this group.",
+    "membersTitle": "Requests in the queue ({{n}})",
+    "failuresTitle": "Recent failures ({{n}})",
+    "rejectionsTitle": "Retry limit rejections ({{n}})",
+    "rejectionsHint": "Requests added again after {{max}} tries were not taken. The queue keeps running.",
+    "unseen": "{{n}} new",
+    "markSeen": "Mark as seen",
+    "delivered": "report delivered",
+    "undelivered": "report not yet delivered",
+    "attempt": "try {{attempt}} of {{max}}",
+    "attemptOver": "try {{attempt}} (limit {{max}})",
+    "howTo": "Add a request: office-task add --queue {{id}} \"<title>\" \"<body>\"",
+    "onHint": "The queue turns off if the body, assignee, CLI or repository is changed outside the app (CLI, inbox, external edit, web dashboard, remote board). Turning it back on is only done in the app.",
+    "offHint": "Only the app can turn a queue on. The CLI, inbox and web dashboard can't.",
+    "cardCount": "{{n}} req.",
+    "chips": {
+      "from": "← {{name}}",
+      "detached": "From queue · {{queue}}"
+    },
+    "result": {
+      "queued": "#{{position}} in line",
+      "running": "Running",
+      "failed": "Failed",
+      "failedWhy": "Failed: {{reason}}",
+      "done": "Done (detached from queue)",
+      "stray": "Not handled (no queue, or not To do)"
+    },
+    "request": {
+      "title": "Work queue request",
+      "queue": "Queue:",
+      "requester": "From: {{name}}",
+      "retryOf": "previous try {{id}}",
+      "failedHint": "The failure report goes to the requester. To retry after a fix, add it with office-task add --queue {{root}} --retry-of {{id}}.",
+      "report": "Worker's report",
+      "noReport": "No report.",
+      "hint": "The queue handles this request. Don't send it yourself."
     }
   }
 }

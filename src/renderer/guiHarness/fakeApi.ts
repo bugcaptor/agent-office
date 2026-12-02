@@ -299,6 +299,7 @@ const impl: Partial<AgentOfficeApi> = {
   async loadSessionSummaries() { return []; },
   async appendSessionSummaries() {},
   async loadWorkLogs() { return {}; },
+  async autoRunReport(taskId) { return scenario.workReports?.[taskId] ?? null; },
   async saveWorkLog() {},
   async scanWorkInbox() { return []; },
   // 플랜 마크다운: 실제 검사는 Rust(`plan_md`) 몫이라 화면 확인용으로 ## 단계 수만 센 미리보기를 돌려준다.

@@ -162,6 +162,23 @@
 .work-schedule-row { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
 .work-schedule-days { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .work-schedule-days label { display: flex; align-items: center; gap: 4px; }
+/* 작업 큐: 루트 상세의 상태·목록, 카드 칩. 루트 아래 요청은 플랜 단계처럼 들인다(.work-plan-members). */
+.work-queue { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--text-dim); }
+.work-queue h3 { margin: 0 0 6px; font-size: inherit; }
+.work-queue p { margin: 4px 0; }
+.work-queue-list, .work-queue-report { margin: 6px 0; }
+.work-queue-list > summary, .work-queue-report > summary { cursor: pointer; }
+.work-queue-list ol { margin: 6px 0 0; padding-left: 1.5em; max-height: 220px; overflow-y: auto; }
+.work-queue-list li { margin-bottom: 4px; }
+.work-queue-list li.unseen strong { color: var(--accent-warn); }
+.work-queue-list time { color: var(--text-dim); }
+.work-queue-report pre { margin: 6px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.work-link { padding: 0; color: var(--accent); background: transparent; border: 0; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
+.work-link:disabled { color: var(--text-dim); cursor: default; text-decoration: none; }
+.work-queue-chip, .work-card small.work-queue-chip { color: var(--accent); font-weight: normal; }
+.work-queue-chip.off, .work-queue-chip.done, .work-queue-chip.stray, .work-card small.work-queue-chip.off, .work-card small.work-queue-chip.detached { color: var(--text-dim); }
+.work-queue-chip.blocked, .work-queue-chip.failed, .work-card small.work-queue-chip.failed, .work-card small.work-queue-chip.unseen { color: var(--accent-warn); }
+.work-queue-root .work-status-chip.work-queue-root-chip { color: var(--accent); }
 .work-card small.work-schedule-chip { color: var(--accent); }
 .work-card small.work-schedule-chip.off, .work-card small.work-schedule-chip.run { color: var(--text-dim); }
 /* 플랜 루트(선행 작업 사슬의 맨 끝): 막힌 업무가 아니라 묶음 머리로 보이게 대기 줄 대신 진행도를 두고, 플랜 업무를 아래에 들인다. */

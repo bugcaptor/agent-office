@@ -5,7 +5,7 @@ const KEYS: Record<string, string> = {
   "work-send-producer-running": "producerRunning", "work-send-human-input": "humanInput", "work-send-session-changed": "sessionChanged",
   "work-send-partial-submission": "partialSubmission", "work-send-launch-timeout": "launchTimeout", "work-send-cli-returned": "cliReturned",
   "work-send-cancelled": "cancelled", "work-send-restart-required": "restartRequired", "work-send-create-failed": "createFailed", "work-send-cwd-missing": "cwdMissing", "work-send-cli-exited": "cliExited",
-  "work-send-save-failed": "saveFailed", "work-send-blocked": "blocked", "work-send-plan-root": "planRoot", "work-send-schedule-template": "scheduleTemplate", "work-send-auto-run": "autoRunActive", "work-send-prompt-invalid": "promptInvalid", "work-send-model-invalid": "modelInvalid",
+  "work-send-save-failed": "saveFailed", "work-send-blocked": "blocked", "work-send-plan-root": "planRoot", "work-send-schedule-template": "scheduleTemplate", "work-send-queue-root": "queueRoot", "work-send-queue-request": "queueRequest", "work-send-auto-run": "autoRunActive", "work-send-prompt-invalid": "promptInvalid", "work-send-model-invalid": "modelInvalid",
   "automation-agy-effort-invalid": "effortInvalid", "automation-effort-invalid": "effortInvalid",
   "automation-agy-model-catalog-unavailable": "modelCatalog", "automation-agy-model-unavailable": "modelCatalog",
   // 머신 연동: 다른 머신 캐릭터에게 맡긴 업무.

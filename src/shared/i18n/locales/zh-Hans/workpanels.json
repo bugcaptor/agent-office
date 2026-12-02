@@ -125,7 +125,9 @@
     "noWorkDir": "请指定仓库，或为该角色设置起始文件夹。",
     "linkTimeout": "该机器没有报告发送结果。请查看该机器的终端。",
     "linkUnsupported": "该机器上的应用无法接收任务。请更新该机器上的应用。",
-    "remoteObserverOff": "请在该机器上开启代理观察。"
+    "remoteObserverOff": "请在该机器上开启代理观察。",
+    "queueRoot": "工作队列根不会直接发送。正文是常设指示；队列开启时，负责角色会逐个处理收到的请求。",
+    "queueRequest": "工作队列的请求由队列按到达顺序发送。请不要手动发送。"
   },
   "resumeNewWork": "继续编写新任务",
   "add": "添加",
@@ -572,6 +574,74 @@
       "undelivered": "未能把失败报告转达给请求的角色({{requester}})。",
       "rejectedTitle": "工作队列“{{queue}}”:超过重试上限",
       "rejectedBody": "{{requester}} 重新放入的“{{title}}”(第 {{attempt}} 次,前一次 {{retryOf}})超过上限 {{max}} 次,未被接收。队列继续运行。"
+    },
+    "title": "工作队列",
+    "chip": "队列",
+    "toggle": "折叠/展开队列请求",
+    "none": "设为工作队列后，此任务的正文成为常设指示，其他角色用 office-task add --queue 放入的请求会由负责角色按到达顺序逐个在新会话中处理。",
+    "make": "设为工作队列",
+    "turnOn": "开启",
+    "turnOff": "关闭",
+    "remove": "解除队列",
+    "removeHint": "仍有请求或正在处理时无法解除队列。",
+    "state": {
+      "off": "已关闭",
+      "idle": "已开启 · 等待",
+      "waiting": "已开启 · 即将发送",
+      "running": "处理中",
+      "blocked": "已开启 · 受阻"
+    },
+    "text": {
+      "off": "已关闭。会先收下请求，但开启前不处理。",
+      "idle": "已开启。正在等待请求。",
+      "waiting": "已开启。轮到发送下一个请求。",
+      "running": "正在处理“{{title}}”",
+      "offRunning": "只把正在处理的请求判定完，不再发送新请求。",
+      "blocked": "已开启。有请求在等待，但现在无法发送。"
+    },
+    "blockedBy": "现在无法发送的原因：{{reason}}",
+    "blocked": {
+      "queue-no-assignee": "请指定负责角色。队列的请求由根任务的负责角色处理。",
+      "queue-remote-assignee": "由其他机器角色负责的队列不会在本机运行。请指定本机角色为负责人。",
+      "queue-runner-busy": "负责角色正在处理其他自动推进或工作队列。完成后再发送。"
+    },
+    "counts": "等待 {{pending}} · 失败 {{failed}} · 完成 {{detached}}",
+    "detachedHint": "完成的请求会从队列分离，单独列在此分组的完成列表中。",
+    "membersTitle": "队列中的请求（{{n}}）",
+    "failuresTitle": "最近失败（{{n}}）",
+    "rejectionsTitle": "超出重试上限被拒（{{n}}）",
+    "rejectionsHint": "超过 {{max}} 次后再次放入的请求未被队列接收。队列继续运行。",
+    "unseen": "新拒绝 {{n}}",
+    "markSeen": "已查看",
+    "delivered": "已送达报告",
+    "undelivered": "报告尚未送达",
+    "attempt": "第 {{attempt}}/{{max}} 次尝试",
+    "attemptOver": "第 {{attempt}} 次尝试（上限 {{max}} 次）",
+    "howTo": "放入请求：office-task add --queue {{id}} \"<标题>\" \"<正文>\"",
+    "onHint": "正文、负责角色、CLI 或仓库在应用外（CLI、收件箱、外部编辑、网页状态板、远程看板）被修改时，队列会关闭。只能在应用中重新开启。",
+    "offHint": "只有应用可以开启队列。CLI、收件箱和网页状态板都不能开启。",
+    "cardCount": "请求 {{n}}",
+    "chips": {
+      "from": "← {{name}}",
+      "detached": "队列完成 · {{queue}}"
+    },
+    "result": {
+      "queued": "排队第 {{position}} 位",
+      "running": "处理中",
+      "failed": "失败",
+      "failedWhy": "失败：{{reason}}",
+      "done": "完成（已从队列分离）",
+      "stray": "未处理（没有队列或不是待办状态）"
+    },
+    "request": {
+      "title": "工作队列请求",
+      "queue": "队列：",
+      "requester": "请求方：{{name}}",
+      "retryOf": "上次尝试 {{id}}",
+      "failedHint": "失败报告会送达请求方。修正后重新放入：office-task add --queue {{root}} --retry-of {{id}}。",
+      "report": "执行者报告",
+      "noReport": "没有报告。",
+      "hint": "此请求由队列处理。请不要手动发送。"
     }
   }
 }

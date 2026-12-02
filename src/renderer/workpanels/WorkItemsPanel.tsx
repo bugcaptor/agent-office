@@ -26,6 +26,11 @@ import { planLayout } from "./workPlans";
 import { assigneeKey, MISSING_ASSIGNEE } from "./workItemFile";
 import { useWorkGroupStore } from "./panelLayoutStore";
 import { WorkScheduleSection } from "./WorkScheduleSection";
+import { requestResultText, WorkQueueSection } from "./WorkQueueSection";
+import { queueRequestResult, queueSummary } from "./workQueueView";
+import { MAX_QUEUE_ATTEMPTS } from "./workQueue";
+import { failReasonText, requesterName } from "./workQueueReport";
+import { queueBlockedReason } from "./queueRunner";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { projectAnchorCwd, projectNameFromCwd } from "../labels/labelText";
@@ -104,7 +109,8 @@ export function WorkItemsPanel() {
     const sending = !!busy[item.id];
     const agentBusy = !!assignee && Object.values(busy).includes(assignee);
     // 플랜 루트는 플랜 메모라 보내지 않는다. 자동 진행이 선행 태스크만 진행한다.
-    const blockedReason = !hasWorkContent(value) ? undefined : scheduleTemplateOf(item, items) ? "work-send-schedule-template" : value.plan ? "work-send-plan-root" : waitingOn.length ? "work-send-blocked"
+    const blockedReason = !hasWorkContent(value) ? undefined : item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" ? "work-send-queue-request"
+      : scheduleTemplateOf(item, items) ? "work-send-schedule-template" : value.plan ? "work-send-plan-root" : waitingOn.length ? "work-send-blocked"
       : (assignee && remoteNames[assignee] ? remoteSendBlocked(value) : workSendDisabledReason(assignee ? agents[assignee] : undefined)) ?? (agentBusy && !sending ? "work-send-busy" : undefined);
     const save = () => { edit(item.id, patch); clearEdit(item.id); void useWorkItemStore.getState().flush(); };
     // 보내기에 성공하면 팝업을 닫아 열린 터미널을 보여준다. 실패·확인 취소는 오류를 볼 수 있게 열어 둔다.
@@ -130,6 +136,7 @@ export function WorkItemsPanel() {
       {item.received && <p className="work-muted work-received-note">{t("received.hint")} {t("received.cwd", { cwd: item.received.cwd })}</p>}
       {item.lastError && <p role="alert">{sendErrorText(item.lastError)}</p>}
       <AutoRunSection root={item} />
+      <WorkQueueSection item={item} />
       <WorkScheduleSection key={`schedule-${item.id}`} item={item} />
       {/* 실행 줄: 위험한 삭제는 왼쪽 끝에 떼어 두고 주 동작인 보내기를 오른쪽 끝에 둔다. */}
       <div className="work-dialog-actions work-dialog-run">
@@ -147,10 +154,11 @@ export function WorkItemsPanel() {
     </WorkDialog>;
   };
   // plan: 플랜 루트 카드(대기 줄 대신 진행도·접기·시작). member: 플랜 아래에 들인 카드(순서는 들여쓰기가 보여 주므로 후속 수는 뺀다).
-  const card = (item: WorkItem, role?: { plan?: { done: number; total: number; expanded: boolean; toggle?: () => void }; member?: { unassigned: boolean } }) => {
+  const card = (item: WorkItem, role?: { plan?: { done: number; total: number; expanded: boolean; toggle?: () => void }; member?: { unassigned: boolean }; queue?: { expanded: boolean; toggle?: () => void } }) => {
     const { sessionId, dirty, waitingOn } = cardState(item);
     const dependents = dependentCount(item.id, items);
     const plan = role?.plan;
+    const queueHead = role?.queue;
     const run = item.autoRun;
     const startable = plan && (!run || run.state === "finished");
     const blocked = startable ? startBlockedReason(item, items, agents, observerEnabled) : undefined;
@@ -164,6 +172,8 @@ export function WorkItemsPanel() {
           ? t(isRecurring(item) ? "schedule.chip.recurring" : "schedule.chip.once", { when: formatLocalMinute(item.schedule.nextAt) })
           : t("schedule.chip.off")}</small>}
         {item.scheduledFrom && <small className="work-schedule-chip run">{t("schedule.chip.run")}</small>}
+        {item.queue && queueChips(item)}
+        {item.queueRoot && requestChips(item)}
         {plan && !item.plan && <small title={t("plan.rootRunsHint")}>{t("plan.rootRuns")}</small>}
         {plan && <small className="work-plan-progress">{t("autoRun.progress", { done: plan.done, total: plan.total })}</small>}
         {role?.member?.unassigned && !byRepo && <small>{t("unassigned")}</small>}
@@ -173,7 +183,7 @@ export function WorkItemsPanel() {
         {!plan && !role?.member && dependents > 0 && item.status !== "done" && <small>{t("dependents", { count: dependents })}</small>}</span>
     </button>;
     // 담당은 캐릭터 묶음 머리에 있으므로 카드에는 얼굴·이름을 다시 쓰지 않는다.
-    return <article className={`work-card status-${item.status}${plan ? " work-plan-root" : ""}${sessionId && item.status !== "done" && monitored[sessionId]?.phase === "waiting" ? " waiting" : ""}${selectedId === item.id ? " selected" : ""}`} key={item.id} id={`work-item-${item.id}`}
+    return <article className={`work-card status-${item.status}${plan ? " work-plan-root" : ""}${item.queue ? " work-queue-root" : ""}${sessionId && item.status !== "done" && monitored[sessionId]?.phase === "waiting" ? " waiting" : ""}${selectedId === item.id ? " selected" : ""}`} key={item.id} id={`work-item-${item.id}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -185,6 +195,9 @@ export function WorkItemsPanel() {
         {heading}
         {startable && <button type="button" className="pixel-btn work-plan-start" disabled={!!blocked} aria-label={t("autoRun.start")} title={blocked ? blockedText(t, blocked, item, items) : t("autoRun.start")}
           onClick={() => { if (run) endAutoRun(item.id); startAutoRun(item.id); }}>▶</button>}
+      </div> : queueHead ? <div className="work-plan-head">
+        <button type="button" className="work-plan-toggle" disabled={!queueHead.toggle} aria-expanded={queueHead.expanded} aria-label={t("queue.toggle")} title={t("queue.toggle")} onClick={queueHead.toggle}>{queueHead.expanded ? "▾" : "▸"}</button>
+        {heading}
       </div> : heading}
       {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} />}
     </article>;
@@ -194,7 +207,11 @@ export function WorkItemsPanel() {
     const cwd = projectAnchorCwd(taskLabels[agentId]?.cwd, agents[agentId]?.cwd);
     return { cwd, name: projectNameFromCwd(cwd) };
   };
-  const groupOf = (item: WorkItem) => item.received ? RECEIVED_GROUP : assigneeKey(item, known);
+  // 작업 큐: 요청(완료돼 떨어져 나간 것 포함)은 담당이 비어 있어도 루트의 묶음에 둔다. 끝나지 않은 요청은 루트 아래로 들인다.
+  const queueRoots = new Map(items.filter((item) => item.queue).map((item) => [item.id, item]));
+  const queueRootOf = (item: WorkItem) => (item.queueRoot ? queueRoots.get(item.queueRoot) : undefined);
+  const queueClaimed = new Set(items.filter((item) => item.status !== "done" && queueRootOf(item) && queueRootOf(item)!.status !== "done").map((item) => item.id));
+  const groupOf = (item: WorkItem): string => { const root = queueRootOf(item); const owner = root ?? item; return owner.received ? RECEIVED_GROUP : assigneeKey(owner, known); };
   // 저장소별 묶기: 업무에 정한 저장소(원격 배정 주소가 아는 저장소일 때) → 담당 캐릭터 저장소 → 저장소 없음.
   const byRepo = groupBy === "repo";
   const dirRepos = useDirRepos(Object.keys(agents).map((id) => projectOf(id).cwd), byRepo && !remoteBoard);
@@ -204,9 +221,41 @@ export function WorkItemsPanel() {
     return findRemote(remoteOffice, id)?.character.repo ?? undefined;
   };
   const knownRepos = [...Object.values(dirRepos), ...remoteOffice.machines.flatMap((m) => m.characters.flatMap((c) => c.repo ? [c.repo] : []))];
-  const repoOfItem = (item: WorkItem) => repoOfUrl(item.repo?.url, knownRepos) ?? repoOfAgent(item.assigneeAgentId);
+  const repoOfItem = (item: WorkItem): RepoRef | undefined => { const owner = queueRootOf(item) ?? item; return repoOfUrl(owner.repo?.url, knownRepos) ?? repoOfAgent(owner.assigneeAgentId); };
   // 저장소별이면 플랜 단계는 모두 루트 묶음에 둔다.
   const plans = planLayout(items, byRepo ? () => "" : groupOf);
+  // 큐 루트 칩: 큐 표시·상태·붙은 요청 수·확인하지 않은 재시도 한도 거절.
+  const queueChips = (root: WorkItem) => {
+    const summary = queueSummary(root, items);
+    const state = summary.state === "waiting" && queueBlockedReason(root) ? "blocked" : summary.state;
+    return <>
+      <small className={`work-queue-chip ${state}`}>{t("queue.chip")} · {t(`queue.state.${state}`)}</small>
+      {summary.members.length > 0 && <small>{t("queue.cardCount", { n: summary.members.length })}</small>}
+      {summary.unseenRejections > 0 && <small className="work-queue-chip unseen">{t("queue.unseen", { n: summary.unseenRejections })}</small>}
+    </>;
+  };
+  // 큐 요청 칩: 요청한 쪽·시도 횟수·결과. 완료돼 떨어져 나간 요청은 어느 큐에서 왔는지 단다.
+  const requestChips = (item: WorkItem) => {
+    const result = queueRequestResult(item, items);
+    const root = items.find((i) => i.id === item.queueRoot);
+    return <>
+      <small className="work-queue-chip">{t("queue.chips.from", { name: requesterName(item.requester) })}</small>
+      <small>{t("queue.attempt", { attempt: item.attempt ?? 1, max: MAX_QUEUE_ATTEMPTS })}</small>
+      {result.kind === "done" && <small className="work-queue-chip detached">{t("queue.chips.detached", { queue: root ? workItemTitle(root) : t("missingWork") })}</small>}
+      {(result.kind === "failed" || result.kind === "queued" || result.kind === "stray") && <small className={`work-queue-chip ${result.kind}`}
+        title={result.kind === "failed" && result.failure ? `${failReasonText(result.failure)}${result.failure.detail ? `\n${result.failure.detail}` : ""}` : undefined}>{result.kind === "failed" ? t("queue.result.failed") : requestResultText(t, item, items)}</small>}
+    </>;
+  };
+  // 큐 루트와 그 아래 붙은 요청(들어온 순서). 완료된 요청은 떨어져 나가 묶음의 완료 목록에 있다.
+  const queueBlock = (root: WorkItem) => {
+    const members = queueSummary(root, items).members.filter((item) => queueClaimed.has(item.id));
+    const key = `queue:${root.id}`;
+    const expanded = !collapsedGroups.includes(key) || members.some((item) => item.id === selectedId);
+    return <div className="work-plan" key={root.id}>
+      {card(root, { queue: { expanded, toggle: members.length ? () => setGroupCollapsed(key, expanded) : undefined } })}
+      {expanded && members.length > 0 && <div className="work-plan-members">{members.map((item) => card(item))}</div>}
+    </div>;
+  };
   // 플랜 루트와 그 아래 들인 업무. 접힘은 캐릭터 묶음과 같은 저장소에 `plan:<id>`로 둔다.
   const planBlock = (root: WorkItem, groupKey: string) => {
     const members = plans.members.get(root.id) ?? [];
@@ -226,12 +275,12 @@ export function WorkItemsPanel() {
   const remoteKeys = Object.keys(remoteNames).filter((id) => items.some((item) => item.assigneeAgentId === id));
   type Group = { key: string; fold: string; name: string; items: WorkItem[]; agentId?: string; repo?: RepoRef };
   const groups: Group[] = byRepo
-    ? groupByRepo(items.filter((item) => !plans.claimed.has(item.id)), repoOfItem).map((g) => ({ key: g.key, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name, items: g.items, repo: g.repo }))
+    ? groupByRepo(items.filter((item) => !plans.claimed.has(item.id) && !queueClaimed.has(item.id)), repoOfItem).map((g) => ({ key: g.key, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name, items: g.items, repo: g.repo }))
     : [RECEIVED_GROUP, ...new Set([...agentOrder.filter((id) => agents[id]), ...Object.keys(agents)]), ...remoteKeys, "", MISSING_ASSIGNEE].map((key) => ({
       key, fold: key, agentId: agents[key] ? key : undefined,
       name: key === RECEIVED_GROUP ? t("received.group") : key === "" ? t("unassigned") : key === MISSING_ASSIGNEE ? t("missingAgent") : agents[key]?.name ?? remoteNames[key],
       // 플랜 루트 아래로 옮긴 업무는 제 묶음에서 뺀다.
-      items: items.filter((item) => groupOf(item) === key && !plans.claimed.has(item.id)),
+      items: items.filter((item) => groupOf(item) === key && !plans.claimed.has(item.id) && !queueClaimed.has(item.id)),
     })).filter((group) => group.items.length > 0 || agents[group.key]);
   // 캐릭터를 지정하면 쓰던 초안은 살린 채 담당만 그 캐릭터로 바꾼다.
   const startNew = (assigneeAgentId: string) => {
@@ -256,7 +305,8 @@ export function WorkItemsPanel() {
       // 상태는 소제목 대신 카드의 칩·색 띠로 보여 주고, 완료만 맨 아래에 접어 둔다.
       const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort((a, b) => a.order - b.order));
       const done = owned.filter((i) => i.status === "done").sort((a, b) => a.order - b.order);
-      const remaining = open.length + open.reduce((sum, item) => sum + (plans.members.get(item.id)?.filter((member) => member.status !== "done").length ?? 0), 0);
+      const remaining = open.length + open.reduce((sum, item) => sum + (plans.members.get(item.id)?.filter((member) => member.status !== "done").length ?? 0)
+        + (item.queue ? items.filter((member) => member.queueRoot === item.id && queueClaimed.has(member.id)).length : 0), 0);
       return <details className={`work-group work-agent-group${byRepo ? " work-repo-group" : ""}${owned.length ? "" : " empty"}`} key={fold} open={!collapsedGroups.includes(fold)}
         onToggle={(e) => setGroupCollapsed(fold, !e.currentTarget.open)}>
         <summary>{agentId && <button type="button" className="work-group-face" aria-label={t("showOnFloor", { name })} title={t("showOnFloor", { name })}
@@ -270,7 +320,7 @@ export function WorkItemsPanel() {
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); useAppStore.getState().openModal({ kind: "repo-memo", repo }); }}>📝</button>}
           {agentId && <button type="button" className="pixel-btn work-group-add" disabled={!loaded} aria-label={t("newWorkFor", { name })} title={t("newWorkFor", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(agentId); }}>＋</button>}</summary>
-        {open.map((item) => plans.members.has(item.id) ? planBlock(item, key) : card(item))}
+        {open.map((item) => plans.members.has(item.id) ? planBlock(item, key) : item.queue ? queueBlock(item) : card(item))}
         {/* 끝나지 않은 자동 진행을 쥔 완료 업무가 있으면 접어 두지 않는다. 진행자를 붙잡고 있어서다. */}
         {done.length > 0 && <details className="work-done-group" open={done.some((item) => item.id === selectedId || (item.autoRun && item.autoRun.state !== "finished"))}>
           <summary>{t("status.done")} ({done.length})</summary>

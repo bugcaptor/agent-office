@@ -80,7 +80,9 @@ export function requestWorkSend(itemId: string, options: WorkSendOptions = {}): 
   if (isRemoteAgentId(item.assigneeAgentId)) return sendRemoteWork(item, options);
   const agent = item.assigneeAgentId ? useAppStore.getState().agents[item.assigneeAgentId] : undefined;
   const all = useWorkItemStore.getState().items;
-  const error = scheduleTemplateOf(item, all) ? "work-send-schedule-template" : pendingPrerequisites(item, all).length ? "work-send-blocked" : profileError(agent, options.auto);
+  // 작업 큐: 루트는 보내지 않고(상시 지시), 요청은 큐 실행기(auto)만 보낸다.
+  const error = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" && !options.auto ? "work-send-queue-request"
+    : scheduleTemplateOf(item, all) ? "work-send-schedule-template" : pendingPrerequisites(item, all).length ? "work-send-blocked" : profileError(agent, options.auto);
   if (error || !agent) { useWorkItemStore.getState().recordSend(itemId, { error }); return Promise.resolve(); }
   if (active.has(agent.id)) return active.get(agent.id)!.promise;
   const captured = snapshot(item, agent);

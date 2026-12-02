@@ -81,6 +81,15 @@ const T = {
     scWhen: "실행 시각", scEvery: "간격", scUnits: { m: "분", h: "시간", d: "일" }, scDays: "요일", scTime: "시각",
     scAdd: "예약 추가", scChange: "규칙 바꾸기", scTurnOn: "켜기", scTurnOff: "끄기", scRemove: "예약 지우기", scSaveOn: "저장하고 켜기", scCancel: "취소",
     scChipOff: "예약 꺼짐", scChipRun: "예약 회차",
+    qChip: "큐", qState: { off: "꺼짐", idle: "켜짐 · 대기", waiting: "켜짐 · 보낼 차례", running: "처리 중" },
+    qTitle: "작업 큐", qReqTitle: "작업 큐 요청", qCount: (n) => `요청 ${n}`, qFrom: (n) => `← ${n}`, qAttempt: (a, m) => `${a}/${m}번째 시도`,
+    qHuman: "사람", qResult: { queued: (n) => `대기 ${n}번째`, running: "처리 중", failed: "실패", done: "큐 완료", stray: "처리되지 않음" },
+    qText: { off: "꺼짐. 요청은 받아 두지만 처리하지 않습니다.", idle: "켜짐. 요청을 기다립니다.", waiting: "켜짐. 다음 요청을 보낼 차례입니다.", running: (t) => `"${t}" 처리 중` },
+    qCounts: (p, f, d) => `대기 ${p} · 실패 ${f} · 완료 ${d}`, qMembers: (n) => `큐에 붙은 요청 (${n})`, qFailures: (n) => `최근 실패 (${n})`,
+    qRejections: (n, u) => `재시도 한도 거절 ${n}건${u ? ` (확인 안 함 ${u})` : ""}`, qQueue: "큐", qRequester: "요청한 쪽", qRetryOf: "앞 시도",
+    qDelivered: "보고 전달됨", qUndelivered: "보고 전달 전", qAppOnly: "작업 큐 켜기·끄기·거절 확인은 앱에서만 할 수 있습니다. 여기서 본문·담당을 고치면 큐가 꺼집니다.",
+    qHowTo: (id) => `요청 넣기: office-task add --queue ${id} "<제목>" "<본문>"`, qMissing: "(지워진 큐)",
+    qReasons: { "reported-failed": "작업자가 실패로 보고했습니다", "no-report": "작업자가 보고를 남기지 않았습니다", "permission-timeout": "권한 대기가 너무 길어 세션을 끊었습니다", "session-ended": "보고 전에 세션이 끝났습니다", "send-failed": "요청을 보내지 못했습니다", "app-restarted": "처리 중 앱이 두 번 다시 켜졌습니다" },
     scRuleOnce: (w) => `한 번 · ${w}`, scRuleMin: (n) => `${n}분마다`, scRuleHour: (n) => `${n}시간마다`, scRuleDay: (n) => `${n}일마다`,
     scRuleDaily: (t) => `매일 ${t}`, scRuleWeekly: (d, t) => `매주 ${d} ${t}`,
     scHintOnce: "정한 시각에 이 업무를 담당 캐릭터에게 보내고 예약을 지웁니다.",
@@ -186,6 +195,15 @@ const T = {
     scWhen: "When", scEvery: "Every", scUnits: { m: "min", h: "hr", d: "day" }, scDays: "Days", scTime: "Time",
     scAdd: "Add schedule", scChange: "Change rule", scTurnOn: "Turn on", scTurnOff: "Turn off", scRemove: "Remove", scSaveOn: "Save & turn on", scCancel: "Cancel",
     scChipOff: "Schedule off", scChipRun: "Scheduled run",
+    qChip: "Queue", qState: { off: "Off", idle: "On · idle", waiting: "On · next up", running: "Running" },
+    qTitle: "Work queue", qReqTitle: "Work queue request", qCount: (n) => `${n} req.`, qFrom: (n) => `← ${n}`, qAttempt: (a, m) => `try ${a} of ${m}`,
+    qHuman: "a person", qResult: { queued: (n) => `#${n} in line`, running: "Running", failed: "Failed", done: "From queue", stray: "Not handled" },
+    qText: { off: "Off. Requests are kept but not handled.", idle: "On. Waiting for requests.", waiting: "On. The next request is about to be sent.", running: (t) => `Working on "${t}"` },
+    qCounts: (p, f, d) => `Waiting ${p} · Failed ${f} · Done ${d}`, qMembers: (n) => `Requests in the queue (${n})`, qFailures: (n) => `Recent failures (${n})`,
+    qRejections: (n, u) => `${n} retry-limit rejection(s)${u ? ` (${u} unseen)` : ""}`, qQueue: "Queue", qRequester: "From", qRetryOf: "Previous try",
+    qDelivered: "report delivered", qUndelivered: "report not yet delivered", qAppOnly: "Turning a work queue on or off and marking rejections seen is only done in the app. Editing the body or assignee here turns the queue off.",
+    qHowTo: (id) => `Add a request: office-task add --queue ${id} "<title>" "<body>"`, qMissing: "(deleted queue)",
+    qReasons: { "reported-failed": "The worker reported it as failed", "no-report": "The worker left no report", "permission-timeout": "A permission prompt waited too long, so the session was stopped", "session-ended": "The session ended before a report", "send-failed": "The request could not be sent", "app-restarted": "The app restarted twice while it ran" },
     scRuleOnce: (w) => `Once · ${w}`, scRuleMin: (n) => `Every ${n}m`, scRuleHour: (n) => `Every ${n}h`, scRuleDay: (n) => `Every ${n}d`,
     scRuleDaily: (t) => `Daily ${t}`, scRuleWeekly: (d, t) => `Weekly ${d} ${t}`,
     scHintOnce: "Sends this task at the scheduled time and clears the schedule.",
@@ -441,6 +459,32 @@ function planLayout(items, cmap) {
   return { members, claimed };
 }
 function isRecurring(item) { return !!(item.schedule && item.schedule.rule && item.schedule.rule.kind !== "once"); }
+// ── 작업 큐(앱 workQueueView.ts와 같은 규칙). 웹은 보기만 한다: 켜기·끄기·거절 확인은 앱에서만. ──
+const MAX_QUEUE_ATTEMPTS = 3;
+function queueArrival(a, b) { return (a.createdAt || 0) - (b.createdAt || 0) || (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }
+function queueMembers(root, items) { return items.filter((i) => i.queueRoot === root.id && i.status !== "done").sort(queueArrival); }
+function queueState(root, items) {
+  const q = root.queue || {};
+  if (q.current) return "running";
+  if (!q.enabled) return "off";
+  return queueMembers(root, items).some((i) => i.status === "todo") ? "waiting" : "idle";
+}
+function latestQueueFailure(root, taskId) {
+  const f = (root && root.queue && root.queue.failures) || [];
+  for (let i = f.length - 1; i >= 0; i--) if (f[i].taskId === taskId) return f[i];
+  return null;
+}
+function queueRequestResult(item, items) {
+  const root = items.find((i) => i.id === item.queueRoot);
+  if (item.status === "done") return { kind: "done", root };
+  if (!root || !root.queue) return { kind: "stray", root };
+  if (root.queue.current && root.queue.current.taskId === item.id) return { kind: "running", root };
+  if (item.status === "todo") return { kind: "queued", root, position: queueMembers(root, items).filter((i) => i.status === "todo").findIndex((i) => i.id === item.id) + 1 };
+  if (item.status === "review") return { kind: "failed", root, failure: latestQueueFailure(root, item.id) };
+  return { kind: "stray", root };
+}
+function requesterText(r) { return r && r.kind === "agent" ? (r.label || r.agentId) : T.qHuman; }
+function queueResultText(res) { return res.kind === "queued" ? T.qResult.queued(res.position) : T.qResult[res.kind]; }
 function planMemberIds(root, byId) {
   const seen = new Set();
   const stack = [...(root.dependsOn || [])];
@@ -493,6 +537,8 @@ function startBlockedReason(root, items, cmap, observerEnabled) {
 }
 function sendBlockedReason(value, origItem, items, cmap) {
   if (!hasWorkContent(value)) return null;
+  if (origItem.queue) return "work-send-queue-root";
+  if (origItem.queueRoot && origItem.status !== "done") return "work-send-queue-request";
   if (scheduleTemplateOf(origItem, items)) return "work-send-schedule-template";
   if (value.plan) return "work-send-plan-root";
   if (value.status !== "done" && pendingPrerequisites(value, items).length) return "work-send-blocked";
@@ -745,6 +791,20 @@ function renderBoardList() {
       badges.append(el("span", { class: "tb-pill sched" + (item.schedule.enabled ? "" : " off"), text: scText }));
     }
     if (item.scheduledFrom) badges.append(el("span", { class: "tb-pill", text: T.scChipRun }));
+    if (item.queue) {
+      const qs = queueState(item, items);
+      badges.append(el("span", { class: "tb-pill queue" + (qs === "off" ? " off" : ""), text: `${T.qChip} · ${T.qState[qs]}` }));
+      const n = queueMembers(item, items).length;
+      if (n) badges.append(el("span", { class: "tb-pill", text: T.qCount(n) }));
+    }
+    if (item.queueRoot) {
+      const res = queueRequestResult(item, items);
+      badges.append(el("span", { class: "tb-pill queue", text: T.qFrom(requesterText(item.requester)) }));
+      badges.append(el("span", { class: "tb-pill", text: T.qAttempt(item.attempt || 1, MAX_QUEUE_ATTEMPTS) }));
+      badges.append(el("span", { class: "tb-pill" + (res.kind === "failed" ? " warn" : res.kind === "done" ? " queue off" : ""),
+        title: res.failure ? (T.qReasons[res.failure.reason] || res.failure.reason) + (res.failure.detail ? "\n" + res.failure.detail : "") : undefined,
+        text: res.kind === "done" ? `${T.qResult.done} · ${res.root ? workItemTitle(res.root) : T.qMissing}` : queueResultText(res) }));
+    }
     if (plan && !item.plan) badges.append(el("span", { class: "tb-pill", title: T.rootRunsHint, text: T.rootRuns }));
     if (plan) badges.append(el("span", { class: "tb-pill", text: `${plan.done}/${plan.total}` }));
     if (role && role.member && role.member.unassigned) badges.append(el("span", { class: "tb-pill", text: T.unassigned }));
@@ -1154,13 +1214,68 @@ function renderAutoRunSection(root) {
 }
 
 // ── 예약 섹션 ──
+// 작업 큐 영역(보기 전용). 루트: 상태·처리 중·대기·실패·거절 수. 요청: 큐·요청한 쪽·시도·결과·실패 이유.
+function renderQueueSection(item) {
+  const items = allItems();
+  const box = el("section", { class: "tb-section tb-queue", id: "tb-queue" });
+  if (!item.queue && !item.queueRoot) { box.style.display = "none"; box.dataset.key = "none"; return box; }
+  const titleOf = (id) => { const it = items.find((i) => i.id === id); return it ? workItemTitle(it) : T.missingWork; };
+  const line = (text, cls) => el("div", { class: cls || "tb-hint", text });
+  if (item.queue) {
+    const q = item.queue;
+    const members = queueMembers(item, items);
+    const state = queueState(item, items);
+    const detached = items.filter((i) => i.queueRoot === item.id && i.status === "done").length;
+    const failures = (q.failures || []).slice().reverse();
+    const rejections = q.rejections || [];
+    const unseen = rejections.filter((r) => !r.seen).length;
+    box.dataset.key = JSON.stringify([q, members.map((m) => [m.id, m.status]), detached]);
+    box.append(el("h3", {}, T.qTitle + " ", el("span", { class: "tb-pill queue" + (state === "off" ? " off" : ""), text: T.qState[state] })));
+    box.append(line(state === "running" ? T.qText.running(titleOf(q.current.taskId)) : T.qText[state], "tb-q-state"));
+    box.append(line(T.qCounts(members.filter((m) => m.status === "todo").length, members.filter((m) => m.status === "review").length, detached)));
+    if (members.length) {
+      const ol = el("ol", { class: "tb-q-list" });
+      for (const m of members) ol.append(el("li", {},
+        el("button", { class: "tb-q-link", type: "button", "data-ro-ok": "", text: workItemTitle(m), onclick: () => selectTask(m.id) }),
+        el("small", { text: ` · ${requesterText(m.requester)} · ${T.qAttempt(m.attempt || 1, MAX_QUEUE_ATTEMPTS)} · ${queueResultText(queueRequestResult(m, items))}` })));
+      box.append(el("details", { open: "" }, el("summary", { text: T.qMembers(members.length) }), ol));
+    }
+    if (failures.length) {
+      const ol = el("ol", { class: "tb-q-list" });
+      for (const f of failures) ol.append(el("li", {},
+        el("small", { text: fmtTime(f.at) + " " }),
+        el("button", { class: "tb-q-link", type: "button", "data-ro-ok": "", text: f.title || titleOf(f.taskId), onclick: () => selectTask(f.taskId) }),
+        el("small", { text: ` · ${requesterText(f.requester)} · ${T.qAttempt(f.attempt, MAX_QUEUE_ATTEMPTS)} · ${f.delivered ? T.qDelivered : T.qUndelivered}` }),
+        el("div", { class: "tb-hint", text: (T.qReasons[f.reason] || f.reason) + (f.detail ? " — " + f.detail : "") })));
+      box.append(el("details", {}, el("summary", { text: T.qFailures(failures.length) }), ol));
+    }
+    if (rejections.length) box.append(line(T.qRejections(rejections.length, unseen), unseen ? "tb-hint warn" : "tb-hint"));
+    box.append(line(T.qHowTo(item.id)));
+    box.append(line(T.qAppOnly));
+    return box;
+  }
+  const res = queueRequestResult(item, items);
+  const failure = res.failure || null;
+  box.dataset.key = JSON.stringify([item.status, item.attempt, res.kind, res.position, failure, res.root && res.root.title]);
+  box.append(el("h3", {}, T.qReqTitle + " ", el("span", { class: "tb-pill" + (res.kind === "failed" ? " warn" : " queue"), text: queueResultText(res) })));
+  box.append(el("div", {}, T.qQueue + ": ", res.root
+    ? el("button", { class: "tb-q-link", type: "button", "data-ro-ok": "", text: workItemTitle(res.root), onclick: () => selectTask(res.root.id) })
+    : el("span", { text: T.qMissing })));
+  box.append(line(`${T.qRequester}: ${requesterText(item.requester)} · ${T.qAttempt(item.attempt || 1, MAX_QUEUE_ATTEMPTS)}${item.retryOf ? ` · ${T.qRetryOf} ${item.retryOf}` : ""}`));
+  if (failure) {
+    box.append(line(`${T.qReasons[failure.reason] || failure.reason} (${fmtTime(failure.at)}, ${failure.delivered ? T.qDelivered : T.qUndelivered})`, "tb-hint warn"));
+    if (failure.detail) box.append(el("div", { class: "tb-q-detail", text: failure.detail }));
+  }
+  return box;
+}
+
 function renderScheduleSection(item) {
   const items = allItems();
   const sc = item.schedule || null;
   const ed = schedEditors.get(item.id) || { open: false, draft: makeSchedDraft(sc && sc.rule) };
   const box = el("section", { class: "tb-section", id: "tb-sched" });
 
-  if (!sc && (item.status === "done" || item.scheduledFrom)) {
+  if (!sc && (item.status === "done" || item.scheduledFrom || item.queue || item.queueRoot)) {
     box.style.display = "none";
     box.dataset.key = "none";
     return box;
@@ -1501,6 +1616,7 @@ function renderDetailPanel(item) {
     lastErr,
     renderAutoRunSection(item),
     item.plan && (item.dependsOn || []).length > 0 && renderPlanMdActions(item),
+    renderQueueSection(item),
     renderScheduleSection(item),
     renderSendActions(item));
 
@@ -1759,6 +1875,7 @@ function onTick(stateChanged, tasksChanged) {
     swap("tb-lasterr", () => el("div", { id: "tb-lasterr", "data-key": item.lastError || "" },
       item.lastError && el("div", { class: "warn", role: "alert", text: "⚠ " + errText(item.lastError) })));
     swap("tb-autorun", () => renderAutoRunSection(item));
+    swap("tb-queue", () => renderQueueSection(item));
     if (!(schedEditors.get(id) && schedEditors.get(id).open)) {
       swap("tb-sched", () => renderScheduleSection(item));
     }

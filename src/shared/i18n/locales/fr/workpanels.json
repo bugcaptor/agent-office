@@ -125,7 +125,9 @@
     "noWorkDir": "Choisissez un dépôt ou donnez un dossier de départ au personnage.",
     "linkTimeout": "Cette machine n'a pas signalé le résultat de l'envoi. Vérifiez son terminal.",
     "linkUnsupported": "L'application de cette machine ne sait pas recevoir de tâches. Mettez-la à jour.",
-    "remoteObserverOff": "Activez l'observation des agents sur cette machine."
+    "remoteObserverOff": "Activez l'observation des agents sur cette machine.",
+    "queueRoot": "La racine d’une file de travail n’est pas envoyée directement. Son contenu sert de consignes permanentes ; quand la file est active, la personne assignée traite les demandes une par une.",
+    "queueRequest": "Les demandes d’une file de travail sont envoyées par la file dans leur ordre d’arrivée. Ne les envoyez pas vous-même."
   },
   "resumeNewWork": "Continuer la nouvelle tâche",
   "add": "Ajouter",
@@ -572,6 +574,74 @@
       "undelivered": "Le rapport d'échec n'a pas pu être transmis au personnage demandeur ({{requester}}).",
       "rejectedTitle": "File de travail « {{queue}} » : limite d'essais atteinte",
       "rejectedBody": "{{requester}} a ajouté de nouveau « {{title}} » (essai {{attempt}}, reprise de {{retryOf}}) au-delà de la limite de {{max}} essais ; elle n'a pas été mise en file. La file continue de tourner."
+    },
+    "title": "File de travail",
+    "chip": "File",
+    "toggle": "Replier/déplier les demandes de la file",
+    "none": "En file de travail, le contenu de cette tâche devient les consignes permanentes, et le personnage assigné traite une à une, dans une nouvelle session et dans leur ordre d’arrivée, les demandes ajoutées par d’autres personnages avec office-task add --queue.",
+    "make": "Créer une file de travail",
+    "turnOn": "Activer",
+    "turnOff": "Désactiver",
+    "remove": "Retirer la file",
+    "removeHint": "Impossible de retirer la file tant que des demandes y sont rattachées ou en cours.",
+    "state": {
+      "off": "Désactivée",
+      "idle": "Active · en attente",
+      "waiting": "Active · prochaine demande",
+      "running": "En cours",
+      "blocked": "Active · bloquée"
+    },
+    "text": {
+      "off": "Désactivée. Les demandes sont gardées mais pas traitées avant l’activation.",
+      "idle": "Active. En attente de demandes.",
+      "waiting": "Active. La prochaine demande va partir.",
+      "running": "Traitement de « {{title}} »",
+      "offRunning": "Seule la demande en cours est jugée jusqu’au bout ; aucune nouvelle demande n’est envoyée.",
+      "blocked": "Active. Des demandes attendent mais ne peuvent pas partir pour l’instant."
+    },
+    "blockedBy": "Envoi impossible pour l’instant : {{reason}}",
+    "blocked": {
+      "queue-no-assignee": "Choisissez un personnage assigné. Le personnage assigné à la racine traite les demandes.",
+      "queue-remote-assignee": "Une file assignée à un personnage d’une autre machine ne tourne pas ici. Assignez un personnage de cette machine.",
+      "queue-runner-busy": "Le personnage assigné exécute un autre déroulé automatique ou une autre file. La demande partira ensuite."
+    },
+    "counts": "En attente {{pending}} · Échecs {{failed}} · Terminées {{detached}}",
+    "detachedHint": "Les demandes terminées se détachent de la file et figurent à part dans la liste Terminé de ce groupe.",
+    "membersTitle": "Demandes dans la file ({{n}})",
+    "failuresTitle": "Échecs récents ({{n}})",
+    "rejectionsTitle": "Refus pour limite d’essais ({{n}})",
+    "rejectionsHint": "Les demandes ajoutées de nouveau au-delà de {{max}} essais n’ont pas été prises. La file continue.",
+    "unseen": "{{n}} nouveau(x)",
+    "markSeen": "Marquer comme vu",
+    "delivered": "rapport transmis",
+    "undelivered": "rapport pas encore transmis",
+    "attempt": "essai {{attempt}} sur {{max}}",
+    "attemptOver": "essai {{attempt}} (limite {{max}})",
+    "howTo": "Ajouter une demande : office-task add --queue {{id}} \"<titre>\" \"<contenu>\"",
+    "onHint": "La file se désactive si le contenu, le personnage assigné, la CLI ou le dépôt changent hors de l’app (CLI, boîte de réception, édition externe, tableau web, tableau distant). Seule l’app peut la réactiver.",
+    "offHint": "Seule l’app peut activer une file. La CLI, la boîte de réception et le tableau web ne le peuvent pas.",
+    "cardCount": "{{n}} dem.",
+    "chips": {
+      "from": "← {{name}}",
+      "detached": "Issue de la file · {{queue}}"
+    },
+    "result": {
+      "queued": "n° {{position}} en attente",
+      "running": "En cours",
+      "failed": "Échec",
+      "failedWhy": "Échec : {{reason}}",
+      "done": "Terminée (détachée de la file)",
+      "stray": "Non traitée (pas de file, ou pas « À faire »)"
+    },
+    "request": {
+      "title": "Demande de file de travail",
+      "queue": "File :",
+      "requester": "De : {{name}}",
+      "retryOf": "essai précédent {{id}}",
+      "failedHint": "Le rapport d’échec est transmis au demandeur. Pour réessayer après correction : office-task add --queue {{root}} --retry-of {{id}}.",
+      "report": "Rapport de l’exécutant",
+      "noReport": "Aucun rapport.",
+      "hint": "Cette demande est traitée par la file. Ne l’envoyez pas vous-même."
     }
   }
 }

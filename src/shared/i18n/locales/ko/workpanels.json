@@ -125,7 +125,9 @@
     "noWorkDir": "저장소를 정하거나 그 캐릭터에 시작 폴더를 두세요.",
     "linkTimeout": "그 머신이 보내기 결과를 알려 주지 않았습니다. 그 머신의 터미널을 확인하세요.",
     "linkUnsupported": "그 머신의 앱이 업무 받기를 모릅니다. 그 머신의 앱을 업데이트하세요.",
-    "remoteObserverOff": "그 머신에서 에이전트 관찰을 켜야 합니다."
+    "remoteObserverOff": "그 머신에서 에이전트 관찰을 켜야 합니다.",
+    "queueRoot": "작업 큐 루트는 직접 보내지 않습니다. 본문은 상시 지시이고, 큐를 켜면 들어온 요청을 담당 캐릭터가 하나씩 처리합니다.",
+    "queueRequest": "작업 큐 요청은 큐가 들어온 순서대로 보냅니다. 직접 보내지 마세요."
   },
   "resumeNewWork": "새 태스크 작성 계속",
   "add": "추가",
@@ -572,6 +574,74 @@
       "undelivered": "요청한 캐릭터({{requester}})에게 실패 보고를 전하지 못했습니다.",
       "rejectedTitle": "작업 큐 \"{{queue}}\": 재시도 한도 초과",
       "rejectedBody": "{{requester}}이(가) 다시 넣은 \"{{title}}\"({{attempt}}번째 시도, 앞 시도 {{retryOf}})은 한도 {{max}}번을 넘어 받지 않았습니다. 큐는 계속 돕니다."
+    },
+    "title": "작업 큐",
+    "chip": "큐",
+    "toggle": "큐 요청 접기/펼치기",
+    "none": "작업 큐로 만들면 이 업무의 본문이 상시 지시가 되고, 다른 캐릭터가 office-task add --queue로 넣은 요청을 담당 캐릭터가 들어온 순서대로 하나씩 새 세션에서 처리합니다.",
+    "make": "작업 큐로 만들기",
+    "turnOn": "켜기",
+    "turnOff": "끄기",
+    "remove": "큐 해제",
+    "removeHint": "요청이 남아 있거나 처리 중이면 큐를 해제할 수 없습니다.",
+    "state": {
+      "off": "꺼짐",
+      "idle": "켜짐 · 대기",
+      "waiting": "켜짐 · 보낼 차례",
+      "running": "처리 중",
+      "blocked": "켜짐 · 막힘"
+    },
+    "text": {
+      "off": "꺼짐. 요청은 받아 두지만 켜기 전에는 처리하지 않습니다.",
+      "idle": "켜짐. 요청이 들어오기를 기다립니다.",
+      "waiting": "켜짐. 다음 요청을 보낼 차례입니다.",
+      "running": "\"{{title}}\" 처리 중",
+      "offRunning": "처리 중인 요청만 끝까지 판정하고 새 요청은 보내지 않습니다.",
+      "blocked": "켜짐. 기다리는 요청이 있지만 지금은 보내지 못합니다."
+    },
+    "blockedBy": "지금 보내지 못하는 이유: {{reason}}",
+    "blocked": {
+      "queue-no-assignee": "담당 캐릭터를 정하세요. 큐의 요청은 루트 담당 캐릭터가 처리합니다.",
+      "queue-remote-assignee": "다른 머신 캐릭터가 담당인 큐는 이 머신에서 돌지 않습니다. 이 머신 캐릭터를 담당으로 정하세요.",
+      "queue-runner-busy": "담당 캐릭터가 다른 자동 진행이나 작업 큐를 처리 중입니다. 끝나면 보냅니다."
+    },
+    "counts": "대기 {{pending}} · 실패 {{failed}} · 완료 {{detached}}",
+    "detachedHint": "완료한 요청은 큐에서 떨어져 나가 이 묶음의 완료 목록에 따로 있습니다.",
+    "membersTitle": "큐에 붙은 요청 ({{n}})",
+    "failuresTitle": "최근 실패 ({{n}})",
+    "rejectionsTitle": "재시도 한도 거절 ({{n}})",
+    "rejectionsHint": "{{max}}번을 넘겨 다시 넣은 요청은 큐가 받지 않았습니다. 큐는 계속 돕니다.",
+    "unseen": "새 거절 {{n}}",
+    "markSeen": "확인",
+    "delivered": "보고 전달됨",
+    "undelivered": "보고 전달 전",
+    "attempt": "{{attempt}}/{{max}}번째 시도",
+    "attemptOver": "{{attempt}}번째 시도(한도 {{max}}번)",
+    "howTo": "요청 넣기: office-task add --queue {{id}} \"<제목>\" \"<본문>\"",
+    "onHint": "본문·담당·CLI·저장소가 앱 밖(CLI·수신함·외부 편집·웹 상태판·원격 보드)에서 바뀌면 큐가 꺼집니다. 다시 켜기는 앱에서만 합니다.",
+    "offHint": "켜기는 앱에서만 할 수 있습니다. CLI·수신함·웹 상태판으로는 켤 수 없습니다.",
+    "cardCount": "요청 {{n}}",
+    "chips": {
+      "from": "← {{name}}",
+      "detached": "큐 완료 · {{queue}}"
+    },
+    "result": {
+      "queued": "대기 {{position}}번째",
+      "running": "처리 중",
+      "failed": "실패",
+      "failedWhy": "실패: {{reason}}",
+      "done": "완료(큐에서 분리됨)",
+      "stray": "처리되지 않음(큐가 없거나 할 일 상태가 아님)"
+    },
+    "request": {
+      "title": "작업 큐 요청",
+      "queue": "큐:",
+      "requester": "요청한 쪽: {{name}}",
+      "retryOf": "앞 시도 {{id}}",
+      "failedHint": "실패 보고는 요청한 쪽에 전달됩니다. 고쳐서 다시 넣으려면 office-task add --queue {{root}} --retry-of {{id}}로 넣습니다.",
+      "report": "작업자 보고",
+      "noReport": "보고가 없습니다.",
+      "hint": "큐가 처리하는 요청입니다. 직접 보내지 마세요."
     }
   }
 }
