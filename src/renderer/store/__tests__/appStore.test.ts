@@ -722,6 +722,8 @@ describe("app settings slice", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      updateCheckEnabled: true,
+      skippedUpdateVersion: "",
     });
     expect(s.settingsFirstRun).toBe(false);
   });
@@ -772,6 +774,8 @@ describe("app settings slice", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       true
     );
@@ -820,6 +824,8 @@ describe("app settings slice", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      updateCheckEnabled: true,
+      skippedUpdateVersion: "",
     });
     expect(s.settingsFirstRun).toBe(true);
     // A 리뷰 수정: hydrateSettings가 실제로 불렸음을 settingsHydrated로 표시

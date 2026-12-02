@@ -1,0 +1,53 @@
+/* 앱 업데이트 팝업과 하단 배지. */
+.update-dialog {
+  width: min(520px, 92vw);
+  max-height: min(640px, 88vh);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.update-dialog .pixel-title,
+.update-dialog p {
+  margin: 0;
+}
+.update-dialog .update-hint {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+.update-dialog .update-error {
+  color: var(--accent-error);
+}
+.update-notes {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  border: 1px solid var(--border-dark);
+  background: var(--bg-base);
+  padding: calc(var(--unit) * 1.5);
+  font-size: 0.85rem;
+}
+.update-progress {
+  height: 10px;
+  border: 1px solid var(--border-dark);
+  background: var(--bg-base);
+}
+.update-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+.update-page-link {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pixel-btn.update-badge {
+  color: var(--accent);
+  white-space: nowrap;
+}

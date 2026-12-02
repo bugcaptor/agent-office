@@ -78,6 +78,8 @@ describe("SettingsDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false,
     );
@@ -133,6 +135,8 @@ describe("SettingsDialog", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      updateCheckEnabled: true,
+      skippedUpdateVersion: "",
     });
   });
 
@@ -182,6 +186,8 @@ describe("SettingsDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false,
     );
@@ -243,6 +249,8 @@ describe("SettingsDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false,
     );
@@ -301,6 +309,8 @@ describe("SettingsDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false,
     );
@@ -359,6 +369,8 @@ describe("SettingsDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false,
     );

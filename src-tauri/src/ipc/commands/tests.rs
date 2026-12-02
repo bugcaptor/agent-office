@@ -116,6 +116,8 @@
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            update_check_enabled: true,
+            skipped_update_version: String::new(),
         };
 
         // ON이면 게이트를 통과해 캡처된 provider로 위임된다 -- 빈 텍스트라서
@@ -181,6 +183,8 @@
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            update_check_enabled: true,
+            skipped_update_version: String::new(),
         };
 
         assert!(set_app_settings_inner(&state, serde_json::to_value(&settings).unwrap())

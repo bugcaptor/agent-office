@@ -118,6 +118,8 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   sessionCostEnabled: true,
   agentShortcuts: {},
   notifyJumpShortcut: "",
+  updateCheckEnabled: true,
+  skippedUpdateVersion: "",
 };
 
 /** 한 에이전트의 턴 상태를 바꾼 `timeTracking` 맵. `reduceTurn`이 같은 객체를 돌려주면
@@ -451,6 +453,8 @@ interface AppState {
         | "sessionCostEnabled"
         | "agentShortcuts"
         | "notifyJumpShortcut"
+        | "updateCheckEnabled"
+        | "skippedUpdateVersion"
       >
     >,
   ): void;

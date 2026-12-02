@@ -37,6 +37,7 @@ import type {
   WebDashStatus,
 } from './settings';
 import type { ApiKeyStatus } from './apiKeys';
+import type { UpdateInfo, UpdateDownloadProgress } from './appUpdate';
 import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './shellAssist';
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
@@ -198,6 +199,12 @@ export interface AgentOfficeApi {
    *  Codex 사용량을 차감한다. 실패 메시지는 앱 공통의 `"{code}: {상세}"` 형태로,
    *  미설치는 `"codex-not-found: …"`다(요약기와 같은 `-not-found` 관례). */
   generateCodexImage(prompt: string): Promise<GeneratedCodexImage>;
+  /** GitHub 최신 릴리즈를 확인한다. 네트워크·GitHub 오류는 reject. */
+  checkAppUpdate(): Promise<UpdateInfo>;
+  /** 최신 릴리즈의 이 OS용 설치 파일을 받아 SHA-256을 대조하고 OS에 연다(macOS DMG 창,
+   *  Windows setup.exe 실행). 연 버전을 돌려준다. 실패 코드: `already-downloading`,
+   *  `not-newer`, `no-asset`, `checksum-mismatch`, `open-failed: …`, 그 밖은 네트워크 오류. */
+  downloadAppUpdate(onProgress: (progress: UpdateDownloadProgress) => void): Promise<string>;
   /** 앱 전역 opt-in 설정 로드. 인자 없음. */
   getAppSettings(): Promise<GetAppSettingsResult>;
   /** 앱 전역 opt-in 설정 저장. 바꾼 키만 보내면 백엔드가 현재 값에 병합한다

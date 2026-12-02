@@ -198,6 +198,12 @@ export interface AppSettings {
   agentShortcuts: Record<string, string>;
   /** 가장 오래된 알림의 에이전트로 가는 단축키. 빈 문자열이면 없음. */
   notifyJumpShortcut: string;
+  /** 앱을 시작할 때 GitHub 최신 릴리즈를 확인해 새 버전 배지를 띄울지. 기본 true.
+   * 다운로드·설치 파일 실행은 사람이 누를 때만 한다. */
+  updateCheckEnabled: boolean;
+  /** "이 버전 건너뛰기"로 넘긴 버전(`0.8.1`). 시작 시 확인만 이 버전을 알리지 않는다.
+   * 빈 문자열이면 없음. */
+  skippedUpdateVersion: string;
 }
 
 /** `get_app_settings` 응답. firstRun = settings.json 부재(첫 실행). */

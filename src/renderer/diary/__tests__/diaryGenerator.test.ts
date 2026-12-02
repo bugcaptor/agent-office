@@ -63,6 +63,8 @@ const SETTINGS_ON: AppSettings = {
   sessionCostEnabled: true,
   agentShortcuts: {},
   notifyJumpShortcut: "",
+  updateCheckEnabled: true,
+  skippedUpdateVersion: "",
 };
 
 function profile(overrides: Partial<AgentProfile> = {}): AgentProfile {

@@ -66,6 +66,8 @@ describe("FirstRunDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false,
     );
@@ -119,6 +121,8 @@ describe("FirstRunDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       true,
     );
@@ -172,6 +176,8 @@ describe("FirstRunDialog", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      updateCheckEnabled: true,
+      skippedUpdateVersion: "",
     });
   });
 
@@ -221,6 +227,8 @@ describe("FirstRunDialog", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       true,
     );

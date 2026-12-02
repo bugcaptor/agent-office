@@ -65,6 +65,8 @@ const SETTINGS_ON: AppSettings = {
   sessionCostEnabled: true,
   agentShortcuts: {},
   notifyJumpShortcut: "",
+  updateCheckEnabled: true,
+  skippedUpdateVersion: "",
 };
 
 const NOW = 1_000_000_000_000;

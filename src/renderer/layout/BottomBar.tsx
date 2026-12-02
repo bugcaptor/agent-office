@@ -19,6 +19,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
+import { UpdateBadge } from "../update/UpdateDialog";
 import {
   useAgentList,
   useAwayFromDeskCount,
@@ -191,6 +192,7 @@ export function BottomBar() {
       >
         ⚙
       </button>
+      <UpdateBadge />
       <button
         type="button"
         className="pixel-btn about-btn"

@@ -91,6 +91,8 @@ function hydrate(
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      updateCheckEnabled: true,
+      skippedUpdateVersion: "",
       ...lights,
     },
     false,

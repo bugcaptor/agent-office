@@ -128,6 +128,9 @@ export const Commands = {
   codexImageStatus: "codex_image_status",
   generateCodexImage: "generate_codex_image",
   getAppSettings: "get_app_settings",
+  // 앱 업데이트: 최신 릴리즈 확인, 사람이 누른 뒤 설치 파일 받기·열기.
+  checkAppUpdate: "check_app_update",
+  downloadAppUpdate: "download_app_update",
   setAppSettings: "set_app_settings",
   runRecipesRead: "run_recipes_read",
   runRecipesUserSave: "run_recipes_user_save",

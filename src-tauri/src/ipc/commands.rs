@@ -49,6 +49,8 @@ mod files;
 mod shell_assist;
 // 저장소 공유 메모 창.
 mod repo_memo;
+// 앱 업데이트 확인·설치 파일 받기.
+mod app_update;
 
 // Re-imported here (in addition to each domain file's own scoped `use`s)
 // purely so `commands/tests.rs`'s `use super::*;` keeps resolving the bare
@@ -78,6 +80,7 @@ pub(crate) use link::*;
 pub(crate) use files::*;
 pub(crate) use shell_assist::*;
 pub(crate) use repo_memo::*;
+pub(crate) use app_update::*;
 
 #[cfg(test)]
 mod tests;

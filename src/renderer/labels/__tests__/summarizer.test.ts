@@ -105,6 +105,8 @@ beforeEach(() => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      updateCheckEnabled: true,
+      skippedUpdateVersion: "",
     },
     false
   );
@@ -202,6 +204,8 @@ describe("installTaskLabelSummarizer", () => {
           sessionCostEnabled: true,
           agentShortcuts: {},
           notifyJumpShortcut: "",
+          updateCheckEnabled: true,
+          skippedUpdateVersion: "",
         },
         false,
       );
@@ -494,6 +498,8 @@ describe("installTaskLabelSummarizer", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        updateCheckEnabled: true,
+        skippedUpdateVersion: "",
       },
       false
     );

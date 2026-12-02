@@ -7,6 +7,7 @@
 // RunEvent::ExitRequested (dispose_all -> observer server shutdown).
 // 에이전트 CLI 데이터 루트(CLAUDE_CONFIG_DIR/CODEX_HOME) 결정 규칙 한 곳.
 pub mod agent_paths;
+mod app_update;
 pub mod api_keys;
 mod work_send;
 mod chat_queue;
@@ -935,6 +936,8 @@ pub fn run() {
             ipc::commands::codex_image_status,
             ipc::commands::generate_codex_image,
             ipc::commands::get_app_settings,
+            ipc::commands::check_app_update,
+            ipc::commands::download_app_update,
             ipc::commands::set_app_settings,
             ipc::commands::set_keep_awake,
             ipc::commands::set_mascot_visible,
@@ -1278,6 +1281,8 @@ mod tests {
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            update_check_enabled: true,
+            skipped_update_version: String::new(),
         }));
         let registry = Arc::new(SessionRegistry::new());
         let events: Arc<dyn AppEvents> = Arc::new(crate::state::fake::RecordingEvents::default());

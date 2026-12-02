@@ -62,6 +62,7 @@
 | 알림·사용량·세션 시간·분석·우수사원·일기·세션 로그 | `notification/`, `usage/`, `timeline/`, `analytics/`, `awards/`, `diary/`, `sessionlog/` |
 | 마스코트 창·신호등·말풍선 | `mascot/`, `store/mascotLights.ts`, `store/mascotSpeech.ts`, `ipc/mascotBridge.ts` |
 | 설정·정보 | `settings/`, `about/` |
+| 앱 업데이트(최신 릴리즈 확인·사람이 누른 뒤 받기·SHA-256 대조·설치 파일 열기) | Rust `src-tauri/src/app_update.rs`(`check`·`download`·`pick_asset`, 받을 주소는 Rust가 다시 조회해 정함), IPC `ipc/commands/app_update.rs`(`check_app_update`·`download_app_update` Channel 진행률), 렌더러 `update/updateStore.ts`(시작 시 확인·수동 확인·건너뛰기)·`update/UpdateDialog.tsx`(팝업·하단 배지 `UpdateBadge`), 설정 `settings/SystemTab.tsx` `UpdateSettings`(`updateCheckEnabled`·`skippedUpdateVersion`), gui 확인 `scripts/gui-steps/update.mjs` |
 | 다국어(6개 언어) | `src/shared/i18n/catalog.ts`, `src/shared/i18n/locales/`, 하드코딩 검사 `src/renderer/__tests__/noHardcodedHangul.test.ts` |
 
 ### 웹 상태판 & 셸 캐릭터

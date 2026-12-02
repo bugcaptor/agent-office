@@ -19,6 +19,7 @@
 //   is a defensive, redundant fill (plus cols/rows, which that event doesn't
 //   carry) against any invoke/event-arrival race, not the sole source of truth.
 import { useAppStore } from "./store/appStore";
+import { useUpdateStore } from "./update/updateStore";
 import { applyLanguageSetting } from "./i18n";
 import { installSessionBridge } from "./ipc/sessionBridge";
 import { installAgentShortcuts } from "./shortcuts/agentShortcuts";
@@ -252,6 +253,8 @@ export async function bootApp(): Promise<() => void> {
   // 세션 브로커 v2 주기 스냅샷 업로드(브로커 모드일 때만 타이머 가동).
   // 이 달의 우수사원 소급 확정 — fire-and-forget(위 함수 주석 참고).
   finalizeAwardsInBackground();
+  // 앱 업데이트 확인 — 설정이 켜져 있으면 시작할 때 한 번(fire-and-forget, 실패는 조용히).
+  void useUpdateStore.getState().checkOnStartup();
 
   return () => {
     offSettingsSync();

@@ -376,6 +376,14 @@ pub struct AppSettings {
     /// 가장 오래된 알림의 에이전트로 가는 단축키. 빈 문자열이면 없음.
     #[serde(default)]
     pub notify_jump_shortcut: String,
+    /// 앱을 시작할 때 GitHub 최신 릴리즈를 한 번 확인해 새 버전 배지를 띄울지.
+    /// 다운로드·설치 파일 실행은 사람이 누를 때만 한다(`app_update`). 기본 켜짐.
+    #[serde(default = "default_true")]
+    pub update_check_enabled: bool,
+    /// "이 버전 건너뛰기"로 넘긴 버전(`0.8.1` 꼴). 시작 시 확인은 이 버전을 알리지
+    /// 않고, 사람이 누른 "업데이트 확인"은 무시한다. 빈 문자열이면 없음.
+    #[serde(default)]
+    pub skipped_update_version: String,
 }
 
 fn default_language() -> String {
@@ -421,6 +429,8 @@ impl Default for AppSettings {
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            update_check_enabled: true,
+            skipped_update_version: String::new(),
         }
     }
 }
@@ -645,6 +655,8 @@ mod tests {
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            update_check_enabled: true,
+            skipped_update_version: String::new(),
         };
         store.save(&s).expect("save succeeds");
         let (loaded, first_run) = store.load();
@@ -936,6 +948,8 @@ mod tests {
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            update_check_enabled: true,
+            skipped_update_version: String::new(),
         };
         store.save(&settings).unwrap();
         let json = fs::read_to_string(&file).unwrap();

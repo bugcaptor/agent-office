@@ -7,6 +7,7 @@
 import { useTranslation } from "react-i18next";
 
 import { useAppStore } from "../store/appStore";
+import { useUpdateStore } from "../update/updateStore";
 
 export function AboutDialog() {
   const { t } = useTranslation("app");
@@ -28,6 +29,9 @@ export function AboutDialog() {
         <p className="about-desc">{t("about.desc")}</p>
         <p className="about-license">MIT License © 2026 bugcaptor</p>
         <div className="dialog-actions">
+          <button className="pixel-btn" onClick={() => void useUpdateStore.getState().checkNow()}>
+            {t("update:checkNow")}
+          </button>
           <button className="pixel-btn" onClick={closeModal}>
             {t("about.close")}
           </button>

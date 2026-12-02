@@ -5,6 +5,7 @@
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { MascotLightsSection } from "./MascotLightsSection";
+import { useUpdateStore } from "../update/updateStore";
 import { ApiKeyTools } from "./SummarySection";
 import { THEMES, THEME_ORDER } from "../theme/themes";
 import { XTERM_PALETTES, XTERM_PALETTE_ORDER } from "../terminal/palettes";
@@ -208,6 +209,7 @@ export function SystemTab() {
         </select>
       </label>
       <TerminalThemeItem />
+      <UpdateSettings />
     </div>
   );
 }
@@ -250,5 +252,34 @@ function TerminalThemeItem() {
         </optgroup>
       </select>
     </label>
+  );
+}
+
+/** 앱 업데이트: 시작 시 확인 스위치와 지금 확인 버튼(누르면 업데이트 팝업이 열린다). */
+function UpdateSettings() {
+  const { t } = useTranslation("update");
+  const enabled = useAppStore((s) => s.appSettings.updateCheckEnabled);
+  const updateAppSettings = useAppStore((s) => s.updateAppSettings);
+  return (
+    <fieldset>
+      <legend>{t("settingsTitle")}</legend>
+      <label className="settings-item">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => updateAppSettings({ updateCheckEnabled: e.target.checked })}
+        />
+        <span>
+          <strong>{t("checkOnStartup")}</strong>
+          <small>{t("checkOnStartupHelp")}</small>
+        </span>
+      </label>
+      <div className="settings-item" style={{ alignItems: "center", gap: 8 }}>
+        <span>{t("currentVersion", { version: __APP_VERSION__ })}</span>
+        <button type="button" className="pixel-btn" onClick={() => void useUpdateStore.getState().checkNow()}>
+          {t("checkNow")}
+        </button>
+      </div>
+    </fieldset>
   );
 }

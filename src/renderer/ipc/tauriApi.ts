@@ -44,6 +44,7 @@ import type {
   WorkLogItem,
   RunRecipeUserInput,
   RunRecipeStartInput,
+  UpdateDownloadProgress,
 } from "@shared/types";
 
 /** One Channel per agentId, fanned out to however many onData callbacks are registered. */
@@ -198,6 +199,16 @@ export const tauriApi: AgentOfficeApi = {
 
   async generateCodexImage(prompt) {
     return await invoke(Commands.generateCodexImage, { prompt });
+  },
+
+  async checkAppUpdate() {
+    return await invoke(Commands.checkAppUpdate);
+  },
+
+  async downloadAppUpdate(onProgress) {
+    const channel = new Channel<UpdateDownloadProgress>();
+    channel.onmessage = onProgress;
+    return await invoke(Commands.downloadAppUpdate, { channel });
   },
 
   async getAppSettings() {

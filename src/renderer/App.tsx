@@ -24,6 +24,7 @@ import { FirstRunDialog } from "./settings/FirstRunDialog";
 import { AnalyticsDialog } from "./analytics/AnalyticsDialog";
 import { UsageDialog } from "./usage/UsageDialog";
 import { AboutDialog } from "./about/AboutDialog";
+import { UpdateDialog } from "./update/UpdateDialog";
 import { AwardsDialog } from "./awards/AwardsDialog";
 import { FileArrivals, FilesDialog } from "./files/FilesDialog";
 import { RepoMemoDialog } from "./repoMemo/RepoMemoDialog";
@@ -212,6 +213,7 @@ function App() {
         <AnalyticsDialog />
         <UsageDialog />
         <AboutDialog />
+        <UpdateDialog />
         {/* 이 달의 우수사원. 하단바
             트로피 버튼에서 열리고, modal.kind로 self-gate한다. */}
         <AwardsDialog />

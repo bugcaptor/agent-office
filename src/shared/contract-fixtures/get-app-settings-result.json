@@ -65,6 +65,8 @@
     "sessionCostEnabled": true,
     "agentShortcuts": { "agent-1": "Alt+Meta+Digit1" },
     "notifyJumpShortcut": "Alt+Meta+KeyJ",
+    "updateCheckEnabled": true,
+    "skippedUpdateVersion": "0.8.1",
     "workPanelsEnabled": false,
     "repoMemoEnabled": true
   },

@@ -254,6 +254,26 @@ const impl: Partial<AgentOfficeApi> = {
   async loadState() { return state; },
   async saveState(next) { state = next; },
   async getAppSettings() { return { firstRun: scenario.settings.firstRun, settings }; },
+  // ── 앱 업데이트(시나리오 설정에 updateCheckEnabled가 없어 시작 시 확인은 돌지 않는다) ──
+  async checkAppUpdate() {
+    return {
+      current: __APP_VERSION__,
+      latest: "9.9.0",
+      newer: true,
+      notes: "- Team discussion: role agents discuss with a moderator\n- Web dashboard: check status from a phone\n\n### Install\n- macOS (Apple Silicon only): `agent-office_9.9.0_aarch64.dmg`",
+      pageUrl: "https://github.com/bugcaptor/agent-office/releases/tag/v9.9.0",
+      publishedAt: "2026-12-03T00:00:00Z",
+      asset: { name: "agent-office_9.9.0_aarch64.dmg", size: 15_697_148 },
+    };
+  },
+  async downloadAppUpdate(onProgress) {
+    const total = 15_697_148;
+    for (const step of [0, 0.4, 0.8, 1]) {
+      onProgress({ received: Math.round(total * step), total });
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return "9.9.0";
+  },
   async setAppSettings(patch) {
     settings = { ...settings, ...patch };
     emitTauriEvent(Events.appSettingsChanged, settings);
