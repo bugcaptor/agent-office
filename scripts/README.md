@@ -9,6 +9,8 @@
 | `sweep-target.mjs` | `src-tauri/target/`의 오래된 Rust 증분 빌드 캐시 정리(`pretauri` 훅) |
 | `make-signing-cert.sh`, `sign-macos.sh` | macOS 자체 서명 인증서 생성 및 `.app` 서명·설치 |
 | `bump-version.mjs` | 버전이 들어 있는 5개 파일 일괄 갱신 |
+| `release.mjs` | 버전 올림 커밋·`vX.Y.Z` 태그를 만들어 GitHub에 푸시(릴리즈 워크플로 시작), `--check`로 태그·버전 일치 확인 |
+| `release-notes.mjs` | 직전 태그 이후 커밋을 Claude로 요약한 릴리즈 노트(키 없으면 커밋 제목 나열) |
 | `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
 | `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs`, `dash-queue-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
 | `render-scenes.mjs` | 10개 풍경 × 4개 테마 배경 및 캐릭터 가독성 PNG 렌더링 |

@@ -35,6 +35,7 @@
   - [저장소 작업 규칙 — 정본](#저장소-작업-규칙--정본)
   - [빌드 캐시 청소](#빌드-캐시-청소)
   - [빌드·설치·서명](#빌드설치서명)
+  - [릴리즈 (GitHub 자동 게시)](#릴리즈-github-자동-게시)
   - [테스트와 화면 확인](#테스트와-화면-확인)
   - [폰트 참고](#폰트-참고)
 
@@ -292,6 +293,39 @@ npm run build:mac:dmg  # 배포용 DMG 빌드 (다른 인증서는 APPLE_SIGNING
 
 tccutil reset All com.bugcaptor.agent-office   # 최초 1회, 애드혹 시절 잔재 청소
 ```
+
+### 릴리즈 (GitHub 자동 게시)
+
+`vX.Y.Z` 태그를 GitHub 원격(`github`)에 푸시하면 `.github/workflows/release.yml`이 macOS Apple Silicon DMG와 Windows x64 NSIS 인스톨러를 빌드해 릴리즈로 게시한다.
+
+```bash
+npm run release -- minor         # patch(기본)|minor|major|x.y.z
+npm run release -- patch --no-push   # 커밋·태그만 만들고 멈춤
+npm run release:notes -- HEAD --no-ai     # 노트 미리보기(커밋 범위: 직전 vX.Y.Z 태그..이 태그)
+```
+
+- `release`는 main·깨끗한 작업 트리에서만 돈다. 버전 5개 파일을 올리고 `버전을 x.y.z로 올림` 커밋과 주석 태그를 만든 뒤 main과 태그를 푸시한다. 다른 원격은 `--remote <이름>`으로 지정한다.
+- 워크플로 순서: 태그와 버전 파일 일치 확인(`release.mjs --check`, 다르면 중단) → 노트를 붙인 초안 릴리즈 → 두 OS 빌드·업로드 → 게시하고 Latest로 표시. 한 OS 빌드가 실패하면 초안으로 남는다. 실패한 작업만 다시 실행하면 노트가 갱신되고 같은 이름의 파일은 덮어쓴다.
+- 노트(`scripts/release-notes.mjs`)는 커밋 제목을 Claude(`claude-opus-5-5`)가 기능별 한국어 불릿 6~15줄로 요약한 것이다. 설치 안내(macOS "확인 없이 열기"·Apple Silicon 전용)와 전체 변경 비교 링크가 덧붙는다. API 키가 없거나 요약이 실패하면 커밋 제목을 괄호 앞까지 잘라 나열하고 릴리즈는 계속된다.
+
+저장소 **Settings → Secrets and variables → Actions**에 넣는 비밀값(모두 선택):
+
+| 이름 | 내용 | 없으면 |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | 노트 요약용 API 키 | 커밋 제목 나열 |
+| `MACOS_CERT_P12` | 자체 서명 인증서 `.p12`의 base64 | 애드혹 서명(업데이트마다 macOS 권한 프롬프트 재발생) |
+| `MACOS_CERT_PASSWORD` | 그 `.p12`의 암호 | — |
+
+인증서는 로컬 빌드와 **같은 것**을 넣어야 DR이 로컬 설치본·이전 릴리즈와 같다. 키체인 접근.app에서 "Agent Office Local Signing"을 우클릭 → **항목 내보내기…** → `.p12`(암호 지정)로 저장한 뒤:
+
+```bash
+base64 -i agent-office-signing.p12 | gh secret set MACOS_CERT_P12 -R bugcaptor/agent-office
+gh secret set MACOS_CERT_PASSWORD -R bugcaptor/agent-office   # 프롬프트에 암호 입력
+gh secret set ANTHROPIC_API_KEY -R bugcaptor/agent-office
+rm agent-office-signing.p12
+```
+
+CI에는 신뢰 설정을 걸 수 없어 이름 대신 인증서 SHA-1 해시를 `APPLE_SIGNING_IDENTITY`로 넘긴다(배경: [macos-signing.md](macos-signing.md) §6). 워크플로의 "macOS 서명 확인" 단계 로그에서 `designated => … certificate root = H"…"`를 확인한다.
 
 ### 테스트와 화면 확인
 

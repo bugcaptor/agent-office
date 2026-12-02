@@ -167,6 +167,10 @@ npm run build:mac:dmg -- --target universal-apple-darwin
 
 산출물은 `src-tauri/target/release/bundle/dmg/`(universal 빌드는 `target/universal-apple-darwin/release/bundle/dmg/`)에 생긴다.
 
+### GitHub Actions에서 굽기
+
+릴리즈 워크플로(`.github/workflows/release.yml`, 설정은 [guide.md](guide.md) "릴리즈" 절)는 비밀값 `MACOS_CERT_P12`의 인증서를 임시 키체인에 넣고 **SHA-1 해시**를 `APPLE_SIGNING_IDENTITY`로 넘긴다. Tauri는 이 값을 검증 없이 `codesign -s`에 넘기고 codesign은 해시 지정이면 신뢰 설정 없이도 서명하므로, 위 "신뢰 설정 필수" 조건이 CI에는 해당하지 않는다. 로컬과 같은 인증서라 DR도 같다. 이 인증서를 CI에 넣으면 §5의 "잃으면 재발급" 방침과 달리 개인키 사본이 GitHub 비밀값에 하나 더 생긴다.
+
 ### 굽고 나서 확인
 
 DMG를 마운트해 안의 앱을 검사한다. **DR이 `certificate root = H"…"` 형태여야 한다.** `cdhash H"…"`가 나오면 서명이 안 붙은 것이니(= 이름 조회 실패) 신뢰 설정부터 다시 본다.

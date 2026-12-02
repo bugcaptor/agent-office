@@ -1,0 +1,130 @@
+# vX.Y.Z 태그가 푸시되면 macOS(Apple Silicon DMG)·Windows(x64 NSIS)를 빌드해 GitHub 릴리즈로 게시한다.
+# 시작은 보통 `npm run release -- <patch|minor|major>`. 설정·비밀값은 docs/guide.md "릴리즈" 절이 정본.
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  prepare:
+    name: 버전 확인·릴리즈 초안
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 태그와 버전 파일 일치 확인
+        run: node scripts/release.mjs --check "$TAG"
+      - name: 릴리즈 노트 만들기
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/release-notes.mjs "$TAG" --out "$RUNNER_TEMP/notes.md"
+      - name: 초안 릴리즈 만들기(다시 실행이면 노트만 갱신)
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+  build:
+    name: 빌드 (${{ matrix.name }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            bundles: dmg
+            artifacts: src-tauri/target/release/bundle/dmg/*.dmg
+          - name: Windows
+            os: windows-latest
+            bundles: nsis
+            artifacts: src-tauri/target/release/bundle/nsis/*-setup.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+
+      # 로컬과 같은 자체 서명 인증서로 서명해야 DR(certificate root = H"…")이 릴리즈마다 같다.
+      # tauri는 APPLE_SIGNING_IDENTITY를 codesign -s에 그대로 넘기므로, 신뢰 설정이 없는
+      # 인증서도 SHA-1 해시로 지정하면 서명된다. 비밀값이 없으면 애드혹 서명으로 굽는다.
+      - name: macOS 서명 인증서 가져오기
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERT_P12" ]; then
+            echo "::warning::MACOS_CERT_P12 비밀값이 없어 애드혹 서명으로 빌드합니다. 업데이트마다 macOS 권한 프롬프트가 다시 뜹니다."
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PW="$(uuidgen)"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          HASH="$(security find-identity -p codesigning "$KC" | awk '/^ *1\)/ {print $2; exit}')"
+          if [ -z "$HASH" ]; then
+            echo "::error::p12에서 코드 서명 인증서를 찾지 못했습니다."
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$HASH" >> "$GITHUB_ENV"
+          echo "서명 인증서: $HASH"
+
+      - name: 번들 빌드
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      - name: macOS 서명 확인
+        if: runner.os == 'macOS'
+        run: |
+          APP=src-tauri/target/release/bundle/macos/agent-office.app
+          codesign -dv --verbose=2 "$APP" 2>&1 | grep -E '^(Identifier|Authority|Signature)' || true
+          codesign -d -r- "$APP" 2>&1 | grep designated
+          lipo -archs "$APP/Contents/MacOS/agent-office"
+
+      - name: 릴리즈에 올리기
+        run: gh release upload "$TAG" ${{ matrix.artifacts }} --clobber
+
+  publish:
+    name: 게시
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: 초안을 게시하고 최신으로 표시
+        run: gh release edit "$TAG" --draft=false --latest
