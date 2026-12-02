@@ -294,10 +294,12 @@ mod tests {
 
     #[test]
     fn host_discussion_opens_here_with_this_machine_folder_and_persona() {
-        let input = prepare_open(&open_data(), &profile(), Some("/clone/app".into())).unwrap();
+        // 이 머신에서 절대 경로여야 한다(Windows는 드라이브 문자).
+        let clone = if cfg!(windows) { "C:\\clone\\app" } else { "/clone/app" };
+        let input = prepare_open(&open_data(), &profile(), Some(clone.into())).unwrap();
         assert_eq!(input.agent_id, "discuss-disc-1.ada", "세션은 이 머신 캐릭터 id로 연다");
         assert_eq!(input.participant, "dev1:ada", "첫 프롬프트는 호스트가 부르는 참가자 id로 쓴다");
-        assert_eq!(input.discussion.cwd.as_deref(), Some("/clone/app"), "호스트 폴더 대신 이 머신 클론");
+        assert_eq!(input.discussion.cwd.as_deref(), Some(clone), "호스트 폴더 대신 이 머신 클론");
         assert_eq!(input.members["dev1:ada"].personality.as_deref(), Some("dry humor"));
         assert_eq!(input.members["host-mod"].name, "Mo");
         assert_eq!(input.roles.len(), 1);
@@ -312,7 +314,7 @@ mod tests {
             },
             crate::i18n::Lang::En,
         );
-        assert!(prompt.contains("/clone/app") && !prompt.contains("/host/only/path"), "{prompt}");
+        assert!(prompt.contains(clone) && !prompt.contains("/host/only/path"), "{prompt}");
         assert!(prompt.contains("Critic") && prompt.contains("Mo"));
 
         // 클론도 시작 폴더도 없으면 홈에서 연다.

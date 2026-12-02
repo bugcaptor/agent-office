@@ -97,6 +97,17 @@ fn messages_name_the_sender_and_the_reply_command() {
     assert!(late_reply_message(&t, "ok").contains("from dori@m2-name]\nok"));
 }
 
+/// Windows의 `.cmd`는 인자를 첫 줄에서 자른다 — 여러 줄 답이 첫 줄만 도착했다. 표준 입력으로 받게 안내한다.
+#[test]
+fn on_windows_the_reply_goes_through_stdin() {
+    let t = thread("p-1", party("m1", "hana"), party("m2", "dori"), 0, true, false);
+    let shim = std::path::Path::new("C:\\tmp\\office-peer.cmd");
+    let win = super::arrival_message_for(&t, shim, true);
+    assert!(win.contains("office-peer.cmd reply p-1 -` with the answer on stdin"));
+    assert!(!win.contains("\"<answer>\""));
+    assert!(super::arrival_message_for(&t, shim, false).contains("reply p-1 \"<answer>\""));
+}
+
 #[test]
 fn summary_keeps_what_agents_need() {
     let c = json!({

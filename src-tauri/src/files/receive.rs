@@ -309,7 +309,7 @@ mod tests {
         assert!(r.write(root, "t1", 0, 10, b"xx").is_err(), "크기를 넘는 쓰기는 거절");
         std::fs::create_dir_all(root.join("mac/docs")).unwrap();
         let saved = r.finish(root, "t1", "mac").unwrap();
-        assert_eq!(saved, vec![root.join("mac/docs (2)").to_string_lossy(), root.join("mac/b.txt").to_string_lossy()]);
+        assert_eq!(saved, vec![root.join("mac").join("docs (2)").to_string_lossy(), root.join("mac").join("b.txt").to_string_lossy()]);
         assert_eq!(std::fs::read(root.join("mac/docs (2)/a.txt")).unwrap(), b"hello world");
         assert!(!root.join(".incoming/t1").exists());
         let mut done = t.clone();

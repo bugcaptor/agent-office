@@ -710,13 +710,17 @@ fn summary(c: &Value, detail: bool) -> Value {
 
 /// 받은 세션에 넣을 글.
 pub fn arrival_message(t: &Thread, shim: &std::path::Path) -> String {
-    format!(
-        "[Agent Office · message {id} from {from}]\n{text}\n\nReply once with `{cli} reply {id} \"<answer>\"`.",
-        id = t.id,
-        from = t.from.label(),
-        text = t.text,
-        cli = shim.display(),
-    )
+    arrival_message_for(t, shim, cfg!(windows))
+}
+
+/// Windows의 `.cmd`는 인자를 첫 줄에서 자르므로 답을 표준 입력으로 받게 안내한다.
+fn arrival_message_for(t: &Thread, shim: &std::path::Path, windows: bool) -> String {
+    let how = if windows {
+        format!("`{cli} reply {id} -` with the answer on stdin (an argument ends at its first line break here)", cli = shim.display(), id = t.id)
+    } else {
+        format!("`{cli} reply {id} \"<answer>\"`", cli = shim.display(), id = t.id)
+    };
+    format!("[Agent Office · message {id} from {from}]\n{text}\n\nReply once with {how}.", id = t.id, from = t.from.label(), text = t.text)
 }
 
 /// `launch`로 띄운 세션에 넣는 첫 프롬프트. 한 턴이 돌아야 앱·웹·보낸 에이전트가 켜진 걸 안다.

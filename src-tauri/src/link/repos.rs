@@ -243,6 +243,16 @@ fn safe_component(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect()
 }
 
+/// git 인자로 넘길 경로. Windows `canonicalize`가 붙이는 `\\?\` 접두를 떼어 낸다 — Git for Windows가
+/// 그 꼴의 경로를 인자로 받지 못한다.
+fn git_arg_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => rest.to_string(),
+        _ => text.into_owned(),
+    }
+}
+
 /// 업무 하나의 작업 폴더를 정한다(필요하면 브랜치를 바꾸거나 워크트리를 만든다).
 /// 오류는 이유 코드(`link-repo-dirty`·`link-branch-invalid`·`link-worktree-failed:…`·`link-subpath-missing`).
 pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option<&str>, worktree: bool) -> Result<PathBuf, String> {
@@ -258,7 +268,7 @@ pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option
         let path = parent.join(format!("{name}.worktrees")).join(safe_component(task_id));
         if toplevel(&path).is_none() {
             std::fs::create_dir_all(path.parent().unwrap_or(parent)).map_err(|e| format!("link-worktree-failed: {e}"))?;
-            let target = path.to_string_lossy().into_owned();
+            let target = git_arg_path(&path);
             let default_branch = format!("office/{}", safe_component(task_id));
             let b = branch.unwrap_or(&default_branch);
             let args: Vec<&str> = if branch_exists(root, b) {
@@ -340,6 +350,13 @@ mod tests {
         assert_eq!(remote_name("C:/repos/app"), "app");
     }
 
+    #[test]
+    fn git_args_drop_the_windows_verbatim_prefix() {
+        assert_eq!(git_arg_path(Path::new(r"\\?\C:\dev\app.worktrees\t-2")), r"C:\dev\app.worktrees\t-2");
+        assert_eq!(git_arg_path(Path::new(r"\\?\UNC\srv\share\a")), r"\\?\UNC\srv\share\a");
+        assert_eq!(git_arg_path(Path::new("/tmp/app.worktrees/t-2")), "/tmp/app.worktrees/t-2");
+    }
+
     fn git_ok(dir: &Path, args: &[&str]) {
         let out = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
@@ -366,9 +383,13 @@ mod tests {
         repo(&app, "git@github.com:acme/app.git");
         std::fs::create_dir_all(base.join("dev").join("notes")).unwrap();
         let found = scan(&candidates(&[base.join("dev")], None));
-        let app = std::fs::canonicalize(&app).unwrap();
         let roots = found.get("github.com/acme/app").expect("시작 폴더 아래 클론을 찾는다");
-        assert_eq!(roots.iter().map(|r| std::fs::canonicalize(r).unwrap()).collect::<Vec<_>>(), vec![app.clone()]);
+        assert_eq!(
+            roots.iter().map(|r| std::fs::canonicalize(r).unwrap()).collect::<Vec<_>>(),
+            vec![std::fs::canonicalize(&app).unwrap()]
+        );
+        // 앱처럼 git이 알려 준 최상위 경로로 준비한다(Windows `canonicalize`의 `\\?\` 꼴이 아니다).
+        let app = roots[0].clone();
         assert_eq!(found.len(), 1, "저장소가 아닌 폴더는 없다: {found:?}");
 
         assert_eq!(locate(&app.join("web")), Some(("github.com/acme/app".to_string(), "web".to_string())));

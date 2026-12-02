@@ -17,6 +17,10 @@ pub struct Guide<'a> {
     pub memo_index: Option<&'a str>,
 }
 
+/// Windows의 명령은 `.cmd`라 cmd.exe가 인자를 첫 줄바꿈에서 자른다 — 여러 줄 글은 표준 입력으로 넘긴다.
+/// 에이전트가 스스로 알 수 없는 규칙이다(잘린 뒤만 받은 쪽이 본다).
+pub const WINDOWS_MULTILINE: &str = " On Windows these commands are `.cmd` files and an argument ends at its first line break: pass text of more than one line as `-` on stdin (e.g. a heredoc).";
+
 /// 모든 에이전트 세션에 덧붙이는 사무실 안내 하나. 모델이 읽는 지시문이라 화면 문자열(i18n)이 아니다.
 /// "하고 싶은 일 → 명령" 목차와 꼭 지킬 규칙만 싣고, 옵션은 각 명령의 `--help`, 지금 켜진 기능·머신·캐릭터
 /// 상태는 `office-help`가 실행 시점에 보여 준다(세션을 띄운 뒤 바뀐 것도 거기서 보인다). 켜진 기능이 없으면 None.
@@ -34,6 +38,9 @@ pub fn guide(g: &Guide) -> Option<String> {
     out.push_str("\n`<command> --help` lists every option.");
     if g.help.is_some() {
         out.push_str(" `office-help` shows what is turned on right now, the linked machines and each character's state; check it when this guide does not cover what you need.");
+    }
+    if cfg!(windows) {
+        out.push_str(WINDOWS_MULTILINE);
     }
     out.push_str("\n\n## What you want → command\n");
     if g.peer.is_some() {
