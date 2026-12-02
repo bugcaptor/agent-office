@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
-import type { AutoRun, PlanChange, WorkItem, WorkSchedule, WorkScheduleRule, WorkStatus } from "@shared/types";
+import type { AutoRun, InboxQueue, PlanChange, WorkItem, WorkQueue, WorkSchedule, WorkScheduleRule, WorkStatus } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { hasWorkContent, type WorkItemDraft } from "./workItemDraft";
 import { explainDependsOn, normalizeDependsOn, type DroppedDependency } from "./workDependencies";
 import type { ImportedWorkItem } from "./workItemFile";
 import { mergeWorkItems, sameWorkValue } from "./workItemSync";
 import { disabledSchedule, disableTouchedSchedules, RUN_CONTENT_KEYS } from "./workSchedule";
+import { disabledQueue, guardQueue, inboxRequester, isQueueRoot, MAX_QUEUE_ATTEMPTS, queueAttempt, withRejection } from "./workQueue";
 
 export const WORK_STATUS_ORDER: WorkStatus[] = ["review", "in_progress", "todo", "done"];
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -14,15 +15,22 @@ let saving: Promise<void> | undefined;
 let loading: Promise<void> | undefined;
 let refreshing: Promise<boolean> | undefined;
 let revision = 0;
-export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & { scheduleRule?: WorkScheduleRule };
+export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & { scheduleRule?: WorkScheduleRule; queue?: InboxQueue };
 /**
  * 수신함 업무 하나의 처리 결과.
  * - added: 새로 넣음. `dropped`는 버린 선행 작업.
  * - replayed: 같은 id·제목·본문이 이미 있음(저장 뒤 ack 전에 죽은 재수신). 파일만 지운다.
  * - duplicate: 같은 id에 내용이 다름. 넣지 않고 거부한다.
  * - skipped: 제목·본문이 비어 건너뜀.
+ * - rejected: 작업 큐 요청을 받지 않음. 큐 루트가 아니거나(잇는 시도가 다른 큐·큐 밖이어도) 재시도 한도를 넘겼다.
+ *   한도를 넘긴 것은 루트에 거절 기록을 남긴다.
  */
-export type InboxImportResult = { kind: "added"; dropped: DroppedDependency[] } | { kind: "replayed" | "duplicate" | "skipped" };
+export type InboxImportResult =
+  | { kind: "added"; dropped: DroppedDependency[] }
+  | { kind: "replayed" | "duplicate" | "skipped" }
+  | { kind: "rejected"; reason: "not-queue-root" | "retry-limit" };
+/** CLI가 재시도 한도를 넘겨 받지 않은 작업 큐 요청(`queue-rejected: retry-limit`). */
+export type QueueRejectionNote = { root: string; title: string; queue: InboxQueue };
 /** 수신함의 기존 업무 변경 요청. 수정의 `assigneeAgentId: null`은 미배정이다. */
 export type InboxRequest =
   | { kind: "done"; ids: string[] }
@@ -60,6 +68,8 @@ interface WorkItemState {
    * 실행 내용이 바뀐 업무의 켜진 예약은 끈다. 로드 전·오류 중이면 false.
    */
   applyPlanChange(change: PlanChange): boolean;
+  /** 재시도 한도 거절 기록을 큐 루트에 남긴다(사람에게 알릴 거리). 입력마다 그 루트가 큐였는지. 로드 전·오류 중이면 빈 배열. */
+  noteQueueRejections(notes: QueueRejectionNote[]): boolean[];
   edit(id: string, patch: Partial<WorkItemDraft>): void;
   /**
    * 머신 연동 클라이언트: 호스트가 보낸 업무를 같은 id의 받은 업무로 넣거나(있으면 내용을 바꾼다) 할 일로 되돌린다.
@@ -71,6 +81,8 @@ interface WorkItemState {
   setAutoRun(id: string, autoRun: AutoRun | undefined): void;
   /** 업무의 예약을 바꾸거나(undefined면) 지운다. */
   setSchedule(id: string, schedule: WorkSchedule | undefined): void;
+  /** 업무의 작업 큐 상태를 바꾸거나(undefined면 큐가 아니게) 지운다. 켜기는 사람이 앱에서 할 때만 부른다. */
+  setQueue(id: string, queue: WorkQueue | undefined): void;
   /**
    * 반복 예약 템플릿과 그 플랜 단계(`memberIds`)를 새 id의 할 일로 복제한다. 선행 작업은 복제본끼리 다시 잇고
    * 복제본에는 `scheduledFrom`을 남긴다. 새 루트 id가 맨 앞인 새 id 목록을 돌려준다.
@@ -89,6 +101,7 @@ export function hasPendingWorkItems(): boolean { return useWorkItemStore.getStat
 function closeRunOfDone(item: WorkItem, at: number): WorkItem {
   // 완료한 업무의 예약도 끈다. 다시 할 일로 되돌려도 사람이 켜야 실행된다.
   if (item.status === "done" && item.schedule?.enabled) item = { ...item, schedule: disabledSchedule(item.schedule) };
+  if (item.status === "done" && item.queue?.enabled) item = { ...item, queue: disabledQueue(item.queue) };
   const run = item.autoRun;
   if (item.status !== "done" || !run || run.state === "finished") return item;
   // 기록 상한은 autoRun.ts의 MAX_LOG와 같다.
@@ -167,28 +180,67 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     let order = Math.max(-1, ...get().items.filter((item) => item.status === "todo").map((item) => item.order)) + 1;
     const at = Date.now();
     const added: WorkItem[] = [];
+    const rejectedRoots = new Map<string, WorkItem>();
     const results = entries.map((entry): InboxImportResult => {
       if (!entry.id || !hasWorkContent(entry)) return { kind: "skipped" };
       const existing = byId.get(entry.id);
       if (existing) return { kind: existing.title === entry.title && existing.body === entry.body ? "replayed" : "duplicate" };
+      if (entry.queue) {
+        // 큐 요청은 담당·선행·플랜·예약 없이 큐 루트에 붙는다. 큐 루트의 담당이 들어온 순서대로 처리한다.
+        const root = byId.get(entry.queue.root);
+        const attempt = isQueueRoot(root) ? queueAttempt(entry.queue, [...byId.values()]) : undefined;
+        if (!root || attempt === undefined) return { kind: "rejected", reason: "not-queue-root" };
+        const requester = inboxRequester(entry.queue);
+        if (attempt > MAX_QUEUE_ATTEMPTS) {
+          const noted: WorkItem = { ...root, queue: withRejection(root.queue!, { at, title: entry.title, attempt, ...entry.queue.retryOf ? { retryOf: entry.queue.retryOf } : {}, requester }) };
+          byId.set(root.id, noted);
+          rejectedRoots.set(root.id, noted);
+          return { kind: "rejected", reason: "retry-limit" };
+        }
+        const item: WorkItem = {
+          id: entry.id, title: entry.title, body: entry.body, queueRoot: root.id, requester, attempt,
+          ...entry.queue.retryOf ? { retryOf: entry.queue.retryOf } : {},
+          status: "todo", order: order++, sessionIds: [], createdAt: at, updatedAt: at,
+        };
+        byId.set(item.id, item);
+        added.push(item);
+        return { kind: "added", dropped: [] };
+      }
       // 수신함(에이전트·스크립트)이 만든 예약은 꺼진 채로 둔다. 사람이 켜야 실행된다.
-      const { scheduleRule, ...fields } = entry;
+      const { scheduleRule, queue: _queue, ...fields } = entry;
       const item: WorkItem = { ...fields, ...scheduleRule ? { schedule: { rule: scheduleRule, enabled: false } } : {}, status: "todo", order: order++, sessionIds: [], createdAt: at, updatedAt: at };
       byId.set(item.id, item);
       added.push(item);
       return { kind: "added", dropped: [] };
     });
     // 같은 주기에 함께 들어온 업무끼리도 이을 수 있도록 모두 넣은 목록으로 다듬는다.
-    const all = [...get().items, ...added];
+    const all = [...get().items.map((item) => rejectedRoots.get(item.id) ?? item), ...added];
     entries.forEach((entry, n) => {
       const result = results[n];
       const item = result.kind === "added" ? byId.get(entry.id) : undefined;
-      if (!item || result.kind !== "added") return;
+      if (!item || result.kind !== "added" || item.queueRoot) return;
       const { kept, dropped } = explainDependsOn(item.id, item.dependsOn, all);
       item.dependsOn = kept;
       result.dropped = dropped;
     });
-    if (added.length) { set({ items: all, dirty: true }); changed(); }
+    if (added.length || rejectedRoots.size) { set({ items: all, dirty: true }); changed(); }
+    return results;
+  },
+  noteQueueRejections(notes) {
+    if (!get().loaded || get().error) return [];
+    const at = Date.now();
+    let items = get().items;
+    const results = notes.map((note) => {
+      const root = items.find((item) => item.id === note.root);
+      if (!root?.queue) return false;
+      const rejection = {
+        at, title: note.title, attempt: Math.max(MAX_QUEUE_ATTEMPTS + 1, note.queue.attempt),
+        ...note.queue.retryOf ? { retryOf: note.queue.retryOf } : {}, requester: inboxRequester(note.queue),
+      };
+      items = items.map((item) => item.id === root.id ? { ...item, queue: withRejection(root.queue!, rejection) } : item);
+      return true;
+    });
+    if (items !== get().items) { set({ items, dirty: true }); changed(); }
     return results;
   },
   importFile(entries) {
@@ -268,7 +320,8 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
         const requested = new Set([...patch.dependsOn ?? [], ...patch.addDependsOn ?? []]);
         dropped = explained.dropped.filter((d) => requested.has(d.id));
       }
-      items = items.map((i) => i.id === item.id ? closeRunOfDone(next, at) : i);
+      // 밖에서 큐 루트의 상시 지시·담당을 바꾸면 큐를 끈다. 사람이 다시 켜야 돈다.
+      items = items.map((i) => i.id === item.id ? closeRunOfDone(guardQueue(item, next), at) : i);
       if (RUN_CONTENT_KEYS.some((key) => !sameWorkValue(item[key], next[key]))) touched.add(item.id);
       return { unknown, dropped };
     });
@@ -300,7 +353,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
       if (patch.maxFollowUps !== undefined) next.maxFollowUps = patch.maxFollowUps ?? undefined;
       if (patch.permissionWaitMinutes !== undefined) next.permissionWaitMinutes = patch.permissionWaitMinutes ?? undefined;
       if (RUN_CONTENT_KEYS.some((key) => !sameWorkValue(item[key], next[key]))) touched.add(item.id);
-      return next;
+      return guardQueue(item, next);
     });
     const known = new Set(items.map((item) => item.id));
     let order = Math.max(-1, ...items.filter((item) => item.status === "todo").map((item) => item.order)) + 1;
@@ -335,7 +388,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     const existing = get().items.find((i) => i.id === entry.id);
     const order = Math.max(-1, ...get().items.filter((i) => i.status === "todo").map((i) => i.order)) + 1;
     const next: WorkItem = existing
-      ? { ...existing, ...entry, agent: entry.agent, status: "todo", order: existing.status === "todo" ? existing.order : order, lastError: undefined, updatedAt: at }
+      ? guardQueue(existing, { ...existing, ...entry, agent: entry.agent, status: "todo", order: existing.status === "todo" ? existing.order : order, lastError: undefined, updatedAt: at })
       : { ...entry, status: "todo", order, sessionIds: [], createdAt: at, updatedAt: at };
     set({ items: existing ? get().items.map((i) => i.id === entry.id ? next : i) : [...get().items, next], dirty: true });
     changed();
@@ -364,6 +417,15 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
       if (i.id !== id) return i;
       const { schedule: _old, ...rest } = i;
       return schedule ? { ...rest, schedule } : rest;
+    }), dirty: true });
+    changed();
+  },
+  setQueue(id, queue) {
+    if (!get().loaded || !get().items.some((i) => i.id === id)) return;
+    set({ items: get().items.map((i) => {
+      if (i.id !== id) return i;
+      const { queue: _old, ...rest } = i;
+      return queue ? { ...rest, queue } : rest;
     }), dirty: true });
     changed();
   },
@@ -463,6 +525,13 @@ function reconcile(remote: WorkItem[]): void {
     else if (!previous && item.autoRun?.state === "running") {
       item = { ...item, autoRun: { ...item.autoRun, state: "paused", pauseReason: "app-restarted", pauseDetail: undefined } };
     }
+    // 큐 상태도 렌더러 소유다. 외부는 큐를 만들거나 켜거나 바꿀 수 없다(처음 보는 큐는 꺼진 채로 받는다).
+    // 외부가 켜진 큐 루트의 상시 지시·담당을 바꾸면 끈다.
+    if (previous && !sameWorkValue(item.queue, previous.queue)) {
+      const { queue: _queue, ...rest } = item;
+      item = previous.queue ? { ...rest, queue: previous.queue } : rest;
+    } else if (!previous && item.queue?.enabled) item = { ...item, queue: disabledQueue(item.queue) };
+    item = guardQueue(previous, item);
     return closeRunOfDone(item, at);
   });
   const guarded = disableTouchedSchedules(closed, touched);

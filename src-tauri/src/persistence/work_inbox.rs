@@ -117,6 +117,34 @@ pub fn normalize_schedule(spec: &str) -> Result<String, String> {
     }
 }
 
+/// 작업 큐 요청 한 번에 받는 시도 횟수 상한. 넘긴 재시도(`--retry-of`)는 받지 않고 사람에게 알린다.
+pub const MAX_QUEUE_ATTEMPTS: u32 = 3;
+/// 작업 큐 거절 기록의 사유 코드(`queue-rejected:`). 재시도 한도 초과일 때만 남긴다.
+pub const QUEUE_REJECT_RETRY_LIMIT: &str = "retry-limit";
+
+/// 작업 큐 요청(`office-task add --queue`). `rejected`가 있으면 하위 작업이 아니라 거절 기록이고,
+/// 앱은 업무를 만들지 않고 루트에 남겨 사람에게 알린다.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueRequest {
+    pub root: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_of: Option<String>,
+    /// 이 요청의 시도 횟수(1부터).
+    pub attempt: u32,
+    /// 보낸 캐릭터의 보드 id(이 머신이면 캐릭터 id, 다른 머신이면 `기기id:캐릭터id`). 없으면 사람이 넣었다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester: Option<String>,
+    /// 보낸 세션 id. 실패 보고를 그 세션에 넣는다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester_session: Option<String>,
+    /// 표시용 `캐릭터@머신`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rejected: Option<String>,
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Parsed {
     pub title: String,
@@ -137,6 +165,8 @@ pub struct Parsed {
     pub delete: Vec<String>,
     /// 수정 요청. 있으면 새 업무가 아니라 기존 업무 하나를 고치는 파일이다.
     pub edit: Option<Edit>,
+    /// 작업 큐 요청(또는 거절 기록). 있으면 선행·플랜·예약이 없다.
+    pub queue: Option<QueueRequest>,
 }
 /// 기존 업무 하나의 수정 요청. 각 필드는 키가 있을 때만 바꾼다.
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -176,7 +206,12 @@ impl Edit {
 /// 업무 상태 값. `office-task edit --status`와 수신함 `status` 키가 받는 값이다.
 pub const STATUSES: [&str; 4] = ["todo", "in_progress", "review", "done"];
 #[derive(Debug, PartialEq)]
-pub enum RejectReason { InvalidUtf8, TooLarge, UnclosedFrontmatter, Empty, InvalidLimit(String), InvalidSchedule(String), ControlChar(char) }
+pub enum RejectReason {
+    InvalidUtf8, TooLarge, UnclosedFrontmatter, Empty, InvalidLimit(String), InvalidSchedule(String), ControlChar(char),
+    /// 작업 큐를 만들거나 켜거나 업무를 큐로 옮기려 했다. 사람이 앱에서만 한다.
+    QueueAppOnly,
+    InvalidQueue(String),
+}
 impl RejectReason {
     pub fn code(&self) -> &'static str {
         match self {
@@ -184,11 +219,12 @@ impl RejectReason {
             Self::UnclosedFrontmatter => "unclosed-frontmatter", Self::Empty => "empty",
             Self::ControlChar(_) => "control-char", Self::InvalidLimit(_) => "invalid-run-limit",
             Self::InvalidSchedule(_) => "invalid-schedule",
+            Self::QueueAppOnly => "queue-app-only", Self::InvalidQueue(_) => "invalid-queue",
         }
     }
     /// `.error` 둘째 줄. 제어문자 거부는 첫 문자를 `U+001B`처럼 적는다.
     pub fn detail(&self) -> Option<String> {
-        match self { Self::InvalidLimit(reason) | Self::InvalidSchedule(reason) => Some(reason.clone()), Self::ControlChar(c) => Some(format!("U+{:04X}", *c as u32)), _ => None }
+        match self { Self::InvalidLimit(reason) | Self::InvalidSchedule(reason) | Self::InvalidQueue(reason) => Some(reason.clone()), Self::ControlChar(c) => Some(format!("U+{:04X}", *c as u32)), _ => None }
     }
 }
 /// 업무 제목·본문에 둘 수 없는 문자. 업무 보내기(`work_send`)와 같은 기준으로 탭·줄바꿈만 허용한다.
@@ -222,6 +258,9 @@ pub struct InboxEntry {
     /// 플랜 가져오기 요청. 있으면 다른 필드는 비어 있다.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_import: Option<PlanImport>,
+    /// 작업 큐 요청(또는 재시도 한도 거절 기록).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queue: Option<QueueRequest>,
 }
 
 /// `office-task import`가 쓴 플랜 마크다운 가져오기. 렌더러가 지금 보드와 다시 맞춰(`plan_md::resolve`) 한 번에 적용한다.
@@ -293,6 +332,10 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
     let mut edit_target: Option<String> = None;
     let mut edit = Edit::default();
     let mut replace_body = false;
+    let mut queue: Option<String> = None;
+    let mut queue_key = false;
+    let mut queue_fields = QueueRequest::default();
+    let mut attempt: Option<String> = None;
     if lines.peek() == Some(&"---") {
         lines.next();
         let mut closed = false;
@@ -317,6 +360,15 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
                     "plan" => edit.plan = parse_flag(value),
                     "schedule" => edit.schedule = Some(normalize_schedule(value).map_err(RejectReason::InvalidSchedule)?),
                     "body" => replace_body = true,
+                    "queue" => { queue_key = true; queue = Some(value.trim().to_string()); }
+                    "retry-of" => queue_fields.retry_of = Some(value.trim().to_string()),
+                    "attempt" => attempt = Some(value.trim().to_string()),
+                    "requester" => queue_fields.requester = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+                    "requester-session" => queue_fields.requester_session = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+                    "requester-label" => queue_fields.requester_label = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+                    "queue-rejected" => queue_fields.rejected = Some(value.trim().to_string()),
+                    // 큐 루트 만들기·켜기는 사람이 앱에서만 한다.
+                    "queue-root" | "queue-enabled" | "queue-on" => return Err(RejectReason::QueueAppOnly),
                     _ => {}
                 }
             }
@@ -332,8 +384,10 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
     // 한 파일은 요청 하나다: 완료 → 삭제 → 수정 → 새 업무 순으로 먼저 있는 것으로 읽는다.
     if !done.is_empty() || !delete.is_empty() {
         if !done.is_empty() { delete.clear(); }
-        return Ok(Parsed { title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done, delete, edit: None });
+        return Ok(Parsed { title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done, delete, edit: None, queue: None });
     }
+    // 기존 업무를 큐로 옮기거나 큐에서 빼는 수정은 받지 않는다.
+    if edit_target.is_some() && queue_key { return Err(RejectReason::QueueAppOnly); }
     if let Some(id) = edit_target {
         edit.id = id;
         // 수정 요청의 본문은 `body` 키가 있을 때만 frontmatter 뒤 전체(제목 줄 규칙 없이)다.
@@ -341,7 +395,7 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
         if edit.is_empty() { return Err(RejectReason::Empty); }
         let text = [edit.title.as_deref(), edit.body.as_deref(), edit.assignee.as_deref()];
         if let Some(c) = text.into_iter().flatten().find_map(forbidden_control) { return Err(RejectReason::ControlChar(c)); }
-        return Ok(Parsed { title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done, delete, edit: Some(edit) });
+        return Ok(Parsed { title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done, delete, edit: Some(edit), queue: None });
     }
     if title.is_empty() && body.trim().is_empty() { return Err(RejectReason::Empty); }
     // ESC 등이 남으면 `office-task list`·터미널에서 해석되고 업무 보내기도 거절하므로 받지 않는다.
@@ -349,7 +403,34 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
     let plan = edit.plan.unwrap_or(false);
     // 새 업무에서 `none`은 예약이 없는 것과 같다.
     let schedule = edit.schedule.filter(|spec| spec != "none");
-    Ok(Parsed { title, body, assignee, id, after, plan, limits: edit.limits, schedule, done, delete, edit: None })
+    let queue = match queue {
+        Some(root) => Some(queue_request(root, queue_fields, attempt.as_deref(), &after, plan, schedule.is_some(), &edit.limits)?),
+        None if queue_fields != QueueRequest::default() || attempt.is_some() => return Err(RejectReason::InvalidQueue("retry-of, attempt, requester and queue-rejected need queue".into())),
+        None => None,
+    };
+    Ok(Parsed { title, body, assignee, id, after, plan, limits: edit.limits, schedule, done, delete, edit: None, queue })
+}
+/// 새 업무의 `queue:` 머리. 큐 요청은 큐가 정한 순서와 담당·한도로 돌므로 선행·플랜·예약·한도를 받지 않는다.
+fn queue_request(root: String, mut fields: QueueRequest, attempt: Option<&str>, after: &[String], plan: bool, schedule: bool, limits: &RunLimitsPatch) -> Result<QueueRequest, RejectReason> {
+    let invalid = |reason: &str| Err(RejectReason::InvalidQueue(reason.into()));
+    if !valid_task_id(&root) { return invalid("queue needs the queue root's task id"); }
+    if !after.is_empty() || plan || schedule || *limits != RunLimitsPatch::default() {
+        return invalid("a queue request takes no after, plan, schedule or auto-run limits");
+    }
+    if fields.retry_of.as_deref().is_some_and(|id| !valid_task_id(id)) { return invalid("retry-of needs a task id"); }
+    fields.attempt = match attempt {
+        None => 1,
+        Some(value) => match value.parse::<u32>() { Ok(n) if n >= 1 => n, _ => return invalid("attempt needs a whole number from 1") },
+    };
+    match fields.rejected.as_deref() {
+        Some(QUEUE_REJECT_RETRY_LIMIT) | None => {}
+        Some(_) => return invalid("queue-rejected takes only retry-limit"),
+    }
+    if fields.rejected.is_none() && fields.attempt > MAX_QUEUE_ATTEMPTS {
+        return invalid(&format!("attempt {} is over the retry limit of {MAX_QUEUE_ATTEMPTS}", fields.attempt));
+    }
+    fields.root = root;
+    Ok(fields)
 }
 /// 본문의 들여쓰기와 trailing spaces는 보존하고 앞뒤 빈 줄만 다듬는다.
 fn trim_blank_lines(lines: &[&str]) -> String {
@@ -429,14 +510,14 @@ pub fn scan(root: &Path, now: SystemTime) -> Result<Vec<InboxEntry>, String> {
         let key = format!("{:x}", hash.finalize())[..16].to_string();
         if let Some(plan) = parse_plan_import(&bytes) {
             match plan {
-                Ok(plan) => entries.push(InboxEntry { file_name: name, key, title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None, plan_import: Some(plan) }),
+                Ok(plan) => entries.push(InboxEntry { file_name: name, key, title: String::new(), body: String::new(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None, plan_import: Some(plan), queue: None }),
                 Err(reason) => reject(root, &name, reason.code(), reason.detail().as_deref()).map_err(|e| e.to_string())?,
             }
             continue;
         }
         match parse(&name, &bytes) {
             Ok(parsed) => {
-                entries.push(InboxEntry { file_name: name, key, title: parsed.title, body: parsed.body, assignee: parsed.assignee, id: parsed.id, after: parsed.after, plan: parsed.plan, limits: parsed.limits, schedule: parsed.schedule, done: parsed.done, delete: parsed.delete, edit: parsed.edit, plan_import: None });
+                entries.push(InboxEntry { file_name: name, key, title: parsed.title, body: parsed.body, assignee: parsed.assignee, id: parsed.id, after: parsed.after, plan: parsed.plan, limits: parsed.limits, schedule: parsed.schedule, done: parsed.done, delete: parsed.delete, edit: parsed.edit, plan_import: None, queue: parsed.queue });
             }
             Err(reason) => reject(root, &name, reason.code(), reason.detail().as_deref()).map_err(|e| e.to_string())?,
         }
@@ -480,11 +561,11 @@ mod tests {
     use super::*;
     #[test]
     fn parses_plain_frontmatter_bom_crlf_and_preserves_body_indentation() {
-        assert_eq!(parse("x.md", b"\n# Title\n\n  code  \n\n").unwrap(), Parsed { title: "Title".into(), body: "  code  ".into(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None });
+        assert_eq!(parse("x.md", b"\n# Title\n\n  code  \n\n").unwrap(), Parsed { title: "Title".into(), body: "  code  ".into(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None, queue: None });
         let p = parse("x.md", "\u{feff}---\r\nfuture: ignored\r\nassignee: 하나 \r\n---\r\n# 제목\r\n본문\r\n".as_bytes()).unwrap();
-        assert_eq!(p, Parsed { title: "제목".into(), body: "본문".into(), assignee: Some("하나".into()), id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None });
+        assert_eq!(p, Parsed { title: "제목".into(), body: "본문".into(), assignee: Some("하나".into()), id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None, queue: None });
         assert_eq!(parse("x.md", b"Title").unwrap().body, "");
-        assert_eq!(parse("x.md", b"# \nBody").unwrap(), Parsed { title: "".into(), body: "Body".into(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None });
+        assert_eq!(parse("x.md", b"# \nBody").unwrap(), Parsed { title: "".into(), body: "Body".into(), assignee: None, id: None, after: vec![], plan: false, limits: Default::default(), schedule: None, done: vec![], delete: vec![], edit: None, queue: None });
     }
     #[test]
     fn parses_task_id_and_prerequisites() {
@@ -497,6 +578,23 @@ mod tests {
         assert!(parse("x.md", b"---\nplan: true\nafter: t-1\n---\n# Goal\n").unwrap().plan);
         assert!(valid_task_id("vLdkeylcT4Nb9W4IQVT4g") && valid_task_id("inbox-0123abcd"));
         assert!(!valid_task_id("") && !valid_task_id(&"a".repeat(65)) && !valid_task_id("a.b"));
+    }
+    #[test]
+    fn parses_queue_requests_and_refuses_turning_queues_on() {
+        let p = parse("x.md", b"---\nid: t-1\nqueue: q-root\nattempt: 2\nretry-of: t-0\nrequester: dev:a1\nrequester-session: s-1\nrequester-label: Ada@PC\n---\n# Update\n").unwrap();
+        assert_eq!(p.queue, Some(QueueRequest { root: "q-root".into(), retry_of: Some("t-0".into()), attempt: 2, requester: Some("dev:a1".into()), requester_session: Some("s-1".into()), requester_label: Some("Ada@PC".into()), rejected: None }));
+        assert_eq!(parse("x.md", b"---\nqueue: q\n---\n# x\n").unwrap().queue.map(|q| (q.attempt, q.requester)), Some((1, None)));
+        assert_eq!(parse("x.md", b"---\nqueue: q\nattempt: 9\nqueue-rejected: retry-limit\n---\n# x\n").unwrap().queue.unwrap().rejected.as_deref(), Some("retry-limit"));
+        for bad in [
+            &b"---\nqueue: q\nattempt: 4\n---\n# x\n"[..], b"---\nqueue: q\nattempt: 0\n---\n# x\n", b"---\nqueue: bad id\n---\n# x\n",
+            b"---\nqueue: q\nafter: t-1\n---\n# x\n", b"---\nqueue: q\nschedule: every 30m\n---\n# x\n", b"---\nretry-of: t-1\n---\n# x\n",
+            b"---\nqueue: q\nqueue-rejected: other\n---\n# x\n",
+        ] {
+            assert_eq!(parse("x.md", bad).map_err(|r| r.code()), Err("invalid-queue"), "{}", String::from_utf8_lossy(bad));
+        }
+        for bad in [&b"---\nqueue-root: true\n---\n# x\n"[..], b"---\nedit: t-1\nqueue-enabled: true\n---\n", b"---\nedit: t-1\nqueue: q\n---\n"] {
+            assert_eq!(parse("x.md", bad), Err(RejectReason::QueueAppOnly));
+        }
     }
     #[test]
     fn parses_completion_requests_without_title() {

@@ -1044,6 +1044,7 @@ mod tests {
             scheduled_from: None,
             repo: None,
             received: None,
+            queue: None, queue_root: None, requester: None, attempt: None, retry_of: None,
             created_at: 0,
             updated_at: 0,
         };

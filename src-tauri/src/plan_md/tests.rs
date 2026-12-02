@@ -5,7 +5,7 @@ fn item(id: &str, title: &str, deps: &[&str], status: WorkStatus) -> WorkItem {
         id: id.into(), title: title.into(), body: format!("{title} body"), assignee_agent_id: None, agent: None, status,
         order: 0.0, session_ids: vec![], last_error: None, depends_on: deps.iter().map(|d| d.to_string()).collect(),
         plan: false, max_follow_ups: None, permission_wait_minutes: None, auto_run: None, schedule: None,
-        scheduled_from: None, repo: None, received: None, created_at: 0, updated_at: 0,
+        scheduled_from: None, repo: None, received: None, queue: None, queue_root: None, requester: None, attempt: None, retry_of: None, created_at: 0, updated_at: 0,
     }
 }
 

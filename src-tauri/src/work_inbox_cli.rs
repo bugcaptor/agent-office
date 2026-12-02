@@ -2,12 +2,13 @@
 //! GUI·tokio 없이 수신함에 파일 하나를 원자적으로 쓰거나(`--list`) 저장된 업무 목록을
 //! 읽는다. control 서버와 토큰이 필요 없어 CLI 제어가 꺼져 있어도 동작한다.
 
-use crate::persistence::work_inbox::{forbidden_control, parse_after, schedule_at, schedule_every, valid_task_id, RunLimitsPatch, MAX_BYTES, STATUSES};
+use crate::persistence::work_inbox::{forbidden_control, parse_after, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, STATUSES};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task add [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
+       office-task add --queue <queue root id> [--retry-of <id>] <title> [body | -]
        office-task list [--all]
        office-task show <id> [--json]
        office-task edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
@@ -36,6 +37,12 @@ set the auto-run limits. A task inherits unspecified limits from the running pla
 task a recurring template that is copied and run each time: 30m, 2h or 1d (interval), daily@HH:MM, or
 mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan with auto-run.
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
+--queue <id> adds a request to a work queue: a queue root that a person made and turned on in the app. Its
+character runs the requests one by one in arrival order, each in a fresh session, and records you as the
+requester. A failed request is reported back to your session with the reason; fix it and add it again with
+--retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
+--queue takes no --to, --after, --plan, schedule or limits. A queue cannot be made or turned on from here,
+and changing a queue root's body or assignee here turns it off.
 report leaves the auto-run report for a task; writing it again replaces it.
 import, export and template work with a whole plan as one Markdown document (office-task import --help).
 show --json prints the stored task as JSON, including its auto-run state.
@@ -91,6 +98,10 @@ pub struct TaskEnv {
     pub session_id: Option<String>,
     /// `import`가 앱이 반영할 때까지 기다리는 시간(ms). 0이면 쓰고 바로 끝난다(테스트).
     pub apply_wait_ms: u64,
+    /// 이 머신의 앱 데이터 폴더와 캐릭터 id. 호스트 보드를 써도 큐 요청자 표시(`캐릭터@머신`)는 여기서 만든다.
+    pub home: Option<(PathBuf, String)>,
+    /// 이 머신 이름. None이면 필요할 때 읽는다(테스트는 값을 준다).
+    pub machine_name: Option<String>,
 }
 impl TaskEnv {
     fn from_process() -> Self {
@@ -103,7 +114,21 @@ impl TaskEnv {
             agent_id: var("AGENT_OFFICE_AGENT_ID").map(|v| v.to_string_lossy().into_owned()),
             session_id: var("AGENT_OFFICE_SESSION").map(|v| v.to_string_lossy().into_owned()),
             apply_wait_ms: 15_000,
-        }
+            home: None,
+            machine_name: None,
+        }.with_home()
+    }
+    fn with_home(mut self) -> Self {
+        self.home = self.data_dir().zip(self.agent_id.clone());
+        self
+    }
+    /// 큐 요청자 표시 `캐릭터@머신`. 이름을 모르면 None.
+    fn requester_label(&self) -> Option<String> {
+        let (dir, agent) = self.home.as_ref()?;
+        let name = load_profiles(dir)?.into_iter().find(|(id, _)| id == agent)?.1;
+        let machine = self.machine_name.clone().unwrap_or_else(crate::webdash::computer_name);
+        let label = if machine.trim().is_empty() { name } else { format!("{name}@{}", machine.trim()) };
+        Some(label.chars().filter(|c| !c.is_control()).collect())
     }
     /// 머신 연동 클라이언트의 호스트 보드(사본과 그 수신함). 호스트 보드를 받은 적이 없으면 None.
     /// 담당 기본값(이 캐릭터)은 호스트가 아는 원격 id(`기기id:캐릭터id`)로 바꾼다.
@@ -118,6 +143,8 @@ impl TaskEnv {
             app_data: Some(board),
             session_id: self.session_id.clone(),
             apply_wait_ms: self.apply_wait_ms,
+            home: self.home.clone(),
+            machine_name: self.machine_name.clone(),
         })
     }
     /// 이 세션이 호스트에서 받은 업무를 실행하는가(`link-received.json`).
@@ -235,7 +262,7 @@ fn command_name(arg: &str) -> Option<&'static str> {
 
 const COMMANDS: [&str; 16] = ["add", "list", "show", "edit", "done", "delete", "report", "import", "export", "template", "discuss", "roles", "role-add", "role-edit", "role-delete", "help"];
 /// 예전 만들기 옵션. 명령 없이 쓰면 `add`를 앞에 두라고 알린다.
-const ADD_FLAGS: [&str; 9] = ["--to", "--unassigned", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--"];
+const ADD_FLAGS: [&str; 11] = ["--to", "--unassigned", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--queue", "--retry-of", "--"];
 
 /// `add`: 새 업무 파일 하나를 수신함에 쓰고 id를 출력한다.
 fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
@@ -244,10 +271,19 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     let mut plan = false;
     let mut limits = RunLimitsPatch::default();
     let mut schedule: Option<String> = None;
+    let (mut queue, mut retry_of): (Option<String>, Option<String>) = (None, None);
     let mut positional = vec![];
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--queue" | "--retry-of" if positional.is_empty() => {
+                let slot = if arg == "--queue" { &mut queue } else { &mut retry_of };
+                match iter.next() {
+                    Some(value) if valid_task_id(value.trim()) => *slot = Some(value.trim().to_string()),
+                    Some(value) => return usage_error(err, &format!("invalid task id for {arg}: {value:?}")),
+                    None => return usage_error(err, &format!("{arg} requires a task id")),
+                }
+            }
             "--to" if positional.is_empty() => match iter.next() {
                 Some(value) => assignee = Assignee::To(value.clone()),
                 None => return usage_error(err, "--to requires a value"),
@@ -269,6 +305,10 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if positional.is_empty() || positional.len() > 2 { return usage_error(err, "expected <title> [body | -]"); }
     // 플랜 루트는 단계를 먼저 만들고 그 단계를 기다리게 만든다. 기다릴 것이 없으면 플랜이 아니다.
     if plan && after.is_empty() { return usage_error(err, "--plan needs --after: create the step tasks first, then the plan root that waits on them"); }
+    if retry_of.is_some() && queue.is_none() { return usage_error(err, "--retry-of needs --queue: retries are counted only for work queue requests"); }
+    if queue.is_some() && (!matches!(assignee, Assignee::Default) || !after.is_empty() || plan || schedule.is_some() || limits != RunLimitsPatch::default()) {
+        return usage_error(err, "--queue takes no --to, --unassigned, --after, --plan, --at, --every or auto-run limits: the queue's character runs requests in arrival order");
+    }
     let title = positional[0].split_whitespace().collect::<Vec<_>>().join(" ");
     let body = match positional.get(1) {
         Some(value) => match read_body(value, stdin, err) { Ok(body) => body, Err(code) => return code },
@@ -278,6 +318,9 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     // 앱 수신함이 거절할 파일을 쓰지 않는다.
     if let Some(c) = forbidden_control(&title).or_else(|| forbidden_control(&body)) {
         return fail(err, &format!("title or body contains control character U+{:04X}; only tab and newline are allowed", c as u32));
+    }
+    if let Some(root) = &queue {
+        return add_queued(root, retry_of.as_deref(), &title, body.trim_matches('\n'), env, out, err, now);
     }
     let explicit = matches!(assignee, Assignee::To(_));
     let assignee = match assignee {
@@ -293,7 +336,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     warn_unknown_references(env, assignee.as_deref().filter(|_| explicit), &after, err);
     let random = uuid::Uuid::new_v4().simple().to_string();
     let id = format!("t-{}", &random[..8]);
-    let content = render(&id, &title, body.trim_matches('\n'), assignee.as_deref(), &after, plan, &limits, schedule.as_deref());
+    let content = render(&id, &title, body.trim_matches('\n'), assignee.as_deref(), &after, plan, &limits, schedule.as_deref(), None);
     if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
     let Some(inbox) = env.inbox() else { return fail(err, "AGENT_OFFICE_WORK_INBOX and AGENT_OFFICE_APP_DATA are not set"); };
     let name = format!("{}-{}.md", now.format("%Y%m%dT%H%M%S%3fZ"), &random[8..16]);
@@ -306,6 +349,58 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
         }
         Err(e) => fail(err, &format!("failed to write {}: {e}", inbox.display())),
     }
+}
+
+/// `add --queue`: 작업 큐 요청 하나를 수신함에 쓴다. 큐 루트가 아니거나 재시도 한도를 넘기면 쓰지 않고 1로 끝나며,
+/// 한도를 넘긴 때만 거절 기록을 남겨 앱이 사람에게 알리게 한다. 보낸 캐릭터(없으면 사람)와 세션을 적는다.
+#[allow(clippy::too_many_arguments)]
+fn add_queued(root: &str, retry_of: Option<&str>, title: &str, body: &str, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
+    let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
+    let Some(root_item) = board.item(root) else { return fail(err, &format!("no such task: {root} (see office-task list)")) };
+    let Some(queue) = root_item.get("queue").filter(|q| q.is_object()) else {
+        return fail(err, &format!("{root} is not a work queue; a person makes a queue root in the app (see office-task show {root})"));
+    };
+    let mut attempt = 1;
+    if let Some(prev) = retry_of {
+        let Some(item) = board.item(prev) else {
+            if board.pending.iter().any(|p| p == prev) { return fail(err, &format!("{prev} is not on the board yet; try again in a few seconds")); }
+            return fail(err, &format!("no such task: {prev} (see office-task list)"));
+        };
+        let prev_root = item.get("queueRoot").and_then(|v| v.as_str());
+        let prev_attempt = item.get("attempt").and_then(|v| v.as_u64());
+        if prev_root.is_none() && prev_attempt.is_none() { return fail(err, &format!("{prev} is not a work queue request; --retry-of takes the id of a failed request")); }
+        if let Some(other) = prev_root.filter(|r| *r != root) { return fail(err, &format!("{prev} was a request to the queue {other}, not {root}")); }
+        attempt = u32::try_from(prev_attempt.unwrap_or(1)).unwrap_or(u32::MAX).saturating_add(1);
+    }
+    let requester = env.agent_id.as_deref().map(|id| id.split_whitespace().collect::<String>()).filter(|id| !id.is_empty());
+    let mut request = QueueRequest {
+        root: root.to_string(), retry_of: retry_of.map(String::from), attempt,
+        requester_session: requester.as_ref().and(env.session_id.clone()).filter(|s| valid_task_id(s)),
+        requester_label: requester.as_ref().and_then(|_| env.requester_label()),
+        requester, rejected: None,
+    };
+    let random = uuid::Uuid::new_v4().simple().to_string();
+    let id = format!("t-{}", &random[..8]);
+    if attempt > MAX_QUEUE_ATTEMPTS {
+        // 큐는 받지 않는다. 앱이 이 기록을 루트에 남겨 사람에게 알린다.
+        request.rejected = Some(QUEUE_REJECT_RETRY_LIMIT.into());
+        let content = render(&id, title, body, None, &[], false, &RunLimitsPatch::default(), None, Some(&request));
+        if let Err(code) = write_request(&board, &content, now, err) { return code; }
+        return fail(err, &format!(
+            "not queued: this would be attempt {attempt} of {}, over the limit of {MAX_QUEUE_ATTEMPTS} tries; a person has been told. Do not add it again: fix the cause yourself or wait for a person",
+            retry_of.unwrap_or(root),
+        ));
+    }
+    if request.requester.is_none() { let _ = writeln!(err, "office-task: AGENT_OFFICE_AGENT_ID is not set; the request is recorded as a person's"); }
+    let content = render(&id, title, body, None, &[], false, &RunLimitsPatch::default(), None, Some(&request));
+    if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
+    if let Err(code) = write_request(&board, &content, now, err) { return code; }
+    if queue.get("enabled").and_then(|v| v.as_bool()) != Some(true) {
+        let _ = writeln!(err, "office-task: the queue {root} is turned off; the request waits until a person turns it on in the app");
+    }
+    if attempt > 1 { let _ = writeln!(err, "office-task: attempt {attempt} of {MAX_QUEUE_ATTEMPTS}"); }
+    let _ = writeln!(out, "{id}");
+    0
 }
 
 /// `--after` 같은 id 목록 인자 하나를 `ids`에 더한다(쉼표·공백 구분, 중복 합침).
@@ -355,8 +450,13 @@ fn write_limit_fields(text: &mut String, limits: &RunLimitsPatch) {
 
 /// 제목 줄은 항상 `# `로 시작해 본문이나 빈 제목이 frontmatter·제목으로 잘못 읽히지 않는다.
 #[allow(clippy::too_many_arguments)]
-fn render(id: &str, title: &str, body: &str, assignee: Option<&str>, after: &[String], plan: bool, limits: &RunLimitsPatch, schedule: Option<&str>) -> String {
+fn render(id: &str, title: &str, body: &str, assignee: Option<&str>, after: &[String], plan: bool, limits: &RunLimitsPatch, schedule: Option<&str>, queue: Option<&QueueRequest>) -> String {
     let mut text = format!("---\nid: {id}\n");
+    if let Some(q) = queue {
+        text.push_str(&format!("queue: {}\nattempt: {}\n", q.root, q.attempt));
+        let fields = [("retry-of", &q.retry_of), ("requester", &q.requester), ("requester-session", &q.requester_session), ("requester-label", &q.requester_label), ("queue-rejected", &q.rejected)];
+        for (key, value) in fields { if let Some(value) = value { text.push_str(&format!("{key}: {value}\n")); } }
+    }
     if let Some(assignee) = assignee { text.push_str(&format!("assignee: {assignee}\n")); }
     if !after.is_empty() { text.push_str(&format!("after: {}\n", after.join(", "))); }
     write_limit_fields(&mut text, limits);
@@ -577,6 +677,8 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
             "--no-schedule" => { schedule = Some("none".into()); Ok(()) }
             "--add-after" => push_ids(&mut add, iter.next(), "--add-after", err),
             "--remove-after" => push_ids(&mut remove, iter.next(), "--remove-after", err),
+            "--queue" | "--retry-of" | "--queue-root" | "--enable-queue" | "--queue-on" =>
+                Err(usage_error(err, &format!("{arg}: a task cannot be moved into or out of a work queue, and a queue is made and turned on only in the app; add a new request with office-task add --queue"))),
             other => Err(usage_error(err, &format!("unknown argument for edit: {other:?}"))),
         };
         if let Err(code) = result { return code; }
@@ -792,6 +894,7 @@ fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn 
     }
     if let Some(schedule) = describe_schedule(item) { lines.push(format!("schedule: {schedule}")); }
     if let Some(from) = item.get("scheduledFrom").and_then(|v| v.as_str()) { lines.push(format!("scheduled run of: {from}")); }
+    lines.extend(describe_queue(item));
     let dependents = board.dependents(id);
     if !dependents.is_empty() { lines.push(format!("waited on by: {}", dependents.join(", "))); }
     for line in lines { let _ = writeln!(out, "{}", escape_controls(&line)); }
@@ -828,6 +931,11 @@ fn list(env: &TaskEnv, all: bool, out: &mut dyn Write, err: &mut dyn Write) -> i
         let mut line = format!("{}  [{}]  @{}  {}", field(item, "id"), field(item, "status"), assignee, title);
         if item.get("plan").and_then(|v| v.as_bool()) == Some(true) { line.push_str("  (plan root)"); }
         if let Some(schedule) = describe_schedule(item) { line.push_str(&format!("  (schedule: {schedule})")); }
+        match (item.get("queue").and_then(|q| q.get("enabled")).and_then(|v| v.as_bool()), item.get("queueRoot").and_then(|v| v.as_str())) {
+            (Some(on), _) => line.push_str(if on { "  (work queue: on)" } else { "  (work queue: off)" }),
+            (None, Some(root)) => line.push_str(&format!("  (queued in {root})")),
+            _ => {}
+        }
         let after: Vec<String> = item.get("dependsOn").and_then(|v| v.as_array()).map(|ids| ids.iter().filter_map(|id| id.as_str().map(String::from)).collect()).unwrap_or_default();
         if !after.is_empty() {
             let waiting = after.iter().any(|id| status_of.get(id).is_some_and(|status| status != "done"));
@@ -843,6 +951,31 @@ fn list(env: &TaskEnv, all: bool, out: &mut dyn Write, err: &mut dyn Write) -> i
 }
 
 /// 렌더러가 저장한 예약(`schedule`)을 수신함 명세와 같은 모양으로. 켜짐·다음 실행 시각을 붙인다.
+/// `show`의 작업 큐 줄: 큐 루트의 켜짐, 또는 큐 요청의 루트·시도·요청자.
+fn describe_queue(item: &serde_json::Value) -> Vec<String> {
+    let mut lines = vec![];
+    if let Some(queue) = item.get("queue").filter(|q| q.is_object()) {
+        let on = queue.get("enabled").and_then(|v| v.as_bool()) == Some(true);
+        lines.push(format!("work queue: {} (office-task add --queue {} adds a request)", if on { "on" } else { "off; a person turns it on in the app" }, item.get("id").and_then(|v| v.as_str()).unwrap_or("")));
+    }
+    if let Some(root) = item.get("queueRoot").and_then(|v| v.as_str()) { lines.push(format!("queued in: {root}")); }
+    if let Some(n) = item.get("attempt").and_then(|v| v.as_u64()) {
+        let retry = item.get("retryOf").and_then(|v| v.as_str()).map(|id| format!(", retry of {id}")).unwrap_or_default();
+        lines.push(format!("attempt: {n} of {MAX_QUEUE_ATTEMPTS}{retry}"));
+    }
+    if let Some(requester) = item.get("requester") {
+        let text = match requester.get("kind").and_then(|v| v.as_str()) {
+            Some("agent") => {
+                let id = requester.get("agentId").and_then(|v| v.as_str()).unwrap_or("");
+                match requester.get("label").and_then(|v| v.as_str()) { Some(label) => format!("{label} ({id})"), None => id.to_string() }
+            }
+            _ => "a person".to_string(),
+        };
+        lines.push(format!("requested by: {text}"));
+    }
+    lines
+}
+
 fn describe_schedule(item: &serde_json::Value) -> Option<String> {
     let schedule = item.get("schedule")?;
     let rule = schedule.get("rule")?;
@@ -963,7 +1096,7 @@ mod tests {
         (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
     }
     fn env(dir: &Path, agent: Option<&str>) -> TaskEnv {
-        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0 }
+        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0, home: None, machine_name: None }
     }
     fn written(dir: &Path) -> Vec<(String, Parsed)> {
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap()).filter(|e| e.path().is_file()).map(|e| e.file_name().into_string().unwrap()).collect();
@@ -1014,7 +1147,7 @@ mod tests {
     fn host_flag_and_received_sessions_use_the_host_board_copy() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path();
-        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0, home: None, machine_name: None };
         // 호스트 보드를 받기 전에는 --host가 실패하고 아무것도 쓰지 않는다.
         let (code, _, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!(code, 1);
@@ -1046,7 +1179,7 @@ mod tests {
         let (_, parsed) = written(&local_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
         assert_eq!(parsed.assignee.as_deref(), Some("a1"));
         // 다른 세션은 이 머신 보드.
-        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0 } };
+        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None } };
         assert_eq!(call(&["report", "t-x", "status: done"], &other, "").0, 0);
         assert!(crate::auto_run::reports_dir(&local_inbox).join("t-x.md").exists());
     }
@@ -1078,7 +1211,7 @@ mod tests {
     #[test]
     fn inbox_falls_back_to_app_data_and_fails_without_either() {
         let dir = tempfile::tempdir().unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         assert_eq!(call(&["add", "Task"], &env, "").0, 0);
         assert_eq!(written(&dir.path().join("work-inbox")).len(), 1);
         let (code, _, err) = call(&["add", "Task"], &TaskEnv::default(), "");
@@ -1176,7 +1309,7 @@ mod tests {
             {"id":"w0","title":"Old","body":"","status":"done","order":0},
             {"id":"w3","title":"Ship","body":"","status":"review","order":0,"dependsOn":["w0"],"plan":true}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         assert_eq!(call(&["add", "Pending"], &env, "").0, 0);
         let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
@@ -1185,10 +1318,10 @@ mod tests {
         assert_eq!(call(&["list", "x"], &env, "").0, 2);
         let empty = tempfile::tempdir().unwrap();
         std::fs::write(empty.path().join("work-items.json"), r#"[{"id":"w1","title":"a\u001b]52;c;aGk=\u0007b\tc\u009b","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         assert_eq!(call(&["list"], &env, "").1, "w1  [todo]  @unassigned  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
         std::fs::remove_file(empty.path().join("work-items.json")).unwrap();
-        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0 }, "").1, "(no tasks)\n");
+        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None }, "").1, "(no tasks)\n");
     }
 
     #[test]
@@ -1196,7 +1329,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"p1","name":"하나"},{"id":"p2","name":"둘"},{"id":"p3","name":"둘"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[{"id":"w1","title":"A","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         let (_, pending, _) = call(&["add", "Pending"], &env, "");
         // 아는 담당(id·유일한 이름)과 보드·수신함에 있는 선행은 조용하다. 기본 담당은 확인하지 않는다.
         for args in [vec!["add", "--to", "p2", "x"], vec!["add", "--to", " 하나 ", "x"], vec!["add", "--after", &format!("w1,{}", pending.trim()), "x"], vec!["add", "x"]] {
@@ -1213,10 +1346,83 @@ mod tests {
     }
 
     #[test]
+    fn queue_requests_record_the_requester_and_count_retries() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"Ada"},{"id":"w1","name":"Writer"}]}"#).unwrap();
+        let items = serde_json::json!([
+            {"id":"q-root","title":"Docs","body":"Keep the docs site current","assigneeAgentId":"w1","status":"todo","order":0,"sessionIds":[],"queue":{"enabled":true},"createdAt":1,"updatedAt":1},
+            {"id":"q-off","title":"Off","body":"x","status":"todo","order":1,"sessionIds":[],"queue":{"enabled":false},"createdAt":1,"updatedAt":1},
+            {"id":"t-plain","title":"Plain","body":"","status":"todo","order":2,"sessionIds":[],"createdAt":1,"updatedAt":1},
+            {"id":"t-fail1","title":"Update","body":"","status":"done","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":1,"createdAt":1,"updatedAt":1},
+            {"id":"t-fail3","title":"Update","body":"","status":"done","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":3,"retryOf":"t-fail2","createdAt":1,"updatedAt":1},
+            {"id":"t-other","title":"Other","body":"","status":"done","order":0,"sessionIds":[],"queueRoot":"q-off","attempt":1,"createdAt":1,"updatedAt":1},
+        ]);
+        std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: Some("s-123".into()), apply_wait_ms: 0, home: Some((dir.path().into(), "a1".into())), machine_name: Some("ZBOOK".into()) };
+        let inbox = dir.path().join("work-inbox");
+        let (code, out, err) = call(&["add", "--queue", "q-root", "Update the CLI page", "Add --queue."], &env, "");
+        assert_eq!((code, err.as_str()), (0, ""));
+        let entries = scan(&inbox, std::time::SystemTime::now()).unwrap();
+        assert_eq!(entries[0].id.as_deref(), Some(out.trim()));
+        assert_eq!(entries[0].assignee, None);
+        assert_eq!(entries[0].queue, Some(QueueRequest {
+            root: "q-root".into(), retry_of: None, attempt: 1, requester: Some("a1".into()), requester_session: Some("s-123".into()),
+            requester_label: Some("Ada@ZBOOK".into()), rejected: None,
+        }));
+        std::fs::remove_dir_all(&inbox).unwrap();
+        // 재시도는 앞 시도의 횟수를 잇는다. 꺼진 큐는 받되 알린다.
+        let (code, _, err) = call(&["add", "--queue", "q-root", "--retry-of", "t-fail1", "Update"], &env, "");
+        assert!(code == 0 && err.contains("attempt 2 of 3"), "{err}");
+        assert_eq!(scan(&inbox, std::time::SystemTime::now()).unwrap()[0].queue.as_ref().map(|q| (q.attempt, q.retry_of.clone())), Some((2, Some("t-fail1".into()))));
+        std::fs::remove_dir_all(&inbox).unwrap();
+        let (code, _, err) = call(&["add", "--queue", "q-off", "Later"], &env, "");
+        assert!(code == 0 && err.contains("turned off"), "{err}");
+        std::fs::remove_dir_all(&inbox).unwrap();
+        // 큐가 아닌 곳·없는 곳·다른 큐의 재시도·잘못된 조합은 쓰지 않는다.
+        for (args, code, needle) in [
+            (vec!["add", "--queue", "t-plain", "x"], 1, "is not a work queue"),
+            (vec!["add", "--queue", "t-nope", "x"], 1, "no such task"),
+            (vec!["add", "--queue", "q-root", "--retry-of", "t-plain", "x"], 1, "is not a work queue request"),
+            (vec!["add", "--queue", "q-root", "--retry-of", "t-other", "x"], 1, "was a request to the queue q-off"),
+            (vec!["add", "--queue", "q-root", "--retry-of", "t-gone", "x"], 1, "no such task"),
+            (vec!["add", "--retry-of", "t-fail1", "x"], 2, "--retry-of needs --queue"),
+            (vec!["add", "--queue", "q-root", "--to", "Ada", "x"], 2, "--queue takes no"),
+            (vec!["add", "--queue", "q-root", "--after", "t-plain", "x"], 2, "--queue takes no"),
+            (vec!["add", "--queue", "bad/id", "x"], 2, "invalid task id"),
+            (vec!["edit", "t-plain", "--queue", "q-root"], 2, "only in the app"),
+            (vec!["edit", "q-off", "--enable-queue"], 2, "only in the app"),
+        ] {
+            let (got, _, err) = call(&args, &env, "");
+            assert!(got == code && err.contains(needle), "{args:?}: {err}");
+        }
+        assert!(!inbox.exists() || std::fs::read_dir(&inbox).unwrap().next().is_none());
+        // 세 번을 넘기면 받지 않고 거절 기록만 남긴다(앱이 사람에게 알린다).
+        let (code, out, err) = call(&["add", "--queue", "q-root", "--retry-of", "t-fail3", "Update"], &env, "");
+        assert!(code == 1 && out.is_empty() && err.contains("attempt 4 of t-fail3") && err.contains("a person has been told"), "{err}");
+        let entries = scan(&inbox, std::time::SystemTime::now()).unwrap();
+        let queue = entries[0].queue.as_ref().unwrap();
+        assert_eq!((queue.attempt, queue.rejected.as_deref(), entries[0].title.as_str()), (4, Some("retry-limit"), "Update"));
+        // show·list가 큐를 알린다.
+        let (_, out, _) = call(&["show", "t-fail3"], &env, "");
+        assert!(out.contains("queued in: q-root") && out.contains("attempt: 3 of 3, retry of t-fail2"), "{out}");
+        let (_, out, _) = call(&["show", "q-root"], &env, "");
+        assert!(out.contains("work queue: on"), "{out}");
+        let (_, out, _) = call(&["list"], &env, "");
+        assert!(out.contains("(work queue: on)") && out.contains("(work queue: off)"), "{out}");
+        // 에이전트 밖에서 넣으면 사람의 요청이다.
+        std::fs::remove_dir_all(&inbox).unwrap();
+        let person = TaskEnv { agent_id: None, home: None, session_id: None, ..env };
+        let (code, _, err) = call(&["add", "--queue", "q-root", "x"], &person, "");
+        assert!(code == 0 && err.contains("a person's"), "{err}");
+        let queue = scan(&inbox, std::time::SystemTime::now()).unwrap()[0].queue.clone().unwrap();
+        assert_eq!((queue.requester, queue.requester_session, queue.requester_label), (None, None, None));
+    }
+
+    #[test]
     fn import_checks_the_plan_and_writes_one_inbox_request() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"Builder"}]}"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         let inbox = dir.path().join("work-inbox");
         // 필수값이 없으면 줄 번호와 함께 모두 알리고 쓰지 않는다.
         let (code, _, err) = call(&["import", "-"], &env, "# \n\n## Step\n\n```step\nto: Nobody\n```\n");
@@ -1267,7 +1473,7 @@ mod tests {
             {"id":"w1","title":"A","body":"","status":"in_progress","order":0},
             {"id":"w0","title":"Old","body":"","status":"done","order":0}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         let (code, _, err) = call(&["done", "w1", "nope"], &env, "");
         assert_eq!(code, 1);
         assert!(err.contains("no such task: nope"));
@@ -1294,7 +1500,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"하나"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), items).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0 };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
         (dir, env)
     }
     fn requests(dir: &Path) -> Vec<Parsed> {

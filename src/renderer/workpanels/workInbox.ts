@@ -70,14 +70,20 @@ async function receive(epoch: number): Promise<void> {
     // 방금 남긴 업무도 대상으로 삼을 수 있다.
     const isRequest = (entry: InboxEntry) => !!(entry.done?.length || entry.delete?.length || entry.edit);
     const plans = entries.filter((entry) => entry.planImport);
-    const requests = entries.filter((entry) => !entry.planImport && isRequest(entry));
-    const additions = entries.filter((entry) => !entry.planImport && !isRequest(entry));
+    // 재시도 한도로 CLI가 받지 않은 작업 큐 요청. 업무를 만들지 않고 큐 루트에 기록해 사람에게 알린다.
+    const queueRejects = entries.filter((entry) => !entry.planImport && entry.queue?.rejected);
+    const requests = entries.filter((entry) => !entry.planImport && !entry.queue?.rejected && isRequest(entry));
+    const additions = entries.filter((entry) => !entry.planImport && !entry.queue?.rejected && !isRequest(entry));
     const imported = useWorkItemStore.getState().importInbox(additions.map((entry) => ({
       id: inboxItemId(entry), title: entry.title, body: entry.body,
       assigneeAgentId: resolveAssignee(entry.assignee, profiles), dependsOn: entry.after, plan: entry.plan || undefined,
       maxFollowUps: entry.maxFollowUps ?? undefined, permissionWaitMinutes: entry.permissionWaitMinutes ?? undefined,
       scheduleRule: entry.schedule ? parseScheduleSpec(entry.schedule) ?? undefined : undefined,
+      queue: entry.queue,
     })));
+    const noted = queueRejects.length
+      ? useWorkItemStore.getState().noteQueueRejections(queueRejects.map((entry) => ({ root: entry.queue!.root, title: entry.title, queue: entry.queue! })))
+      : [];
     const applied = requests.length ? useWorkItemStore.getState().applyInbox(requests.map((entry) => toRequest(entry, profiles))) : [];
     // 플랜 가져오기는 지금 보드와 다시 맞춰 한 번에 적용한다. CLI가 검사한 뒤 보드가 바뀌어 맞지 않으면 거부한다.
     const planResults: (string | null)[] = [];
@@ -100,6 +106,7 @@ async function receive(epoch: number): Promise<void> {
       const taskId = inboxItemId(entry);
       if (!result || result.kind === "skipped") return;
       if (result.kind === "duplicate") { rejections.push({ fileName: entry.fileName, reason: "duplicate-id", detail: taskId }); return; }
+      if (result.kind === "rejected") { rejections.push({ fileName: entry.fileName, reason: result.reason, detail: entry.queue?.root }); return; }
       ack.push(entry.fileName);
       if (result.kind !== "added") return;
       const issue = assigneeIssue(entry.assignee, profiles);
@@ -117,6 +124,11 @@ async function receive(epoch: number): Promise<void> {
       const issue = assigneeIssue(edit.assignee, profiles);
       if (issue) warnings.push({ fileName: entry.fileName, taskId: edit.id, code: issue, detail: edit.assignee!.trim() });
       for (const dropped of result.dropped) warnings.push({ fileName: entry.fileName, taskId: edit.id, code: DROPPED_CODE[dropped.reason], detail: dropped.id });
+    });
+    queueRejects.forEach((entry, n) => {
+      if (noted[n] === undefined) return;
+      if (noted[n]) ack.push(entry.fileName);
+      else rejections.push({ fileName: entry.fileName, reason: "not-queue-root", detail: entry.queue!.root });
     });
     plans.forEach((entry, n) => {
       const problem = planResults[n];

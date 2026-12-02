@@ -16,6 +16,7 @@ import { pendingPrerequisites } from "../workpanels/workDependencies";
 import { importPlanMarkdown } from "../workpanels/planMarkdown";
 import { hasWorkContent, type WorkItemDraft } from "../workpanels/workItemDraft";
 import { disabledSchedule, enabledSchedule, scheduleTemplateOf } from "../workpanels/workSchedule";
+import { guardQueue } from "../workpanels/workQueue";
 import { handleDiscussionControl } from "../discussion/discussionControl";
 import { isRemoteAgentId, remoteSendBlocked } from "../link/remoteWork";
 import { reserveSessionReplacement, runGuardedCreateSession } from "../ipc/sessionBridge";
@@ -141,6 +142,10 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (!hasWorkContent(merged)) return { error: "empty" };
       if (!validWorkLimits(merged)) return { error: "bad-request" };
       work.edit(item.id, patch);
+      // 웹 상태판·다른 머신 보드는 밖이다. 켜진 큐 루트의 상시 지시·담당을 바꾸면 큐를 끈다.
+      const edited = useWorkItemStore.getState().items.find((i) => i.id === item.id);
+      const guarded = edited && guardQueue(item, edited);
+      if (edited && guarded && guarded.queue !== edited.queue) useWorkItemStore.getState().setQueue(item.id, guarded.queue);
       await useWorkItemStore.getState().flush();
       return {};
     }

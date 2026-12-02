@@ -51,8 +51,41 @@ export interface WorkItem {
   repo?: WorkRepo;
   /** 클라이언트: 호스트에서 받은 업무. 로컬 보드에 따로 보이고 진행 상태는 호스트로 올라간다. */
   received?: WorkReceived;
+  /** 작업 큐 루트. 본문은 상시 지시이고 담당 캐릭터가 하위 요청을 들어온 순서대로 하나씩 처리한다. 렌더러가 소유한다. */
+  queue?: WorkQueue;
+  /** 작업 큐 요청(`office-task add --queue`)이면 그 큐 루트 id. */
+  queueRoot?: string;
+  /** 작업 큐 요청을 넣은 쪽. */
+  requester?: WorkRequester;
+  /** 작업 큐 요청의 시도 횟수(1부터, 최대 `MAX_QUEUE_ATTEMPTS`). */
+  attempt?: number;
+  /** 다시 넣은 요청이면 앞 시도의 업무 id(`--retry-of`). */
+  retryOf?: string;
   createdAt: number;
   updatedAt: number;
+}
+/**
+ * 작업 큐 루트의 상태. 사람이 앱에서만 켠다(예약 켜기와 같은 모델). CLI·수신함·외부 편집·원격 보드가
+ * 루트의 본문·담당·CLI·저장소를 바꾸면 꺼진다. 외부가 이 값 자체를 바꾸면 무시한다.
+ */
+export interface WorkQueue {
+  enabled: boolean;
+  /** 재시도 한도를 넘겨 받지 않은 요청(최근 것이 뒤, 최대 20개). 사람에게 알린다. */
+  rejections?: WorkQueueRejection[];
+}
+/** 작업 큐 요청을 넣은 쪽. 캐릭터면 보드 id(이 머신은 캐릭터 id, 다른 머신은 `기기id:캐릭터id`)와 보낸 세션. */
+export type WorkRequester =
+  | { kind: "agent"; agentId: string; sessionId?: string; /** 표시용 `캐릭터@머신`. */ label?: string }
+  | { kind: "human" };
+export interface WorkQueueRejection {
+  at: number;
+  title: string;
+  /** 거절된 시도 횟수(한도 + 1 이상). */
+  attempt: number;
+  retryOf?: string;
+  requester: WorkRequester;
+  /** 사람이 알림을 확인했다. */
+  seen?: boolean;
 }
 /** 예약 규칙. 시각은 모두 로컬 시간 기준이다. */
 export type WorkScheduleRule =
@@ -240,7 +273,7 @@ export interface AutoRunJudgeResult { decision: "next" | "followup" | "stop"; me
 
 /** 로컬 수신함 파일. key는 파일 이름과 원본 바이트의 해시 앞 16자. */
 /** 수신함 파일을 `rejected/`로 옮길 의미 오류. `reason`은 `.error` 첫 줄의 사유 코드. */
-export interface InboxRejection { fileName: string; reason: "duplicate-id" | "unknown-task" | "empty-task" | "plan-invalid"; detail?: string }
+export interface InboxRejection { fileName: string; reason: "duplicate-id" | "unknown-task" | "empty-task" | "plan-invalid" | "not-queue-root" | "retry-limit"; detail?: string }
 /** 업무는 만들었지만 입력 일부를 버리거나 바꾼 경우. `work-inbox/warnings.log`에 한 줄로 남는다. */
 export interface InboxWarning {
   fileName: string;
@@ -272,6 +305,18 @@ export interface InboxEntry {
   edit?: InboxEdit;
   /** 플랜 마크다운 가져오기 요청(`office-task import`). 있으면 다른 필드는 비어 있다. */
   planImport?: InboxPlanImport;
+  /** 작업 큐 요청(`office-task add --queue`). `rejected`면 업무가 아니라 재시도 한도 거절 기록이다. */
+  queue?: InboxQueue;
+}
+/** Rust `QueueRequest`. `requester`가 없으면 사람이 넣었다. */
+export interface InboxQueue {
+  root: string;
+  retryOf?: string;
+  attempt: number;
+  requester?: string;
+  requesterSession?: string;
+  requesterLabel?: string;
+  rejected?: "retry-limit";
 }
 /** `office-task import`가 쓴 플랜 가져오기. 렌더러가 지금 보드와 다시 맞춰 한 번에 적용한다. */
 export interface InboxPlanImport {

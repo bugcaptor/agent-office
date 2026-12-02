@@ -31,6 +31,11 @@
     "scheduledFrom": "w-template",
     "repo": { "url": "github.com/acme/app", "subpath": "web", "branch": "feature/x", "worktree": true },
     "received": { "hostName": "Studio", "cwd": "/Users/me/app/web", "receivedAt": 1720000000100 },
+    "queue": { "enabled": true, "rejections": [{ "at": 1720000000200, "title": "문서 갱신", "attempt": 4, "retryOf": "w-try3", "requester": { "kind": "agent", "agentId": "dev1:a2", "sessionId": "s9", "label": "에이다@ZBOOK" }, "seen": true }] },
+    "queueRoot": "w-queue",
+    "requester": { "kind": "human" },
+    "attempt": 2,
+    "retryOf": "w-try1",
     "createdAt": 1720000000000,
     "updatedAt": 1720000000500
   },

@@ -1657,6 +1657,15 @@ pub struct WorkItem {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub repo: Option<serde_json::Value>,
     /// 클라이언트: 호스트에서 받은 업무(`{hostName, cwd, receivedAt}`). 렌더러가 소유한다.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub received: Option<serde_json::Value>,
+    /// 작업 큐 루트(`{enabled, rejections?}`). 사람이 앱에서만 켠다. 렌더러가 소유하고 네이티브는 보존만 한다.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub queue: Option<serde_json::Value>,
+    /// 작업 큐 요청이면 그 큐 루트 id.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub queue_root: Option<String>,
+    /// 작업 큐 요청을 넣은 쪽(`{kind:"agent", agentId, sessionId?, label?}` 또는 `{kind:"human"}`).
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub requester: Option<serde_json::Value>,
+    /// 작업 큐 요청의 시도 횟수(1부터). `retry_of`로 앞 시도를 잇는다.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub attempt: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub retry_of: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
 }

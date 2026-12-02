@@ -1,0 +1,55 @@
+// 작업 큐의 순수 계산: 큐 루트 판정, 켜기·끄기, 밖에서 바뀐 루트 끄기, 수신함 요청 해석.
+// 실행(감시·보내기·판정)은 여기 두지 않는다. 스토어를 import하지 않는다.
+import type { InboxQueue, WorkItem, WorkQueue, WorkQueueRejection, WorkRequester } from "@shared/types";
+import { sameWorkValue } from "./workItemSync";
+
+/** 요청 하나의 시도 횟수 상한. Rust `MAX_QUEUE_ATTEMPTS`와 같다. 넘긴 재시도는 받지 않고 사람에게 알린다. */
+export const MAX_QUEUE_ATTEMPTS = 3;
+/** 루트에 남기는 거절 기록 수. */
+export const MAX_QUEUE_REJECTIONS = 20;
+/**
+ * 밖(CLI·수신함·외부 편집·원격 보드·웹 상태판)에서 바뀌면 켜진 큐를 끄는 루트 필드.
+ * 상시 지시(본문)와 일하는 쪽(담당·CLI·저장소)이다. 제목·정렬·상태는 뺀다.
+ */
+export const QUEUE_GUARD_KEYS = ["body", "assigneeAgentId", "agent", "repo"] as const;
+
+export function isQueueRoot(item: Pick<WorkItem, "queue"> | undefined): boolean { return !!item?.queue; }
+
+export function enabledQueue(queue: WorkQueue | undefined): WorkQueue { return { ...queue, enabled: true }; }
+export function disabledQueue(queue: WorkQueue): WorkQueue { return { ...queue, enabled: false }; }
+
+/** 켜진 큐 루트의 지킬 필드가 바뀌었으면 끈 루트를, 아니면 `next` 그대로. */
+export function guardQueue(before: WorkItem | undefined, next: WorkItem): WorkItem {
+  if (!before?.queue?.enabled || !next.queue?.enabled) return next;
+  if (QUEUE_GUARD_KEYS.every((key) => sameWorkValue(before[key], next[key]))) return next;
+  return { ...next, queue: disabledQueue(next.queue) };
+}
+
+/** 수신함 요청자(`requester` 보드 id, 없으면 사람)를 저장 형식으로. */
+export function inboxRequester(queue: Pick<InboxQueue, "requester" | "requesterSession" | "requesterLabel">): WorkRequester {
+  const agentId = queue.requester?.trim();
+  if (!agentId) return { kind: "human" };
+  return {
+    kind: "agent", agentId,
+    ...queue.requesterSession ? { sessionId: queue.requesterSession } : {},
+    ...queue.requesterLabel ? { label: queue.requesterLabel } : {},
+  };
+}
+
+/**
+ * 요청의 시도 횟수. 앞 시도가 보드에 있으면 그 횟수 + 1(보드가 정본), 없으면 CLI가 센 값.
+ * 다른 큐의 요청을 잇거나 큐 요청이 아닌 것을 이으면 undefined.
+ */
+export function queueAttempt(queue: Pick<InboxQueue, "root" | "retryOf" | "attempt">, items: readonly WorkItem[]): number | undefined {
+  if (!queue.retryOf) return Math.max(1, queue.attempt);
+  const prev = items.find((item) => item.id === queue.retryOf);
+  if (!prev) return Math.max(1, queue.attempt);
+  if (!prev.queueRoot && prev.attempt === undefined) return undefined;
+  if (prev.queueRoot && prev.queueRoot !== queue.root) return undefined;
+  return (prev.attempt ?? 1) + 1;
+}
+
+/** 루트에 거절 기록을 더한 큐. 오래된 것부터 버린다. */
+export function withRejection(queue: WorkQueue, rejection: WorkQueueRejection): WorkQueue {
+  return { ...queue, rejections: [...queue.rejections ?? [], rejection].slice(-MAX_QUEUE_REJECTIONS) };
+}

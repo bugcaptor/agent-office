@@ -26,6 +26,11 @@ const WORK_ITEM_KEYS: Record<keyof WorkItem, true> = {
   scheduledFrom: true,
   repo: true,
   received: true,
+  queue: true,
+  queueRoot: true,
+  requester: true,
+  attempt: true,
+  retryOf: true,
   createdAt: true,
   updatedAt: true,
 };

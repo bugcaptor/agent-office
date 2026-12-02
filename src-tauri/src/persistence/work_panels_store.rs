@@ -211,6 +211,25 @@ mod tests {
         serde_json::from_value(serde_json::json!({"id":id,"title":id,"body":"","status":"todo","order":0,"sessionIds":[],"createdAt":1,"updatedAt":2})).unwrap()
     }
     #[test]
+    fn work_queue_fields_round_trip_and_old_items_still_load() {
+        let store = store();
+        // 큐 필드가 없는 옛 업무는 그대로 읽힌다.
+        let old = work("old");
+        assert_eq!((old.queue.clone(), old.queue_root.clone(), old.attempt), (None, None, None));
+        let mut root = work("q-root");
+        root.queue = Some(serde_json::json!({ "enabled": true, "rejections": [{ "at": 1, "title": "x", "attempt": 4, "requester": { "kind": "human" } }] }));
+        let mut child = work("t-1");
+        child.queue_root = Some("q-root".into());
+        child.requester = Some(serde_json::json!({ "kind": "agent", "agentId": "dev:a1", "sessionId": "s-1", "label": "Ada@PC" }));
+        child.attempt = Some(2);
+        child.retry_of = Some("t-0".into());
+        store.save_work_items(&[old.clone(), root.clone(), child.clone()]).unwrap();
+        assert_eq!(store.load_work_items().unwrap(), vec![old, root, child]);
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(store.root.join("work-items.json")).unwrap()).unwrap();
+        assert_eq!((saved[2]["queueRoot"].as_str(), saved[2]["retryOf"].as_str(), saved[0].get("queue")), (Some("q-root"), Some("t-0"), None));
+        fs::remove_dir_all(store.root).unwrap();
+    }
+    #[test]
     fn guarded_save_preserves_external_additions_and_edits() {
         let store = store();
         let baseline = vec![work("root")];
