@@ -1,9 +1,37 @@
 {
-  "config": { "enabled": true, "bind": "both", "port": 7788, "images": true },
+  "config": {
+    "enabled": true,
+    "bind": "both",
+    "port": 7788,
+    "images": true,
+    "features": { "shell": true, "files": true, "asks": false },
+    "tailnetOwnerOnly": true
+  },
   "running": true,
   "urls": ["http://100.101.2.3:7788/#t=0123abcd", "http://127.0.0.1:7788/#t=0123abcd"],
   "error": "web-dash-no-network",
   "clients": 2,
   "httpsError": "web-dash-https-not-enabled",
-  "lanFingerprint": "AB:CD"
+  "lanFingerprint": "AB:CD",
+  "devices": [
+    {
+      "id": "d-7f3a91c2",
+      "name": "iPhone · Safari",
+      "level": "control",
+      "createdAt": 1764633600000,
+      "lastSeenAt": 1764662400000,
+      "lastIp": "100.101.2.9",
+      "tailnetUser": "me@example.com"
+    }
+  ],
+  "pending": [
+    {
+      "id": "p-4b2e8d10",
+      "name": "iPad · Chrome",
+      "ip": "100.101.2.14",
+      "code": "4821",
+      "createdAt": 1764662700000,
+      "tailnetUser": "me@example.com"
+    }
+  ]
 }

@@ -30,8 +30,10 @@ import type {
   AppSettings,
   FolderEditor,
   ControlStatus,
+  WebDashAuditEntry,
   WebDashConfig,
   WebDashLabel,
+  WebDashLevel,
   WebDashStatus,
 } from './settings';
 import type { ApiKeyStatus } from './apiKeys';
@@ -256,8 +258,22 @@ export interface AgentOfficeApi {
   webDashStatus(): Promise<WebDashStatus>;
   /** 웹 상태판 설정을 저장하고 서버를 그에 맞춘다. */
   webDashConfigure(config: WebDashConfig): Promise<WebDashStatus>;
-  /** 웹 상태판 토큰을 새로 만든다(기존 기기는 끊긴다). */
+  /** 웹 상태판 초대 토큰을 새로 만든다(옛 초대 주소는 막히고 허용된 기기는 그대로). */
   webDashRotateToken(): Promise<WebDashStatus>;
+  /** 기기 등록 요청을 고른 등급으로 허용한다(이미 사라졌으면 `pair-gone`). */
+  webDashPairApprove(requestId: string, level: WebDashLevel): Promise<WebDashStatus>;
+  /** 기기 등록 요청을 거절한다(이미 사라졌으면 `pair-gone`). */
+  webDashPairDeny(requestId: string): Promise<WebDashStatus>;
+  /** 허용된 기기의 등급을 바꾼다(없으면 `device-gone`). */
+  webDashDeviceLevel(deviceId: string, level: WebDashLevel): Promise<WebDashStatus>;
+  /** 허용된 기기의 이름을 바꾼다(없으면 `device-gone`). */
+  webDashDeviceRename(deviceId: string, name: string): Promise<WebDashStatus>;
+  /** 기기 하나를 해제한다(없으면 `device-gone`). */
+  webDashDeviceRevoke(deviceId: string): Promise<WebDashStatus>;
+  /** 모든 기기를 해제하고 초대도 새로 만든다. */
+  webDashDeviceRevokeAll(): Promise<WebDashStatus>;
+  /** 최근 접속 기록(새것이 앞, 기본 50줄). */
+  webDashAudit(limit?: number): Promise<WebDashAuditEntry[]>;
   /** 렌더러에만 있는 캐릭터 라벨을 웹 상태판에 넘긴다(통째로 교체). */
   webDashPublishLabels(labels: Record<string, WebDashLabel>): Promise<void>;
   /** 웹 명령(`web-dash-control` 이벤트)에 답한다. `error`가 있으면 거절이다. */

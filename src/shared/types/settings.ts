@@ -216,13 +216,66 @@ export interface WebDashConfig {
   port: number;
   /** 대화 로그에 전사 속 이미지를 보이는가(기본 켜짐). */
   images: boolean;
+  /** 웹에서 쓸 수 있는 기능(등급과 별개로 앱 전체에서 끈다). */
+  features: WebDashFeatures;
+  /** tailnet 주소로 온 접속은 이 앱과 같은 Tailscale 사용자의 노드만 받는다(기본 켜짐). */
+  tailnetOwnerOnly: boolean;
+}
+
+/** 웹 상태판 기능 스위치. Rust `webdash::access::WebDashFeatures` 미러. */
+export interface WebDashFeatures {
+  /** 셸 캐릭터 실행. */
+  shell: boolean;
+  /** 파일 훑어보기·올리기·보내기. */
+  files: boolean;
+  /** 권한 요청·질문에 답하기. */
+  asks: boolean;
+}
+
+/**
+ * 등록 기기의 권한 등급. Rust `webdash::access::Level` 미러.
+ * view: 읽기만 · control: 중단·재시작·종료·이어하기, 업무 완료·삭제·순서 · full: 지시·업무 보내기·권한 응답·파일·셸까지.
+ */
+export type WebDashLevel = "view" | "control" | "full";
+
+/** 허용된 웹 기기. 시각은 ms. */
+export interface WebDashDevice {
+  id: string;
+  name: string;
+  level: WebDashLevel;
+  createdAt: number;
+  lastSeenAt: number;
+  lastIp?: string;
+  /** tailnet으로 들어왔다면 그 노드의 Tailscale 사용자. */
+  tailnetUser?: string;
+}
+
+/** 앱의 허용을 기다리는 기기 등록 요청(5분 뒤 사라진다). */
+export interface WebDashPairRequest {
+  id: string;
+  name: string;
+  ip: string;
+  /** 브라우저에도 함께 보이는 4자리 확인 코드. */
+  code: string;
+  createdAt: number;
+  tailnetUser?: string;
+}
+
+/** 웹 상태판 접속 기록 한 줄(`web_dash_audit`, 새것이 앞). */
+export interface WebDashAuditEntry {
+  at: number;
+  /** invite-rotate·pair-request·pair-approve·pair-deny·pair-bad-invite·auth-fail·blocked·tailnet-forbidden·tailnet-unknown·new-ip·level·revoke·revoke-all·refused·op */
+  kind: string;
+  device?: string;
+  ip?: string;
+  detail?: string;
 }
 
 /** `web_dash_status` 응답·`web-dash-status` 이벤트. Rust `webdash::WebDashStatus` 미러. */
 export interface WebDashStatus {
   config: WebDashConfig;
   running: boolean;
-  /** 접속 주소(토큰 포함). 루프백은 맨 뒤. */
+  /** 초대 주소(`#t=` 초대 토큰 포함). 브라우저가 열면 등록 요청을 보낸다. 루프백은 맨 뒤. */
   urls: string[];
   /** 주소를 못 찾았거나 포트를 못 열었을 때의 이유 코드. */
   error?: string;
@@ -232,6 +285,10 @@ export interface WebDashStatus {
   httpsError?: string;
   /** LAN 주소를 자체 서명 HTTPS로 열었다면 그 CA 인증서의 SHA-256 지문. */
   lanFingerprint?: string;
+  /** 허용된 기기(최근 접속 순). */
+  devices: WebDashDevice[];
+  /** 허용을 기다리는 등록 요청. */
+  pending: WebDashPairRequest[];
 }
 
 /** 웹에서 들어온 명령(`web-dash-activity` 이벤트). 앱 화면 알림용. */

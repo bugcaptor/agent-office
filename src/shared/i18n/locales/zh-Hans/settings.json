@@ -190,7 +190,7 @@
   },
   "webDash": {
     "title": "网页状态板(tailnet・局域网浏览器)",
-    "help": "应用运行期间开启一个小型网页服务器,可在手机或其他电脑的浏览器中查看角色状态和代理对话记录。对话只读,只能发送间接命令:重启终端、中断任务、启动 Claude/Codex、发送任务、讨论等。访问地址中带有访问令牌。",
+    "help": "应用运行期间会启动一个小型网页服务器,可在手机或其他电脑的浏览器上查看角色状态和代理对话记录。访问地址相当于邀请函:打开它的设备必须在这里选好级别并允许后才能使用。获允许的设备按级别可以只查看、进行中断·重启等控制,或者还能发送指令·任务、回应权限请求。",
     "bind": "网络",
     "binds": {
       "tailnet": "仅 Tailscale(tailnet)",
@@ -200,11 +200,11 @@
     "port": "端口",
     "running": "运行中 · 正在查看的浏览器 {{count}} 个",
     "stopped": "已关闭",
-    "urlsIntro": "访问地址(复制时包含令牌):",
+    "urlsIntro": "邀请地址(复制时会带上邀请令牌)。在设备上打开此地址会发来注册请求,可在这里或屏幕左下角的卡片中允许:",
     "copy": "复制地址",
     "copied": "已复制",
-    "rotate": "重新生成令牌",
-    "rotateHelp": "如果地址泄露,请重新生成令牌。已连接的设备都会断开,需要用新地址重新打开。",
+    "rotate": "重新生成邀请地址",
+    "rotateHelp": "如果邀请地址泄露,请重新生成。旧的邀请地址将无法再请求注册,已允许的设备可继续使用。",
     "images": "在对话记录中显示图片",
     "imagesHelp": "在网页对话记录中以缩略图显示代理对话里的图片(粘贴的图片、代理读取的图片文件)。",
     "errors": {
@@ -213,9 +213,58 @@
       "web-dash-port-invalid": "端口必须在 1024 到 65535 之间。",
       "web-dash-tailscale-missing": "找不到 tailscale 命令,因此 tailnet 地址以 HTTP 开放。要使用 HTTPS,请安装 Tailscale CLI。",
       "web-dash-https-not-enabled": "此 tailnet 未开启 HTTPS 证书,因此以 HTTP 开放。在 Tailscale 管理控制台(DNS)中开启 MagicDNS 和 HTTPS Certificates 后,10 分钟内会切换为 HTTPS。",
-      "web-dash-https-failed": "未能获取 Tailscale 证书,因此 tailnet 地址以 HTTP 开放。10 分钟后重试。"
+      "web-dash-https-failed": "未能获取 Tailscale 证书,因此 tailnet 地址以 HTTP 开放。10 分钟后重试。",
+      "pair-gone": "注册请求已被处理,或已超过 5 分钟而失效。",
+      "device-gone": "该设备已被解除。"
     },
-    "lanTls": "局域网地址使用本机生成的证书以 HTTPS 开放。首次打开浏览器会警告,请确认证书信息中 CA 的 SHA-256 指纹与下方一致后继续。若不想看到警告,请在该设备上打开局域网地址后加 /ca.crt 并安装 CA 证书(iOS 安装后需在 设置 › 通用 › 关于本机 › 证书信任设置 中开启)。"
+    "lanTls": "局域网地址使用本机生成的证书以 HTTPS 开放。首次打开浏览器会警告,请确认证书信息中 CA 的 SHA-256 指纹与下方一致后继续。若不想看到警告,请在该设备上打开局域网地址后加 /ca.crt 并安装 CA 证书(iOS 安装后需在 设置 › 通用 › 关于本机 › 证书信任设置 中开启)。",
+    "cancel": "取消",
+    "featuresIntro": "网页可用的功能(关闭后无论级别如何,所有设备都无法使用):",
+    "features": {
+      "shell": "运行 Shell 角色",
+      "shellHelp": "在网页上请 Shell 角色给出命令并执行。Shell 命令会真正在这台电脑上运行。",
+      "files": "浏览·上传·发送文件",
+      "filesHelp": "在网页上浏览这台电脑的文件,上传文件或发送到其他机器。",
+      "asks": "回应权限请求·问题",
+      "asksHelp": "在网页上回应代理的权限请求(允许·拒绝工具执行)和提问。"
+    },
+    "tailnetOwnerOnly": "tailnet 只接受我的 Tailscale 账号的设备",
+    "tailnetOwnerOnlyHelp": "通过 tailnet 地址的连接,只接受来自与本应用相同 Tailscale 用户的节点。共享节点或他人的设备即使有邀请地址也会被拦截,无法确认用户的连接也会被拦截。",
+    "devices": {
+      "title": "已允许的网页设备",
+      "none": "还没有已允许的设备。在设备上打开邀请地址即会发来注册请求。",
+      "lastSeen": "最后访问 {{when}}",
+      "tailnetUser": "Tailscale {{user}}",
+      "rename": "重命名",
+      "revoke": "解除",
+      "revokeConfirm": "确认解除",
+      "levelHelp": "级别 — 查看:只读 · 控制:中断·重启·终止·继续作业,任务完成·删除·排序 · 完全:还包括发送指令·任务、回应权限请求、文件、Shell。选择后立即生效。"
+    },
+    "revokeAll": "解除所有设备",
+    "revokeAllConfirm": "确定全部解除?请再按一次",
+    "revokeAllHelp": "在设备丢失或怀疑有陌生访问时使用。会断开所有已允许的设备并重新生成邀请地址,之后需用新的邀请地址重新注册。",
+    "audit": {
+      "title": "最近访问记录",
+      "refresh": "刷新",
+      "empty": "没有记录。",
+      "kinds": {
+        "invite-rotate": "重新生成邀请地址",
+        "pair-request": "注册请求",
+        "pair-approve": "允许注册",
+        "pair-deny": "拒绝注册",
+        "pair-bad-invite": "无效的邀请地址",
+        "auth-fail": "认证失败",
+        "blocked": "多次失败已拦截",
+        "tailnet-forbidden": "拦截其他 Tailscale 用户",
+        "tailnet-unknown": "无法确认 Tailscale 用户",
+        "new-ip": "从新地址访问",
+        "level": "更改级别",
+        "revoke": "解除设备",
+        "revoke-all": "解除所有设备",
+        "refused": "拒绝(级别不足或功能已关闭)",
+        "op": "网页命令"
+      }
+    }
   },
   "shellAssist": {
     "intro": "用语言吩咐 Shell 角色(在 资料 › 终端 中开启),这里设置的 LLM 就会生成一条命令。按从上到下的顺序尝试,关闭或无响应时跳到下一个。命令结束后,同一个 LLM 会用一两句话解释结果。",

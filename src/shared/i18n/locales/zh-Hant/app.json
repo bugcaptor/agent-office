@@ -134,7 +134,35 @@
       "shell-run": "🌐 網頁:在 {{name}} 的 shell 中執行 — {{detail}}",
       "file-send": "🌐 網頁：已傳送檔案 — {{detail}}",
       "file-cancel": "🌐 網頁：已取消檔案傳送 — {{detail}}",
-      "file-resume": "🌐 網頁：繼續傳送檔案 — {{detail}}"
+      "file-resume": "🌐 網頁：繼續傳送檔案 — {{detail}}",
+      "web-pair-request": "🌐 網頁:{{name}} 請求註冊 — {{detail}}",
+      "web-new-ip": "🌐 網頁:{{name}} 從新位址連線 — {{detail}}",
+      "web-blocked": "🌐 網頁:{{detail}} 多次失敗,已封鎖 15 分鐘",
+      "web-tailnet-forbidden": "🌐 網頁:已封鎖其他 Tailscale 使用者的節點({{detail}})",
+      "web-tailnet-unknown": "🌐 網頁:無法確認 Tailscale 使用者,已封鎖 {{detail}}"
+    },
+    "pair": {
+      "title": "🌐 網頁裝置註冊請求",
+      "from": "{{name}} · {{ip}}",
+      "tailnetUser": "Tailscale:{{user}}",
+      "code": "確認碼",
+      "codeHelp": "僅當與瀏覽器中顯示的確認碼一致時才允許。",
+      "level": "等級",
+      "approve": "允許",
+      "deny": "拒絕",
+      "errors": {
+        "pair-gone": "該請求已被處理或已過期。"
+      }
+    },
+    "levels": {
+      "view": "查看",
+      "control": "控制",
+      "full": "完整"
+    },
+    "levelHelp": {
+      "view": "唯讀(狀態、對話記錄、任務)。",
+      "control": "查看 + 中斷·重新啟動·終止·繼續作業,任務完成·刪除·排序",
+      "full": "控制 + 傳送指示·任務、回應權限請求、檔案、Shell 全部"
     }
   },
   "link": {

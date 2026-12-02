@@ -52,10 +52,20 @@ const S = {
     start: "시작", answer: "답하기", answerPh: "사회자에게 보낼 답", noTalks: "토의가 없습니다.", question: "사회자 질문",
     win: { session: "5시간", weekly: "주간", session_model: "5시간", weekly_model: "주간", monthly: "월간", unknown: "기타" },
     winShort: { session: "5h", weekly: "주", monthly: "월" },
-    usageNone: "사용량 정보가 없습니다.", resets: "초기화", login: "접속 토큰이 없습니다", loginHelp: "앱 설정 › 제어 › 웹 상태판에서 접속 주소를 복사해 이 기기에서 여세요.",
-    unauthorized: "토큰이 맞지 않습니다. 앱에서 접속 주소를 다시 받아 오세요.", offline: "앱에 연결할 수 없습니다",
+    usageNone: "사용량 정보가 없습니다.", resets: "초기화", login: "등록되지 않은 기기입니다", loginHelp: "앱 설정 › 제어 › 웹 상태판에서 접속 주소를 복사해 이 기기에서 열면 등록을 요청합니다. 앱에서 허용하면 들어올 수 있습니다.",
+    unauthorized: "이 기기는 다시 등록해야 합니다", offline: "앱에 연결할 수 없습니다",
+    auth: {
+      pairing: "앱에서 이 기기를 허용해 주세요", pairingHelp: "앱 화면에 뜬 등록 요청의 확인 코드가 아래와 같은지 보고 등급을 골라 허용하세요. 5분 안에 허용하지 않으면 요청이 사라집니다.", code: "확인 코드",
+      "device-expired": "30일 동안 쓰지 않아 이 기기 등록이 만료되었습니다", "device-unknown": "이 기기의 등록이 해제되었습니다",
+      denied: "앱에서 이 기기의 등록을 거절했습니다", "pair-expired": "등록 요청 시간이 지났습니다", retry: "다시 요청하기",
+      "invite-invalid": "초대 주소가 바뀌었습니다. 앱에서 접속 주소를 다시 받아 오세요.", "pair-busy": "기다리는 등록 요청이 너무 많습니다. 앱에서 정리한 뒤 다시 요청하세요.",
+      "tailnet-forbidden": "이 Tailscale 계정의 기기는 들어올 수 없습니다", "tailnet-forbiddenHelp": "앱을 돌리는 Tailscale 사용자의 기기만 들어옵니다. 앱 설정의 ‘tailnet은 내 Tailscale 계정의 기기만 받기’를 끄면 허용됩니다.",
+      "tailnet-identity-unknown": "Tailscale로 이 기기를 확인하지 못했습니다", "tailnet-identity-unknownHelp": "앱이 있는 컴퓨터에서 Tailscale이 켜져 있는지 확인하세요.",
+      "too-many-failures": "잘못된 시도가 많아 이 주소를 15분 동안 막았습니다", "bad-host": "이 주소로는 열 수 없습니다. 앱에서 받은 주소로 여세요.",
+      level: { view: "보기 전용", control: "조작", full: "전체" }, levelHint: "이 기기 등급 · 앱 설정 › 제어 › 웹 상태판에서 바꿉니다",
+    },
     err: { "office-agent-busy": "일반 에이전트를 여는 중입니다", "office-agent-running": "일반 에이전트가 이미 돌고 있습니다", "office-agent-working": "작업 중이라 지금은 이어 보낼 수 없습니다", "office-agent-needs-human": "답을 기다리는 중입니다(앱·CLI 리모트에서 답하세요)", "office-agent-shell-busy": "터미널에서 다른 명령이 실행 중입니다", "office-agent-invalid-cwd": "고를 수 없는 작업 폴더입니다", "too-large": "글이 너무 깁니다", "control-char": "보낼 수 없는 문자가 있습니다", "work-send-human-input": "앱 터미널에 쓰다 만 입력이 있습니다", "work-send-cli-returned": "CLI가 끝났습니다", "work-send-launch-timeout": "CLI가 제때 뜨지 않았습니다", "work-send-shell-unsupported": "지원하지 않는 셸입니다",
-      "ask-gone": "이미 답했거나 사라진 요청입니다", "ask-terminal-touched": "질문이 뜬 뒤 터미널을 이미 조작해 여기서는 답할 수 없습니다. 터미널에서 답하세요", "ask-unanswered": "모든 질문에 답하세요", "ask-invalid": "답을 보낼 수 없는 질문입니다", "ask-no-rule": "다시 묻지 않기를 고를 수 없는 요청입니다", "bad-request": "잘못된 요청입니다",
+      "ask-gone": "이미 답했거나 사라진 요청입니다", "ask-terminal-touched": "질문이 뜬 뒤 터미널을 이미 조작해 여기서는 답할 수 없습니다. 터미널에서 답하세요", "ask-unanswered": "모든 질문에 답하세요", "ask-invalid": "답을 보낼 수 없는 질문입니다", "ask-no-rule": "다시 묻지 않기를 고를 수 없는 요청입니다", "bad-request": "잘못된 요청입니다", "web-dash-level": "이 기기 등급으로는 할 수 없습니다. 앱 설정에서 등급을 올리세요", "web-dash-feature-off": "앱 설정에서 웹 사용을 꺼 둔 기능입니다", "bad-origin": "요청이 거절되었습니다. 페이지를 새로 고치세요",
       "not-running": "터미널이 꺼져 있습니다", "not-at-shell-prompt": "셸 프롬프트가 아닙니다(CLI가 이미 실행 중이거나 입력 중)", "human-input-pending": "앱에 쓰다 만 입력이 있습니다", "renderer-unavailable": "앱 화면이 응답하지 않습니다", "busy": "다른 입력이 진행 중입니다", "shell-unsupported": "지원하지 않는 셸입니다", "empty": "내용이 비었습니다",
       "queue-full": "대기열이 가득 찼습니다(최대 20건)", "queue-gone": "이미 보냈거나 사라진 메시지입니다", "queue-dropped-session": "세션이 바뀌어 대기열을 비웠습니다", "queue-returned-to-input": "터미널에서 ↑·Esc로 Claude가 대기 메시지를 입력창으로 되돌렸습니다. 터미널에서 Enter로 보내세요", "send-now-ask-pending": "권한 요청·질문에 먼저 답하세요", "chat-view-no-cli": "이 터미널에서 Claude·Codex가 입력을 기다리는지 알 수 없습니다", "work-send-session-changed": "세션이 바뀌었습니다",
       "restart-required": "터미널에서 CLI가 실행 중입니다. 재시작 경고를 확인하고 다시 보내세요", "work-send-busy": "이 캐릭터에 보내는 중인 업무가 있습니다", "work-send-clocked-out": "퇴근한 캐릭터입니다", "work-send-auto-run": "자동 진행 중인 캐릭터입니다", "work-send-profile-unsupported": "시작 명령이 있는 캐릭터에는 보낼 수 없습니다", "work-send-agent-missing": "담당 캐릭터를 먼저 고르세요", "work-send-blocked": "선행 작업이 모두 완료된 뒤에 보낼 수 있습니다", "work-send-plan-root": "플랜 루트는 메모 전용입니다. 아래 자동 진행으로 실행하세요", "work-send-schedule-template": "반복 예약 템플릿은 회차마다 복사해 실행합니다", "work-not-loaded": "앱이 아직 업무를 불러오지 않았습니다", "task-not-found": "업무를 찾을 수 없습니다", "unknown-agent": "알 수 없는 캐릭터입니다", "unknown-cli": "지원하지 않는 CLI입니다",
@@ -113,10 +123,20 @@ const S = {
     start: "Start", answer: "Answer", answerPh: "Your answer to the moderator", noTalks: "No discussions.", question: "Moderator question",
     win: { session: "5 hours", weekly: "Weekly", session_model: "5 hours", weekly_model: "Weekly", monthly: "Monthly", unknown: "Other" },
     winShort: { session: "5h", weekly: "wk", monthly: "mo" },
-    usageNone: "No usage data.", resets: "resets", login: "No access token", loginHelp: "Copy the address from the app: Settings › Control › Web dashboard, and open it on this device.",
-    unauthorized: "Token rejected. Get a fresh address from the app.", offline: "Cannot reach the app",
+    usageNone: "No usage data.", resets: "resets", login: "This device is not registered", loginHelp: "Copy the address from the app (Settings › Control › Web dashboard) and open it on this device to request registration. Once you allow it in the app, you're in.",
+    unauthorized: "This device must be registered again", offline: "Cannot reach the app",
+    auth: {
+      pairing: "Allow this device in the app", pairingHelp: "Check that the code on the registration request in the app matches the one below, pick a level and allow it. The request disappears after 5 minutes.", code: "Confirmation code",
+      "device-expired": "This device's registration expired after 30 days without use", "device-unknown": "This device's registration was revoked",
+      denied: "The app denied this device", "pair-expired": "The registration request timed out", retry: "Request again",
+      "invite-invalid": "The invite address changed. Copy a fresh address from the app.", "pair-busy": "Too many registration requests are waiting. Clear them in the app and try again.",
+      "tailnet-forbidden": "Devices of this Tailscale account can't connect", "tailnet-forbiddenHelp": "Only devices of the Tailscale user running the app are allowed. Turn off the tailnet account restriction in the app settings to allow others.",
+      "tailnet-identity-unknown": "Couldn't verify this device with Tailscale", "tailnet-identity-unknownHelp": "Check that Tailscale is running on the computer with the app.",
+      "too-many-failures": "Too many failed attempts; this address is blocked for 15 minutes", "bad-host": "This address can't be used. Open the address from the app.",
+      level: { view: "View only", control: "Control", full: "Full" }, levelHint: "This device's level · change it in Settings › Control › Web dashboard",
+    },
     err: { "office-agent-busy": "The general agent is opening", "office-agent-running": "The general agent is already running", "office-agent-working": "It is working; follow up after the turn ends", "office-agent-needs-human": "Waiting for an answer (reply in the app or CLI remote)", "office-agent-shell-busy": "Another command is running in the terminal", "office-agent-invalid-cwd": "That folder can't be chosen", "too-large": "Text too long", "control-char": "Text contains characters that can't be sent", "work-send-human-input": "Unsent input is pending in the app terminal", "work-send-cli-returned": "The CLI exited", "work-send-launch-timeout": "The CLI didn't start in time", "work-send-shell-unsupported": "Unsupported shell",
-      "ask-gone": "Already answered or gone", "ask-terminal-touched": "The terminal was used after this question appeared, so it can't be answered here. Answer it in the terminal", "ask-unanswered": "Answer every question", "ask-invalid": "This question can't take that answer", "ask-no-rule": "This request has no 'don't ask again' rule", "bad-request": "Bad request",
+      "ask-gone": "Already answered or gone", "ask-terminal-touched": "The terminal was used after this question appeared, so it can't be answered here. Answer it in the terminal", "ask-unanswered": "Answer every question", "ask-invalid": "This question can't take that answer", "ask-no-rule": "This request has no 'don't ask again' rule", "bad-request": "Bad request", "web-dash-level": "This device's level doesn't allow that. Raise it in the app settings", "web-dash-feature-off": "This feature is turned off for the web in the app settings", "bad-origin": "Request refused. Reload the page",
       "not-running": "Terminal is not running", "not-at-shell-prompt": "Not at a shell prompt (CLI running or input pending)", "human-input-pending": "Unsent input is pending in the app", "renderer-unavailable": "App window is not responding", "busy": "Another input is in progress", "shell-unsupported": "Unsupported shell", "empty": "Empty",
       "queue-full": "The queue is full (20 max)", "queue-gone": "Already sent or gone", "queue-dropped-session": "The session changed, so the queue was cleared", "queue-returned-to-input": "↑ or Esc in the terminal put the queued message back into Claude's input. Press Enter there to send it", "send-now-ask-pending": "Answer the permission request or question first", "chat-view-no-cli": "Can't tell whether Claude/Codex is waiting for input in this terminal", "work-send-session-changed": "The session changed",
       "restart-required": "A CLI is running in the terminal. Confirm the restart warning and send again", "work-send-busy": "A task is already being sent to this character", "work-send-clocked-out": "This character has clocked out", "work-send-auto-run": "This character is running an auto-run", "work-send-profile-unsupported": "Characters with a startup command can't receive tasks", "work-send-agent-missing": "Assign a character first", "work-send-blocked": "Complete prerequisites before sending", "work-send-plan-root": "Plan roots are notes only. Use Auto-run below", "work-send-schedule-template": "Recurring templates clone a new card on each run", "work-not-loaded": "The app hasn't loaded tasks yet", "task-not-found": "Task not found", "unknown-agent": "Unknown character", "unknown-cli": "Unsupported CLI",
@@ -127,8 +147,7 @@ const S = {
 }[L];
 document.documentElement.lang = L;
 
-// ── 토큰 ──
-const TOKEN_KEY = "agent-office-web-dash-token";
+// ── 저장 ──
 function store(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} }
 function load(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
 /** 이 탭 동안만 남는 값(새로고침해도 유지, 탭을 닫으면 사라짐). JSON으로 넣고 뺀다. */
@@ -154,11 +173,88 @@ document.getElementById("theme").onclick = () => {
   paintThemeButton();
 };
 paintThemeButton();
-let token = null;
+// ── 기기 등록 ──
+// 접속 주소의 `#t=`는 등록 **초대**다. 초대를 든 브라우저가 등록을 요청하면 앱에 확인 코드와 함께 뜨고,
+// 앱에서 허용하면 서버가 HttpOnly 기기 쿠키를 심는다(이 스크립트는 기기 토큰을 보지도 들지도 않는다).
+// 초대는 등록이 끝날 때까지만 이 탭에 둔다. 예전 판이 localStorage에 둔 토큰은 초대로 한 번 쓰고 지운다.
+const INVITE_KEY = "agent-office-web-dash-invite";
+const LEGACY_TOKEN_KEY = "agent-office-web-dash-token";
+let invite = null;
 {
   const m = location.hash.match(/(?:^#|&)t=([0-9a-f]+)/);
-  if (m) { token = m[1]; store(TOKEN_KEY, token); history.replaceState(null, "", location.pathname); }
-  else token = load(TOKEN_KEY);
+  if (m) { invite = m[1]; history.replaceState(null, "", location.pathname); }
+  else invite = load(LEGACY_TOKEN_KEY) || sload(INVITE_KEY);
+  store(LEGACY_TOKEN_KEY, null);
+  sstore(INVITE_KEY, invite);
+}
+/** 로그인 화면이 보일 까닭(`unpaired`·`pairing`·`denied`… 서버 오류 코드)과 확인 코드. */
+let authState = null;
+let pairing = false;
+/** 이 기기가 할 수 있는 것(`/api/state`의 `access`): 등급·기능. 실제 거절은 서버가 한다. */
+let access = null;
+const AUTH_STOP = new Set(["unpaired", "device-unknown", "device-expired", "tailnet-forbidden", "tailnet-identity-unknown", "too-many-failures", "bad-host"]);
+function deviceName() {
+  const ua = navigator.userAgent || "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android"
+    : /Macintosh|Mac OS X/.test(ua) ? (navigator.maxTouchPoints > 1 ? "iPad" : "Mac") : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+  const br = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Firefox\/|FxiOS/.test(ua) ? "Firefox"
+    : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  return [os, br].filter(Boolean).join(" · ");
+}
+function dropInvite() { invite = null; sstore(INVITE_KEY, null); }
+/** 인증이 막혀 로그인 화면으로 간다. 초대가 있으면 바로 등록을 요청한다. */
+function authStopped(code) {
+  unauthorized = true;
+  setDot("off");
+  if ((code === "unpaired" || code === "device-expired" || code === "device-unknown") && invite) { startPairing(); return; }
+  authState = { reason: code };
+  render();
+}
+async function startPairing() {
+  if (pairing || !invite) return;
+  pairing = true;
+  authState = { reason: "pairing", code: "" };
+  render();
+  let j = null;
+  try {
+    const res = await fetch("/auth/pair", {
+      method: "POST", cache: "no-store",
+      headers: { "X-Agent-Office": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ invite, name: deviceName() }),
+    });
+    j = await res.json().catch(() => null);
+  } catch (_) {}
+  if (!j || !j.ok) {
+    pairing = false;
+    const code = (j && j.error) || "offline";
+    if (code === "invite-invalid") dropInvite();
+    authState = { reason: code };
+    render();
+    return;
+  }
+  authState = { reason: "pairing", code: j.data.code };
+  render();
+  pollPairing();
+}
+async function pollPairing() {
+  let j = null;
+  try { j = await (await fetch("/auth/pair", { cache: "no-store" })).json(); } catch (_) {}
+  const state = j && j.ok ? j.data.state : null;
+  if (state === "waiting" || !state) {
+    if (state && j.data.code && authState && authState.code !== j.data.code) { authState.code = j.data.code; render(); }
+    setTimeout(pollPairing, 2000);
+    return;
+  }
+  pairing = false;
+  if (state === "approved") {
+    dropInvite();
+    unauthorized = false; authState = null;
+    render(); refreshNow();
+    return;
+  }
+  if (state === "denied") dropInvite();
+  authState = { reason: state === "denied" ? "denied" : "pair-expired" };
+  render();
 }
 
 // ── 도우미 ──
@@ -216,8 +312,9 @@ function downloadButton(label, url, name, failed = S.downloadFailed) {
     const button = e.currentTarget;
     button.disabled = true;
     try {
-      const res = await fetch(url, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store" });
       if (res.status === 401) { toast(S.unauthorized); return; }
+      if (res.status === 403) { const j = await res.json().catch(() => ({})); toast(errText(j.error || "bad-request")); return; }
       if (!res.ok) { toast(res.status === 404 ? failed : S.downloadFailed); return; }
       const blobUrl = URL.createObjectURL(await res.blob());
       const link = el("a", { href: blobUrl, download: name, hidden: true });
@@ -236,14 +333,16 @@ function setDot(cls) { document.getElementById("dot").className = "dot " + cls; 
 async function api(path, opts = {}) {
   const res = await fetch("/api" + path, {
     method: opts.method || "GET",
-    headers: { "Authorization": "Bearer " + token, ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    headers: { "X-Agent-Office": "1", ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     cache: "no-store",
   }).catch(() => null);
   if (!res) { setDot("off"); throw new Error(S.offline); }
-  if (res.status === 401) { setDot("off"); unauthorized = true; render(); throw new Error(S.unauthorized); }
+  const j = await res.json().catch(() => null);
+  const code = j && !j.ok ? j.error : null;
+  if (res.status === 401 || (code && AUTH_STOP.has(code))) { authStopped(code || "unpaired"); throw new Error(S.unauthorized); }
+  if (!j) throw new Error(S.offline);
   setDot("on");
-  const j = await res.json();
   if (!j.ok) { const err = new Error(errText(j.error)); err.code = j.error; throw err; }
   return j.data;
 }
@@ -357,7 +456,7 @@ function avatar(c) {
   if (c.office) return el("div", { class: "avatar office" }, "🤖");
   const box = el("div", { class: "avatar" }, (c.name || "?").slice(0, 1));
   if (c.portrait) {
-    const img = el("img", { alt: "", src: `/api/portrait/${encodeURIComponent(c.agentId)}?t=${token}&v=${c.portrait}` });
+    const img = el("img", { alt: "", src: `/api/portrait/${encodeURIComponent(c.agentId)}?v=${c.portrait}` });
     img.onerror = () => img.remove();
     img.onload = () => { box.textContent = ""; box.append(img); };
   }
@@ -465,7 +564,9 @@ function workBox(c, compact) {
 // ── 화면 ──
 function renderNav() {
   const nav = document.getElementById("nav");
-  nav.replaceChildren(...Object.entries(S.tabs).map(([k, label]) =>
+  const tabs = Object.entries(S.tabs).filter(([k]) => k !== "files" || !access || access.features.files);
+  if (!tabs.some(([k]) => k === view.tab)) view.tab = "chars";
+  nav.replaceChildren(...tabs.map(([k, label]) =>
     el("button", { class: view.tab === k ? "active" : "", text: label, onclick: () => {
       view.tab = k; view.agent = null; view.talk = null;
       if (k !== "tasks") view.task = null;
@@ -475,10 +576,10 @@ function renderNav() {
 }
 function render() {
   const main = document.getElementById("main");
-  if (!token || unauthorized) {
+  if (unauthorized) {
     document.getElementById("nav").replaceChildren();
     main.classList.remove("wide", "tasks-wide");
-    main.replaceChildren(el("div", { class: "login" }, el("h2", { text: token ? S.unauthorized : S.login }), el("p", { text: S.loginHelp })));
+    main.replaceChildren(renderLogin());
     renderUsageBar();
     return;
   }
@@ -495,6 +596,20 @@ function render() {
   else if (view.tab === "talks") main.replaceChildren(...renderTalks());
   else main.replaceChildren(...renderUsage());
   updateUp();
+}
+function renderLogin() {
+  const st = authState || { reason: "unpaired" };
+  const A = S.auth;
+  if (st.reason === "pairing") {
+    return el("div", { class: "login" }, el("h2", { text: A.pairing }), el("p", { text: A.pairingHelp }),
+      el("div", { class: "pair-code", "aria-label": A.code, text: st.code || "····" }),
+      el("p", { class: "pair-name", text: deviceName() }));
+  }
+  const title = A[st.reason] || (st.reason === "unpaired" ? S.login : S.err[st.reason] || S.unauthorized);
+  const help = A[st.reason + "Help"] || (["tailnet-forbidden", "tailnet-identity-unknown", "too-many-failures", "bad-host", "invite-invalid", "pair-busy"].includes(st.reason) ? "" : S.loginHelp);
+  const retry = invite && ["pair-expired", "pair-busy", "offline", "device-unknown", "device-expired", "unpaired"].includes(st.reason)
+    && el("button", { class: "b", type: "button", text: A.retry, onclick: () => startPairing() });
+  return el("div", { class: "login" }, el("h2", { text: title }), help && el("p", { text: help }), retry);
 }
 function officeChar() {
   const o = officeData || {};
@@ -1514,7 +1629,7 @@ function speakerAvatar(role, agentId) {
   if (!c || c.office) return el("div", { class: "msgav", "aria-hidden": "true" }, "🤖");
   const initial = () => el("div", { class: "msgav", "aria-hidden": "true" }, (c.name || "?").slice(0, 1));
   if (!c.portrait) return initial();
-  const img = el("img", { class: "msgav", alt: "", src: `/api/portrait/${encodeURIComponent(c.agentId)}?t=${token}&v=${c.portrait}` });
+  const img = el("img", { class: "msgav", alt: "", src: `/api/portrait/${encodeURIComponent(c.agentId)}?v=${c.portrait}` });
   img.onerror = () => img.replaceWith(initial());
   return img;
 }
@@ -1525,7 +1640,7 @@ function renderItem(it, agentId) {
     if (!it.image) return el("div", { class: "tool", text: S.imageGone });
     const source = () => it.image.source && el("div", { class: "imgsrc", text: it.image.source });
     const url = `/api/image/${agent}/${encodeURIComponent(it.image.id)}`;
-    const src = `${url}?t=${token}`;
+    const src = url;
     const name = `image-${it.image.id}.${IMAGE_EXTENSIONS[it.image.mediaType] || "bin"}`;
     const img = el("img", { class: "shot" + side, loading: "lazy", alt: "", src });
     const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage,
@@ -1636,7 +1751,7 @@ function barWindows(p) {
 }
 function renderUsageBar() {
   const bar = document.getElementById("usagebar");
-  if (!token || unauthorized || !usageData) { bar.replaceChildren(); return; }
+  if (unauthorized || !usageData) { bar.replaceChildren(); return; }
   const groups = [];
   for (const key of USAGE_KEYS) {
     const p = usageData[key];
@@ -1739,6 +1854,7 @@ const LOG_KEEP = 2000;
 async function refreshChars() {
   const d = await api("/state");
   setHost(d.host, d.app);
+  setAccess(d.access);
   outputAt = d.outputAt || {}; serverNow = d.now || 0; serverNowAt = Date.now();
   let changed = false;
   if (d.rev !== charsRev) {
@@ -1787,6 +1903,18 @@ async function refreshTasks(allDone, board = boardOf()) {
 }
 function invalidateBoard(board) { const b = boards.get(board); if (b) b.rev = null; }
 let hostShown = null;
+function setAccess(a) {
+  const key = JSON.stringify(a || null);
+  if (key === JSON.stringify(access)) return;
+  const filesBefore = !access || access.features.files;
+  access = a || null;
+  const lv = document.getElementById("level");
+  const level = access && access.level;
+  lv.hidden = !level || level === "full";
+  lv.textContent = level ? S.auth.level[level] || level : "";
+  lv.title = S.auth.levelHint;
+  if (filesBefore !== (!access || access.features.files)) renderNav();
+}
 function setHost(host, app) {
   const key = (host || "") + "|" + app;
   if (key === hostShown) return;
@@ -1823,7 +1951,7 @@ let busy = false;
 const HIDDEN_EVERY = 4;
 let hiddenTicks = 0;
 async function tick() {
-  if (busy || !token || unauthorized) return;
+  if (busy || unauthorized) return;
   if (document.hidden) {
     if (hiddenTicks++ % HIDDEN_EVERY) return;
     busy = true;
@@ -1975,7 +2103,8 @@ window.Dash = {
   store, load, sstore, sload, avatar, phaseOf, waitingMessage, busyShell,
   leaf, cwdOf, placeOf, CLI_NAMES, WIDE, view, openAgent, openTask, render, nowMs, tildePath,
   refreshNow, setHeaderVar, boot, previewSlot,
-  token: () => token,
+  // 이 기기 등급·기능(`{device, level, features}`). 못 받았으면 null.
+  access: () => access,
   // 이 머신 캐릭터(이 머신 보드의 담당 후보).
   getChars: () => chars && chars.filter((c) => !c.remote),
   // 다른 머신 캐릭터까지(담당 이름·묶음·그 머신 보드의 담당 후보).

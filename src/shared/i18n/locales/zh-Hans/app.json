@@ -134,7 +134,35 @@
       "shell-run": "🌐 网页:在 {{name}} 的 shell 中执行 — {{detail}}",
       "file-send": "🌐 网页：已发送文件 — {{detail}}",
       "file-cancel": "🌐 网页：已取消文件发送 — {{detail}}",
-      "file-resume": "🌐 网页：继续发送文件 — {{detail}}"
+      "file-resume": "🌐 网页：继续发送文件 — {{detail}}",
+      "web-pair-request": "🌐 网页:{{name}} 请求注册 — {{detail}}",
+      "web-new-ip": "🌐 网页:{{name}} 从新地址访问 — {{detail}}",
+      "web-blocked": "🌐 网页:{{detail}} 多次失败,已拦截 15 分钟",
+      "web-tailnet-forbidden": "🌐 网页:已拦截其他 Tailscale 用户的节点({{detail}})",
+      "web-tailnet-unknown": "🌐 网页:无法确认 Tailscale 用户,已拦截 {{detail}}"
+    },
+    "pair": {
+      "title": "🌐 网页设备注册请求",
+      "from": "{{name}} · {{ip}}",
+      "tailnetUser": "Tailscale:{{user}}",
+      "code": "确认码",
+      "codeHelp": "仅当与浏览器中显示的确认码一致时才允许。",
+      "level": "级别",
+      "approve": "允许",
+      "deny": "拒绝",
+      "errors": {
+        "pair-gone": "该请求已被处理或已过期。"
+      }
+    },
+    "levels": {
+      "view": "查看",
+      "control": "控制",
+      "full": "完全"
+    },
+    "levelHelp": {
+      "view": "只读(状态、对话记录、任务)。",
+      "control": "查看 + 中断·重启·终止·继续作业,任务完成·删除·排序",
+      "full": "控制 + 发送指令·任务、回应权限请求、文件、Shell 全部"
     }
   },
   "link": {

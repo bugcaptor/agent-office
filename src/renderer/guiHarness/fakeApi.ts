@@ -454,8 +454,52 @@ const impl: Partial<AgentOfficeApi> = {
     return { enabled: false, running: false, approved: false, port: null, appDataDir: "/tmp/gui-harness" };
   },
   async webDashStatus() {
-    const { error: _error, ...status } = webDashStatusFixture as WebDashStatus;
-    return status;
+    return fakeWebDash();
+  },
+  async webDashPairApprove(requestId, level) {
+    const status = fakeWebDash();
+    const req = status.pending.find((p) => p.id === requestId);
+    if (!req) throw new Error("pair-gone");
+    const now = Date.now();
+    webDashState = {
+      ...status,
+      pending: status.pending.filter((p) => p.id !== requestId),
+      devices: [{ id: `d-${req.id}`, name: req.name, level, createdAt: now, lastSeenAt: now, lastIp: req.ip, tailnetUser: req.tailnetUser }, ...status.devices],
+    };
+    return webDashState;
+  },
+  async webDashPairDeny(requestId) {
+    const status = fakeWebDash();
+    webDashState = { ...status, pending: status.pending.filter((p) => p.id !== requestId) };
+    return webDashState;
+  },
+  async webDashDeviceLevel(deviceId, level) {
+    const status = fakeWebDash();
+    webDashState = { ...status, devices: status.devices.map((d) => (d.id === deviceId ? { ...d, level } : d)) };
+    return webDashState;
+  },
+  async webDashDeviceRename(deviceId, name) {
+    const status = fakeWebDash();
+    webDashState = { ...status, devices: status.devices.map((d) => (d.id === deviceId ? { ...d, name } : d)) };
+    return webDashState;
+  },
+  async webDashDeviceRevoke(deviceId) {
+    const status = fakeWebDash();
+    webDashState = { ...status, devices: status.devices.filter((d) => d.id !== deviceId) };
+    return webDashState;
+  },
+  async webDashDeviceRevokeAll() {
+    webDashState = { ...fakeWebDash(), devices: [] };
+    return webDashState;
+  },
+  async webDashAudit() {
+    const now = Date.now();
+    return [
+      { at: now - 20_000, kind: "pair-request", device: "iPad · Chrome", ip: "100.101.2.14", detail: "me@example.com" },
+      { at: now - 5 * 60_000, kind: "new-ip", device: "iPhone · Safari", ip: "100.101.2.9", detail: "192.168.0.21" },
+      { at: now - 40 * 60_000, kind: "tailnet-forbidden", ip: "100.88.1.2" },
+      { at: now - 3 * 3600_000, kind: "pair-approve", device: "iPhone · Safari", ip: "192.168.0.21", detail: "control" },
+    ];
   },
   async webDashPublishLabels() {},
   async linkStatus() {
@@ -643,6 +687,21 @@ const chatAnswers: unknown[] = [];
 const chatDownloads: unknown[] = [];
 /** 원격 대화 보기의 세션 조작(열기·이어하기·닫기·중단). */
 const remoteOps: unknown[] = [];
+
+/** 웹 상태판 가짜 상태: 고정본에 시각만 지금 기준으로 맞춘다(등록 요청 카드·마지막 접속이 그럴듯하게 보이도록). */
+let webDashState: WebDashStatus | null = null;
+function fakeWebDash(): WebDashStatus {
+  if (!webDashState) {
+    const { error: _error, ...status } = webDashStatusFixture as WebDashStatus;
+    const now = Date.now();
+    webDashState = {
+      ...status,
+      devices: status.devices.map((d) => ({ ...d, lastSeenAt: now - 3 * 60_000 })),
+      pending: status.pending.map((p) => ({ ...p, createdAt: now - 20_000 })),
+    };
+  }
+  return webDashState;
+}
 
 export const tauriApi = new Proxy(impl, {
   get(target, key) {

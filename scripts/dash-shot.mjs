@@ -22,6 +22,8 @@ const dashCss = await readFile(resolve("src-tauri/web/dash.css"), "utf8");
 const dashJs = await readFile(resolve("src-tauri/web/dash.js"), "utf8");
 const tasksJs = await readFile(resolve("src-tauri/web/tasks.js"), "utf8");
 const memoJs = await readFile(resolve("src-tauri/web/memo.js"), "utf8");
+const themeJs = await readFile(resolve("src-tauri/web/theme.js"), "utf8");
+const bootJs = await readFile(resolve("src-tauri/web/boot.js"), "utf8");
 const now = Date.now();
 let machines = [];
 const characters = [
@@ -116,7 +118,10 @@ const folders = ["/Users/me", "/Volumes/ssd4tb/dev/very/long/path/to/agent-offic
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const send = (data) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ ok: true, data })); };
-  if (url.pathname === "/") { res.setHeader("content-type", "text/html; charset=utf-8"); return res.end(page); }
+  // 실제 서버는 등록한 기기에 HttpOnly 쿠키를 심는다. 여기선 페이지를 줄 때 심어 `<img>`·다운로드가 쿠키로 인증되는지 본다.
+  if (url.pathname === "/") { res.setHeader("content-type", "text/html; charset=utf-8"); res.setHeader("set-cookie", "ao_dev=abc; Path=/; HttpOnly; SameSite=Strict"); return res.end(page); }
+  if (url.pathname === "/theme.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(themeJs); }
+  if (url.pathname === "/boot.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(bootJs); }
   if (url.pathname === "/dash.css") { res.setHeader("content-type", "text/css; charset=utf-8"); return res.end(dashCss); }
   if (url.pathname === "/dash.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(dashJs); }
   if (url.pathname === "/tasks.js") { res.setHeader("content-type", "text/javascript; charset=utf-8"); return res.end(tasksJs); }
@@ -141,13 +146,13 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname.startsWith("/api/portrait/")) { res.setHeader("content-type", "image/png"); return res.end(png); }
   if (url.pathname.startsWith("/api/image/")) {
-    if (url.searchParams.get("t") !== "abc" && req.headers.authorization !== "Bearer abc") {
+    if (!(req.headers.cookie || "").includes("ao_dev=abc") || url.searchParams.has("t")) {
       res.statusCode = 401; return res.end();
     }
     if (url.pathname.endsWith("/gone")) { res.statusCode = 404; return res.end(); }
     res.setHeader("content-type", "image/png"); return res.end(png);
   }
-  if (url.pathname === "/api/file/a/1/17/0" && req.headers.authorization === "Bearer abc") {
+  if (url.pathname === "/api/file/a/1/17/0" && (req.headers.cookie || "").includes("ao_dev=abc")) {
     res.setHeader("content-type", "application/octet-stream"); return res.end(fileBytes);
   }
   if (url.pathname === "/api/tasks" && req.method === "GET") {

@@ -89,7 +89,7 @@ pub fn server_config(cert: Arc<SwapCert>) -> Arc<rustls::ServerConfig> {
 // ── Tailscale CLI ───────────────────────────────────────────────────
 
 /// `tailscale` CLI 경로. macOS 앱판은 PATH에 없을 수 있어 앱 안 실행 파일도 본다.
-fn tailscale_cli() -> Option<PathBuf> {
+pub(super) fn tailscale_cli() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(target_os = "macos")]
     candidates.extend([
@@ -119,7 +119,11 @@ fn tailscale_cli() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-fn run_cli(cli: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(super) fn run_cli(cli: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    run_cli_within(cli, args, CLI_TIMEOUT)
+}
+
+pub(super) fn run_cli_within(cli: &Path, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
     let program = cli.to_string_lossy();
     let run = crate::proc_runner::run(crate::proc_runner::ProcSpec {
         program: &program,
@@ -128,7 +132,7 @@ fn run_cli(cli: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         // macOS 앱판 실행 파일은 터미널 없이(GUI 앱에서) 불리면 CLI가 아니라 GUI로 뜨려다
         // "The Tailscale GUI failed to start"로 끝난다. 이 변수로 CLI로 돌게 한다.
         envs: &[("TAILSCALE_BE_CLI", "1")],
-        timeout: CLI_TIMEOUT,
+        timeout,
         max_stdout_bytes: Some(8 * 1024 * 1024),
         cancel: None,
     });
@@ -238,7 +242,7 @@ async fn handle(
         let Ok(Ok(tls)) = tokio::time::timeout(FIRST_BYTE_TIMEOUT, acceptor.accept(stream)).await else {
             return;
         };
-        let svc = TowerToHyperService::new(app.layer(axum::Extension(ConnectInfo(peer))));
+        let svc = TowerToHyperService::new(app.layer(axum::Extension(ConnectInfo(peer))).layer(axum::Extension(super::routes::Https)));
         let _ = builder.serve_connection_with_upgrades(TokioIo::new(tls), svc).await;
     } else {
         let svc = TowerToHyperService::new(redirect);

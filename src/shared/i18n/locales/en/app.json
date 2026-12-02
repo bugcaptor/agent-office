@@ -134,7 +134,35 @@
       "shell-run": "🌐 Web: ran in {{name}} shell — {{detail}}",
       "file-send": "🌐 Web: sent files — {{detail}}",
       "file-cancel": "🌐 Web: cancelled a file transfer — {{detail}}",
-      "file-resume": "🌐 Web: resumed a file transfer — {{detail}}"
+      "file-resume": "🌐 Web: resumed a file transfer — {{detail}}",
+      "web-pair-request": "🌐 Web: registration request from {{name}} — {{detail}}",
+      "web-new-ip": "🌐 Web: {{name}} connected from a new address — {{detail}}",
+      "web-blocked": "🌐 Web: blocked {{detail}} for 15 minutes after repeated failures",
+      "web-tailnet-forbidden": "🌐 Web: blocked a node of another Tailscale user ({{detail}})",
+      "web-tailnet-unknown": "🌐 Web: blocked {{detail}}, could not verify its Tailscale user"
+    },
+    "pair": {
+      "title": "🌐 Web device registration",
+      "from": "{{name}} · {{ip}}",
+      "tailnetUser": "Tailscale: {{user}}",
+      "code": "Confirmation code",
+      "codeHelp": "Approve only if it matches the code shown in the browser.",
+      "level": "Level",
+      "approve": "Approve",
+      "deny": "Deny",
+      "errors": {
+        "pair-gone": "This request was already handled or has expired."
+      }
+    },
+    "levels": {
+      "view": "View",
+      "control": "Control",
+      "full": "Full"
+    },
+    "levelHelp": {
+      "view": "Read only (status, conversation logs, tasks).",
+      "control": "View + interrupt, restart, terminate, resume; mark tasks done, delete, reorder",
+      "full": "Control + send instructions and tasks, answer permission requests, files and shell"
     }
   },
   "link": {

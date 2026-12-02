@@ -4,12 +4,12 @@
 // 전사·사용량·업무·토의 저장 파일)에서 바로 답하고, 렌더러가 주인인 쓰기는
 // `bridge`로 넘긴다. 응답 봉투는 `ctl`과 같은 `{ok,data}`/`{ok:false,error}`다.
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Json, Path, Query, Request, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::extract::{ConnectInfo, Extension, FromRequest, Json, Path, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -24,9 +24,12 @@ use crate::control::ControlContext;
 use crate::httpapi::{fail, ok};
 use crate::types::{is_office_agent_id, AgentProfile, WorkAgent, WorkCli, OFFICE_AGENT_ID};
 
+use super::access::{AuthFail, Level, PairPoll, WebDevice};
 use super::WebDashState;
 
 const PAGE: &str = include_str!("../../web/dash.html");
+const THEME_JS: &str = include_str!("../../web/theme.js");
+const BOOT_JS: &str = include_str!("../../web/boot.js");
 const STYLE: &str = include_str!("../../web/dash.css");
 const APP_JS: &str = include_str!("../../web/dash.js");
 const TASKS_JS: &str = include_str!("../../web/tasks.js");
@@ -37,6 +40,13 @@ const MEMO_JS: &str = include_str!("../../web/memo.js");
 const BODY_CHARS: usize = 4000;
 /// 토의 속기록은 최근 발언만 보인다.
 const TRANSCRIPT_ITEMS: usize = 200;
+
+/// TLS 리스너로 들어온 요청 표시(`tls.rs`가 붙인다). 쿠키에 `Secure`를 붙일지 정한다.
+#[derive(Clone, Copy)]
+pub(crate) struct Https;
+
+/// 쓰기 요청이 반드시 실어야 하는 헤더. 다른 사이트의 폼·스크립트는 CORS 사전 요청 없이 이 헤더를 못 단다.
+pub(crate) const CSRF_HEADER: &str = "x-agent-office";
 
 pub(super) struct Dash {
     pub ctl: Arc<ControlContext>,
@@ -101,7 +111,10 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/shell.js", get(shell_js_asset))
         .route("/files.js", get(files_js_asset))
         .route("/memo.js", get(memo_js_asset))
+        .route("/theme.js", get(theme_js_asset))
+        .route("/boot.js", get(boot_js_asset))
         .route("/ca.crt", get(lan_ca))
+        .route("/auth/pair", get(pair_poll).post(pair_request))
         .nest("/api", api)
         .with_state(ctx);
     match link {
@@ -111,28 +124,254 @@ fn router(ctx: Arc<Dash>) -> Router {
 }
 
 // ── 인증 ─────────────────────────────────────────────────────────────
+//
+// 순서: 막힌 주소 → Host(DNS 리바인딩) → tailnet 사용자 → 쓰기 요청의 Origin·전용 헤더(CSRF)
+// → 기기 쿠키 → 등급·기능. 기기 토큰은 HttpOnly 쿠키로만 오가고 주소·헤더·페이지 스크립트에 실리지 않는다.
 
-fn presented_token(req: &Request) -> Option<String> {
-    if let Some(v) = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
-        if let Some(t) = v.strip_prefix("Bearer ") {
-            return Some(t.trim().to_string());
-        }
-    }
-    // <img>는 헤더를 못 단다 — 초상과 대화 이미지는 쿼리 토큰을 쓴다.
-    req.uri().query().and_then(|q| {
-        q.split('&').find_map(|kv| kv.strip_prefix("t=").map(str::to_string))
-    })
+fn device_cookie_name(port: u16) -> String {
+    format!("ao_dev_{port}")
 }
 
-async fn auth(State(ctx): Ctx, req: Request, next: Next) -> Response {
-    let token = presented_token(&req);
-    if !ctx.dash.authorized(token.as_deref()) {
-        return (StatusCode::UNAUTHORIZED, fail("unauthorized")).into_response();
+fn pair_cookie_name(port: u16) -> String {
+    format!("ao_pair_{port}")
+}
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// `Set-Cookie` 값. `max_age` 0이면 지운다.
+fn set_cookie(name: &str, value: &str, path: &str, max_age: u64, https: bool) -> HeaderValue {
+    let secure = if https { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!("{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}"))
+        .unwrap_or_else(|_| HeaderValue::from_static(""))
+}
+
+/// 기기 쿠키는 서버가 30일 유휴 만료를 따로 매기므로 브라우저에는 길게 둔다.
+const DEVICE_COOKIE_AGE: u64 = 400 * 24 * 3600;
+
+fn refuse(status: StatusCode, code: &str) -> Response {
+    (status, fail(code)).into_response()
+}
+
+fn peer_ip(req: &Request) -> Option<IpAddr> {
+    req.extensions().get::<ConnectInfo<SocketAddr>>().map(|ConnectInfo(a)| a.ip())
+}
+
+fn request_host(req: &Request) -> Option<String> {
+    req.headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| req.uri().authority().map(|a| a.to_string()))
+}
+
+fn mutating(method: &Method) -> bool {
+    !(method == Method::GET || method == Method::HEAD)
+}
+
+/// 앞단 검사에 쓰는 요청 정보(요청을 붙든 채 기다리지 않게 미리 뽑는다).
+struct GateInput {
+    ip: Option<IpAddr>,
+    host: String,
+    mutating: bool,
+    csrf: bool,
+    origin: Option<String>,
+}
+
+impl GateInput {
+    fn of(req: &Request) -> Self {
+        let header_text = |name| req.headers().get(name).and_then(|v: &HeaderValue| v.to_str().ok()).map(str::to_string);
+        Self {
+            ip: peer_ip(req),
+            host: request_host(req).unwrap_or_default(),
+            mutating: mutating(req.method()),
+            csrf: header_text(CSRF_HEADER).as_deref() == Some("1"),
+            origin: header_text(header::ORIGIN.as_str()),
+        }
     }
-    if let Some(ConnectInfo(addr)) = req.extensions().get::<ConnectInfo<SocketAddr>>() {
-        ctx.dash.note_client(addr.ip());
+}
+
+/// 모든 `/api`·`/auth` 요청의 앞단 검사. 통과하면 (상대 주소, tailnet이면 그 사용자 로그인).
+async fn gate(ctx: &Dash, input: GateInput) -> Result<(IpAddr, Option<String>), Response> {
+    let Some(ip) = input.ip else { return Err(refuse(StatusCode::FORBIDDEN, "no-peer")) };
+    if ctx.dash.failures.blocked(ip) {
+        return Err(refuse(StatusCode::TOO_MANY_REQUESTS, "too-many-failures"));
     }
+    let host = input.host;
+    if !ctx.dash.host_allowed(&host) {
+        return Err(refuse(StatusCode::MISDIRECTED_REQUEST, "bad-host"));
+    }
+    let mut tailnet_user = None;
+    if let IpAddr::V4(v4) = ip {
+        if super::net::is_tailnet(v4) && ctx.dash.config().tailnet_owner_only {
+            match ctx.dash.tailnet.check(ip).await {
+                Ok(peer) => tailnet_user = Some(if peer.node.is_empty() { peer.login } else { format!("{} · {}", peer.node, peer.login) }),
+                Err(code) => {
+                    let kind = if code == "tailnet-forbidden" { "tailnet-forbidden" } else { "tailnet-unknown" };
+                    ctx.dash.security_event(kind, None, Some(ip), None, true);
+                    return Err(refuse(StatusCode::FORBIDDEN, &code));
+                }
+            }
+        }
+    }
+    if input.mutating {
+        if !input.csrf {
+            return Err(refuse(StatusCode::FORBIDDEN, "bad-origin"));
+        }
+        if let Some(origin) = input.origin.as_deref() {
+            let origin_host = origin.split_once("://").map(|(_, h)| h).unwrap_or(origin);
+            if !origin_host.eq_ignore_ascii_case(&host) {
+                return Err(refuse(StatusCode::FORBIDDEN, "bad-origin"));
+            }
+        }
+    }
+    Ok((ip, tailnet_user))
+}
+
+/// 잘못된 초대·기기 토큰 하나를 센다. 이번에 막혔으면 기록하고 앱에 알린다.
+fn count_failure(ctx: &Dash, ip: IpAddr, kind: &'static str) {
+    ctx.dash.audit.record(kind, None, Some(ip), None);
+    if ctx.dash.failures.fail(ip) {
+        ctx.dash.security_event("blocked", None, Some(ip), None, true);
+    }
+}
+
+async fn auth(State(ctx): Ctx, mut req: Request, next: Next) -> Response {
+    let (ip, _) = match gate(&ctx, GateInput::of(&req)).await {
+        Ok(v) => v,
+        Err(res) => return res,
+    };
+    let port = ctx.dash.config().port;
+    let https = req.extensions().get::<Https>().is_some();
+    let Some(token) = cookie(req.headers(), &device_cookie_name(port)) else {
+        return refuse(StatusCode::UNAUTHORIZED, "unpaired");
+    };
+    let seen = match ctx.dash.access.authenticate(&token, ip) {
+        Ok(seen) => seen,
+        Err(e) => {
+            let code = match e {
+                AuthFail::Expired => "device-expired",
+                AuthFail::Unknown => {
+                    count_failure(&ctx, ip, "auth-fail");
+                    "device-unknown"
+                }
+            };
+            let mut res = refuse(StatusCode::UNAUTHORIZED, code);
+            res.headers_mut().insert(header::SET_COOKIE, set_cookie(&device_cookie_name(port), "", "/", 0, https));
+            return res;
+        }
+    };
+    let device = seen.device;
+    if seen.changed {
+        ctx.dash.publish_status();
+    }
+    if let Some(old) = seen.moved_from {
+        ctx.dash.security_event("new-ip", Some(&device.name), Some(ip), Some(&old), true);
+    }
+    let method = req.method().clone();
+    let path = req.uri().path().to_string();
+    let need = super::access::need(&method, &path);
+    let label = format!("{method} /api{path}");
+    if let Some(feature) = need.feature.filter(|f| !ctx.dash.config().features.allows(*f)) {
+        ctx.dash.audit.record("refused", Some(&device.name), Some(ip), Some(&format!("{label} feature-off {}", feature_name(feature))));
+        return refuse(StatusCode::FORBIDDEN, "web-dash-feature-off");
+    }
+    if device.level < need.level {
+        ctx.dash.audit.record("refused", Some(&device.name), Some(ip), Some(&format!("{label} needs {}", need.level.as_str())));
+        return refuse(StatusCode::FORBIDDEN, "web-dash-level");
+    }
+    ctx.dash.note_client(ip);
+    let name = device.name.clone();
+    req.extensions_mut().insert(device);
     let mut res = next.run(req).await;
+    if mutating(&method) {
+        ctx.dash.audit.record("op", Some(&name), Some(ip), Some(&format!("{label} {}", res.status().as_u16())));
+    }
+    let h = res.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    // API 응답을 주소창으로 직접 열어도 스크립트가 돌지 않게 한다(`<img>`로 그리는 데는 영향 없다).
+    h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static("default-src 'none'; sandbox"));
+    res
+}
+
+fn feature_name(f: super::access::Feature) -> &'static str {
+    match f {
+        super::access::Feature::Shell => "shell",
+        super::access::Feature::Files => "files",
+        super::access::Feature::Asks => "asks",
+    }
+}
+
+#[derive(Deserialize)]
+struct PairBody {
+    invite: String,
+    #[serde(default)]
+    name: String,
+}
+
+/// 기기 등록 요청. 초대 토큰이 맞으면 앱에 확인 코드와 함께 띄우고, 브라우저에는 물을 때 쓸 비밀을 쿠키로 준다.
+async fn pair_request(State(ctx): Ctx, req: Request) -> Response {
+    let (ip, tailnet_user) = match gate(&ctx, GateInput::of(&req)).await {
+        Ok(v) => v,
+        Err(res) => return res,
+    };
+    let https = req.extensions().get::<Https>().is_some();
+    let Ok(Json(body)) = Json::<PairBody>::from_request(req, &()).await else {
+        return refuse(StatusCode::BAD_REQUEST, "bad-request");
+    };
+    if !ctx.dash.invite_matches(body.invite.trim()) {
+        count_failure(&ctx, ip, "pair-bad-invite");
+        return refuse(StatusCode::UNAUTHORIZED, "invite-invalid");
+    }
+    let (pending, secret) = match ctx.dash.access.request_pair(&body.name, ip, tailnet_user) {
+        Ok(v) => v,
+        Err(code) => return refuse(StatusCode::TOO_MANY_REQUESTS, code),
+    };
+    ctx.dash.security_event("pair-request", Some(&pending.name), Some(ip), pending.tailnet_user.as_deref(), true);
+    ctx.dash.publish_status();
+    let port = ctx.dash.config().port;
+    let mut res = ok(json!({ "state": "waiting", "code": pending.code })).into_response();
+    res.headers_mut().insert(
+        header::SET_COOKIE,
+        set_cookie(&pair_cookie_name(port), &secret, "/auth", super::access::PAIR_TTL.as_secs(), https),
+    );
+    res
+}
+
+/// 브라우저가 등록 요청이 어떻게 됐는지 묻는다. 허용됐으면 기기 쿠키를 심는다.
+async fn pair_poll(State(ctx): Ctx, req: Request) -> Response {
+    if let Err(res) = gate(&ctx, GateInput::of(&req)).await {
+        return res;
+    }
+    let https = req.extensions().get::<Https>().is_some();
+    let port = ctx.dash.config().port;
+    let Some(secret) = cookie(req.headers(), &pair_cookie_name(port)) else {
+        return ok(json!({ "state": "gone" })).into_response();
+    };
+    let clear_pair = set_cookie(&pair_cookie_name(port), "", "/auth", 0, https);
+    let (body, cookies) = match ctx.dash.access.poll_pair(&secret) {
+        PairPoll::Waiting { code } => (json!({ "state": "waiting", "code": code }), vec![]),
+        PairPoll::Approved { token, level } => (
+            json!({ "state": "approved", "level": level }),
+            vec![clear_pair, set_cookie(&device_cookie_name(port), &token, "/", DEVICE_COOKIE_AGE, https)],
+        ),
+        PairPoll::Denied => (json!({ "state": "denied" }), vec![clear_pair]),
+        PairPoll::Gone => (json!({ "state": "gone" }), vec![clear_pair]),
+    };
+    let mut res = ok(body).into_response();
+    for c in cookies {
+        res.headers_mut().append(header::SET_COOKIE, c);
+    }
     res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
 }
@@ -159,7 +398,7 @@ async fn page() -> Response {
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"),
+        HeaderValue::from_static("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
     );
     res
 }
@@ -205,6 +444,14 @@ async fn files_js_asset() -> Response {
 
 async fn memo_js_asset() -> Response {
     static_asset(MEMO_JS, "text/javascript; charset=utf-8")
+}
+
+async fn theme_js_asset() -> Response {
+    static_asset(THEME_JS, "text/javascript; charset=utf-8")
+}
+
+async fn boot_js_asset() -> Response {
+    static_asset(BOOT_JS, "text/javascript; charset=utf-8")
 }
 
 // ── 읽기 ─────────────────────────────────────────────────────────────
@@ -276,7 +523,7 @@ pub(crate) fn foreground_cli(
         .or_else(|| manager.foreground_child_commands(agent_id).iter().find_map(|c| cli_of_command(c)))
 }
 
-async fn state(State(ctx): Ctx) -> Json<Value> {
+async fn state(State(ctx): Ctx, device: Option<Extension<WebDevice>>) -> Json<Value> {
     let view = super::snapshot::local_view(&ctx.ctl, &ctx.dash).await;
     let mut characters = view.characters;
     let mut output = view.output_at;
@@ -295,12 +542,20 @@ async fn state(State(ctx): Ctx) -> Json<Value> {
         "machines": machines,
         "folders": folders(&ctx),
         "home": crate::session::manager::home_dir(),
+        "access": access_view(&ctx, device.map(|Extension(d)| d)),
     });
     // 마지막 출력 시각·서버 시각은 몇 초마다 바뀐다. 지문(`rev`)에 넣지 않아 머리 카드를 괜히 다시 그리지 않는다.
     let mut body = with_rev(body);
     body["outputAt"] = Value::Object(output);
     body["now"] = json!(crate::types::now_ms());
     ok(body)
+}
+
+/// 이 기기가 할 수 있는 것(웹이 쓸 수 없는 단추를 숨긴다). 실제 거절은 `auth`가 한다.
+fn access_view(ctx: &Dash, device: Option<WebDevice>) -> Value {
+    let features = ctx.dash.config().features;
+    let level = device.as_ref().map(|d| d.level).unwrap_or(Level::View);
+    json!({ "device": device.map(|d| d.name), "level": level, "features": features })
 }
 
 /// 내용이 같으면 같은 지문. 브라우저가 바뀐 것만 다시 그린다.
@@ -374,7 +629,7 @@ async fn portrait(State(ctx): Ctx, Path(agent): Path<String>) -> Response {
     png_response(bytes, false)
 }
 
-/// 대화 로그에 실린 이미지. `<img>`라 토큰은 쿼리(`t=`)로 온다.
+/// 대화 로그에 실린 이미지. `<img>`도 기기 쿠키로 인증된다.
 async fn image(State(ctx): Ctx, Path((agent, id)): Path<(String, String)>) -> Response {
     let found = if let Some((remote, device, agent)) = remote_of(&ctx, &agent) {
         remote_image(&remote, &device, &agent, &id, "web").await.map(|(t, b)| (t, Arc::new(b)))

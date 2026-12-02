@@ -6,15 +6,12 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>Agent Office</title>
-<script>
-// 화면 테마(자동·밝게·어둡게)는 이 브라우저에 저장한다. 첫 그림 전에 붙여 깜빡이지 않게 한다.
-try { const t = localStorage.getItem("agent-office-web-dash-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}
-</script>
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/dash.css">
 </head>
 <body>
 <header>
-  <div class="bar"><span id="dot" class="dot"></span><h1 id="title">Agent Office</h1><span id="ver" class="sub"></span><button id="notify" class="themebtn" type="button"></button><button id="theme" class="themebtn" type="button"></button></div>
+  <div class="bar"><span id="dot" class="dot"></span><h1 id="title">Agent Office</h1><span id="ver" class="sub"></span><span id="level" class="chip level" hidden></span><button id="notify" class="themebtn" type="button"></button><button id="theme" class="themebtn" type="button"></button></div>
   <nav id="nav"></nav>
 </header>
 <main id="main"></main>
@@ -27,6 +24,6 @@ try { const t = localStorage.getItem("agent-office-web-dash-theme"); if (t === "
 <script src="/shell.js"></script>
 <script src="/files.js"></script>
 <script src="/memo.js"></script>
-<script>window.Dash && window.Dash.boot();</script>
+<script src="/boot.js"></script>
 </body>
 </html>

@@ -190,7 +190,7 @@
   },
   "webDash": {
     "title": "Tableau de bord web (navigateur tailnet / LAN)",
-    "help": "Tant que l'app tourne, sert une petite page web pour voir l'état des personnages et les journaux de conversation depuis un téléphone ou un autre ordinateur. Les conversations sont en lecture seule ; seules des commandes indirectes sont possibles (redémarrer un terminal, interrompre, lancer Claude/Codex, envoyer des tâches, discussions). L'adresse contient un jeton d'accès.",
+    "help": "Tant que l'application tourne, un petit serveur web permet de voir l'état des personnages et les conversations des agents depuis un téléphone ou un autre ordinateur. L'adresse est une invitation : un appareil qui l'ouvre doit être approuvé ici avec un niveau avant de pouvoir l'utiliser. Selon son niveau, un appareil approuvé peut seulement consulter, contrôler (interrompre, redémarrer…), ou aussi envoyer des instructions et des tâches et répondre aux demandes d'autorisation.",
     "bind": "Réseau",
     "binds": {
       "tailnet": "Tailscale (tailnet) seulement",
@@ -200,11 +200,11 @@
     "port": "Port",
     "running": "En marche · {{count}} navigateur(s) connecté(s)",
     "stopped": "Arrêté",
-    "urlsIntro": "Adresses (la copie inclut le jeton) :",
+    "urlsIntro": "Adresses d'invitation (la copie inclut le jeton d'invitation). Les ouvrir sur un appareil envoie une demande d'enregistrement, à approuver ici ou sur la carte en bas à gauche :",
     "copy": "Copier l'adresse",
     "copied": "Copié",
-    "rotate": "Nouveau jeton",
-    "rotateHelp": "Si une adresse a fuité, créez un nouveau jeton. Les appareils connectés sont déconnectés et doivent ouvrir la nouvelle adresse.",
+    "rotate": "Nouvelle adresse d'invitation",
+    "rotateHelp": "Si une adresse d'invitation a fuité, créez-en une nouvelle. L'ancienne ne peut plus demander d'enregistrement ; les appareils déjà approuvés continuent de fonctionner.",
     "images": "Afficher les images dans la conversation",
     "imagesHelp": "Affiche en miniatures, dans le journal web, les images des conversations des agents (images collées, fichiers image lus par l'agent).",
     "errors": {
@@ -213,9 +213,58 @@
       "web-dash-port-invalid": "Le port doit être compris entre 1024 et 65535.",
       "web-dash-tailscale-missing": "Commande tailscale introuvable : l'adresse tailnet est servie en HTTP. Installez la CLI Tailscale pour passer en HTTPS.",
       "web-dash-https-not-enabled": "Les certificats HTTPS sont désactivés pour ce tailnet : service en HTTP. Activez MagicDNS et HTTPS Certificates dans la console Tailscale (DNS) ; le passage en HTTPS se fait sous 10 minutes.",
-      "web-dash-https-failed": "Impossible d'obtenir un certificat Tailscale : l'adresse tailnet est servie en HTTP. Nouvel essai dans 10 minutes."
+      "web-dash-https-failed": "Impossible d'obtenir un certificat Tailscale : l'adresse tailnet est servie en HTTP. Nouvel essai dans 10 minutes.",
+      "pair-gone": "La demande d'enregistrement a déjà été traitée ou a expiré après 5 minutes.",
+      "device-gone": "Cet appareil a déjà été révoqué."
     },
-    "lanTls": "Les adresses LAN utilisent HTTPS avec un certificat créé par cet ordinateur. Le navigateur avertit la première fois : vérifiez que l'empreinte SHA-256 de l'AC correspond à celle ci-dessous, puis continuez. Pour éviter l'avertissement, ouvrez /ca.crt après l'adresse LAN sur l'appareil et installez le certificat d'AC (sur iOS, activez-le ensuite dans Réglages › Général › Informations › Réglages des certificats)."
+    "lanTls": "Les adresses LAN utilisent HTTPS avec un certificat créé par cet ordinateur. Le navigateur avertit la première fois : vérifiez que l'empreinte SHA-256 de l'AC correspond à celle ci-dessous, puis continuez. Pour éviter l'avertissement, ouvrez /ca.crt après l'adresse LAN sur l'appareil et installez le certificat d'AC (sur iOS, activez-le ensuite dans Réglages › Général › Informations › Réglages des certificats).",
+    "cancel": "Annuler",
+    "featuresIntro": "Fonctions disponibles sur le web (en désactiver une la bloque pour tous les appareils, quel que soit leur niveau) :",
+    "features": {
+      "shell": "Lancer le personnage shell",
+      "shellHelp": "Demander des commandes au personnage shell depuis le web et les exécuter. Les commandes s'exécutent réellement sur cet ordinateur.",
+      "files": "Parcourir, téléverser et envoyer des fichiers",
+      "filesHelp": "Parcourir les fichiers de cet ordinateur depuis le web, téléverser des fichiers ou les envoyer à une autre machine.",
+      "asks": "Répondre aux demandes d'autorisation et aux questions",
+      "asksHelp": "Répondre depuis le web aux demandes d'autorisation des agents (autoriser ou refuser un outil) et à leurs questions."
+    },
+    "tailnetOwnerOnly": "Sur le tailnet, n'accepter que les appareils de mon compte Tailscale",
+    "tailnetOwnerOnlyHelp": "Les connexions à l'adresse tailnet ne sont acceptées que depuis les nœuds du même utilisateur Tailscale que cette application. Les nœuds partagés et les appareils d'autres personnes sont bloqués même avec l'adresse d'invitation, de même que les connexions dont l'utilisateur ne peut être vérifié.",
+    "devices": {
+      "title": "Appareils web approuvés",
+      "none": "Aucun appareil approuvé pour l'instant. Ouvrez l'adresse d'invitation sur un appareil pour envoyer une demande d'enregistrement.",
+      "lastSeen": "Vu {{when}}",
+      "tailnetUser": "Tailscale {{user}}",
+      "rename": "Renommer",
+      "revoke": "Révoquer",
+      "revokeConfirm": "Confirmer la révocation",
+      "levelHelp": "Niveaux — Consultation : lecture seule · Contrôle : interrompre, redémarrer, arrêter, reprendre ; terminer, supprimer, réordonner les tâches · Complet : aussi envoyer instructions et tâches, répondre aux autorisations, fichiers et shell. Le changement s'applique dès la sélection."
+    },
+    "revokeAll": "Révoquer tous les appareils",
+    "revokeAllConfirm": "Vraiment tout révoquer ? Cliquez encore",
+    "revokeAllHelp": "À utiliser si un appareil a été perdu ou si vous soupçonnez un accès inconnu. Tous les appareils approuvés sont déconnectés et l'adresse d'invitation est renouvelée : il faudra se réenregistrer avec la nouvelle adresse.",
+    "audit": {
+      "title": "Journal d'accès récent",
+      "refresh": "Actualiser",
+      "empty": "Aucune entrée.",
+      "kinds": {
+        "invite-rotate": "Invitation renouvelée",
+        "pair-request": "Demande d'enregistrement",
+        "pair-approve": "Enregistrement approuvé",
+        "pair-deny": "Enregistrement refusé",
+        "pair-bad-invite": "Invitation invalide",
+        "auth-fail": "Échec d'authentification",
+        "blocked": "Bloqué après des échecs répétés",
+        "tailnet-forbidden": "Autre utilisateur Tailscale bloqué",
+        "tailnet-unknown": "Utilisateur Tailscale non vérifié",
+        "new-ip": "Connexion depuis une nouvelle adresse",
+        "level": "Niveau modifié",
+        "revoke": "Appareil révoqué",
+        "revoke-all": "Tous les appareils révoqués",
+        "refused": "Refusé (niveau ou fonction désactivée)",
+        "op": "Commande web"
+      }
+    }
   },
   "shellAssist": {
     "intro": "Dites à un personnage shell (activé dans Profil › Terminal) ce que vous voulez : le LLM réglé ici en fait une commande. Ils sont essayés de haut en bas ; un LLM éteint ou muet est ignoré. Quand la commande se termine, le même LLM explique le résultat en une ou deux phrases.",

@@ -687,16 +687,42 @@ fn awards_record_keeps_null_winner_and_omits_absent_archetype() {
 
 #[test]
 fn web_dash_status_serializes_to_fixture() {
-    use agent_office_lib::webdash::{WebDashBind, WebDashConfig, WebDashStatus};
+    use agent_office_lib::webdash::{
+        WebDashBind, WebDashConfig, WebDashDevice, WebDashFeatures, WebDashLevel, WebDashPairRequest, WebDashStatus,
+    };
     let fixture = include_str!("../../src/shared/contract-fixtures/web-dash-status.json");
     let status = WebDashStatus {
-        config: WebDashConfig { enabled: true, bind: WebDashBind::Both, port: 7788, images: true },
+        config: WebDashConfig {
+            enabled: true,
+            bind: WebDashBind::Both,
+            port: 7788,
+            images: true,
+            features: WebDashFeatures { shell: true, files: true, asks: false },
+            tailnet_owner_only: true,
+        },
         running: true,
         urls: vec!["http://100.101.2.3:7788/#t=0123abcd".into(), "http://127.0.0.1:7788/#t=0123abcd".into()],
         error: Some("web-dash-no-network".into()),
         clients: 2,
         https_error: Some("web-dash-https-not-enabled".into()),
         lan_fingerprint: Some("AB:CD".into()),
+        devices: vec![WebDashDevice {
+            id: "d-7f3a91c2".into(),
+            name: "iPhone · Safari".into(),
+            level: WebDashLevel::Control,
+            created_at: 1764633600000,
+            last_seen_at: 1764662400000,
+            last_ip: Some("100.101.2.9".into()),
+            tailnet_user: Some("me@example.com".into()),
+        }],
+        pending: vec![WebDashPairRequest {
+            id: "p-4b2e8d10".into(),
+            name: "iPad · Chrome".into(),
+            ip: "100.101.2.14".into(),
+            code: "4821".into(),
+            created_at: 1764662700000,
+            tailnet_user: Some("me@example.com".into()),
+        }],
     };
     assert_value_eq(fixture, serde_json::to_value(&status).unwrap());
     // 설정은 렌더러 -> 백엔드로도 오간다(web_dash_configure).

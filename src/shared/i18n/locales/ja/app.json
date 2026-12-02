@@ -134,7 +134,35 @@
       "shell-run": "🌐 Web: {{name}} のシェルで実行 — {{detail}}",
       "file-send": "🌐 Web: ファイルを送信 — {{detail}}",
       "file-cancel": "🌐 Web: ファイル送信を取り消し — {{detail}}",
-      "file-resume": "🌐 Web: ファイル送信を再開 — {{detail}}"
+      "file-resume": "🌐 Web: ファイル送信を再開 — {{detail}}",
+      "web-pair-request": "🌐 Web: {{name}} から登録リクエスト — {{detail}}",
+      "web-new-ip": "🌐 Web: {{name}} が新しいアドレスから接続 — {{detail}}",
+      "web-blocked": "🌐 Web: {{detail}} で失敗が続いたため 15 分間ブロック",
+      "web-tailnet-forbidden": "🌐 Web: 別の Tailscale ユーザーのノード({{detail}})をブロック",
+      "web-tailnet-unknown": "🌐 Web: Tailscale ユーザーを確認できず {{detail}} をブロック"
+    },
+    "pair": {
+      "title": "🌐 Web 端末の登録リクエスト",
+      "from": "{{name}} · {{ip}}",
+      "tailnetUser": "Tailscale: {{user}}",
+      "code": "確認コード",
+      "codeHelp": "ブラウザに表示されたコードと一致するときだけ許可してください。",
+      "level": "レベル",
+      "approve": "許可",
+      "deny": "拒否",
+      "errors": {
+        "pair-gone": "すでに処理されたか期限切れのリクエストです。"
+      }
+    },
+    "levels": {
+      "view": "閲覧",
+      "control": "操作",
+      "full": "フル"
+    },
+    "levelHelp": {
+      "view": "状態・会話ログ・タスクを読むだけです。",
+      "control": "閲覧 + 作業の中断・再起動・終了・再開、タスクの完了・削除・並べ替え",
+      "full": "操作 + 指示・タスクの送信、許可リクエストへの応答、ファイル、シェルまですべて"
     }
   },
   "link": {

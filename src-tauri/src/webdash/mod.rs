@@ -14,14 +14,18 @@
 //
 // 보안: 설정에서 켜야 뜬다(기본 꺼짐). 고른 네트워크(tailnet/LAN)의 주소와
 // 루프백에만 귀를 열고, tailnet 주소는 Tailscale 인증서로(`tls.rs`, 못 받으면 HTTP), LAN 주소는
-// 앱이 만든 CA의 자체 서명 인증서로(`lan_tls.rs`) HTTPS를 쓴다. 루프백만 HTTP다. 모든 API는 앱이 발급한 토큰(`web-dash-token`, 0600)을
-// 요구한다. 접속 주소에 토큰을 실어 건네고, 페이지는 받은 토큰을 브라우저에
-// 저장한 뒤 주소에서 지운다. 토큰을 새로 만들면 기존 기기는 모두 끊긴다.
+// 앱이 만든 CA의 자체 서명 인증서로(`lan_tls.rs`) HTTPS를 쓴다. 루프백만 HTTP다.
+// 접속 주소에 실린 토큰(`web-dash-token`, 0600)은 기기 등록 **초대**일 뿐이고, API는 앱에서 허용한 기기의
+// HttpOnly 쿠키만 받는다(`access.rs`: 기기별 등급·기능별 허용·실패 차단). 요청마다 Host(DNS 리바인딩),
+// 쓰기 요청의 Origin·전용 헤더(CSRF), tailnet 주소면 Tailscale 사용자(`tailnet_id.rs`)를 확인하고,
+// 등록·거절·쓰기 요청은 접속 기록(`audit.rs`)에 남긴다. 초대를 새로 만들어도 등록된 기기는 그대로다.
 //
 // 명령 가운데 렌더러가 주인인 일(재시작·업무·토의)은 `web-dash-control`
 // 이벤트로 렌더러에 넘기고 답을 기다린다(`ctl` 자동 진행 다리와 같은 방식).
 // 앱 화면에는 명령마다 `web-dash-activity`로 짧은 알림을 띄운다.
 
+pub mod access;
+pub mod audit;
 mod board;
 mod files;
 pub(crate) mod lan_tls;
@@ -33,6 +37,7 @@ mod files_routes;
 mod memo_routes;
 pub(crate) mod snapshot;
 mod work_progress;
+mod tailnet_id;
 pub(crate) mod tls;
 pub(crate) use board::{list as board_list, run as board_run, BoardOp, BOARD_OPS};
 pub(crate) use routes::{agent_op, answer_ask_local, foreground_cli, remote_image, AgentCommandBody, AskAnswer, REMOTE_OP_TIMEOUT};
@@ -50,6 +55,8 @@ use crate::control::autorun::AutoRunBridge;
 use crate::control::ControlContext;
 use crate::httpapi::set_owner_only;
 
+pub use access::{Level as WebDashLevel, WebDashDevice, WebDashFeatures, WebDashPairRequest};
+pub use audit::AuditEntry as WebDashAuditEntry;
 pub use net::WebDashBind;
 
 pub const CONFIG_FILE: &str = "web-dash.json";
@@ -80,17 +87,31 @@ pub struct WebDashConfig {
     #[serde(default = "default_port")]
     pub port: u16,
     /// 대화 로그에 전사 속 이미지를 보이는가(기본 켜짐).
-    #[serde(default = "default_images")]
+    #[serde(default = "default_true")]
     pub images: bool,
+    /// 웹에서 쓸 수 있게 둘 기능(셸·파일·권한 답). 이 칸이 없던 설정은 모두 켜진 것으로 읽는다.
+    #[serde(default)]
+    pub features: WebDashFeatures,
+    /// tailnet 주소로는 이 앱 사용자와 같은 Tailscale 계정의 기기만 들인다(기본 켜짐).
+    #[serde(default = "default_true")]
+    pub tailnet_owner_only: bool,
 }
 
-fn default_images() -> bool {
+fn default_true() -> bool {
     true
 }
 
 impl Default for WebDashConfig {
+    /// 새로 설치한 앱의 설정.
     fn default() -> Self {
-        Self { enabled: false, bind: WebDashBind::default(), port: DEFAULT_PORT, images: true }
+        Self {
+            enabled: false,
+            bind: WebDashBind::default(),
+            port: DEFAULT_PORT,
+            images: true,
+            features: WebDashFeatures::fresh(),
+            tailnet_owner_only: true,
+        }
     }
 }
 
@@ -100,7 +121,7 @@ impl Default for WebDashConfig {
 pub struct WebDashStatus {
     pub config: WebDashConfig,
     pub running: bool,
-    /// 접속 주소(토큰 포함). 루프백 주소는 맨 뒤에 둔다.
+    /// 기기 등록 초대 주소(초대 토큰 포함). 루프백 주소는 맨 뒤에 둔다.
     pub urls: Vec<String>,
     /// 골라 둔 네트워크의 주소를 못 찾았거나 포트를 못 열었을 때의 이유 코드.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -113,6 +134,10 @@ pub struct WebDashStatus {
     /// LAN 주소를 자체 서명 HTTPS로 열었다면 그 CA 인증서의 SHA-256 지문.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lan_fingerprint: Option<String>,
+    /// 등록된 기기(최근 접속 순).
+    pub devices: Vec<WebDashDevice>,
+    /// 앱의 허용을 기다리는 등록 요청.
+    pub pending: Vec<WebDashPairRequest>,
 }
 
 /// 렌더러에 알리는 일. 테스트는 기록만 한다.
@@ -191,7 +216,18 @@ pub struct WebDashState {
     pub(crate) probes: snapshot::ProbeCache,
     /// 작업 폴더별 저장소 조회 캐시(캐릭터 `repo`, 저장소별 묶기).
     pub(crate) repos: snapshot::RepoCache,
+    /// 등록된 기기·등록 요청.
+    pub(crate) access: access::Access,
+    /// 잘못된 초대·기기 토큰을 거듭 내민 주소.
+    pub(crate) failures: access::Failures,
+    pub(crate) audit: audit::Audit,
+    pub(crate) tailnet: Arc<tailnet_id::TailnetIdentity>,
+    /// 같은 경고(차단·tailnet 거절)를 주소마다 너무 자주 알리지 않게 마지막으로 알린 때.
+    alerted: Mutex<HashMap<(IpAddr, &'static str), Instant>>,
 }
+
+/// 같은 주소의 같은 경고를 다시 알리기 전 간격.
+const ALERT_EVERY: Duration = Duration::from_secs(10 * 60);
 
 impl WebDashState {
     pub fn new(
@@ -211,6 +247,8 @@ impl WebDashState {
         let logs = log::LogCache::new(sources.clone(), true);
         logs.set_show_images(config.images);
         let app_logs = log::LogCache::new(sources, false);
+        let access = access::Access::load(&data_dir);
+        let audit = audit::Audit::new(&data_dir);
         Self {
             data_dir,
             config: Mutex::new(config),
@@ -232,6 +270,11 @@ impl WebDashState {
             remote: std::sync::OnceLock::new(),
             probes: snapshot::ProbeCache::default(),
             repos: snapshot::RepoCache::default(),
+            access,
+            failures: access::Failures::default(),
+            audit,
+            tailnet: Arc::new(tailnet_id::TailnetIdentity::default()),
+            alerted: Mutex::new(HashMap::new()),
         }
     }
 
@@ -274,7 +317,7 @@ impl WebDashState {
         self.rotate_token()
     }
 
-    /// 새 토큰을 발급한다. 기존 기기는 다음 요청부터 401이다.
+    /// 새 초대 토큰을 발급한다. 옛 초대 주소와 그것으로 들어온 등록 요청은 쓸 수 없게 되고, 등록된 기기는 그대로다.
     pub fn rotate_token(&self) -> Result<String, String> {
         std::fs::create_dir_all(&self.data_dir).map_err(|e| e.to_string())?;
         let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
@@ -282,16 +325,102 @@ impl WebDashState {
         std::fs::write(&path, &token).map_err(|e| e.to_string())?;
         set_owner_only(&path);
         *self.token.write().unwrap() = Some(token.clone());
-        self.clients.lock().unwrap().clear();
+        self.access.clear_pending();
+        self.audit.record("invite-rotate", None, None, None);
         self.publish_status();
         Ok(token)
     }
 
-    pub fn authorized(&self, presented: Option<&str>) -> bool {
-        match (presented, self.token()) {
-            (Some(p), Some(t)) => crate::httpapi::ct_eq(p.as_bytes(), t.as_bytes()),
-            _ => false,
+    /// 내민 초대 토큰이 지금 초대인가.
+    pub fn invite_matches(&self, presented: &str) -> bool {
+        match self.token() {
+            Some(t) => crate::httpapi::ct_eq(presented.as_bytes(), t.as_bytes()),
+            None => false,
         }
+    }
+
+    /// 요청의 Host가 이 서버가 귀를 연 이름인가(DNS 리바인딩 막기). 포트까지 맞아야 한다.
+    pub fn host_allowed(&self, host: &str) -> bool {
+        let installed = self.installed.lock().unwrap();
+        let Some(i) = installed.as_ref() else { return false };
+        // IPv4·이름만 연다(IPv6 주소에는 귀를 열지 않는다).
+        let (name, port) = match host.rsplit_once(':') {
+            Some((n, p)) => (n, p.parse::<u16>().ok()),
+            None => (host, None),
+        };
+        if port != Some(i.port) {
+            return false;
+        }
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        name == "localhost"
+            || i.addrs.iter().any(|ip| ip.to_string() == name)
+            || i.tls_domain.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(&name))
+    }
+
+    /// 보안 일을 기록하고, `alert`면 앱 화면에도 알린다. 같은 주소의 같은 경고는 `ALERT_EVERY`에 한 번만 알린다.
+    pub(crate) fn security_event(&self, kind: &'static str, device: Option<&str>, ip: Option<IpAddr>, detail: Option<&str>, alert: bool) {
+        if let Some(ip) = ip.filter(|_| matches!(kind, "blocked" | "tailnet-forbidden" | "tailnet-unknown")) {
+            let mut alerted = self.alerted.lock().unwrap();
+            alerted.retain(|_, at| at.elapsed() < ALERT_EVERY);
+            if alerted.insert((ip, kind), Instant::now()).is_some() {
+                return;
+            }
+        }
+        self.audit.record(kind, device, ip, detail);
+        if alert {
+            let ip_text = ip.map(|i| i.to_string());
+            self.activity(serde_json::json!({ "op": format!("web-{kind}"), "name": device, "detail": ip_text }));
+        }
+    }
+
+    /// 등록 요청을 허용한다.
+    pub fn approve_pair(&self, request_id: &str, level: access::Level) -> Result<WebDashDevice, String> {
+        let device = self.access.approve(request_id, level).map_err(str::to_string)?;
+        self.audit.record("pair-approve", Some(&device.name), device.last_ip.as_deref().and_then(|i| i.parse().ok()), Some(level.as_str()));
+        self.publish_status();
+        Ok(device)
+    }
+
+    pub fn deny_pair(&self, request_id: &str) -> Result<(), String> {
+        let req = self.access.deny(request_id).ok_or("pair-gone")?;
+        self.audit.record("pair-deny", Some(&req.name), req.ip.parse().ok(), None);
+        self.publish_status();
+        Ok(())
+    }
+
+    pub fn set_device_level(&self, device_id: &str, level: access::Level) -> Result<(), String> {
+        if !self.access.set_level(device_id, level) {
+            return Err("device-gone".into());
+        }
+        let name = self.access.devices().into_iter().find(|d| d.id == device_id).map(|d| d.name);
+        self.audit.record("level", name.as_deref(), None, Some(level.as_str()));
+        self.publish_status();
+        Ok(())
+    }
+
+    pub fn rename_device(&self, device_id: &str, name: &str) -> Result<(), String> {
+        if !self.access.rename(device_id, name) {
+            return Err("device-gone".into());
+        }
+        self.publish_status();
+        Ok(())
+    }
+
+    pub fn revoke_device(&self, device_id: &str) -> Result<(), String> {
+        let name = self.access.revoke(device_id).ok_or("device-gone")?;
+        self.audit.record("revoke", Some(&name), None, None);
+        self.clients.lock().unwrap().clear();
+        self.publish_status();
+        Ok(())
+    }
+
+    /// 모든 기기를 해제한다(비상). 초대도 새로 만들어 옛 초대 주소를 못 쓰게 한다.
+    pub fn revoke_all_devices(&self) -> Result<usize, String> {
+        let n = self.access.revoke_all();
+        self.audit.record("revoke-all", None, None, Some(&n.to_string()));
+        self.clients.lock().unwrap().clear();
+        self.rotate_token()?;
+        Ok(n)
     }
 
     pub fn note_client(&self, ip: IpAddr) {
@@ -345,6 +474,8 @@ impl WebDashState {
             clients: self.client_count(),
             https_error,
             lan_fingerprint,
+            devices: self.access.devices(),
+            pending: self.access.pending(),
         }
     }
 
@@ -637,25 +768,48 @@ mod tests {
     }
 
     #[test]
-    fn token_rotation_invalidates_previous_token_and_persists() {
+    fn invite_rotation_invalidates_previous_invite_and_pending_but_keeps_devices() {
         let dir = std::env::temp_dir().join(format!("webdash-{}", uuid::Uuid::new_v4()));
         let s = state(&dir);
-        assert!(!s.authorized(Some("x")));
+        assert!(!s.invite_matches("x"));
         let first = s.rotate_token().unwrap();
-        assert!(s.authorized(Some(&first)));
+        assert!(s.invite_matches(&first));
+        let ip: IpAddr = "192.168.1.5".parse().unwrap();
+        let (req, _) = s.access.request_pair("kept", ip, None).unwrap();
+        s.approve_pair(&req.id, access::Level::View).unwrap();
+        s.access.request_pair("waiting", ip, None).unwrap();
         let second = s.rotate_token().unwrap();
-        assert!(!s.authorized(Some(&first)));
-        assert!(s.authorized(Some(&second)));
-        assert!(!s.authorized(None));
-        // 다시 띄워도 같은 토큰을 읽는다.
-        assert!(state(&dir).authorized(Some(&second)));
+        assert!(!s.invite_matches(&first));
+        assert!(s.invite_matches(&second));
+        assert!(s.status().pending.is_empty());
+        assert_eq!(s.status().devices.len(), 1);
+        // 다시 띄워도 같은 초대와 기기를 읽는다.
+        let again = state(&dir);
+        assert!(again.invite_matches(&second));
+        assert_eq!(again.status().devices[0].name, "kept");
+        // 모두 해제하면 기기도 초대도 바뀐다.
+        assert_eq!(again.revoke_all_devices().unwrap(), 1);
+        assert!(again.status().devices.is_empty());
+        assert!(!again.invite_matches(&second));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn config_defaults_when_missing_or_partial() {
         let c: WebDashConfig = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
-        assert_eq!(c, WebDashConfig { enabled: true, bind: WebDashBind::Tailnet, port: DEFAULT_PORT, images: true });
+        // 업데이트 전 설정 파일: 기능은 하던 대로 모두 켜 둔다. 새 설치는 셸·파일이 꺼져 있다.
+        assert_eq!(
+            c,
+            WebDashConfig {
+                enabled: true,
+                bind: WebDashBind::Tailnet,
+                port: DEFAULT_PORT,
+                images: true,
+                features: WebDashFeatures { shell: true, files: true, asks: true },
+                tailnet_owner_only: true,
+            }
+        );
+        assert_eq!(WebDashConfig::default().features, WebDashFeatures::fresh());
         let c: WebDashConfig = serde_json::from_str(r#"{"bind":"both","port":9000}"#).unwrap();
         assert_eq!(c.bind, WebDashBind::Both);
         assert!(!c.enabled);

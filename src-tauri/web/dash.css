@@ -150,6 +150,14 @@ h2 { font-size: 14px; color: var(--muted); margin: 18px 0 8px; font-weight: 600;
 .utt .t { white-space: pre-wrap; word-break: break-word; }
 .login { max-width: 420px; margin: 18vh auto; text-align: center; }
 .login p { color: var(--muted); }
+.login .pair-code { font: 700 44px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .25em; margin: 18px 0 6px; }
+.login .pair-name { font-size: 13px; }
+/* 등급 칩이 붙어도 컴퓨터 이름이 먼저 보이게 판 표기부터 줄인다. */
+.bar .level { font-size: 11px; flex-shrink: 0; color: var(--warn); }
+.bar .level::before { display: none; }
+.bar .level[hidden] { display: none; }
+.bar:has(.level:not([hidden])) h1 { min-width: 5.5em; }
+.bar:has(.level:not([hidden])) .sub { min-width: 0; flex-shrink: 3; }
 .mini { position: fixed; top: var(--hdr, 90px); left: 0; right: 0; z-index: 4; display: flex; align-items: center; gap: 8px; max-width: 900px; margin: 0 auto; padding: 6px 16px; background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; white-space: nowrap; }
 .mini[hidden] { display: none; }
 .mini-name { font-weight: 650; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }

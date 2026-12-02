@@ -134,7 +134,35 @@
       "shell-run": "🌐 Web : exécuté dans le shell de {{name}} — {{detail}}",
       "file-send": "🌐 Web : fichiers envoyés — {{detail}}",
       "file-cancel": "🌐 Web : envoi de fichiers annulé — {{detail}}",
-      "file-resume": "🌐 Web : envoi de fichiers repris — {{detail}}"
+      "file-resume": "🌐 Web : envoi de fichiers repris — {{detail}}",
+      "web-pair-request": "🌐 Web : demande d'enregistrement de {{name}} — {{detail}}",
+      "web-new-ip": "🌐 Web : {{name}} s'est connecté depuis une nouvelle adresse — {{detail}}",
+      "web-blocked": "🌐 Web : {{detail}} bloqué 15 minutes après des échecs répétés",
+      "web-tailnet-forbidden": "🌐 Web : nœud d'un autre utilisateur Tailscale bloqué ({{detail}})",
+      "web-tailnet-unknown": "🌐 Web : {{detail}} bloqué, utilisateur Tailscale non vérifié"
+    },
+    "pair": {
+      "title": "🌐 Enregistrement d'un appareil web",
+      "from": "{{name}} · {{ip}}",
+      "tailnetUser": "Tailscale : {{user}}",
+      "code": "Code de confirmation",
+      "codeHelp": "N'approuvez que s'il correspond au code affiché dans le navigateur.",
+      "level": "Niveau",
+      "approve": "Approuver",
+      "deny": "Refuser",
+      "errors": {
+        "pair-gone": "Cette demande a déjà été traitée ou a expiré."
+      }
+    },
+    "levels": {
+      "view": "Consultation",
+      "control": "Contrôle",
+      "full": "Complet"
+    },
+    "levelHelp": {
+      "view": "Lecture seule (état, conversations, tâches).",
+      "control": "Consultation + interrompre, redémarrer, arrêter, reprendre ; terminer, supprimer, réordonner les tâches",
+      "full": "Contrôle + envoyer instructions et tâches, répondre aux autorisations, fichiers et shell"
     }
   },
   "link": {

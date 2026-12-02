@@ -1094,9 +1094,10 @@
 
     // ---- web dash ----
 
-    /// 실제 루프백 리스너로 띄워 인증·페이지·상태·명령 거절을 확인한다.
+    /// 실제 루프백 리스너로 띄워 기기 등록·등급·기능·CSRF·Host 검사, 페이지·상태·명령 거절을 확인한다.
     #[tokio::test]
-    async fn web_dash_serves_page_requires_token_and_reports_characters() {
+    async fn web_dash_pairs_devices_and_enforces_levels() {
+        use crate::webdash::{WebDashFeatures, WebDashLevel};
         let (state, ctl, dir, profile_dir) = build("web-dash");
         let agent: AgentProfile = serde_json::from_value(serde_json::json!({
             "id": "p1", "name": "Ada", "role": "backend", "seed": "seed", "createdAt": 1, "deskIndex": 0
@@ -1110,71 +1111,119 @@
             probe.local_addr().unwrap().port()
         };
         let dash = state.web_dash.clone();
-        let status = dash
-            .configure(
-                crate::webdash::WebDashConfig { enabled: true, bind: crate::webdash::WebDashBind::Tailnet, port, images: true },
-                state.control_ctx.clone(),
-                dash.clone(),
-            )
-            .await
-            .unwrap();
+        let config = crate::webdash::WebDashConfig {
+            enabled: true,
+            bind: crate::webdash::WebDashBind::Tailnet,
+            port,
+            images: true,
+            features: WebDashFeatures { shell: false, files: true, asks: true },
+            tailnet_owner_only: true,
+        };
+        let status = dash.configure(config.clone(), state.control_ctx.clone(), dash.clone()).await.unwrap();
         assert!(status.running);
         let local = status.urls.iter().find(|u| u.contains("127.0.0.1")).expect("loopback url").clone();
-        let token = local.split("#t=").nth(1).unwrap().to_string();
+        let invite = local.split("#t=").nth(1).unwrap().to_string();
         let base = format!("http://127.0.0.1:{port}");
         let client = reqwest::Client::new();
+        let set_cookie = |res: &reqwest::Response, name: &str| -> Option<String> {
+            res.headers()
+                .get_all("set-cookie")
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .find(|v| v.starts_with(&format!("{name}=")))
+                .map(|v| v.split(';').next().unwrap().to_string())
+        };
 
         let page = client.get(format!("{base}/")).send().await.unwrap();
         assert_eq!(page.status(), reqwest::StatusCode::OK);
+        let csp = page.headers()["content-security-policy"].to_str().unwrap().to_string();
+        assert!(csp.contains("script-src 'self';"), "인라인 스크립트를 막는다: {csp}");
         assert!(page.text().await.unwrap().contains("<html"));
 
+        // 등록 전: 쿠키가 없으면 거절, 옛 방식(초대 토큰을 Bearer로)도 거절.
         let denied = client.get(format!("{base}/api/state")).send().await.unwrap();
         assert_eq!(denied.status(), reqwest::StatusCode::UNAUTHORIZED);
-        let wrong = client.get(format!("{base}/api/state")).bearer_auth("nope").send().await.unwrap();
-        assert_eq!(wrong.status(), reqwest::StatusCode::UNAUTHORIZED);
+        assert_eq!(denied.json::<serde_json::Value>().await.unwrap()["error"], "unpaired");
+        let bearer = client.get(format!("{base}/api/state")).bearer_auth(&invite).send().await.unwrap();
+        assert_eq!(bearer.status(), reqwest::StatusCode::UNAUTHORIZED);
+        // DNS 리바인딩: 모르는 Host는 거절.
+        let rebind = client.get(format!("{base}/api/state")).header("host", format!("evil.example:{port}")).send().await.unwrap();
+        assert_eq!(rebind.status(), reqwest::StatusCode::MISDIRECTED_REQUEST);
 
-        let body: serde_json::Value = client
-            .get(format!("{base}/api/state"))
-            .bearer_auth(&token)
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
+        // 등록 요청: 전용 헤더 없으면 거절, 틀린 초대 거절, 맞는 초대면 앱에 확인 코드와 함께 뜬다.
+        let pair = |invite: &str, csrf: bool| {
+            let mut req = client.post(format!("{base}/auth/pair")).json(&serde_json::json!({ "invite": invite, "name": "Test · Browser" }));
+            if csrf {
+                req = req.header("x-agent-office", "1");
+            }
+            req.send()
+        };
+        assert_eq!(pair(&invite, false).await.unwrap().status(), reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(pair("nope", true).await.unwrap().status(), reqwest::StatusCode::UNAUTHORIZED);
+        let asked = pair(&invite, true).await.unwrap();
+        assert_eq!(asked.status(), reqwest::StatusCode::OK);
+        let pair_cookie = set_cookie(&asked, &format!("ao_pair_{port}")).expect("pair cookie");
+        let asked: serde_json::Value = asked.json().await.unwrap();
+        assert_eq!(asked["data"]["state"], "waiting");
+        let pending = dash.status().pending;
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].code, asked["data"]["code"].as_str().unwrap());
+        assert_eq!(pending[0].name, "Test · Browser");
+        let poll = || client.get(format!("{base}/auth/pair")).header("cookie", &pair_cookie).send();
+        assert_eq!(poll().await.unwrap().json::<serde_json::Value>().await.unwrap()["data"]["state"], "waiting");
+
+        // 앱에서 조작 등급으로 허용하면 브라우저가 물을 때 HttpOnly 기기 쿠키를 받는다(한 번만).
+        dash.approve_pair(&pending[0].id, WebDashLevel::Control).unwrap();
+        let approved = poll().await.unwrap();
+        let dev = set_cookie(&approved, &format!("ao_dev_{port}")).expect("device cookie");
+        let raw = approved.headers().get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect::<Vec<_>>().join("\n");
+        assert!(raw.contains("HttpOnly") && raw.contains("SameSite=Strict"), "{raw}");
+        assert_eq!(approved.json::<serde_json::Value>().await.unwrap()["data"]["state"], "approved");
+        assert_eq!(poll().await.unwrap().json::<serde_json::Value>().await.unwrap()["data"]["state"], "gone");
+
+        let body: serde_json::Value =
+            client.get(format!("{base}/api/state")).header("cookie", &dev).send().await.unwrap().json().await.unwrap();
         assert_eq!(body["ok"], true);
         assert_eq!(body["data"]["characters"][0]["name"], "Ada");
         assert!(body["data"]["characters"][0]["session"].is_null());
+        assert_eq!(body["data"]["access"]["level"], "control");
+        assert_eq!(body["data"]["access"]["features"]["shell"], false);
         assert_eq!(dash.status().clients, 1);
 
-        // 꺼진 터미널에는 간접 명령이 거절된다.
-        let cmd: serde_json::Value = client
-            .post(format!("{base}/api/agents/p1/interrupt"))
-            .bearer_auth(&token)
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
-        assert_eq!(cmd, serde_json::json!({ "ok": false, "error": "not-running" }));
-        let unknown: serde_json::Value = client
-            .post(format!("{base}/api/agents/nobody/restart"))
-            .bearer_auth(&token)
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
-        assert_eq!(unknown["error"], "unknown-agent");
+        // 쓰기 요청: 전용 헤더가 없거나 다른 사이트 Origin이면 거절(CSRF).
+        let send = |path: &str, origin: Option<&str>, csrf: bool| {
+            let mut req = client.post(format!("{base}{path}")).header("cookie", &dev).json(&serde_json::json!({}));
+            if csrf {
+                req = req.header("x-agent-office", "1");
+            }
+            if let Some(o) = origin {
+                req = req.header("origin", o);
+            }
+            async move {
+                let res = req.send().await.unwrap();
+                (res.status(), res.json::<serde_json::Value>().await.unwrap())
+            }
+        };
+        assert_eq!(send("/api/agents/p1/interrupt", None, false).await.1["error"], "bad-origin");
+        assert_eq!(send("/api/agents/p1/interrupt", Some("https://evil.example"), true).await.1["error"], "bad-origin");
+        // 조작 등급: 멈추기는 되고(꺼진 터미널이라 거절), 지시·셸은 등급·기능에서 막힌다.
+        let own_origin = format!("http://127.0.0.1:{port}");
+        assert_eq!(send("/api/agents/p1/interrupt", Some(&own_origin), true).await.1, serde_json::json!({ "ok": false, "error": "not-running" }));
+        assert_eq!(send("/api/agents/nobody/restart", None, true).await.1["error"], "unknown-agent");
+        let (code, refused) = send("/api/office-agent", None, true).await;
+        assert_eq!((code, refused["error"].as_str()), (reqwest::StatusCode::FORBIDDEN, Some("web-dash-level")));
+
+        // 전체 등급으로 올려도 꺼 둔 기능(셸)은 막힌다.
+        let device_id = dash.status().devices[0].id.clone();
+        dash.set_device_level(&device_id, WebDashLevel::Full).unwrap();
+        assert_eq!(send("/api/shell/p1/run", None, true).await.1["error"], "web-dash-feature-off");
 
         // 일반 에이전트: 상태에 컴퓨터 이름·작업 폴더 목록이 실리고, 빈 지시·목록 밖 폴더·꺼진 세션 명령은 거절된다.
         assert!(body["data"]["host"].is_string());
         assert!(body["data"]["officeAgent"]["session"].is_null());
         assert_eq!(body["data"]["folders"][0], crate::session::manager::home_dir());
         let post = |path: &str, json: serde_json::Value| {
-            let req = client.post(format!("{base}{path}")).bearer_auth(&token).json(&json);
+            let req = client.post(format!("{base}{path}")).header("cookie", &dev).header("x-agent-office", "1").json(&json);
             async move { req.send().await.unwrap().json::<serde_json::Value>().await.unwrap() }
         };
         assert_eq!(post("/api/office-agent", serde_json::json!({ "text": "  " })).await["error"], "empty");
@@ -1187,7 +1236,7 @@
         assert_eq!(post("/api/office-agent/terminate", serde_json::json!({})).await["error"], "not-running");
         let log: serde_json::Value = client
             .get(format!("{base}/api/log/office-agent"))
-            .bearer_auth(&token)
+            .header("cookie", &dev)
             .send()
             .await
             .unwrap()
@@ -1196,18 +1245,18 @@
             .unwrap();
         assert_eq!(log["ok"], true);
 
-        // 토큰을 새로 만들면 이전 토큰은 끊긴다.
-        dash.rotate_token().unwrap();
-        let old = client.get(format!("{base}/api/state")).bearer_auth(&token).send().await.unwrap();
+        // 기기를 해제하면 그 쿠키는 끊긴다. 접속 기록에 등록·허용·실행·해제가 남는다.
+        dash.revoke_device(&device_id).unwrap();
+        let old = client.get(format!("{base}/api/state")).header("cookie", &dev).send().await.unwrap();
         assert_eq!(old.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let kinds: Vec<String> = dash.audit.recent(100).into_iter().map(|e| e.kind).collect();
+        for want in ["pair-request", "pair-approve", "level", "op", "refused", "revoke", "pair-bad-invite"] {
+            assert!(kinds.iter().any(|k| k == want), "{want} in {kinds:?}");
+        }
 
         // 끄면 내려간다.
         let off = dash
-            .configure(
-                crate::webdash::WebDashConfig { enabled: false, bind: crate::webdash::WebDashBind::Tailnet, port, images: true },
-                state.control_ctx.clone(),
-                dash.clone(),
-            )
+            .configure(crate::webdash::WebDashConfig { enabled: false, ..config }, state.control_ctx.clone(), dash.clone())
             .await
             .unwrap();
         assert!(!off.running);

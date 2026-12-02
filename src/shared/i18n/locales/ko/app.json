@@ -134,7 +134,35 @@
       "shell-run": "🌐 웹: {{name}} 셸에서 실행 — {{detail}}",
       "file-send": "🌐 웹: 파일 보냄 — {{detail}}",
       "file-cancel": "🌐 웹: 파일 보내기 취소 — {{detail}}",
-      "file-resume": "🌐 웹: 파일 이어 보내기 — {{detail}}"
+      "file-resume": "🌐 웹: 파일 이어 보내기 — {{detail}}",
+      "web-pair-request": "🌐 웹: {{name}} 기기 등록 요청 — {{detail}}",
+      "web-new-ip": "🌐 웹: {{name}} 기기가 새 주소에서 접속 — {{detail}}",
+      "web-blocked": "🌐 웹: {{detail}}에서 실패가 반복돼 15분 동안 막음",
+      "web-tailnet-forbidden": "🌐 웹: 다른 Tailscale 사용자의 노드({{detail}}) 접속을 막음",
+      "web-tailnet-unknown": "🌐 웹: Tailscale 사용자를 확인하지 못해 {{detail}} 접속을 막음"
+    },
+    "pair": {
+      "title": "🌐 웹 기기 등록 요청",
+      "from": "{{name}} · {{ip}}",
+      "tailnetUser": "Tailscale: {{user}}",
+      "code": "확인 코드",
+      "codeHelp": "브라우저에 보이는 코드와 같을 때만 허용하세요.",
+      "level": "등급",
+      "approve": "허용",
+      "deny": "거절",
+      "errors": {
+        "pair-gone": "이미 처리됐거나 만료된 요청입니다."
+      }
+    },
+    "levels": {
+      "view": "보기",
+      "control": "제어",
+      "full": "전체"
+    },
+    "levelHelp": {
+      "view": "상태·대화 로그·업무를 읽기만 합니다.",
+      "control": "보기 + 작업 중단·재시작·종료·이어하기, 업무 완료·삭제·순서 바꾸기",
+      "full": "제어 + 지시·업무 보내기, 권한 요청 응답, 파일, 셸까지 모두"
     }
   },
   "link": {

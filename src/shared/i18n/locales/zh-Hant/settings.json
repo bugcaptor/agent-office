@@ -190,7 +190,7 @@
   },
   "webDash": {
     "title": "網頁狀態板(tailnet・區域網路瀏覽器)",
-    "help": "應用程式執行期間開啟一個小型網頁伺服器,可在手機或其他電腦的瀏覽器中查看角色狀態與代理對話紀錄。對話唯讀,只能送出間接指令:重新啟動終端機、中斷工作、啟動 Claude/Codex、送出任務、討論等。連線位址中帶有存取權杖。",
+    "help": "應用程式執行期間會啟動一個小型網頁伺服器,可在手機或其他電腦的瀏覽器上查看角色狀態和代理對話記錄。連線位址相當於邀請函:開啟它的裝置必須在這裡選好等級並允許後才能使用。獲允許的裝置依等級可以只查看、進行中斷·重新啟動等控制,或者還能傳送指示·任務、回應權限請求。",
     "bind": "網路",
     "binds": {
       "tailnet": "僅 Tailscale(tailnet)",
@@ -200,11 +200,11 @@
     "port": "連接埠",
     "running": "執行中 · 正在檢視的瀏覽器 {{count}} 個",
     "stopped": "已關閉",
-    "urlsIntro": "連線位址(複製時包含權杖):",
+    "urlsIntro": "邀請位址(複製時會帶上邀請權杖)。在裝置上開啟此位址會送來註冊請求,可在這裡或畫面左下角的卡片中允許:",
     "copy": "複製位址",
     "copied": "已複製",
-    "rotate": "重新產生權杖",
-    "rotateHelp": "若位址外洩,請重新產生權杖。已連線的裝置都會中斷,需要用新位址重新開啟。",
+    "rotate": "重新產生邀請位址",
+    "rotateHelp": "如果邀請位址外洩,請重新產生。舊的邀請位址將無法再請求註冊,已允許的裝置可繼續使用。",
     "images": "在對話記錄中顯示圖片",
     "imagesHelp": "在網頁對話記錄中以縮圖顯示代理對話裡的圖片(貼上的圖片、代理讀取的圖片檔)。",
     "errors": {
@@ -213,9 +213,58 @@
       "web-dash-port-invalid": "連接埠必須介於 1024 到 65535 之間。",
       "web-dash-tailscale-missing": "找不到 tailscale 指令,因此 tailnet 位址以 HTTP 開放。若要使用 HTTPS,請安裝 Tailscale CLI。",
       "web-dash-https-not-enabled": "此 tailnet 未開啟 HTTPS 憑證,因此以 HTTP 開放。在 Tailscale 管理主控台(DNS)開啟 MagicDNS 與 HTTPS Certificates 後,10 分鐘內會切換為 HTTPS。",
-      "web-dash-https-failed": "無法取得 Tailscale 憑證,因此 tailnet 位址以 HTTP 開放。10 分鐘後重試。"
+      "web-dash-https-failed": "無法取得 Tailscale 憑證,因此 tailnet 位址以 HTTP 開放。10 分鐘後重試。",
+      "pair-gone": "註冊請求已被處理,或已超過 5 分鐘而失效。",
+      "device-gone": "該裝置已被解除。"
     },
-    "lanTls": "區域網路位址使用本機產生的憑證以 HTTPS 開放。首次開啟瀏覽器會警告,請確認憑證資訊中 CA 的 SHA-256 指紋與下方相同後再繼續。若不想看到警告,請在該裝置開啟區域網路位址後加 /ca.crt 並安裝 CA 憑證(iOS 安裝後需在 設定 › 一般 › 關於本機 › 憑證信任設定 中開啟)。"
+    "lanTls": "區域網路位址使用本機產生的憑證以 HTTPS 開放。首次開啟瀏覽器會警告,請確認憑證資訊中 CA 的 SHA-256 指紋與下方相同後再繼續。若不想看到警告,請在該裝置開啟區域網路位址後加 /ca.crt 並安裝 CA 憑證(iOS 安裝後需在 設定 › 一般 › 關於本機 › 憑證信任設定 中開啟)。",
+    "cancel": "取消",
+    "featuresIntro": "網頁可用的功能(關閉後無論等級為何,所有裝置都無法使用):",
+    "features": {
+      "shell": "執行 Shell 角色",
+      "shellHelp": "在網頁上請 Shell 角色給出指令並執行。Shell 指令會真正在這台電腦上執行。",
+      "files": "瀏覽·上傳·傳送檔案",
+      "filesHelp": "在網頁上瀏覽這台電腦的檔案,上傳檔案或傳送到其他機器。",
+      "asks": "回應權限請求·問題",
+      "asksHelp": "在網頁上回應代理的權限請求(允許·拒絕工具執行)和提問。"
+    },
+    "tailnetOwnerOnly": "tailnet 只接受我的 Tailscale 帳號的裝置",
+    "tailnetOwnerOnlyHelp": "透過 tailnet 位址的連線,只接受來自與本應用程式相同 Tailscale 使用者的節點。共用節點或他人的裝置即使有邀請位址也會被封鎖,無法確認使用者的連線也會被封鎖。",
+    "devices": {
+      "title": "已允許的網頁裝置",
+      "none": "還沒有已允許的裝置。在裝置上開啟邀請位址即會送來註冊請求。",
+      "lastSeen": "最後連線 {{when}}",
+      "tailnetUser": "Tailscale {{user}}",
+      "rename": "重新命名",
+      "revoke": "解除",
+      "revokeConfirm": "確認解除",
+      "levelHelp": "等級 — 查看:唯讀 · 控制:中斷·重新啟動·終止·繼續作業,任務完成·刪除·排序 · 完整:還包括傳送指示·任務、回應權限請求、檔案、Shell。選擇後立即生效。"
+    },
+    "revokeAll": "解除所有裝置",
+    "revokeAllConfirm": "確定全部解除?請再按一次",
+    "revokeAllHelp": "在裝置遺失或懷疑有陌生連線時使用。會中斷所有已允許的裝置並重新產生邀請位址,之後需用新的邀請位址重新註冊。",
+    "audit": {
+      "title": "最近連線記錄",
+      "refresh": "重新整理",
+      "empty": "沒有記錄。",
+      "kinds": {
+        "invite-rotate": "重新產生邀請位址",
+        "pair-request": "註冊請求",
+        "pair-approve": "允許註冊",
+        "pair-deny": "拒絕註冊",
+        "pair-bad-invite": "無效的邀請位址",
+        "auth-fail": "驗證失敗",
+        "blocked": "多次失敗已封鎖",
+        "tailnet-forbidden": "封鎖其他 Tailscale 使用者",
+        "tailnet-unknown": "無法確認 Tailscale 使用者",
+        "new-ip": "從新位址連線",
+        "level": "變更等級",
+        "revoke": "解除裝置",
+        "revoke-all": "解除所有裝置",
+        "refused": "拒絕(等級不足或功能已關閉)",
+        "op": "網頁指令"
+      }
+    }
   },
   "shellAssist": {
     "intro": "用語言吩咐 Shell 角色(在 個人資料 › 終端機 中開啟),這裡設定的 LLM 就會產生一條命令。依由上而下的順序嘗試,關閉或無回應時跳到下一個。命令結束後,同一個 LLM 會用一兩句話說明結果。",

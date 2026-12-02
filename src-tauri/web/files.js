@@ -214,7 +214,7 @@ async function upload(file, onProgress) {
     for (let attempt = 0; attempt < 3 && !done; attempt++) {
       try {
         const res = await fetch(`/api/files/uploads/${encodeURIComponent(id)}?offset=${offset}`, {
-          method: "PUT", headers: { Authorization: "Bearer " + D.token() }, body: file.slice(offset, end), cache: "no-store",
+          method: "PUT", headers: { "X-Agent-Office": "1" }, body: file.slice(offset, end), cache: "no-store",
         });
         const j = await res.json();
         if (j.ok) { offset = j.data.received; done = true; }
@@ -279,7 +279,7 @@ function row(t) {
   const p = pct(t);
   const stateText = t.state === "sending" ? T.state.sending(p) : T.state[t.state];
   const downloads = t.state === "done" ? t.files.slice(0, 20).map((f, i) =>
-    el("a", { class: "b", href: `/api/files/t/${encodeURIComponent(t.id)}/file/${i}?t=${D.token()}`, download: f.path.split("/").pop(), text: `⬇ ${f.path}` })) : [];
+    el("a", { class: "b", href: `/api/files/t/${encodeURIComponent(t.id)}/file/${i}`, download: f.path.split("/").pop(), text: `⬇ ${f.path}` })) : [];
   return el("li", { class: `files-row files-${t.state}` },
     el("div", { class: "files-line" }, el("b", { text: `${icon} ${t.items.join(", ")}` })),
     el("small", { class: "muted", text: `${who} · ${T.files(t.files.length)} · ${bytes(t.totalBytes)} · ${fmtTime(t.createdAt)}` }),

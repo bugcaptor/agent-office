@@ -14,6 +14,8 @@ const files = {
   "/": ["src-tauri/web/dash.html", "text/html; charset=utf-8"],
   "/dash.css": ["src-tauri/web/dash.css", "text/css; charset=utf-8"],
   "/dash.js": ["src-tauri/web/dash.js", "text/javascript; charset=utf-8"],
+  "/theme.js": ["src-tauri/web/theme.js", "text/javascript; charset=utf-8"],
+  "/boot.js": ["src-tauri/web/boot.js", "text/javascript; charset=utf-8"],
   "/tasks.js": ["src-tauri/web/tasks.js", "text/javascript; charset=utf-8"],
   "/shell.js": ["src-tauri/web/shell.js", "text/javascript; charset=utf-8"],
 };

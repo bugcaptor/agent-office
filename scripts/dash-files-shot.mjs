@@ -13,6 +13,8 @@ const files = {
   "/": ["src-tauri/web/dash.html", "text/html; charset=utf-8"],
   "/dash.css": ["src-tauri/web/dash.css", "text/css; charset=utf-8"],
   "/dash.js": ["src-tauri/web/dash.js", "text/javascript; charset=utf-8"],
+  "/theme.js": ["src-tauri/web/theme.js", "text/javascript; charset=utf-8"],
+  "/boot.js": ["src-tauri/web/boot.js", "text/javascript; charset=utf-8"],
   "/tasks.js": ["src-tauri/web/tasks.js", "text/javascript; charset=utf-8"],
   "/shell.js": ["src-tauri/web/shell.js", "text/javascript; charset=utf-8"],
   "/files.js": ["src-tauri/web/files.js", "text/javascript; charset=utf-8"],
@@ -88,7 +90,7 @@ await p.getByRole("button", { name: "파일", exact: true }).click();
 await p.locator("#fhist .files-row").first().waitFor();
 assert.equal(await p.locator("#fhist .files-row").count(), 3);
 assert.match(await p.locator("#fhist").textContent(), /그 머신과 연결이 끊겼습니다/);
-assert.equal(await p.locator('#fhist a[href*="/api/files/t/f-2/file/0?t=abc"]').count(), 1, "받은 파일 내려받기 링크");
+assert.equal(await p.locator('#fhist a[href$="/api/files/t/f-2/file/0"]').count(), 1, "받은 파일 내려받기 링크");
 await p.screenshot({ path: `${outDir}/files-history.png`, fullPage: true });
 
 // 이 기기에서 올려 다른 머신 캐릭터에게.

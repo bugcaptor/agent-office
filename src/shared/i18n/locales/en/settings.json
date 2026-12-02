@@ -190,7 +190,7 @@
   },
   "webDash": {
     "title": "Web dashboard (tailnet / LAN browser)",
-    "help": "While the app runs, serve a small web page so a phone or another computer can see character status and agent conversation logs. Conversations are read-only; you can only send indirect commands such as restarting a terminal, interrupting, running Claude/Codex, sending tasks and discussions. The address carries an access token.",
+    "help": "While the app runs, serve a small web page so a phone or another computer can see character status and agent conversation logs. The address is an invitation: a device that opens it must be approved here with a level before it can use the page. Depending on its level, an approved device can only view, control (interrupt, restart…), or also send instructions and tasks and answer permission requests.",
     "bind": "Network",
     "binds": {
       "tailnet": "Tailscale (tailnet) only",
@@ -200,11 +200,11 @@
     "port": "Port",
     "running": "Running · {{count}} browser(s) watching",
     "stopped": "Off",
-    "urlsIntro": "Addresses (copying includes the token):",
+    "urlsIntro": "Invitation addresses (copying includes the invite token). Opening one on a device sends a registration request, which you approve here or on the card at the bottom left:",
     "copy": "Copy address",
     "copied": "Copied",
-    "rotate": "New token",
-    "rotateHelp": "If an address leaked, make a new token. Connected devices are dropped and must open the new address.",
+    "rotate": "New invitation address",
+    "rotateHelp": "If an invitation address leaked, make a new one. The old address can no longer request registration; devices you already approved keep working.",
     "images": "Show images in the conversation",
     "imagesHelp": "Show images from agent conversations (pasted pictures, image files the agent read) as thumbnails in the web conversation log.",
     "errors": {
@@ -213,9 +213,58 @@
       "web-dash-port-invalid": "Port must be between 1024 and 65535.",
       "web-dash-tailscale-missing": "The tailscale command was not found, so the tailnet address is served over HTTP. Install the Tailscale CLI to use HTTPS.",
       "web-dash-https-not-enabled": "HTTPS certificates are off for this tailnet, so it is served over HTTP. Turn on MagicDNS and HTTPS Certificates in the Tailscale admin console (DNS); it switches to HTTPS within 10 minutes.",
-      "web-dash-https-failed": "Could not get a Tailscale certificate, so the tailnet address is served over HTTP. It retries in 10 minutes."
+      "web-dash-https-failed": "Could not get a Tailscale certificate, so the tailnet address is served over HTTP. It retries in 10 minutes.",
+      "pair-gone": "The registration request was already handled or expired after 5 minutes.",
+      "device-gone": "That device was already revoked."
     },
-    "lanTls": "LAN addresses use HTTPS with a certificate made by this computer. Browsers warn the first time: check that the CA's SHA-256 fingerprint in the certificate details matches the one below, then continue. To skip the warning, open /ca.crt after the LAN address on that device and install the CA certificate (on iOS, then turn it on in Settings › General › About › Certificate Trust Settings)."
+    "lanTls": "LAN addresses use HTTPS with a certificate made by this computer. Browsers warn the first time: check that the CA's SHA-256 fingerprint in the certificate details matches the one below, then continue. To skip the warning, open /ca.crt after the LAN address on that device and install the CA certificate (on iOS, then turn it on in Settings › General › About › Certificate Trust Settings).",
+    "cancel": "Cancel",
+    "featuresIntro": "Features available on the web (turning one off blocks it for every device, whatever its level):",
+    "features": {
+      "shell": "Run the shell character",
+      "shellHelp": "Ask the shell character for commands from the web and run them. Shell commands really run on this computer.",
+      "files": "Browse, upload and send files",
+      "filesHelp": "Browse files on this computer from the web, upload files, or send them to another machine.",
+      "asks": "Answer permission requests and questions",
+      "asksHelp": "Answer agents' permission requests (allow or deny a tool) and questions from the web."
+    },
+    "tailnetOwnerOnly": "On the tailnet, only accept my Tailscale account's devices",
+    "tailnetOwnerOnlyHelp": "Connections to the tailnet address are accepted only from nodes of the same Tailscale user as this app. Shared nodes and other people's devices are blocked even with the invitation address, and so are connections whose user cannot be verified.",
+    "devices": {
+      "title": "Approved web devices",
+      "none": "No approved devices yet. Open the invitation address on a device to send a registration request.",
+      "lastSeen": "Last seen {{when}}",
+      "tailnetUser": "Tailscale {{user}}",
+      "rename": "Rename",
+      "revoke": "Revoke",
+      "revokeConfirm": "Confirm revoke",
+      "levelHelp": "Levels — View: read only · Control: interrupt, restart, terminate, resume; mark tasks done, delete, reorder · Full: also send instructions and tasks, answer permission requests, files and shell. Changes apply as soon as you pick."
+    },
+    "revokeAll": "Revoke all devices",
+    "revokeAllConfirm": "Really revoke all? Click again",
+    "revokeAllHelp": "Use this if a device was lost or you suspect unknown access. It disconnects every approved device and also renews the invitation address, so devices must register again with the new address.",
+    "audit": {
+      "title": "Recent access log",
+      "refresh": "Refresh",
+      "empty": "No entries.",
+      "kinds": {
+        "invite-rotate": "Invitation renewed",
+        "pair-request": "Registration request",
+        "pair-approve": "Registration approved",
+        "pair-deny": "Registration denied",
+        "pair-bad-invite": "Invalid invitation",
+        "auth-fail": "Authentication failed",
+        "blocked": "Blocked after repeated failures",
+        "tailnet-forbidden": "Other Tailscale user blocked",
+        "tailnet-unknown": "Tailscale user not verified",
+        "new-ip": "Connected from a new address",
+        "level": "Level changed",
+        "revoke": "Device revoked",
+        "revoke-all": "All devices revoked",
+        "refused": "Refused (level or feature off)",
+        "op": "Web command"
+      }
+    }
   },
   "shellAssist": {
     "intro": "Tell a shell character (turn it on in Profile › Terminal) what you want, and the LLM set here makes one command for it. They are tried top to bottom; one that is off or not answering is skipped. When a command finishes, the same LLM explains the result in a sentence or two.",
