@@ -315,7 +315,7 @@ npm run release:notes -- HEAD --local --body-only   # 노트 미리보기(직전
   npm run release:mac-local -- v0.8.1 --dry-run  # 굽고 확인만
   ```
 
-  지금 체크아웃이 태그 커밋이고 깨끗하면 그 자리에서, 아니면 임시 git worktree에서 굽는다(Rust 캐시는 `src-tauri/target`을 같이 쓴다). 서명은 키체인의 같은 자체 서명 인증서라 CI 결과와 DR이 같고, `scripts/verify-dmg.sh --require-cert`(CI의 서명 확인과 같은 스크립트)가 인증서 서명을 확인한다. `--no-publish`면 초안으로 둔다. CI의 macOS 작업이 나중에 성공하면 같은 이름의 DMG로 덮어쓰고 게시를 한 번 더 할 뿐 결과는 같다.
+  지금 체크아웃이 태그 커밋이고 깨끗하면 그 자리에서, 아니면 임시 git worktree에서 굽는다(Rust 캐시는 `src-tauri/target`을 같이 쓴다). 서명은 키체인의 같은 자체 서명 인증서라 CI 결과와 DR이 같고, `scripts/verify-dmg.sh <파일.dmg> --require-cert`(CI의 서명 확인과 같은 스크립트)가 인증서 서명을 확인한다. `--no-publish`면 초안으로 둔다. CI의 macOS 작업이 나중에 성공하면 같은 이름의 DMG로 덮어쓰고 게시를 한 번 더 할 뿐 결과는 같다.
 - CI의 노트는 태그 메시지 본문의 불릿을 쓴다. 손으로 `git tag`를 해서 불릿이 없으면 `ANTHROPIC_API_KEY` 비밀값으로 Claude API(`claude-opus-5-5`) 요약, 그것도 없으면 커밋 제목 나열. 어느 쪽이든 설치 안내(macOS "확인 없이 열기"·Apple Silicon 전용)와 전체 변경 비교 링크가 덧붙는다.
 
 저장소 **Settings → Secrets and variables → Actions**에 넣는 비밀값(모두 선택):
@@ -335,7 +335,7 @@ gh secret set ANTHROPIC_API_KEY -R bugcaptor/agent-office
 rm agent-office-signing.p12
 ```
 
-CI에는 신뢰 설정을 걸 수 없어 이름 대신 인증서 SHA-1 해시를 `APPLE_SIGNING_IDENTITY`로 넘긴다(배경: [macos-signing.md](macos-signing.md) §6). 워크플로의 "macOS 서명 확인" 단계 로그에서 `designated => … certificate root = H"…"`를 확인한다.
+CI에는 신뢰 설정을 걸 수 없어 이름 대신 인증서 SHA-1 해시를 `APPLE_SIGNING_IDENTITY`로 넘긴다(배경: [macos-signing.md](macos-signing.md) §6). 워크플로의 "macOS 서명 확인" 단계는 업로드 전에 `scripts/verify-dmg.sh`로 DMG 안의 앱을 검사한다. `APPLE_SIGNING_IDENTITY`가 설정돼 있으면 `--require-cert`를 붙여 실행하며, DR에 `certificate root`가 없으면 macOS 릴리즈 작업이 자동으로 실패한다.
 
 ### 테스트와 화면 확인
 

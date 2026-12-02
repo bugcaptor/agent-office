@@ -173,13 +173,22 @@ npm run build:mac:dmg -- --target universal-apple-darwin
 
 ### 굽고 나서 확인
 
-DMG를 마운트해 안의 앱을 검사한다. **DR이 `certificate root = H"…"` 형태여야 한다.** `cdhash H"…"`가 나오면 서명이 안 붙은 것이니(= 이름 조회 실패) 신뢰 설정부터 다시 본다.
+저장소 루트에서 CI와 같은 검증 스크립트를 실행한다. 아래 명령에서 `<파일.dmg>`를 실제 파일 경로로 바꾼다.
+
+```bash
+scripts/verify-dmg.sh <파일.dmg> [--require-cert]
+```
+
+스크립트는 DMG를 읽기 전용으로 마운트해 앱의 DR과 실행 파일의 아키텍처를 출력하고, `codesign --verify --deep --strict`로 서명을 검증한다. 자체 서명 인증서로 구웠다면 `--require-cert`를 붙인다. DR에 `certificate root`가 없으면 검사에 실패한다. `cdhash H"…"`가 나오면 애드혹 서명이므로 인증서 지정과 키체인 설정부터 확인한다.
+
+각 항목을 수동으로 확인하려면 다음 명령을 쓴다.
 
 ```bash
 hdiutil attach <파일>.dmg
 codesign -dv --verbose=2 /Volumes/*/agent-office.app   # Authority 에 인증서 이름
 codesign -d -r-           /Volumes/*/agent-office.app   # designated requirement
 lipo -archs               /Volumes/*/agent-office.app/Contents/MacOS/agent-office
+codesign --verify --deep --strict /Volumes/*/agent-office.app
 hdiutil detach /Volumes/*/
 ```
 
