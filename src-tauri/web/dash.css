@@ -112,6 +112,30 @@ button.b.warn-btn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line
 .md th, .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
 .md th { background: var(--chip); }
 .md .text-block { margin: 6px 0; }
+.msg-text a, .text-block a, .tagcard a, .utt .t a { color: var(--accent); }
+.tagcard { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--panel) 70%, transparent); font-size: 13px; }
+.msg > .tagcard:first-child { margin-top: 0; }
+.msg > .tagcard:last-child { margin-bottom: 0; }
+.tagcard > summary { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; list-style: none; }
+.tagcard > summary::-webkit-details-marker { display: none; }
+.tagcard > summary::before { content: "▸"; color: var(--muted); }
+.tagcard[open] > summary::before { content: "▾"; }
+.tagcard .tagname { flex: none; font-weight: 600; }
+.tagcard .taghint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.tagcard .chip { flex: none; }
+.tagcard[open] > summary { flex-wrap: wrap; }
+.tagcard[open] .taghint { order: 3; flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+.tagcard[open] > summary { margin-bottom: 6px; }
+.tagfields { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin-bottom: 6px; font-size: 12px; }
+.tagfield { display: contents; }
+.tagfield .k { color: var(--muted); }
+.tagfield .v { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; }
+.tagcard > .msg-text, .tagcard > .md { max-height: 50vh; overflow: auto; }
+.tagcmd code { font: 13px ui-monospace, Menlo, monospace; background: var(--code); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+.notice { margin: 6px 24px; }
+.notice > .tagcard { margin: 0; background: transparent; border-style: dashed; color: var(--ink); }
+.notice > .msg-text { color: var(--muted); font-size: 12px; margin: 2px 4px; }
+.notice.side { opacity: .75; }
 .msg.user { background: var(--user); margin-left: 24px; }
 .msg.assistant { background: var(--panel); border: 1px solid var(--line); margin-right: 12px; }
 .msg.side { opacity: .75; font-size: 13px; }

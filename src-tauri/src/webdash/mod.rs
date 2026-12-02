@@ -37,6 +37,7 @@ mod files_routes;
 mod memo_routes;
 pub(crate) mod snapshot;
 mod work_progress;
+mod wrapped;
 mod tailnet_id;
 pub(crate) mod tls;
 pub(crate) use board::{list as board_list, run as board_run, BoardOp, BOARD_OPS};

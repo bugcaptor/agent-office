@@ -4,7 +4,7 @@
 //   node scripts/dash-shot.mjs [출력 폴더(기본 /tmp/dash-shot)]
 // 찍는 것: 캐릭터 화면 머리 카드 접기(기본 접힘 — 제어 단추·직접 입력·업무 보내기도 같이, 펼침은 브라우저에 저장), 캐릭터 목록(머리에 컴퓨터 이름, 맨 위 일반 에이전트), 캐릭터 화면(보낸 업무·대화 로그 최신순·업무 보내기),
 // CLI 실행 중 재시작 경고, 셸 프롬프트에서 고른 CLI 띄우기, 끝난 업무 완료, 일반 에이전트 새 지시·이어서 보내기,
-// 대화 로그 속 이미지(썸네일·확대), 권한 요청·선택지 카드(AskUserQuestion 답·Bash 허용),
+// 대화 로그 속 이미지(썸네일·확대), 사람 쪽 말의 CLI 감싸기 태그 카드·알림 줄과 주소 링크(도토리 로그), 권한 요청·선택지 카드(AskUserQuestion 답·Bash 허용),
 // 텍스트·이미지 클립보드 복사와 이미지·파일 다운로드, 하단 사용량 바, 생각 중·멈춤 상태 줄,
 // 직접 입력과 보낼 대기열(쌓기·빼기·중단하고 바로 보내기), 로그 위 이 세션 추정 사용량, 스크롤하면 상단에 붙는 이름·위치·비용 한 줄 바(누르면 맨 위로), 화면 테마 토글(브라우저에 저장),
 // 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·완료로 내리기·사이드 패널),
@@ -59,6 +59,7 @@ const code = '  printf "완료\\n"\n';
 const fileName = "실행 결과.txt";
 const fileBytes = Buffer.from("줄 1\n줄 2\n");
 const message = `아래 명령을 실행하세요.\n\n\`\`\`sh\n${code}\`\`\`\n\n[결과](실행%20결과.txt)`;
+const pastedText = "이 문서 참고해서 고쳐 줘 https://example.com/docs/guide.\n<pasted_content id=\"44e8\">\n웹 상태판 로그 꾸미기\n</pasted_content>";
 const items = [
   { seq: 1, role: "user", kind: "text", text: "대화 로그를 최신순으로 보여 줘" },
   { seq: 2, role: "assistant", kind: "text", text: "dash.html을 살펴보겠습니다." },
@@ -80,6 +81,24 @@ const items = [
   { seq: 16, role: "user", kind: "image", text: "", image: { id: "gone", mediaType: "image/png", bytes: 1000 } },
   { seq: 17, role: "assistant", kind: "text", text: message, files: [{ name: fileName }],
     html: `<p>아래 명령을 실행하세요.</p>\n<pre><code>${code.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</code></pre>\n<p>결과</p>\n` },
+];
+// 도토리 로그: 사람 쪽 말에 섞인 CLI 감싸기 태그는 서버가 조각(`parts`)으로 나눠 싣는다(`webdash/wrapped.rs`). 여기서는 그 결과를 흉내 낸다.
+const tagItems = [
+  { seq: 18, role: "user", kind: "text", text: pastedText, parts: [
+    { type: "text", text: "이 문서 참고해서 고쳐 줘 https://example.com/docs/guide." },
+    { type: "tag", tag: "pasted_content", attrs: [["id", "44e8"]], body: "웹 상태판 로그 꾸미기\n\n- 태그는 카드로\n- 주소는 링크로(https://example.com/spec)" }] },
+  { seq: 19, role: "assistant", kind: "tool_use", toolName: "Bash", text: "curl -sI https://example.com" },
+  { seq: 20, role: "user", kind: "tool_result", text: "HTTP/2 301\nlocation: https://example.com/home" },
+  { seq: 21, role: "user", kind: "text", text: "<task-notification>…</task-notification>", notice: true, parts: [
+    { type: "tag", tag: "task-notification", fields: [["task-id", "b88xg3sqs"], ["output-file", "/private/tmp/claude/tasks/b88xg3sqs.output"],
+      ["status", "failed"], ["summary", "Background command \"Wait until tailnet HTTPS starts responding\" failed with exit code 1"]] }] },
+  { seq: 22, role: "user", kind: "text", text: "<command-name>/usage</command-name>", parts: [
+    { type: "tag", tag: "command", fields: [["name", "/usage"], ["message", "usage"], ["args", ""]] }] },
+  { seq: 23, role: "user", kind: "text", text: "<local-command-stdout>Goodbye!</local-command-stdout>", notice: true, parts: [
+    { type: "tag", tag: "local-command-stdout", body: "Goodbye!" }] },
+  { seq: 24, role: "user", kind: "text", text: "Another Claude session sent a message:\n<agent-message …>", notice: true, parts: [
+    { type: "text", text: "Another Claude session sent a message:" },
+    { type: "tag", tag: "agent-message", attrs: [["from", "a7e4"]], body: "## 완료\n\n- 기기 등록 화면", html: "<h2>완료</h2>\n<ul>\n<li>기기 등록 화면</li>\n</ul>\n" }] },
 ];
 const png = await readFile(resolve("scripts/icon-source-small.png"));
 let taskSeq = 10;
@@ -141,8 +160,9 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname.startsWith("/api/log/")) {
     logReqs.push(url.pathname + url.search);
-    const tail = Number(url.searchParams.get("tail")) || items.length;
-    return send({ epoch: 1, last: items.at(-1).seq, attached: true, items: url.searchParams.get("after") ? [] : items.slice(-tail) });
+    const log = url.pathname === "/api/log/d" ? tagItems : items;
+    const tail = Number(url.searchParams.get("tail")) || log.length;
+    return send({ epoch: 1, last: log.at(-1).seq, attached: true, items: url.searchParams.get("after") ? [] : log.slice(-tail) });
   }
   if (url.pathname.startsWith("/api/portrait/")) { res.setHeader("content-type", "image/png"); return res.end(png); }
   if (url.pathname.startsWith("/api/image/")) {
@@ -380,6 +400,24 @@ await p.fill("#taskform input", "로그 정렬 고치기");
 await p.getByRole("button", { name: "재시작하고 보내기" }).click();
 await p.getByRole("button", { name: "한 번 더 눌러 확인" }).click();
 await p.waitForTimeout(300);
+await p.locator(".back").click();
+await p.locator(".card.clickable").filter({ hasText: "도토리" }).click();
+await p.waitForSelector("#log .notice");
+// 사람 쪽 말의 CLI 감싸기 태그는 카드로, 하네스 알림뿐인 메시지는 말풍선 대신 알림 줄로. 글 속 주소는 새 탭 링크.
+assert.equal(await p.locator("#log .notice").count(), 3, "작업 알림·명령 출력·다른 세션 메시지는 알림 줄");
+assert.equal(await p.locator('#log .msg.user .tagcard[data-tag="pasted_content"][open]').count(), 1, "짧은 붙여 넣은 글은 펼쳐 둔다");
+assert.equal(await p.locator('#log .notice .tagcard[data-tag="task-notification"] .chip.bad').textContent(), "실패");
+assert.equal(await p.locator("#log .msg.user .tagcmd code").textContent(), "/usage");
+assert.equal(await p.locator('#log .msg-text a[href="https://example.com/docs/guide"]').getAttribute("target"), "_blank", "끝의 마침표는 주소에서 뺀다");
+assert.equal(await p.locator('#log .tagcard a[href="https://example.com/spec"]').count(), 1, "닫는 괄호는 주소에서 뺀다");
+await p.locator('#log .notice .tagcard[data-tag="agent-message"] summary').click();
+await p.locator('#log .notice .tagcard[data-tag="agent-message"] .md h2').waitFor();
+const curl = p.locator("#log .blk").filter({ hasText: "curl -sI" }).first();
+await curl.locator("details.tool summary").first().click();
+await curl.locator("details.tool summary").last().click();
+assert.equal(await curl.locator('a[href="https://example.com/home"]').count(), 1, "도구 결과 속 주소도 링크");
+await p.locator('#log .notice .tagcard[data-tag="task-notification"] summary').click();
+await p.locator("#log").screenshot({ path: `${outDir}/agent-log-tags.png` });
 await p.locator(".back").click();
 await p.locator(".card.clickable").filter({ hasText: "보리" }).click();
 await p.waitForSelector("#taskform");

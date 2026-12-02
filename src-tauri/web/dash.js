@@ -10,6 +10,10 @@ const S = {
     clockedOut: "퇴근", back: "← 목록", log: "대화 로그", noLog: "이 터미널에는 읽을 대화 로그가 없습니다(Claude·Codex·Antigravity 전사가 없는 세션).", noItems: "아직 대화가 없습니다.",
     restart: "터미널 재시작", resume: "이어하기", terminate: "종료", interrupt: "작업 중단(Esc)", ctrlc: "Ctrl-C", launch: "CLI 실행", launchCli: "띄울 CLI", headOpen: "제어 펼치기", headClose: "제어 접기", toTop: "눌러서 맨 위로", miniCost: (cost, turns) => `${cost} · ${turns}턴`,
     again: "한 번 더 눌러 확인", done: "보냈습니다", saved: "저장했습니다", deleted: "삭제했습니다", result: "결과", lines: "줄",
+    tag: { pasted_content: "붙여 넣은 글", command: "명령", "bash-input": "셸 명령", "bash-stdout": "셸 출력", "bash-stderr": "셸 오류 출력",
+      "local-command-stdout": "명령 출력", "local-command-stderr": "명령 오류 출력", "task-notification": "백그라운드 작업 알림",
+      "agent-message": "다른 세션의 메시지", "system-reminder": "시스템 알림", "compact-summary": "이전 대화 요약" },
+    taskStatus: { completed: "완료", failed: "실패", stopped: "멈춤", killed: "중단됨", running: "실행 중" },
     sentTasks: "보낸 업무", taskState: { in_progress: "진행 중", review: "끝남 · 확인 대기" }, markDone: "완료", markedDone: "완료로 옮겼습니다",
     workNow: "업무 진행 중", workStep: (n, total) => `단계 ${n}/${total}`, workDone: (d, total) => `${d}/${total} 완료`, workAuto: { running: "자동 진행", paused: "자동 진행 멈춤" }, workOpen: "눌러서 업무 탭에서 이 업무 보기",
     sendTask: "업무 보내기", titlePh: "할 일(제목)", bodyPh: "자세한 내용(선택)", cli: "CLI", send: "보내기", restartSend: "재시작하고 보내기",
@@ -81,6 +85,10 @@ const S = {
     clockedOut: "Clocked out", back: "← List", log: "Conversation", noLog: "No conversation log for this terminal (no Claude/Codex/Antigravity transcript).", noItems: "No messages yet.",
     restart: "Restart terminal", resume: "Resume", terminate: "Terminate", interrupt: "Interrupt (Esc)", ctrlc: "Ctrl-C", launch: "Run CLI", launchCli: "CLI to run", headOpen: "Show controls", headClose: "Hide controls", toTop: "Tap to go to the top", miniCost: (cost, turns) => `${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`,
     again: "Tap again to confirm", done: "Sent", saved: "Saved", deleted: "Deleted", result: "Result", lines: "lines",
+    tag: { pasted_content: "Pasted text", command: "Command", "bash-input": "Shell command", "bash-stdout": "Shell output", "bash-stderr": "Shell error output",
+      "local-command-stdout": "Command output", "local-command-stderr": "Command error output", "task-notification": "Background task",
+      "agent-message": "Message from another session", "system-reminder": "System note", "compact-summary": "Earlier conversation summary" },
+    taskStatus: { completed: "done", failed: "failed", stopped: "stopped", killed: "killed", running: "running" },
     sentTasks: "Sent tasks", taskState: { in_progress: "In progress", review: "Finished · to review" }, markDone: "Done", markedDone: "Marked done",
     workNow: "Working on task", workStep: (n, total) => `Step ${n}/${total}`, workDone: (d, total) => `${d}/${total} done`, workAuto: { running: "Auto-run", paused: "Auto-run paused" }, workOpen: "Click to open this task in the Tasks tab",
     sendTask: "Send a task", titlePh: "Task (title)", bodyPh: "Details (optional)", cli: "CLI", send: "Send", restartSend: "Restart and send",
@@ -304,8 +312,41 @@ function copyButton(text, label = S.copyText) {
   return el("button", { class: "b", type: "button", text: label, onclick: () => copyText(text) });
 }
 function textBlock(text) {
-  return el("div", { class: "text-block" }, el("pre", { text }),
+  return el("div", { class: "text-block" }, el("pre", null, linkify(text)),
     text && el("div", { class: "content-actions" }, copyButton(text)));
+}
+// 글 속 http(s) 주소를 새 탭으로 여는 링크로. 끝에 붙은 문장부호와 짝 없는 닫는 괄호는 주소에서 뺀다
+// (주소 문자는 ASCII만 — "https://x.com에서"의 조사가 붙지 않게).
+const URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&()*+,;=%]+/g;
+function trimUrl(url) {
+  for (;;) {
+    const c = url.slice(-1);
+    const pair = { ")": "(", "]": "[" }[c];
+    if (".,;:!?*_~".includes(c) || (pair && url.split(pair).length < url.split(c).length)) url = url.slice(0, -1);
+    else return url;
+  }
+}
+function linkify(text) {
+  text = text || "";
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    if (m.index < at) continue;
+    const url = trimUrl(m[0]);
+    if (!/^https?:\/\/[^/?#]/.test(url)) continue;
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push(el("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: url }));
+    at = m.index + url.length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+// 이미 그려진 HTML 안의 글자 마디에서 주소를 링크로(링크 안은 건드리지 않음).
+function linkifyTree(root) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const hits = [];
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/https?:\/\//.test(n.data) && !n.parentElement.closest("a")) hits.push(n);
+  for (const n of hits) n.replaceWith(...linkify(n.data));
 }
 function downloadButton(label, url, name, failed = S.downloadFailed) {
   return el("button", { class: "b", type: "button", text: label, onclick: async (e) => {
@@ -766,6 +807,7 @@ function pvLine(it) {
   if (it.kind === "tool_use") return el("div", { class: "pv-l tool" + side }, el("b", { text: "🔧 " + (it.toolName || "⤷") }), " " + firstLine(it.text, 160));
   if (it.kind === "tool_result") return el("div", { class: "pv-l res" + (it.isError ? " err" : "") + side, text: "↳ " + firstLine(it.text, 160) });
   if (it.kind === "image") return el("div", { class: "pv-l res" + side, text: S.pvImage });
+  if (it.parts) return el("div", { class: "pv-l " + (it.notice ? "res" : it.role) + side, text: partsBrief(it) });
   return el("div", { class: "pv-l " + it.role + side, text: (it.role === "user" ? "👤 " : "💬 ") + firstLine(it.text, 200) });
 }
 function previewKey(c) {
@@ -1568,7 +1610,7 @@ function messageBody(text) {
   let fence = "";
   function prose(end) {
     const paragraph = text.slice(start, end);
-    if (paragraph.trim()) parts.push(el("div", { class: "msg-text", text: paragraph }));
+    if (paragraph.trim()) parts.push(el("div", { class: "msg-text" }, linkify(paragraph)));
   }
   for (const line of text.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)/gm)) {
     const [, marker, info] = line;
@@ -1621,7 +1663,48 @@ function markdownBody(html) {
     table.replaceWith(wrap);
     wrap.append(table);
   }
+  linkifyTree(box);
   return box;
+}
+// 사람 쪽 말에 섞인 CLI 감싸기 태그(서버 `webdash/wrapped.rs`가 나눈 조각)를 카드로.
+const TAG_ICON = { pasted_content: "📋", command: "⌘", "bash-input": "$", "task-notification": "🔔", "agent-message": "📨",
+  "system-reminder": "ℹ️", "compact-summary": "🗜", "local-command-stdout": "↳", "local-command-stderr": "↳", "bash-stdout": "↳", "bash-stderr": "↳" };
+const TAG_OPEN_LINES = { pasted_content: 6, "local-command-stdout": 6, "local-command-stderr": 6, "bash-stdout": 6, "bash-stderr": 6 };
+const TASK_STATUS_CHIP = { completed: "idle", failed: "bad", killed: "bad", stopped: "off", running: "working" };
+function fieldOf(p, key) { const f = (p.fields || []).find(([k]) => k === key); return f ? f[1] : ""; }
+function commandLine(p) {
+  if (p.tag === "bash-input") return "$ " + (p.body || "");
+  return [fieldOf(p, "name") || "/" + fieldOf(p, "message"), fieldOf(p, "args")].filter(Boolean).join(" ");
+}
+function tagHint(p) {
+  return fieldOf(p, "summary") || firstLine(p.body || (p.fields || []).map(([, v]) => v).join(" "), 120);
+}
+function partsBrief(it) {
+  const said = !it.notice && it.parts.find((p) => p.type === "text");
+  if (said) return "👤 " + firstLine(said.text, 200);
+  const p = it.parts.find((q) => q.type === "tag");
+  if (p.tag === "command" || p.tag === "bash-input") return "👤 " + commandLine(p);
+  return [(TAG_ICON[p.tag] || "🏷") + " " + (S.tag[p.tag] || p.tag), tagHint(p)].filter(Boolean).join(" · ");
+}
+function tagCard(p) {
+  if (p.tag === "command" || p.tag === "bash-input") return el("div", { class: "tagcmd" }, el("code", { text: commandLine(p) }));
+  const body = p.body || "";
+  const lines = body ? body.split("\n").length : 0;
+  const status = fieldOf(p, "status");
+  const hint = p.tag === "pasted_content" ? `${lines}${L === "ko" ? "" : " "}${S.lines} · ${firstLine(body, 80)}` : tagHint(p);
+  const fields = (p.fields || []).filter(([k]) => k !== "summary" && k !== "status");
+  const open = lines > 0 && lines <= (TAG_OPEN_LINES[p.tag] || 0);
+  return el("details", { class: "tagcard", "data-tag": p.tag, open },
+    el("summary", null, el("span", { class: "tagname", text: (TAG_ICON[p.tag] || "🏷") + " " + (S.tag[p.tag] || p.tag) }),
+      hint && el("span", { class: "taghint", text: hint }),
+      status && el("span", { class: "chip " + (TASK_STATUS_CHIP[status] || "off"), text: S.taskStatus[status] || status })),
+    fields.length > 0 && el("div", { class: "tagfields" }, fields.map(([k, v]) =>
+      el("div", { class: "tagfield" }, el("span", { class: "k", text: k }), el("span", { class: "v" }, linkify(v))))),
+    p.html ? markdownBody(p.html) : body && el("div", { class: "msg-text" }, linkify(body)),
+    (lines > 1 || body.length > 80) && el("div", { class: "content-actions" }, copyButton(body)));
+}
+function tagParts(parts) {
+  return parts.flatMap((p) => p.type === "text" ? messageBody(p.text) : [tagCard(p)]);
 }
 function speakerAvatar(role, agentId) {
   if (role === "user") return el("div", { class: "msgav", "aria-hidden": "true" }, "👤");
@@ -1653,8 +1736,11 @@ function renderItem(it, agentId) {
     const epoch = logs.get(agentId).epoch;
     const actions = (it.files || []).map((file, index) =>
       downloadButton(`${S.download} · ${file.name}`, `/api/file/${agent}/${epoch}/${it.seq}/${index}`, file.name));
-    if (it.text) actions.unshift(copyButton(it.text, S.copyMessage));
-    const msg = el("div", { class: "msg " + it.role + side }, it.html ? markdownBody(it.html) : messageBody(it.text),
+    const commandOnly = it.parts && it.parts.every((p) => p.tag === "command" || p.tag === "bash-input");
+    if (it.text && !commandOnly) actions.unshift(copyButton(it.text, S.copyMessage));
+    if (it.notice && it.parts) return el("div", { class: "notice" + side }, tagParts(it.parts));
+    const body = it.html ? markdownBody(it.html) : it.parts ? tagParts(it.parts) : messageBody(it.text);
+    const msg = el("div", { class: "msg " + it.role + side }, body,
       actions.length > 0 && el("div", { class: "content-actions" }, actions));
     return el("div", { class: "msgrow " + it.role + side }, speakerAvatar(it.role, agentId), msg);
   }
@@ -1710,7 +1796,7 @@ function renderTalk() {
       el("textarea", { placeholder: S.answerPh, oninput: (e) => { answerDraft = e.target.value; } }, answerDraft),
       el("div", { class: "btns" }, el("button", { class: "b primary", text: S.answer, onclick: async () => { if (await act(`/discussions/${id}/answer`, { text: answerDraft })) { answerDraft = ""; } } }))));
   const utts = talkDetail.transcript.map((u) => el("div", { class: "utt card" },
-    el("div", { class: "who", text: `R${u.round} · ${u.name || (u.agentId ? u.agentId : u.kind)} · ${fmtTime(u.at)}` }), el("div", { class: "t", text: u.text })));
+    el("div", { class: "who", text: `R${u.round} · ${u.name || (u.agentId ? u.agentId : u.kind)} · ${fmtTime(u.at)}` }), el("div", { class: "t" }, linkify(u.text))));
   return [back, head, ...utts];
 }
 

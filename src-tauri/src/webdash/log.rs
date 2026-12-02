@@ -71,6 +71,12 @@ pub struct LogItem {
     /// 에이전트 말을 Markdown으로 그려 거른 HTML(웹 상태판만, `markdown::render`).
     #[serde(skip_serializing_if = "Option::is_none")]
     html: Option<String>,
+    /// 사람 쪽 말을 감싸기 태그(`<pasted_content>`·`<task-notification>` …)로 나눈 조각(웹 상태판만, `wrapped::split`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parts: Option<Vec<super::wrapped::Part>>,
+    /// 하네스가 넣은 알림뿐인 사람 쪽 메시지. 웹은 말풍선 대신 알림 카드로 그린다.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    notice: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -154,8 +160,13 @@ impl AgentLog {
         };
         let html = (self.markdown && item.kind == ItemKind::Text && item.role == ItemRole::Assistant && !item.text.is_empty())
             .then(|| super::markdown::render(&item.text));
+        let wrapped = (self.markdown && item.kind == ItemKind::Text && item.role == ItemRole::User)
+            .then(|| super::wrapped::split(&item.text))
+            .flatten();
+        let notice = wrapped.as_ref().is_some_and(|w| w.notice);
+        let parts = wrapped.map(|w| w.parts);
         self.next_seq += 1;
-        self.items.push_back(LogItem { seq: self.next_seq, item, image, files, html });
+        self.items.push_back(LogItem { seq: self.next_seq, item, image, files, html, parts, notice });
         while self.items.len() > MAX_ITEMS {
             self.items.pop_front();
         }
