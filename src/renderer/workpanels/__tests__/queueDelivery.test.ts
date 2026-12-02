@@ -89,6 +89,15 @@ describe("작업 큐 실패 보고 전달", () => {
     expect(queue().failures?.[0].delivered).toBe(true);
   });
 
+  it("큐 담당이 자기 큐에 넣은 요청이면 다음 요청 세션에 끼어들지 않게 사람에게 알린다", async () => {
+    await boot([root({ failures: [failure({ requester: { kind: "agent", agentId: "w", sessionId: "sw", label: "Wren@pc" } })] })]);
+    await deliverQueueReports();
+    expect(api.deliverQueueReport).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][1]).toContain("Wren@pc");
+    expect(queue().failures?.[0].delivered).toBe(true);
+  });
+
   it("같은 캐릭터에게 가는 보고는 차례로 넣는다(세션을 두 번 열지 않게)", async () => {
     const order: string[] = [];
     let release: () => void = () => {};

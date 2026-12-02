@@ -572,6 +572,7 @@
       "failedTitle": "作業キュー「{{queue}}」: 依頼が失敗",
       "failedBody": "「{{title}}」({{id}}、{{attempt}}/{{max}}回目の試行) — {{reason}}",
       "undelivered": "依頼したキャラクター({{requester}})に失敗報告を届けられませんでした。",
+      "selfRequest": "依頼したキャラクター({{requester}})はこのキューの担当なので、次の依頼を処理しているセッションに割り込まないよう人にお知らせします。",
       "rejectedTitle": "作業キュー「{{queue}}」: 再試行の上限超過",
       "rejectedBody": "{{requester}} が入れ直した「{{title}}」({{attempt}}回目、前の試行 {{retryOf}})は上限 {{max}} 回を超えたため受け付けませんでした。キューは動き続けます。"
     },

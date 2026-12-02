@@ -572,6 +572,7 @@
       "failedTitle": "工作队列“{{queue}}”:请求失败",
       "failedBody": "“{{title}}”({{id}},第 {{attempt}}/{{max}} 次尝试)— {{reason}}",
       "undelivered": "未能把失败报告转达给请求的角色({{requester}})。",
+      "selfRequest": "请求的角色({{requester}})就是这个队列的负责人,为免打断正在处理下一个请求的会话,改为通知你。",
       "rejectedTitle": "工作队列“{{queue}}”:超过重试上限",
       "rejectedBody": "{{requester}} 重新放入的“{{title}}”(第 {{attempt}} 次,前一次 {{retryOf}})超过上限 {{max}} 次,未被接收。队列继续运行。"
     },

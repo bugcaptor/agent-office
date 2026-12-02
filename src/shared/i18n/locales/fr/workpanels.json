@@ -572,6 +572,7 @@
       "failedTitle": "File de travail « {{queue}} » : une demande a échoué",
       "failedBody": "« {{title}} » ({{id}}, essai {{attempt}} sur {{max}}) — {{reason}}",
       "undelivered": "Le rapport d'échec n'a pas pu être transmis au personnage demandeur ({{requester}}).",
+      "selfRequest": "Le personnage demandeur ({{requester}}) est le responsable de cette file : vous êtes prévenu au lieu d'interrompre la session qui traite la demande suivante.",
       "rejectedTitle": "File de travail « {{queue}} » : limite d'essais atteinte",
       "rejectedBody": "{{requester}} a ajouté de nouveau « {{title}} » (essai {{attempt}}, reprise de {{retryOf}}) au-delà de la limite de {{max}} essais ; elle n'a pas été mise en file. La file continue de tourner."
     },

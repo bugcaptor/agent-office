@@ -572,6 +572,7 @@
       "failedTitle": "Work queue \"{{queue}}\": a request failed",
       "failedBody": "\"{{title}}\" ({{id}}, attempt {{attempt}} of {{max}}) — {{reason}}",
       "undelivered": "The failure report could not be passed to the requesting character ({{requester}}).",
+      "selfRequest": "The requesting character ({{requester}}) is this queue's worker, so you are told instead of interrupting the session handling the next request.",
       "rejectedTitle": "Work queue \"{{queue}}\": retry limit reached",
       "rejectedBody": "{{requester}} added \"{{title}}\" again (attempt {{attempt}}, retry of {{retryOf}}), over the limit of {{max}} tries, so it was not queued. The queue keeps running."
     },

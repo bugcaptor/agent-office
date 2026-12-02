@@ -60,12 +60,16 @@ export function queueFailureReport(root: Pick<WorkItem, "id" | "title" | "body">
 }
 
 /** 사람에게 보낼 앱 알림(제목·본문). 사람이 넣은 요청이거나, 의뢰한 캐릭터에게 전하지 못했을 때. */
-export function queueFailureNotice(root: Pick<WorkItem, "title" | "body">, failure: WorkQueueFailure, undelivered = false): { title: string; body: string } {
+/**
+ * 사람에게 보내는 실패 알림. `note`는 캐릭터에게 전하지 않고 사람에게 돌린 까닭이다
+ * (`undelivered`: 넣지 못함, `self`: 의뢰한 쪽이 이 큐의 담당이라 다음 요청 세션에 끼어들지 않게 함).
+ */
+export function queueFailureNotice(root: Pick<WorkItem, "title" | "body">, failure: WorkQueueFailure, note?: "undelivered" | "self"): { title: string; body: string } {
   const detail = failure.detail?.trim();
   const body = [
     wt("notify.failedBody", { title: clip(failure.title, MAX_TITLE_CHARS), id: failure.taskId, reason: failReasonText(failure), attempt: failure.attempt, max: MAX_QUEUE_ATTEMPTS }),
     ...detail ? [clip(detail, MAX_NOTICE_DETAIL_CHARS)] : [],
-    ...undelivered ? [wt("notify.undelivered", { requester: requesterName(failure.requester) })] : [],
+    ...note ? [wt(note === "self" ? "notify.selfRequest" : "notify.undelivered", { requester: requesterName(failure.requester) })] : [],
   ];
   return { title: wt("notify.failedTitle", { queue: clip(workItemTitle(root), MAX_TITLE_CHARS) }), body: clean(body.join("\n")) };
 }

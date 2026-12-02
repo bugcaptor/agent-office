@@ -59,7 +59,7 @@ describe("앱 알림", () => {
     expect(notice.title).toBe("작업 큐 \"Docs site\": 요청 실패");
     expect(notice.body).toContain("\"Update CLI page\"(t-1, 1/3번째 시도) — 작업자가 실패로 보고했습니다.");
     expect(notice.body).toContain("no such page");
-    expect(queueFailureNotice(root, failure(), true).body).toContain("요청한 캐릭터(Ada@pc)에게 실패 보고를 전하지 못했습니다.");
+    expect(queueFailureNotice(root, failure(), "undelivered").body).toContain("요청한 캐릭터(Ada@pc)에게 실패 보고를 전하지 못했습니다.");
   });
 
   it("재시도 한도 거절 알림은 큐가 계속 돈다고 알린다", () => {

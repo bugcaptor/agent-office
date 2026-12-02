@@ -1,7 +1,7 @@
 // 작업 큐 실패 보고 전달과 재시도 한도 거절 알림. 메인 창에서만 돈다(bootstrap).
 // - 실패 보고(루트 `queue.failures`, `queueRunner.ts`가 남긴다)는 의뢰한 캐릭터 세션에 넣는다. 늦은 peer 답과 같은
 //   대기열로 넣고, 세션이 꺼져 있으면 열어서 넣는다(Rust `peer::deliver_queue_report`). 다른 머신 캐릭터는 연동으로
-//   그 머신에 넘긴다. 사람이 넣은 요청이면 앱 알림을 보낸다. 보냈으면 `delivered`로 표시해 다시 켜도 또 보내지 않는다.
+//   그 머신에 넘긴다. 사람이 넣은 요청이거나 큐 담당이 자기 큐에 넣은 요청이면 앱 알림을 보낸다. 보냈으면 `delivered`로 표시해 다시 켜도 또 보내지 않는다.
 // - 넣지 못하면 잠시 뒤 다시 넣고, 받을 캐릭터가 없거나 여러 번 실패하면 사람에게 앱 알림으로 돌린다.
 // - 재시도 한도를 넘겨 받지 않은 요청(루트 `queue.rejections`)은 사람에게 앱 알림을 보내고 `notified`로 표시한다.
 // 큐는 이 전달을 기다리지 않는다(실패해도 바로 다음 요청으로 간다).
@@ -34,8 +34,8 @@ function markDelivered(rootId: string, key: string): void {
   if (next !== queue) useWorkItemStore.getState().setQueue(rootId, next);
 }
 
-function notifyHuman(root: WorkItem, failure: WorkQueueFailure, undelivered: boolean): void {
-  const { title, body } = queueFailureNotice(root, failure, undelivered);
+function notifyHuman(root: WorkItem, failure: WorkQueueFailure, note?: "undelivered" | "self"): void {
+  const { title, body } = queueFailureNotice(root, failure, note);
   void maybeSendOsNotification(title, body);
 }
 
@@ -46,7 +46,13 @@ async function deliverOne(root: WorkItem, failure: WorkQueueFailure, now: number
   if (inFlight.has(key) || (state && state.nextAt > now)) return;
   const requester = failure.requester;
   if (requester.kind !== "agent") {
-    notifyHuman(root, failure, false);
+    notifyHuman(root, failure);
+    markDelivered(root.id, key);
+    return;
+  }
+  // 큐 담당이 자기 큐에 넣은 요청: 그 캐릭터 세션은 다음 요청을 처리하는 중일 수 있어 보고가 끼어든다. 사람에게 알린다.
+  if (requester.agentId === root.assigneeAgentId) {
+    notifyHuman(root, failure, "self");
     markDelivered(root.id, key);
     return;
   }
@@ -61,7 +67,7 @@ async function deliverOne(root: WorkItem, failure: WorkQueueFailure, now: number
     if (PERMANENT.has(code) || count >= QUEUE_REPORT_MAX_TRIES) {
       console.warn("work-queue: failure report not delivered", requester.agentId, code);
       tries.delete(key);
-      notifyHuman(find(root.id) ?? root, failure, true);
+      notifyHuman(find(root.id) ?? root, failure, "undelivered");
       markDelivered(root.id, key);
     } else {
       tries.set(key, { count, nextAt: Date.now() + QUEUE_REPORT_RETRY_MS });

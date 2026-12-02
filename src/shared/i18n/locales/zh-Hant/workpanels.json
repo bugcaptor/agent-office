@@ -572,6 +572,7 @@
       "failedTitle": "工作佇列「{{queue}}」:請求失敗",
       "failedBody": "「{{title}}」({{id}},第 {{attempt}}/{{max}} 次嘗試)— {{reason}}",
       "undelivered": "未能把失敗回報轉達給請求的角色({{requester}})。",
+      "selfRequest": "請求的角色({{requester}})就是這個佇列的負責人,為免打斷正在處理下一個請求的工作階段,改為通知你。",
       "rejectedTitle": "工作佇列「{{queue}}」:超過重試上限",
       "rejectedBody": "{{requester}} 重新放入的「{{title}}」(第 {{attempt}} 次,前一次 {{retryOf}})超過上限 {{max}} 次,未被接收。佇列持續運作。"
     },

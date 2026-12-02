@@ -572,6 +572,7 @@
       "failedTitle": "작업 큐 \"{{queue}}\": 요청 실패",
       "failedBody": "\"{{title}}\"({{id}}, {{attempt}}/{{max}}번째 시도) — {{reason}}",
       "undelivered": "요청한 캐릭터({{requester}})에게 실패 보고를 전하지 못했습니다.",
+      "selfRequest": "요청한 캐릭터({{requester}})가 이 큐의 담당이라, 다음 요청을 처리하는 세션에 끼어들지 않게 사람에게 알립니다.",
       "rejectedTitle": "작업 큐 \"{{queue}}\": 재시도 한도 초과",
       "rejectedBody": "{{requester}}이(가) 다시 넣은 \"{{title}}\"({{attempt}}번째 시도, 앞 시도 {{retryOf}})은 한도 {{max}}번을 넘어 받지 않았습니다. 큐는 계속 돕니다."
     },

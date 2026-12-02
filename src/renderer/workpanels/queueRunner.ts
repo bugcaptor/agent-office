@@ -16,6 +16,7 @@ import { useWorkMonitorStore } from "./workMonitor";
 import { autoSendDisabledReason, planRunRunner, requestWorkSend, useWorkSendStore } from "./workSendStore";
 import { workItemTitle } from "./workItemDraft";
 import { effectiveLimit } from "./autoRunLimits";
+import { runRunners } from "./autoRun";
 import { parseQueueReport, queueFailure, queueStep, queueVerdict, withFailure, withoutCurrent } from "./workQueueRun";
 
 /** 실패 보고 이벤트. 같은 내용이 루트 `queue.failures`에 먼저 남고, `queueDelivery.ts`가 그것을 의뢰한 쪽 세션(사람이면 앱 알림)에 전한다. */
@@ -52,7 +53,7 @@ function sameRun(rootId: string, run: WorkQueueRun): boolean {
 
 /**
  * 큐가 요청을 보낼 수 없는 이유(기다린다. 요청을 실패로 돌리지 않는다). 없으면 undefined.
- * 큐 담당은 이 머신 캐릭터여야 하고, 다른 자동 진행이 그 캐릭터를 쓰는 중이면 끝나기를 기다린다.
+ * 큐 담당은 이 머신 캐릭터여야 하고, 다른 자동 진행(일시정지한 플랜 포함)이 그 캐릭터를 쓰는 중이면 끝나기를 기다린다.
  */
 export function queueBlockedReason(root: WorkItem): string | undefined {
   const agentId = root.assigneeAgentId;
@@ -62,7 +63,11 @@ export function queueBlockedReason(root: WorkItem): string | undefined {
   const profile = autoSendDisabledReason(state.agents[agentId]);
   if (profile) return profile;
   if (planRunRunner(agentId)) return "queue-runner-busy";
-  if (items().some((item) => item.id !== root.id && item.queue?.current?.agentId === agentId)) return "queue-runner-busy";
+  // 끝나지 않은 플랜(사람 답 대기·재시작 등으로 일시정지 포함)의 진행자도 쓰지 않는다. 새 세션으로 보내면
+  // 멈춘 플랜의 세션을 덮는다. 플랜 시작의 `busyRunRoot`와 같은 규칙(한 캐릭터는 끝나지 않은 실행 하나)이다.
+  const all = items();
+  if (all.some((item) => item.autoRun && item.autoRun.state !== "finished" && runRunners(item, all).has(agentId))) return "queue-runner-busy";
+  if (all.some((item) => item.id !== root.id && item.queue?.current?.agentId === agentId)) return "queue-runner-busy";
   if (Object.values(useWorkSendStore.getState().busy).includes(agentId)) return "work-send-busy";
   if (!state.appSettings.observerEnabled) return "auto-run-observer-off";
   return undefined;
