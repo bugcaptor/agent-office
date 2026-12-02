@@ -547,7 +547,7 @@
     "worker": {
       "intro": "[工作队列] 这是工作队列“{{queue}}”中的请求(请求方:{{requester}},第 {{attempt}} 次尝试)。它在新会话中开始,请遵循下面的常驻指示。",
       "memo": "常驻指示:",
-      "report": "只处理这个请求。没有人在看,也没有判定者,所以不要向人提问并等待。\n- 可以撤回的选择,按常驻指示和请求自行决定。\n- 如果无法完成(请求不明确、缺少所需的东西,或常驻指示不允许),把 status 写成 failed,并在 reason 中写明原因以及请求方如何修改后重新提交。失败会原样转给请求方,队列继续处理下一个请求。\n- 结束本轮前,用 Agent Office 工作看板说明中的 office-task 命令(没有说明时用环境变量 AGENT_OFFICE_TASK 的路径)写报告。没有报告就按失败处理。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (仅 failed 时)失败原因和请求方要修改的地方\nchanged: 改了什么\nverified: 运行的检查命令和结果\nEOF"
+      "report": "只处理这个请求。没有人在看,也没有判定者,所以不要向人提问并等待。\n- 可以撤回的选择,按常驻指示和请求自行决定。\n- 如果无法完成(请求不明确、缺少所需的东西,或常驻指示不允许),把 status 写成 failed,并在 reason 中写明原因以及请求方如何修改后重新提交。失败会原样转给请求方,队列继续处理下一个请求。\n- 结束本轮前,用 Agent Office 工作看板说明中的 office-task 命令(没有说明时用环境变量 AGENT_OFFICE_TASK 的路径)写报告。无论 done 还是 failed,报告都会原样转给请求方。没有报告就按失败处理。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (仅 failed 时)失败原因和请求方要修改的地方\nchanged: 改了什么\nverified: 运行的检查命令和结果\nnotes: (有时才写)与请求不同之处、因超出范围而没做的事、后续建议\nEOF"
     },
     "nudge": "[工作队列] 这个请求还没有报告。现在用 office-task report {{id}} 写下 status: done,或 status: failed 和 reason。如果这次仍没有报告,就按失败处理。",
     "requesterHuman": "人",
@@ -558,7 +558,10 @@
       "error": "错误:{{detail}}",
       "show": "查看详情:office-task show {{id}}",
       "retry": "重新放入:修正原因后,用 office-task add --queue {{root}} --retry-of {{id}} \"<标题>\" \"<正文>\" 重新放入(还剩 {{left}} 次)。无需回复此消息。",
-      "lastTry": "已没有剩余尝试(已用完 {{max}} 次)。再次放入时队列不会接收,并会通知人。请自行解决原因或交给人处理。无需回复此消息。"
+      "lastTry": "已没有剩余尝试(已用完 {{max}} 次)。再次放入时队列不会接收,并会通知人。请自行解决原因或交给人处理。无需回复此消息。",
+      "doneHeader": "[Agent Office · 工作队列完成] 你提交到工作队列“{{queue}}”的请求 {{id}}“{{title}}”已完成(第 {{attempt}}/{{max}} 次尝试)。",
+      "workerReport": "执行者的报告:\n{{report}}",
+      "doneNext": "如有与请求不同之处或后续建议,请确认并按需继续处理。无需回复此消息。"
     },
     "failReason": {
       "reported-failed": "执行者报告为失败。",
@@ -574,7 +577,10 @@
       "undelivered": "未能把失败报告转达给请求的角色({{requester}})。",
       "selfRequest": "请求的角色({{requester}})就是这个队列的负责人,为免打断正在处理下一个请求的会话,改为通知你。",
       "rejectedTitle": "工作队列“{{queue}}”:超过重试上限",
-      "rejectedBody": "{{requester}} 重新放入的“{{title}}”(第 {{attempt}} 次,前一次 {{retryOf}})超过上限 {{max}} 次,未被接收。队列继续运行。"
+      "rejectedBody": "{{requester}} 重新放入的“{{title}}”(第 {{attempt}} 次,前一次 {{retryOf}})超过上限 {{max}} 次,未被接收。队列继续运行。",
+      "doneTitle": "工作队列“{{queue}}”:请求已完成",
+      "doneBody": "“{{title}}”({{id}})已完成",
+      "doneUndelivered": "未能把完成报告转给请求方角色({{requester}})。"
     },
     "title": "工作队列",
     "chip": "队列",

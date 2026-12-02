@@ -2,10 +2,14 @@
 // 부작용(보내기·후속 지시·세션 끊기·저장)은 queueRunner.ts가 한다. 스토어를 import하지 않는다.
 // 판단자와 검토 대기가 없다. 작업자가 `office-task report`에 남긴 done/failed로 판정하고,
 // 실패해도 큐는 멈추지 않고 다음 요청으로 간다(needs_human 없음).
-import type { WorkItem, WorkQueue, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun } from "@shared/types";
+import type { WorkItem, WorkQueue, WorkQueueCompletion, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun } from "@shared/types";
 
 /** 루트에 남기는 실패 보고 수. */
 export const MAX_QUEUE_FAILURES = 20;
+/** 루트에 남기는 완료 보고 수. */
+export const MAX_QUEUE_COMPLETIONS = 20;
+/** 완료 보고에 싣는 작업자 보고 길이. 세션 입력 한도(32KiB) 안에 머리말과 함께 들어가야 한다. */
+const MAX_COMPLETION_REPORT_CHARS = 6_000;
 
 /** 들어온 순서: 만든 시각, 같으면 패널 순서, 그다음 id. */
 function arrival(a: WorkItem, b: WorkItem): number {
@@ -141,6 +145,20 @@ export function queueFailure(task: WorkItem, reason: WorkQueueFailReason, at: nu
 export function withFailure(queue: WorkQueue, failure: WorkQueueFailure): WorkQueue {
   const { current: _current, ...rest } = queue;
   return { ...rest, failures: [...queue.failures ?? [], failure].slice(-MAX_QUEUE_FAILURES) };
+}
+/** 완료 보고 하나. 의뢰한 쪽·시도 횟수는 요청에서 가져오고, 작업자 보고 전문을 싣는다. */
+export function queueCompletion(task: WorkItem, at: number, report: string | null | undefined): WorkQueueCompletion {
+  const text = report?.trim() ?? "";
+  return {
+    at, taskId: task.id, title: task.title,
+    report: text.length > MAX_COMPLETION_REPORT_CHARS ? `${text.slice(0, MAX_COMPLETION_REPORT_CHARS)}…` : text,
+    requester: task.requester ?? { kind: "human" }, attempt: task.attempt ?? 1,
+  };
+}
+/** 완료 보고를 더하고 현재 요청을 비운 큐. 오래된 보고부터 버린다. */
+export function withCompletion(queue: WorkQueue, completion: WorkQueueCompletion): WorkQueue {
+  const { current: _current, ...rest } = queue;
+  return { ...rest, completions: [...queue.completions ?? [], completion].slice(-MAX_QUEUE_COMPLETIONS) };
 }
 /** 현재 요청을 비운 큐. */
 export function withoutCurrent(queue: WorkQueue): WorkQueue {

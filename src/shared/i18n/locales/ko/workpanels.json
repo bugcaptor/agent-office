@@ -547,7 +547,7 @@
     "worker": {
       "intro": "[작업 큐] 이 작업은 작업 큐 \"{{queue}}\"에 들어온 요청입니다(요청한 쪽: {{requester}}, {{attempt}}번째 시도). 새 세션에서 시작하므로 아래 상시 지시를 따르세요.",
       "memo": "상시 지시:",
-      "report": "이 요청만 처리하세요. 지켜보는 사람도 판단자도 없으니 사람에게 묻고 기다리지 마세요.\n- 되돌릴 수 있는 선택은 상시 지시와 요청에 맞춰 직접 정하세요.\n- 끝낼 수 없으면(요청이 불분명하거나, 필요한 것이 없거나, 상시 지시가 허락하지 않는 일이면) status를 failed로 쓰고 reason에 이유와 요청한 쪽이 고쳐서 다시 넣을 방법을 적으세요. 실패는 요청한 쪽에 그대로 전달되고 큐는 다음 요청으로 넘어갑니다.\n- 턴을 끝내기 전에 Agent Office 작업 보드 안내의 office-task 명령(안내가 없으면 환경 변수 AGENT_OFFICE_TASK의 경로)으로 보고를 남기세요. 보고가 없으면 실패로 처리됩니다.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed일 때만) 실패한 이유와 요청한 쪽이 고칠 것\nchanged: 바꾼 것\nverified: 실행한 확인 명령과 결과\nEOF"
+      "report": "이 요청만 처리하세요. 지켜보는 사람도 판단자도 없으니 사람에게 묻고 기다리지 마세요.\n- 되돌릴 수 있는 선택은 상시 지시와 요청에 맞춰 직접 정하세요.\n- 끝낼 수 없으면(요청이 불분명하거나, 필요한 것이 없거나, 상시 지시가 허락하지 않는 일이면) status를 failed로 쓰고 reason에 이유와 요청한 쪽이 고쳐서 다시 넣을 방법을 적으세요. 실패는 요청한 쪽에 그대로 전달되고 큐는 다음 요청으로 넘어갑니다.\n- 턴을 끝내기 전에 Agent Office 작업 보드 안내의 office-task 명령(안내가 없으면 환경 변수 AGENT_OFFICE_TASK의 경로)으로 보고를 남기세요. 보고는 done이든 failed든 요청한 쪽에 그대로 전달됩니다. 보고가 없으면 실패로 처리됩니다.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed일 때만) 실패한 이유와 요청한 쪽이 고칠 것\nchanged: 바꾼 것\nverified: 실행한 확인 명령과 결과\nnotes: (있을 때만) 요청과 다른 점, 범위 밖이라 하지 않은 일, 후속 제안\nEOF"
     },
     "nudge": "[작업 큐] 이 요청의 보고가 없습니다. 지금 office-task report {{id}}로 status: done 또는 status: failed(와 reason)를 남기세요. 이번에도 보고가 없으면 실패로 처리합니다.",
     "requesterHuman": "사람",
@@ -558,7 +558,10 @@
       "error": "오류: {{detail}}",
       "show": "자세히 보기: office-task show {{id}}",
       "retry": "다시 넣기: 원인을 고친 뒤 office-task add --queue {{root}} --retry-of {{id}} \"<제목>\" \"<본문>\"으로 다시 넣으세요(남은 시도 {{left}}번). 이 메시지에는 답하지 않아도 됩니다.",
-      "lastTry": "남은 시도가 없습니다({{max}}번 모두 씀). 다시 넣으면 큐가 받지 않고 사람에게 알립니다. 원인을 직접 해결하거나 사람에게 맡기세요. 이 메시지에는 답하지 않아도 됩니다."
+      "lastTry": "남은 시도가 없습니다({{max}}번 모두 씀). 다시 넣으면 큐가 받지 않고 사람에게 알립니다. 원인을 직접 해결하거나 사람에게 맡기세요. 이 메시지에는 답하지 않아도 됩니다.",
+      "doneHeader": "[Agent Office · 작업 큐 완료] 작업 큐 \"{{queue}}\"에 넣은 요청 {{id}} \"{{title}}\"이(가) 완료됐습니다({{attempt}}/{{max}}번째 시도).",
+      "workerReport": "작업자 보고:\n{{report}}",
+      "doneNext": "요청과 다른 점이나 후속 제안이 있으면 확인해 이어서 처리하세요. 이 메시지에는 답하지 않아도 됩니다."
     },
     "failReason": {
       "reported-failed": "작업자가 실패로 보고했습니다.",
@@ -574,7 +577,10 @@
       "undelivered": "요청한 캐릭터({{requester}})에게 실패 보고를 전하지 못했습니다.",
       "selfRequest": "요청한 캐릭터({{requester}})가 이 큐의 담당이라, 다음 요청을 처리하는 세션에 끼어들지 않게 사람에게 알립니다.",
       "rejectedTitle": "작업 큐 \"{{queue}}\": 재시도 한도 초과",
-      "rejectedBody": "{{requester}}이(가) 다시 넣은 \"{{title}}\"({{attempt}}번째 시도, 앞 시도 {{retryOf}})은 한도 {{max}}번을 넘어 받지 않았습니다. 큐는 계속 돕니다."
+      "rejectedBody": "{{requester}}이(가) 다시 넣은 \"{{title}}\"({{attempt}}번째 시도, 앞 시도 {{retryOf}})은 한도 {{max}}번을 넘어 받지 않았습니다. 큐는 계속 돕니다.",
+      "doneTitle": "작업 큐 \"{{queue}}\": 요청 완료",
+      "doneBody": "\"{{title}}\"({{id}}) 완료",
+      "doneUndelivered": "요청한 캐릭터({{requester}})에게 완료 보고를 전하지 못했습니다."
     },
     "title": "작업 큐",
     "chip": "큐",

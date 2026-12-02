@@ -76,6 +76,8 @@ export interface WorkQueue {
   current?: WorkQueueRun;
   /** 실패한 요청(최근 것이 뒤, 최대 20개). 의뢰한 쪽에 보낼 실패 보고이고, 보냈으면 `delivered`. */
   failures?: WorkQueueFailure[];
+  /** 완료한 요청(최근 것이 뒤, 최대 20개). 의뢰한 쪽에 보낼 완료 보고(작업자 보고 전문)이고, 보냈으면 `delivered`. */
+  completions?: WorkQueueCompletion[];
 }
 /** 큐가 처리 중인 요청 하나. */
 export interface WorkQueueRun {
@@ -109,6 +111,18 @@ export interface WorkQueueFailure {
   reason: WorkQueueFailReason;
   /** 작업자가 쓴 이유(`reason:` 줄, 없으면 보고 전문)나 보내기 오류 코드. */
   detail?: string;
+  requester: WorkRequester;
+  attempt: number;
+  /** 의뢰한 쪽에 전달했다. */
+  delivered?: boolean;
+}
+/** 큐 요청 하나의 완료 보고. 실패 보고처럼 의뢰한 쪽 세션(사람이면 앱 알림)에 보낸다. */
+export interface WorkQueueCompletion {
+  at: number;
+  taskId: string;
+  title: string;
+  /** 작업자가 `office-task report`에 남긴 보고 전문(길면 자른다). */
+  report: string;
   requester: WorkRequester;
   attempt: number;
   /** 의뢰한 쪽에 전달했다. */

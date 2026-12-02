@@ -547,7 +547,7 @@
     "worker": {
       "intro": "[Work queue] This is a request in the work queue \"{{queue}}\" (from {{requester}}, attempt {{attempt}}). It starts in a fresh session, so follow the standing instructions below.",
       "memo": "Standing instructions:",
-      "report": "Handle only this request. Nobody is watching and there is no judge, so do not ask a person and wait.\n- Make reversible choices yourself, following the standing instructions and the request.\n- If you cannot finish it (the request is unclear, something you need is missing, or the standing instructions do not allow it), write status failed and put in reason why and how the requester can fix it and send it again. A failure goes straight back to the requester and the queue moves on to the next request.\n- Before you end your turn, write a report with the office-task command from the Agent Office task board guide (if there is no guide, the path in the AGENT_OFFICE_TASK environment variable). Without a report the request fails.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (only when failed) why it failed and what the requester should fix\nchanged: what you changed\nverified: the checks you ran and their results\nEOF"
+      "report": "Handle only this request. Nobody is watching and there is no judge, so do not ask a person and wait.\n- Make reversible choices yourself, following the standing instructions and the request.\n- If you cannot finish it (the request is unclear, something you need is missing, or the standing instructions do not allow it), write status failed and put in reason why and how the requester can fix it and send it again. A failure goes straight back to the requester and the queue moves on to the next request.\n- Before you end your turn, write a report with the office-task command from the Agent Office task board guide (if there is no guide, the path in the AGENT_OFFICE_TASK environment variable). The report goes straight back to the requester, done or failed. Without a report the request fails.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (only when failed) why it failed and what the requester should fix\nchanged: what you changed\nverified: the checks you ran and their results\nnotes: (only if any) what differs from the request, what you left out as out of scope, follow-up suggestions\nEOF"
     },
     "nudge": "[Work queue] There is no report for this request. Write one now with office-task report {{id}}: status: done, or status: failed with a reason. If there is still no report, the request fails.",
     "requesterHuman": "a person",
@@ -558,7 +558,10 @@
       "error": "Error: {{detail}}",
       "show": "Details: office-task show {{id}}",
       "retry": "To retry: fix the cause, then add it again with office-task add --queue {{root}} --retry-of {{id}} \"<title>\" \"<body>\" ({{left}} tries left). You do not need to reply to this message.",
-      "lastTry": "No tries are left (all {{max}} used). If you add it again, the queue will not take it and a person is told. Fix the cause yourself or leave it to a person. You do not need to reply to this message."
+      "lastTry": "No tries are left (all {{max}} used). If you add it again, the queue will not take it and a person is told. Fix the cause yourself or leave it to a person. You do not need to reply to this message.",
+      "doneHeader": "[Agent Office · work queue done] Your request {{id}} \"{{title}}\" to the work queue \"{{queue}}\" is done (attempt {{attempt}} of {{max}}).",
+      "workerReport": "The worker's report:\n{{report}}",
+      "doneNext": "Check anything that differs from the request or any follow-up it suggests, and carry on as needed. You do not need to reply to this message."
     },
     "failReason": {
       "reported-failed": "The worker reported it as failed.",
@@ -574,7 +577,10 @@
       "undelivered": "The failure report could not be passed to the requesting character ({{requester}}).",
       "selfRequest": "The requesting character ({{requester}}) is this queue's worker, so you are told instead of interrupting the session handling the next request.",
       "rejectedTitle": "Work queue \"{{queue}}\": retry limit reached",
-      "rejectedBody": "{{requester}} added \"{{title}}\" again (attempt {{attempt}}, retry of {{retryOf}}), over the limit of {{max}} tries, so it was not queued. The queue keeps running."
+      "rejectedBody": "{{requester}} added \"{{title}}\" again (attempt {{attempt}}, retry of {{retryOf}}), over the limit of {{max}} tries, so it was not queued. The queue keeps running.",
+      "doneTitle": "Work queue \"{{queue}}\": a request is done",
+      "doneBody": "\"{{title}}\" ({{id}}) is done",
+      "doneUndelivered": "The completion report could not be passed to the requesting character ({{requester}})."
     },
     "title": "Work queue",
     "chip": "Queue",

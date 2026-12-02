@@ -96,8 +96,10 @@ describe("작업 큐 실행기", () => {
     turnEnded(s2);
     await vi.waitFor(() => expect(get("r2").status).toBe("done"));
     await settled();
-    // 큐가 비어도 끝내지 않는다. 켜진 채 다음 요청을 기다린다.
-    expect(get("q").queue).toEqual({ enabled: true });
+    // 큐가 비어도 끝내지 않는다. 켜진 채 다음 요청을 기다린다. 완료한 요청마다 작업자 보고를 완료 보고로 남긴다.
+    const { completions, ...rest } = get("q").queue!;
+    expect(rest).toEqual({ enabled: true });
+    expect(completions?.map((c) => [c.taskId, c.report, c.delivered])).toEqual([["r1", "status: done\nchanged: page", undefined], ["r2", "status: done\nchanged: page", undefined]]);
     expect(get("q").status).toBe("todo");
     useWorkItemStore.setState((s) => ({ items: [...s.items, request("r3", 30)] }));
     await sentTo("r3");
@@ -210,6 +212,8 @@ describe("작업 큐 실행기", () => {
     await vi.waitFor(() => expect(get("r1").status).toBe("done"));
     expect(api.autoRunReport).toHaveBeenCalledWith("r1", 5);
     expect(api.sendWorkItem).not.toHaveBeenCalled();
+    expect(get("q").queue?.completions).toMatchObject([{ taskId: "r1", report: "status: done" }]);
+    expect(get("q").queue?.current).toBeUndefined();
   });
 
   it("꺼진 큐는 보내지 않고, 재시작으로 끊긴 요청은 할 일로 되돌린다", async () => {

@@ -39,8 +39,8 @@ mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan wi
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
 --queue <id> adds a request to a work queue: a queue root that a person made and turned on in the app. Its
 character runs the requests one by one in arrival order, each in a fresh session, and records you as the
-requester. A failed request is reported back to your session with the reason (show <id> shows it too); fix
-it and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
+requester. The result always comes back to your session: the worker's report when it is done, the reason
+when it fails (show <id> shows a failure too); fix a failed one and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
 --queue takes no --to, --after, --plan, schedule or limits. A queue cannot be made or turned on from here,
 and changing a queue root's body or assignee here turns it off.
 report leaves the auto-run report for a task; writing it again replaces it.

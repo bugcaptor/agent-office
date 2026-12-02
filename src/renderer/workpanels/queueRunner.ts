@@ -17,7 +17,7 @@ import { autoSendDisabledReason, planRunRunner, requestWorkSend, useWorkSendStor
 import { workItemTitle } from "./workItemDraft";
 import { effectiveLimit } from "./autoRunLimits";
 import { runRunners } from "./autoRun";
-import { parseQueueReport, queueFailure, queueStep, queueVerdict, withFailure, withoutCurrent } from "./workQueueRun";
+import { parseQueueReport, queueCompletion, queueFailure, queueStep, queueVerdict, withCompletion, withFailure, withoutCurrent } from "./workQueueRun";
 
 /** 실패 보고 이벤트. 같은 내용이 루트 `queue.failures`에 먼저 남고, `queueDelivery.ts`가 그것을 의뢰한 쪽 세션(사람이면 앱 알림)에 전한다. */
 export interface QueueFailureEvent extends WorkQueueFailure { rootId: string }
@@ -157,11 +157,7 @@ async function rerun(rootId: string, run: WorkQueueRun): Promise<void> {
   const latest = find(rootId);
   if (!latest || !sameRun(rootId, run)) return;
   const parsed = parseQueueReport(report);
-  if (parsed?.result === "done") {
-    useWorkItemStore.getState().setQueue(rootId, withoutCurrent(latest.queue!));
-    useWorkItemStore.getState().edit(run.taskId, { status: "done" });
-    return;
-  }
+  if (parsed?.result === "done") return complete(rootId, run.taskId, report);
   if (parsed) return fail(rootId, run.taskId, "reported-failed", parsed.reason);
   return send(rootId, run.taskId, true);
 }
@@ -203,14 +199,21 @@ async function judge(rootId: string, run: WorkQueueRun, ended: boolean): Promise
   if (!sameRun(rootId, run)) return;
   const verdict = queueVerdict(report, run, ended);
   if (verdict.kind === "fail") return fail(rootId, run.taskId, verdict.reason, verdict.detail);
-  const store = useWorkItemStore.getState();
-  if (verdict.kind === "done") {
-    // 완료한 요청은 큐에서 떨어져 나가 별도 완료 작업이 된다(`queueMembers`가 완료를 빼고, 완료 숨김을 풀면 보인다).
-    store.setQueue(rootId, withoutCurrent(find(rootId)!.queue!));
-    store.edit(run.taskId, { status: "done" });
-    return;
-  }
+  if (verdict.kind === "done") return complete(rootId, run.taskId, report);
   return nudge(rootId, run);
+}
+
+/**
+ * 완료: 작업자 보고를 완료 보고로 남기고(`queueDelivery.ts`가 의뢰한 쪽에 전한다) 요청을 완료로 둔다.
+ * 완료한 요청은 큐에서 떨어져 나가 별도 완료 작업이 된다(`queueMembers`가 완료를 빼고, 완료 숨김을 풀면 보인다).
+ */
+function complete(rootId: string, taskId: string, report: string | null): void {
+  const store = useWorkItemStore.getState();
+  const root = find(rootId);
+  const task = find(taskId);
+  if (!root?.queue) return;
+  store.setQueue(rootId, task ? withCompletion(root.queue, queueCompletion(task, Date.now(), report)) : withoutCurrent(root.queue));
+  if (task) store.edit(taskId, { status: "done" });
 }
 
 /** "보고를 남겨라" 후속 지시를 같은 세션에 한 번 넣는다. */

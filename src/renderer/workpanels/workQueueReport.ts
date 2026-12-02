@@ -1,7 +1,7 @@
-// 작업 큐 실패 보고·거절 알림의 순수 계산: 보낼 글 만들기, 아직 보내지 않은 것 고르기, 보냄 표시.
+// 작업 큐 실패·완료 보고와 거절 알림의 순수 계산: 보낼 글 만들기, 아직 보내지 않은 것 고르기, 보냄 표시.
 // 전달(세션에 넣기·앱 알림)은 queueDelivery.ts가 한다. 스토어를 import하지 않는다.
 // 의뢰한 캐릭터에게 가는 글도 화면 문구처럼 i18n 카탈로그(`workpanels:queue.report.*`)에서 만든다.
-import type { WorkItem, WorkQueue, WorkQueueFailure, WorkQueueRejection, WorkRequester } from "@shared/types";
+import type { WorkItem, WorkQueue, WorkQueueCompletion, WorkQueueFailure, WorkQueueRejection, WorkRequester } from "@shared/types";
 import { t } from "../i18n";
 import { MAX_QUEUE_ATTEMPTS } from "./workQueue";
 import { workItemTitle } from "./workItemDraft";
@@ -21,6 +21,10 @@ const wt = (key: string, options?: Record<string, unknown>) => t(`workpanels:que
 /** 실패 보고 하나의 키(같은 요청이 여러 번 실패해도 시각으로 가른다). */
 export function failureKey(rootId: string, failure: Pick<WorkQueueFailure, "taskId" | "at">): string {
   return `${rootId}\n${failure.taskId}\n${failure.at}`;
+}
+/** 완료 보고 하나의 키. 실패 보고 키와 겹치지 않게 앞에 표시를 붙인다. */
+export function completionKey(rootId: string, completion: Pick<WorkQueueCompletion, "taskId" | "at">): string {
+  return `done\n${rootId}\n${completion.taskId}\n${completion.at}`;
 }
 export function rejectionKey(rootId: string, rejection: Pick<WorkQueueRejection, "at" | "title" | "attempt" | "retryOf">): string {
   return `${rootId}\n${rejection.at}\n${rejection.attempt}\n${rejection.retryOf ?? ""}\n${rejection.title}`;
@@ -59,7 +63,35 @@ export function queueFailureReport(root: Pick<WorkItem, "id" | "title" | "body">
   return clean(lines.join("\n"));
 }
 
-/** 사람에게 보낼 앱 알림(제목·본문). 사람이 넣은 요청이거나, 의뢰한 캐릭터에게 전하지 못했을 때. */
+/** 의뢰한 캐릭터 세션에 넣을 완료 보고: 작업자 보고 전문과 `office-task show <id>`. */
+export function queueCompletionReport(root: Pick<WorkItem, "id" | "title" | "body">, completion: WorkQueueCompletion): string {
+  const id = completion.taskId;
+  const report = completion.report.trim();
+  const lines = [
+    wt("report.doneHeader", {
+      queue: clip(workItemTitle(root), MAX_TITLE_CHARS), id, title: clip(completion.title, MAX_TITLE_CHARS),
+      attempt: completion.attempt, max: MAX_QUEUE_ATTEMPTS,
+    }),
+    ...report ? [wt("report.workerReport", { report })] : [],
+    wt("report.show", { id }),
+    wt("report.doneNext"),
+  ];
+  return clean(lines.join("\n"));
+}
+
+/**
+ * 사람에게 보내는 완료 알림. 사람이 넣은 요청이거나, `note`의 까닭으로 의뢰한 캐릭터에게 전하지 않았을 때.
+ */
+export function queueCompletionNotice(root: Pick<WorkItem, "title" | "body">, completion: WorkQueueCompletion, note?: "undelivered" | "self"): { title: string; body: string } {
+  const report = completion.report.trim();
+  const body = [
+    wt("notify.doneBody", { title: clip(completion.title, MAX_TITLE_CHARS), id: completion.taskId }),
+    ...report ? [clip(report, MAX_NOTICE_DETAIL_CHARS)] : [],
+    ...note ? [wt(note === "self" ? "notify.selfRequest" : "notify.doneUndelivered", { requester: requesterName(completion.requester) })] : [],
+  ];
+  return { title: wt("notify.doneTitle", { queue: clip(workItemTitle(root), MAX_TITLE_CHARS) }), body: clean(body.join("\n")) };
+}
+
 /**
  * 사람에게 보내는 실패 알림. `note`는 캐릭터에게 전하지 않고 사람에게 돌린 까닭이다
  * (`undelivered`: 넣지 못함, `self`: 의뢰한 쪽이 이 큐의 담당이라 다음 요청 세션에 끼어들지 않게 함).
@@ -90,6 +122,11 @@ export function undeliveredFailures(items: readonly WorkItem[]): { root: WorkIte
   return items.flatMap((root) => (root.queue?.failures ?? []).filter((failure) => !failure.delivered).map((failure) => ({ root, failure })))
     .sort((a, b) => a.failure.at - b.failure.at);
 }
+/** 아직 의뢰한 쪽에 전하지 않은 완료 보고(오래된 것부터). */
+export function undeliveredCompletions(items: readonly WorkItem[]): { root: WorkItem; completion: WorkQueueCompletion }[] {
+  return items.flatMap((root) => (root.queue?.completions ?? []).filter((completion) => !completion.delivered).map((completion) => ({ root, completion })))
+    .sort((a, b) => a.completion.at - b.completion.at);
+}
 /** 아직 사람에게 알리지 않은 거절. */
 export function unnotifiedRejections(items: readonly WorkItem[]): { root: WorkItem; rejection: WorkQueueRejection }[] {
   return items.flatMap((root) => (root.queue?.rejections ?? []).filter((rejection) => !rejection.notified).map((rejection) => ({ root, rejection })));
@@ -99,6 +136,11 @@ export function unnotifiedRejections(items: readonly WorkItem[]): { root: WorkIt
 export function withDelivered(queue: WorkQueue, rootId: string, key: string): WorkQueue {
   if (!queue.failures?.some((failure) => !failure.delivered && failureKey(rootId, failure) === key)) return queue;
   return { ...queue, failures: queue.failures.map((failure) => failureKey(rootId, failure) === key ? { ...failure, delivered: true } : failure) };
+}
+/** 그 완료 보고에 전했다고 표시한 큐. 없으면(밀려났으면) 그대로. */
+export function withCompletionDelivered(queue: WorkQueue, rootId: string, key: string): WorkQueue {
+  if (!queue.completions?.some((completion) => !completion.delivered && completionKey(rootId, completion) === key)) return queue;
+  return { ...queue, completions: queue.completions.map((completion) => completionKey(rootId, completion) === key ? { ...completion, delivered: true } : completion) };
 }
 /** 그 거절들을 알렸다고 표시한 큐. */
 export function withNotified(queue: WorkQueue, rootId: string, keys: ReadonlySet<string>): WorkQueue {

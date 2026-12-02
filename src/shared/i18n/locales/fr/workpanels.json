@@ -547,7 +547,7 @@
     "worker": {
       "intro": "[File de travail] Ceci est une demande de la file de travail « {{queue}} » (de {{requester}}, tentative {{attempt}}). Elle démarre dans une nouvelle session : suivez les consignes permanentes ci-dessous.",
       "memo": "Consignes permanentes :",
-      "report": "Traitez uniquement cette demande. Personne ne regarde et il n'y a pas de juge : ne posez pas de question à une personne pour attendre sa réponse.\n- Faites vous-même les choix réversibles, selon les consignes permanentes et la demande.\n- Si vous ne pouvez pas la terminer (demande floue, élément manquant, travail que les consignes permanentes n'autorisent pas), écrivez status failed et indiquez dans reason pourquoi et comment le demandeur peut corriger puis renvoyer la demande. L'échec est renvoyé tel quel au demandeur et la file passe à la demande suivante.\n- Avant de terminer votre tour, écrivez un rapport avec la commande office-task du guide du tableau de travail Agent Office (sans guide, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Sans rapport, la demande échoue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (seulement si failed) pourquoi c'est un échec et ce que le demandeur doit corriger\nchanged: ce que vous avez modifié\nverified: les vérifications lancées et leurs résultats\nEOF"
+      "report": "Traitez uniquement cette demande. Personne ne regarde et il n'y a pas de juge : ne posez pas de question à une personne pour attendre sa réponse.\n- Faites vous-même les choix réversibles, selon les consignes permanentes et la demande.\n- Si vous ne pouvez pas la terminer (demande floue, élément manquant, travail que les consignes permanentes n'autorisent pas), écrivez status failed et indiquez dans reason pourquoi et comment le demandeur peut corriger puis renvoyer la demande. L'échec est renvoyé tel quel au demandeur et la file passe à la demande suivante.\n- Avant de terminer votre tour, écrivez un rapport avec la commande office-task du guide du tableau de travail Agent Office (sans guide, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Le rapport est renvoyé tel quel au demandeur, done ou failed. Sans rapport, la demande échoue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (seulement si failed) pourquoi c'est un échec et ce que le demandeur doit corriger\nchanged: ce que vous avez modifié\nverified: les vérifications lancées et leurs résultats\nnotes: (seulement s'il y en a) ce qui diffère de la demande, ce qui n'a pas été fait car hors périmètre, suites proposées\nEOF"
     },
     "nudge": "[File de travail] Cette demande n'a pas de rapport. Écrivez-le maintenant avec office-task report {{id}} : status: done, ou status: failed avec reason. Sans rapport cette fois encore, la demande échoue.",
     "requesterHuman": "une personne",
@@ -558,7 +558,10 @@
       "error": "Erreur : {{detail}}",
       "show": "Détails : office-task show {{id}}",
       "retry": "Pour réessayer : corrigez la cause, puis ajoutez-la de nouveau avec office-task add --queue {{root}} --retry-of {{id}} \"<titre>\" \"<texte>\" ({{left}} essai(s) restant(s)). Inutile de répondre à ce message.",
-      "lastTry": "Il ne reste aucun essai (les {{max}} sont utilisés). Si vous l'ajoutez de nouveau, la file ne la prendra pas et une personne sera prévenue. Corrigez la cause vous-même ou laissez-la à une personne. Inutile de répondre à ce message."
+      "lastTry": "Il ne reste aucun essai (les {{max}} sont utilisés). Si vous l'ajoutez de nouveau, la file ne la prendra pas et une personne sera prévenue. Corrigez la cause vous-même ou laissez-la à une personne. Inutile de répondre à ce message.",
+      "doneHeader": "[Agent Office · file de travail terminée] Votre demande {{id}} « {{title}} » dans la file de travail « {{queue}} » est terminée (tentative {{attempt}} sur {{max}}).",
+      "workerReport": "Rapport de l'exécutant :\n{{report}}",
+      "doneNext": "Vérifiez ce qui diffère de la demande et les suites proposées, et poursuivez si besoin. Inutile de répondre à ce message."
     },
     "failReason": {
       "reported-failed": "Le responsable l'a signalée en échec.",
@@ -574,7 +577,10 @@
       "undelivered": "Le rapport d'échec n'a pas pu être transmis au personnage demandeur ({{requester}}).",
       "selfRequest": "Le personnage demandeur ({{requester}}) est le responsable de cette file : vous êtes prévenu au lieu d'interrompre la session qui traite la demande suivante.",
       "rejectedTitle": "File de travail « {{queue}} » : limite d'essais atteinte",
-      "rejectedBody": "{{requester}} a ajouté de nouveau « {{title}} » (essai {{attempt}}, reprise de {{retryOf}}) au-delà de la limite de {{max}} essais ; elle n'a pas été mise en file. La file continue de tourner."
+      "rejectedBody": "{{requester}} a ajouté de nouveau « {{title}} » (essai {{attempt}}, reprise de {{retryOf}}) au-delà de la limite de {{max}} essais ; elle n'a pas été mise en file. La file continue de tourner.",
+      "doneTitle": "File de travail « {{queue}} » : une demande est terminée",
+      "doneBody": "« {{title}} » ({{id}}) terminée",
+      "doneUndelivered": "Le rapport de fin n'a pas pu être transmis au personnage demandeur ({{requester}})."
     },
     "title": "File de travail",
     "chip": "File",

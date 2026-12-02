@@ -547,7 +547,7 @@
     "worker": {
       "intro": "[作業キュー] これは作業キュー「{{queue}}」に入った依頼です(依頼元: {{requester}}、{{attempt}}回目の試行)。新しいセッションで始まるので、下の常設指示に従ってください。",
       "memo": "常設指示:",
-      "report": "この依頼だけを処理してください。見ている人も判定役もいないので、人に質問して待たないでください。\n- 元に戻せる選択は、常設指示と依頼に合わせて自分で決めてください。\n- 終えられない場合(依頼が不明確、必要なものがない、常設指示が許さない作業など)は status を failed にし、reason に理由と、依頼元が直して入れ直す方法を書いてください。失敗はそのまま依頼元に伝わり、キューは次の依頼に進みます。\n- ターンを終える前に、Agent Office 作業ボード案内の office-task コマンド(案内がなければ環境変数 AGENT_OFFICE_TASK のパス)で報告を残してください。報告がなければ失敗として扱います。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed のときだけ) 失敗した理由と依頼元が直すこと\nchanged: 変更したこと\nverified: 実行した確認コマンドと結果\nEOF"
+      "report": "この依頼だけを処理してください。見ている人も判定役もいないので、人に質問して待たないでください。\n- 元に戻せる選択は、常設指示と依頼に合わせて自分で決めてください。\n- 終えられない場合(依頼が不明確、必要なものがない、常設指示が許さない作業など)は status を failed にし、reason に理由と、依頼元が直して入れ直す方法を書いてください。失敗はそのまま依頼元に伝わり、キューは次の依頼に進みます。\n- ターンを終える前に、Agent Office 作業ボード案内の office-task コマンド(案内がなければ環境変数 AGENT_OFFICE_TASK のパス)で報告を残してください。報告は done でも failed でもそのまま依頼元に伝わります。報告がなければ失敗として扱います。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed のときだけ) 失敗した理由と依頼元が直すこと\nchanged: 変更したこと\nverified: 実行した確認コマンドと結果\nnotes: (あるときだけ) 依頼と違う点、範囲外でしなかったこと、後続の提案\nEOF"
     },
     "nudge": "[作業キュー] この依頼の報告がありません。今すぐ office-task report {{id}} で status: done、または status: failed と reason を残してください。今回も報告がなければ失敗として扱います。",
     "requesterHuman": "人",
@@ -558,7 +558,10 @@
       "error": "エラー: {{detail}}",
       "show": "詳細: office-task show {{id}}",
       "retry": "入れ直し: 原因を直してから office-task add --queue {{root}} --retry-of {{id}} \"<タイトル>\" \"<本文>\" で入れ直してください(残り {{left}} 回)。このメッセージに返信する必要はありません。",
-      "lastTry": "残りの試行はありません({{max}}回すべて使用)。入れ直してもキューは受け付けず、人に知らせます。原因を自分で解決するか、人に任せてください。このメッセージに返信する必要はありません。"
+      "lastTry": "残りの試行はありません({{max}}回すべて使用)。入れ直してもキューは受け付けず、人に知らせます。原因を自分で解決するか、人に任せてください。このメッセージに返信する必要はありません。",
+      "doneHeader": "[Agent Office · 作業キュー完了] 作業キュー「{{queue}}」に入れた依頼 {{id}}「{{title}}」が完了しました({{attempt}}/{{max}}回目の試行)。",
+      "workerReport": "作業者の報告:\n{{report}}",
+      "doneNext": "依頼と違う点や後続の提案があれば確認して、必要なら続けてください。このメッセージには返信しなくてかまいません。"
     },
     "failReason": {
       "reported-failed": "作業者が失敗と報告しました。",
@@ -574,7 +577,10 @@
       "undelivered": "依頼したキャラクター({{requester}})に失敗報告を届けられませんでした。",
       "selfRequest": "依頼したキャラクター({{requester}})はこのキューの担当なので、次の依頼を処理しているセッションに割り込まないよう人にお知らせします。",
       "rejectedTitle": "作業キュー「{{queue}}」: 再試行の上限超過",
-      "rejectedBody": "{{requester}} が入れ直した「{{title}}」({{attempt}}回目、前の試行 {{retryOf}})は上限 {{max}} 回を超えたため受け付けませんでした。キューは動き続けます。"
+      "rejectedBody": "{{requester}} が入れ直した「{{title}}」({{attempt}}回目、前の試行 {{retryOf}})は上限 {{max}} 回を超えたため受け付けませんでした。キューは動き続けます。",
+      "doneTitle": "作業キュー「{{queue}}」: 依頼が完了",
+      "doneBody": "「{{title}}」({{id}}) 完了",
+      "doneUndelivered": "依頼元のキャラクター({{requester}})に完了報告を伝えられませんでした。"
     },
     "title": "作業キュー",
     "chip": "キュー",

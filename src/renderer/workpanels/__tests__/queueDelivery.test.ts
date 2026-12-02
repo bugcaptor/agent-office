@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkItem, WorkQueueFailure, WorkQueueRejection } from "@shared/types";
+import type { WorkItem, WorkQueueCompletion, WorkQueueFailure, WorkQueueRejection } from "@shared/types";
 const { api, notify } = vi.hoisted(() => ({
   api: { loadWorkItems: vi.fn(), saveWorkItems: vi.fn(), deliverQueueReport: vi.fn() },
   notify: vi.fn(),
@@ -12,6 +12,10 @@ import { deliverQueueReports, installQueueDelivery, QUEUE_REPORT_MAX_TRIES, QUEU
 const initialWork = useWorkItemStore.getState();
 const failure = (extra: Partial<WorkQueueFailure> = {}): WorkQueueFailure => ({
   at: 10, taskId: "t-1", title: "Update CLI page", reason: "reported-failed", detail: "no such page",
+  requester: { kind: "agent", agentId: "a", sessionId: "s", label: "Ada@pc" }, attempt: 1, ...extra,
+});
+const completion = (extra: Partial<WorkQueueCompletion> = {}): WorkQueueCompletion => ({
+  at: 12, taskId: "t-9", title: "Update release docs", report: "status: done\nchanged: docs/guide.md\nnotes: README.md is out of scope",
   requester: { kind: "agent", agentId: "a", sessionId: "s", label: "Ada@pc" }, attempt: 1, ...extra,
 });
 const rejection = (extra: Partial<WorkQueueRejection> = {}): WorkQueueRejection => ({
@@ -124,6 +128,49 @@ describe("작업 큐 실패 보고 전달", () => {
     useWorkItemStore.getState().setQueue("q", { ...queue(), failures: [...queue().failures!, failure({ at: 30, taskId: "t-5" })] });
     await vi.waitFor(() => expect(api.deliverQueueReport).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(queue().failures?.[1].delivered).toBe(true));
+  });
+});
+
+describe("작업 큐 완료 보고 전달", () => {
+  it("캐릭터가 넣은 요청이 끝나면 작업자 보고 전문을 그 캐릭터 세션에 넣고, 전했다고 표시한다", async () => {
+    await boot([root({ completions: [completion()] })]);
+    await deliverQueueReports();
+    expect(api.deliverQueueReport).toHaveBeenCalledTimes(1);
+    const [agentId, text] = api.deliverQueueReport.mock.calls[0];
+    expect(agentId).toBe("a");
+    expect(text).toContain("작업 큐 완료");
+    expect(text).toContain("notes: README.md is out of scope");
+    expect(text).toContain("office-task show t-9");
+    expect(text).not.toContain("--retry-of");
+    expect(queue().completions?.[0].delivered).toBe(true);
+    expect(notify).not.toHaveBeenCalled();
+    await deliverQueueReports();
+    expect(api.deliverQueueReport).toHaveBeenCalledTimes(1);
+  });
+
+  it("사람이 넣은 요청이면 완료 알림을 보낸다", async () => {
+    await boot([root({ completions: [completion({ requester: { kind: "human" } })] })]);
+    await deliverQueueReports();
+    expect(api.deliverQueueReport).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith("작업 큐 \"Docs site\": 요청 완료", expect.stringContaining("\"Update release docs\"(t-9) 완료"));
+    expect(queue().completions?.[0].delivered).toBe(true);
+  });
+
+  it("넣지 못하면 사람에게 완료 보고를 전하지 못했다고 알린다", async () => {
+    api.deliverQueueReport.mockRejectedValue(new Error("unknown-agent"));
+    await boot([root({ completions: [completion()] })]);
+    await deliverQueueReports();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][1]).toContain("요청한 캐릭터(Ada@pc)에게 완료 보고를 전하지 못했습니다.");
+    expect(queue().completions?.[0].delivered).toBe(true);
+  });
+
+  it("실패 보고와 완료 보고는 같은 캐릭터에게 일어난 순서대로 차례로 넣는다", async () => {
+    await boot([root({ failures: [failure({ at: 30 })], completions: [completion({ at: 20 })] })]);
+    await deliverQueueReports();
+    expect(api.deliverQueueReport.mock.calls.map(([, text]) => (text as string).includes("완료") ? "done" : "failed")).toEqual(["done", "failed"]);
+    expect(queue().failures?.[0].delivered).toBe(true);
+    expect(queue().completions?.[0].delivered).toBe(true);
   });
 });
 
