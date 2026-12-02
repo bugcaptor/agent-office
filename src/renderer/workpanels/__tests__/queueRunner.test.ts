@@ -130,7 +130,7 @@ describe("작업 큐 실행기", () => {
     api.autoRunReport.mockResolvedValue("status: failed\nreason: the page named in the request does not exist");
     turnEnded(s1);
     await vi.waitFor(() => expect(failures).toHaveLength(1));
-    expect(failures[0]).toMatchObject({ taskId: "r1", reason: "reported-failed", detail: "the page named in the request does not exist" });
+    expect(failures[0]).toMatchObject({ taskId: "r1", reason: "reported-failed", detail: "the page named in the request does not exist", report: "status: failed\nreason: the page named in the request does not exist" });
     expect(api.sendWorkFollowUp).not.toHaveBeenCalled();
     expect(get("q").queue?.current).toBeUndefined();
   });

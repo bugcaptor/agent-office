@@ -69,27 +69,31 @@ function notifyHuman(entry: Outgoing, note?: "undelivered" | "self"): void {
   void maybeSendOsNotification(title, body);
 }
 
-/** 보고 하나를 전한다. 넣지 못하면 다음 시각을 정하고 끝난다. */
-async function deliverOne(entry: Outgoing, now: number): Promise<void> {
+/**
+ * 보고 하나를 전한다. 끝냈으면(넣었거나 사람에게 돌렸으면) true, 넣지 못해 다음 시각을 정했거나
+ * 아직 다시 넣을 때가 아니면 false다. false면 같은 캐릭터에게 갈 뒤 보고도 기다린다(순서를 지킨다).
+ */
+async function deliverOne(entry: Outgoing, now: number): Promise<boolean> {
   const { key, root, requester } = entry;
   const state = tries.get(key);
-  if (inFlight.has(key) || (state && state.nextAt > now)) return;
+  if (inFlight.has(key) || (state && state.nextAt > now)) return false;
   if (requester.kind !== "agent") {
     notifyHuman(entry);
     entry.mark();
-    return;
+    return true;
   }
   // 큐 담당이 자기 큐에 넣은 요청: 그 캐릭터 세션은 다음 요청을 처리하는 중일 수 있어 보고가 끼어든다. 사람에게 알린다.
   if (requester.agentId === root.assigneeAgentId) {
     notifyHuman(entry, "self");
     entry.mark();
-    return;
+    return true;
   }
   inFlight.add(key);
   try {
     await tauriApi.deliverQueueReport(requester.agentId, entry.text());
     tries.delete(key);
     entry.mark();
+    return true;
   } catch (error) {
     const code = codeOf(error);
     const count = (state?.count ?? 0) + 1;
@@ -98,9 +102,10 @@ async function deliverOne(entry: Outgoing, now: number): Promise<void> {
       tries.delete(key);
       notifyHuman(entry, "undelivered");
       entry.mark();
-    } else {
-      tries.set(key, { count, nextAt: Date.now() + QUEUE_REPORT_RETRY_MS });
+      return true;
     }
+    tries.set(key, { count, nextAt: Date.now() + QUEUE_REPORT_RETRY_MS });
+    return false;
   } finally {
     inFlight.delete(key);
   }
@@ -123,7 +128,8 @@ function notifyRejections(items: readonly WorkItem[]): void {
 }
 
 /**
- * 아직 전하지 않은 실패·완료 보고와 거절을 모두 처리한다. 같은 캐릭터에게 가는 보고는 차례로(세션을 두 번 열지 않게),
+ * 아직 전하지 않은 실패·완료 보고와 거절을 모두 처리한다. 같은 캐릭터에게 가는 보고는 일어난 순서대로 하나씩(세션을 두 번
+ * 열지 않게, 앞 보고가 다시 넣기를 기다리면 뒤 보고도 기다린다),
  * 다른 캐릭터끼리는 함께 넣는다. 테스트가 직접 부른다.
  */
 export async function deliverQueueReports(now = Date.now()): Promise<void> {
@@ -136,7 +142,10 @@ export async function deliverQueueReports(now = Date.now()): Promise<void> {
     lanes.set(lane, [...lanes.get(lane) ?? [], entry]);
   }
   await Promise.all([...lanes.values()].map(async (lane) => {
-    for (const entry of lane) await deliverOne(entry, now);
+    // 앞 보고가 다시 넣기를 기다리면 뒤 보고도 기다린다. 사람 알림 줄("")은 순서가 상관없어 모두 처리한다.
+    for (const entry of lane) {
+      if (!await deliverOne(entry, now) && entry.requester.kind === "agent") break;
+    }
   }));
 }
 

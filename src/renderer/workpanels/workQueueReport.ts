@@ -42,7 +42,7 @@ export function failReasonText(failure: Pick<WorkQueueFailure, "reason">): strin
 }
 
 /**
- * 의뢰한 캐릭터 세션에 넣을 실패 보고: 이유, `office-task show <id>`, 다시 넣는 법(`--queue`·`--retry-of`).
+ * 의뢰한 캐릭터 세션에 넣을 실패 보고: 이유, 작업자 보고 전문(있으면), `office-task show <id>`, 다시 넣는 법(`--queue`·`--retry-of`).
  * 시도를 다 썼으면 다시 넣지 말라고 한다(넣으면 큐가 받지 않고 사람에게 알린다).
  */
 export function queueFailureReport(root: Pick<WorkItem, "id" | "title" | "body">, failure: WorkQueueFailure): string {
@@ -55,8 +55,10 @@ export function queueFailureReport(root: Pick<WorkItem, "id" | "title" | "body">
     wt("report.reason", { reason: failReasonText(failure) }),
   ];
   const detail = failure.detail?.trim();
-  // 작업자가 쓴 이유와 보내기·후속 지시 오류 코드를 구분해 보인다.
-  if (detail) lines.push(wt(failure.reason === "reported-failed" ? "report.detail" : "report.error", { detail }));
+  const report = failure.report?.trim();
+  // 작업자가 실패로 보고했으면 보고 전문(이유·바꾼 것·notes)을 싣는다. 아니면 작업자가 쓴 이유와 보내기·후속 지시 오류 코드를 구분해 보인다.
+  if (report) lines.push(wt("report.workerReport", { report }));
+  else if (detail) lines.push(wt(failure.reason === "reported-failed" ? "report.detail" : "report.error", { detail }));
   lines.push(wt("report.show", { id }));
   const left = MAX_QUEUE_ATTEMPTS - failure.attempt;
   lines.push(left > 0 ? wt("report.retry", { root: root.id, id, left }) : wt("report.lastTry", { max: MAX_QUEUE_ATTEMPTS }));

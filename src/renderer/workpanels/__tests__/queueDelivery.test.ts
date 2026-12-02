@@ -174,6 +174,41 @@ describe("작업 큐 완료 보고 전달", () => {
   });
 });
 
+describe("보고 전문과 순서", () => {
+  it("작업자가 실패로 보고했으면 이유만이 아니라 보고 전문(notes 포함)을 싣는다", async () => {
+    await boot([root({ failures: [failure({ report: "status: failed\nreason: no such page\nnotes: docs/old.md is stale" })] })]);
+    await deliverQueueReports();
+    const text = api.deliverQueueReport.mock.calls[0][1] as string;
+    expect(text).toContain("작업자 보고:\nstatus: failed");
+    expect(text).toContain("notes: docs/old.md is stale");
+    expect(text).not.toContain("작업자가 남긴 내용:");
+  });
+
+  it("앞 보고가 다시 넣기를 기다리는 동안 같은 캐릭터에게 갈 뒤 보고는 넣지 않는다", async () => {
+    api.deliverQueueReport.mockRejectedValueOnce(new Error("link-device-offline"));
+    await boot([root({ failures: [failure({ at: 10 })], completions: [completion({ at: 20 })] })]);
+    const start = Date.now();
+    await deliverQueueReports(start);
+    expect(api.deliverQueueReport).toHaveBeenCalledTimes(1);
+    await deliverQueueReports(start + 1);
+    expect(api.deliverQueueReport).toHaveBeenCalledTimes(1);
+    expect(queue().completions?.[0].delivered).toBeUndefined();
+    await deliverQueueReports(start + QUEUE_REPORT_RETRY_MS + 1_000);
+    const order = api.deliverQueueReport.mock.calls.map(([, text]) => (text as string).includes("작업 큐 완료") ? "done" : "failed");
+    expect(order).toEqual(["failed", "failed", "done"]);
+    expect(queue().failures?.[0].delivered).toBe(true);
+    expect(queue().completions?.[0].delivered).toBe(true);
+  });
+
+  it("다른 캐릭터에게 갈 보고는 기다리지 않는다", async () => {
+    api.deliverQueueReport.mockImplementation(async (agent: string) => { if (agent === "a") throw new Error("link-device-offline"); return { outcome: "sent" }; });
+    await boot([root({ failures: [failure({ at: 10 })], completions: [completion({ at: 20, requester: { kind: "agent", agentId: "b", label: "Bo@pc" } })] })]);
+    await deliverQueueReports();
+    expect(queue().completions?.[0].delivered).toBe(true);
+    expect(queue().failures?.[0].delivered).toBeUndefined();
+  });
+});
+
 describe("재시도 한도 거절 알림", () => {
   it("사람에게 한 번 알리고 표시한다. 큐는 그대로 켜져 있다", async () => {
     await boot([root({ rejections: [rejection(), rejection({ at: 5, notified: true })] })]);

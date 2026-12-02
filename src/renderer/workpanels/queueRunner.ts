@@ -158,7 +158,7 @@ async function rerun(rootId: string, run: WorkQueueRun): Promise<void> {
   if (!latest || !sameRun(rootId, run)) return;
   const parsed = parseQueueReport(report);
   if (parsed?.result === "done") return complete(rootId, run.taskId, report);
-  if (parsed) return fail(rootId, run.taskId, "reported-failed", parsed.reason);
+  if (parsed) return fail(rootId, run.taskId, "reported-failed", parsed.reason, report);
   return send(rootId, run.taskId, true);
 }
 
@@ -198,7 +198,7 @@ async function judge(rootId: string, run: WorkQueueRun, ended: boolean): Promise
   });
   if (!sameRun(rootId, run)) return;
   const verdict = queueVerdict(report, run, ended);
-  if (verdict.kind === "fail") return fail(rootId, run.taskId, verdict.reason, verdict.detail);
+  if (verdict.kind === "fail") return fail(rootId, run.taskId, verdict.reason, verdict.detail, verdict.report);
   if (verdict.kind === "done") return complete(rootId, run.taskId, report);
   return nudge(rootId, run);
 }
@@ -243,13 +243,13 @@ async function nudge(rootId: string, run: WorkQueueRun): Promise<void> {
  * 요청을 실패로 처리하고 다음으로 간다. 요청은 검토 대기로 남아 큐에 보이되 다시 집지 않는다
  * (의뢰한 쪽이 고쳐 `--retry-of`로 다시 넣는다). 실패 보고를 루트에 남기고 알린다.
  */
-function fail(rootId: string, taskId: string, reason: WorkQueueFailReason, detail?: string): void {
+function fail(rootId: string, taskId: string, reason: WorkQueueFailReason, detail?: string, report?: string | null): void {
   const store = useWorkItemStore.getState();
   const root = find(rootId);
   const task = find(taskId);
   if (!root?.queue) return;
   if (!task) { store.setQueue(rootId, withoutCurrent(root.queue)); return; }
-  const failure = queueFailure(task, reason, Date.now(), detail);
+  const failure = queueFailure(task, reason, Date.now(), detail, report);
   store.setQueue(rootId, withFailure(root.queue, failure));
   if (task.status !== "done" && task.status !== "review") store.edit(taskId, { status: "review" });
   const event: QueueFailureEvent = { rootId, ...failure };

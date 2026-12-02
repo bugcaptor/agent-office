@@ -123,7 +123,7 @@ describe("보고 판정", () => {
     expect(queueVerdict(null, {})).toEqual({ kind: "nudge" });
     expect(queueVerdict(null, { nudged: true })).toEqual({ kind: "fail", reason: "no-report" });
     expect(queueVerdict("status: done", { nudged: true })).toEqual({ kind: "done" });
-    expect(queueVerdict("status: failed\nreason: r", {})).toEqual({ kind: "fail", reason: "reported-failed", detail: "r" });
+    expect(queueVerdict("status: failed\nreason: r", {})).toEqual({ kind: "fail", reason: "reported-failed", detail: "r", report: "status: failed\nreason: r" });
   });
   it("세션이 끝났으면 후속 지시 없이 보고로만 판정한다", () => {
     expect(queueVerdict(null, {}, true)).toEqual({ kind: "fail", reason: "session-ended" });

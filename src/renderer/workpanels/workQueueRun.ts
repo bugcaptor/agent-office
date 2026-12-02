@@ -8,8 +8,12 @@ import type { WorkItem, WorkQueue, WorkQueueCompletion, WorkQueueFailReason, Wor
 export const MAX_QUEUE_FAILURES = 20;
 /** 루트에 남기는 완료 보고 수. */
 export const MAX_QUEUE_COMPLETIONS = 20;
-/** 완료 보고에 싣는 작업자 보고 길이. 세션 입력 한도(32KiB) 안에 머리말과 함께 들어가야 한다. */
-const MAX_COMPLETION_REPORT_CHARS = 6_000;
+/** 완료·실패 보고에 싣는 작업자 보고 길이. 세션 입력 한도(32KiB) 안에 머리말과 함께 들어가야 한다. */
+const MAX_WORKER_REPORT_CHARS = 6_000;
+function clipReport(report: string | null | undefined): string {
+  const text = report?.trim() ?? "";
+  return text.length > MAX_WORKER_REPORT_CHARS ? `${text.slice(0, MAX_WORKER_REPORT_CHARS)}…` : text;
+}
 
 /** 들어온 순서: 만든 시각, 같으면 패널 순서, 그다음 id. */
 function arrival(a: WorkItem, b: WorkItem): number {
@@ -124,20 +128,21 @@ function clip(text: string): string { return text.length > MAX_DETAIL_CHARS ? `$
  */
 export type QueueVerdict =
   | { kind: "done" }
-  | { kind: "fail"; reason: "reported-failed" | "no-report" | "session-ended"; detail?: string }
+  | { kind: "fail"; reason: "reported-failed" | "no-report" | "session-ended"; detail?: string; report?: string }
   | { kind: "nudge" };
 export function queueVerdict(report: string | null, run: Pick<WorkQueueRun, "nudged">, ended = false): QueueVerdict {
   const parsed = parseQueueReport(report);
   if (parsed?.result === "done") return { kind: "done" };
-  if (parsed) return { kind: "fail", reason: "reported-failed", detail: parsed.reason };
+  if (parsed) return { kind: "fail", reason: "reported-failed", detail: parsed.reason, report: report ?? undefined };
   if (ended) return { kind: "fail", reason: "session-ended" };
   return run.nudged ? { kind: "fail", reason: "no-report" } : { kind: "nudge" };
 }
 
-/** 실패 보고 하나. 의뢰한 쪽·시도 횟수는 요청에서 가져온다. */
-export function queueFailure(task: WorkItem, reason: WorkQueueFailReason, at: number, detail?: string): WorkQueueFailure {
+/** 실패 보고 하나. 의뢰한 쪽·시도 횟수는 요청에서 가져오고, 작업자가 실패로 보고했으면 그 보고 전문을 싣는다. */
+export function queueFailure(task: WorkItem, reason: WorkQueueFailReason, at: number, detail?: string, report?: string | null): WorkQueueFailure {
+  const text = clipReport(report);
   return {
-    at, taskId: task.id, title: task.title, reason, ...detail ? { detail: clip(detail) } : {},
+    at, taskId: task.id, title: task.title, reason, ...detail ? { detail: clip(detail) } : {}, ...text ? { report: text } : {},
     requester: task.requester ?? { kind: "human" }, attempt: task.attempt ?? 1,
   };
 }
@@ -148,10 +153,8 @@ export function withFailure(queue: WorkQueue, failure: WorkQueueFailure): WorkQu
 }
 /** 완료 보고 하나. 의뢰한 쪽·시도 횟수는 요청에서 가져오고, 작업자 보고 전문을 싣는다. */
 export function queueCompletion(task: WorkItem, at: number, report: string | null | undefined): WorkQueueCompletion {
-  const text = report?.trim() ?? "";
   return {
-    at, taskId: task.id, title: task.title,
-    report: text.length > MAX_COMPLETION_REPORT_CHARS ? `${text.slice(0, MAX_COMPLETION_REPORT_CHARS)}…` : text,
+    at, taskId: task.id, title: task.title, report: clipReport(report),
     requester: task.requester ?? { kind: "human" }, attempt: task.attempt ?? 1,
   };
 }

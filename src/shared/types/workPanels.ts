@@ -111,6 +111,8 @@ export interface WorkQueueFailure {
   reason: WorkQueueFailReason;
   /** 작업자가 쓴 이유(`reason:` 줄, 없으면 보고 전문)나 보내기 오류 코드. */
   detail?: string;
+  /** 작업자가 실패로 보고했으면 그 보고 전문(길면 자른다). 의뢰한 쪽에 보낼 실패 보고에 싣는다. */
+  report?: string;
   requester: WorkRequester;
   attempt: number;
   /** 의뢰한 쪽에 전달했다. */
