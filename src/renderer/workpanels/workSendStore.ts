@@ -28,12 +28,16 @@ export async function settleWorkSends(): Promise<void> {
 function snapshot(item: WorkItem, agent: AgentProfile): string {
   return JSON.stringify([item.title, item.body, item.assigneeAgentId, item.agent, agent.id, agent.cwd, agent.shell, agent.defaultAgent, agent.startupCommand, agent.clockedOut, agent.personalityPrompt]);
 }
-/** 자동 진행이 이 캐릭터를 진행자로 쓰는 중인가. */
-export function autoRunRunner(agentId: string): WorkItem | undefined {
+/** 플랜 자동 진행이 이 캐릭터를 진행자로 쓰는 중인가. */
+export function planRunRunner(agentId: string): WorkItem | undefined {
   const items = useWorkItemStore.getState().items;
   // 루트 담당과 지금 단계의 담당(단계마다 다른 캐릭터·머신이 맡을 수 있다).
   return items.find((i) => i.autoRun?.state === "running"
     && (i.assigneeAgentId === agentId || items.find((step) => step.id === i.autoRun!.currentId)?.assigneeAgentId === agentId));
+}
+/** 자동 진행(플랜, 또는 요청을 처리 중인 작업 큐)이 이 캐릭터를 쓰는 중인가. 사람이 보내면 그 일을 끊는다. */
+export function autoRunRunner(agentId: string): WorkItem | undefined {
+  return planRunRunner(agentId) ?? useWorkItemStore.getState().items.find((i) => i.queue?.current?.agentId === agentId);
 }
 function profileError(agent: AgentProfile | undefined, auto = false): string | undefined {
   if (!agent) return "work-send-agent-missing";
@@ -53,6 +57,8 @@ function sendCwd(agentId: string): string | undefined {
   return current && start && !isInsideCwd(current, start) ? current : undefined;
 }
 export function workSendDisabledReason(agent: AgentProfile | undefined): string | undefined { return profileError(agent); }
+/** 자동 보내기(작업 큐)가 보기 전에 알 수 있는 막힘. 자동 진행 중인지는 부르는 쪽이 따로 본다. */
+export function autoSendDisabledReason(agent: AgentProfile | undefined): string | undefined { return profileError(agent, true); }
 /** 자동 진행·웹 상태판이 쓰는 보내기 옵션. */
 export interface WorkSendOptions {
   /** 재시작이 필요하면 확인창 없이 재시작한다. 미제출 사람 입력이 있으면 재시작하지 않고 실패한다. 터미널을 열지 않는다. */

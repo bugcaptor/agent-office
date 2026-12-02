@@ -540,5 +540,14 @@
       "not-a-plan": "{{value}} n'est pas une racine de plan (une tâche --plan qui attend ses étapes).",
       "unsafe-body": "Le texte de la tâche {{value}} ne résiste pas à un aller-retour Markdown (bloc de code non fermé ?)."
     }
+  },
+  "queue": {
+    "worker": {
+      "intro": "[File de travail] Ceci est une demande de la file de travail « {{queue}} » (de {{requester}}, tentative {{attempt}}). Elle démarre dans une nouvelle session : suivez les consignes permanentes ci-dessous.",
+      "memo": "Consignes permanentes :",
+      "report": "Traitez uniquement cette demande. Personne ne regarde et il n'y a pas de juge : ne posez pas de question à une personne pour attendre sa réponse.\n- Faites vous-même les choix réversibles, selon les consignes permanentes et la demande.\n- Si vous ne pouvez pas la terminer (demande floue, élément manquant, travail que les consignes permanentes n'autorisent pas), écrivez status failed et indiquez dans reason pourquoi et comment le demandeur peut corriger puis renvoyer la demande. L'échec est renvoyé tel quel au demandeur et la file passe à la demande suivante.\n- Avant de terminer votre tour, écrivez un rapport avec la commande office-task du guide du tableau de travail Agent Office (sans guide, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Sans rapport, la demande échoue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (seulement si failed) pourquoi c'est un échec et ce que le demandeur doit corriger\nchanged: ce que vous avez modifié\nverified: les vérifications lancées et leurs résultats\nEOF"
+    },
+    "nudge": "[File de travail] Cette demande n'a pas de rapport. Écrivez-le maintenant avec office-task report {{id}} : status: done, ou status: failed avec reason. Sans rapport cette fois encore, la demande échoue.",
+    "requesterHuman": "une personne"
   }
 }

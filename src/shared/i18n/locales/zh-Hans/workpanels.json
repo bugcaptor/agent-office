@@ -540,5 +540,14 @@
       "not-a-plan": "{{value}} 不是计划根(等待其步骤的 --plan 任务)。",
       "unsafe-body": "任务 {{value}} 的文字无法在 Markdown 中原样还原(代码块未关闭?)。"
     }
+  },
+  "queue": {
+    "worker": {
+      "intro": "[工作队列] 这是工作队列“{{queue}}”中的请求(请求方:{{requester}},第 {{attempt}} 次尝试)。它在新会话中开始,请遵循下面的常驻指示。",
+      "memo": "常驻指示:",
+      "report": "只处理这个请求。没有人在看,也没有判定者,所以不要向人提问并等待。\n- 可以撤回的选择,按常驻指示和请求自行决定。\n- 如果无法完成(请求不明确、缺少所需的东西,或常驻指示不允许),把 status 写成 failed,并在 reason 中写明原因以及请求方如何修改后重新提交。失败会原样转给请求方,队列继续处理下一个请求。\n- 结束本轮前,用 Agent Office 工作看板说明中的 office-task 命令(没有说明时用环境变量 AGENT_OFFICE_TASK 的路径)写报告。没有报告就按失败处理。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (仅 failed 时)失败原因和请求方要修改的地方\nchanged: 改了什么\nverified: 运行的检查命令和结果\nEOF"
+    },
+    "nudge": "[工作队列] 这个请求还没有报告。现在用 office-task report {{id}} 写下 status: done,或 status: failed 和 reason。如果这次仍没有报告,就按失败处理。",
+    "requesterHuman": "人"
   }
 }

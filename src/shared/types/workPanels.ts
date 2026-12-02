@@ -72,6 +72,47 @@ export interface WorkQueue {
   enabled: boolean;
   /** 재시도 한도를 넘겨 받지 않은 요청(최근 것이 뒤, 최대 20개). 사람에게 알린다. */
   rejections?: WorkQueueRejection[];
+  /** 지금 처리 중인 요청(`queueRunner.ts`). 앱을 다시 켜면 이 요청을 한 번 다시 실행한다. */
+  current?: WorkQueueRun;
+  /** 실패한 요청(최근 것이 뒤, 최대 20개). 의뢰한 쪽에 보낼 실패 보고이고, 보냈으면 `delivered`. */
+  failures?: WorkQueueFailure[];
+}
+/** 큐가 처리 중인 요청 하나. */
+export interface WorkQueueRun {
+  taskId: string;
+  /** 보낸 캐릭터(루트 담당). 중간에 담당이 바뀌어도 이 캐릭터의 세션을 본다. */
+  agentId: string;
+  /** 이 시도를 보낸 시각. 이 뒤에 쓰인 보고만 판정에 쓴다. */
+  startedAt: number;
+  /** 마지막으로 프롬프트(요청·후속 지시)를 넣은 시각. 그 전에 끝난 턴의 늦은 신호는 판정하지 않는다. */
+  sentAt: number;
+  /** "보고를 남겨라" 후속 지시를 보냈다(한 번만). */
+  nudged?: boolean;
+  /** 앱 재시작 뒤 다시 실행한 시도다. 또 끊기면 실패로 처리한다. */
+  rerun?: boolean;
+}
+/**
+ * 실패 판정 이유.
+ * - reported-failed: 작업자가 `status: failed`(또는 done이 아닌 상태)로 보고했다.
+ * - no-report: 후속 지시 뒤에도 보고 없이 턴이 끝났다(후속 지시를 보내지 못한 경우 포함).
+ * - permission-timeout: 권한 승인·질문을 `permissionWaitMinutes`보다 오래 기다려 세션을 끊었다.
+ * - session-ended: 처리 중 세션이 끝났다.
+ * - send-failed: 요청을 보내지 못했다(`detail`에 보내기 오류 코드).
+ * - app-restarted: 재시작 뒤 다시 실행한 시도도 재시작으로 끊겼다.
+ */
+export type WorkQueueFailReason = "reported-failed" | "no-report" | "permission-timeout" | "session-ended" | "send-failed" | "app-restarted";
+/** 큐 요청 하나의 실패 보고. 의뢰한 쪽 세션(사람이면 앱 알림)에 보낼 내용이다. */
+export interface WorkQueueFailure {
+  at: number;
+  taskId: string;
+  title: string;
+  reason: WorkQueueFailReason;
+  /** 작업자가 쓴 이유(`reason:` 줄, 없으면 보고 전문)나 보내기 오류 코드. */
+  detail?: string;
+  requester: WorkRequester;
+  attempt: number;
+  /** 의뢰한 쪽에 전달했다. */
+  delivered?: boolean;
 }
 /** 작업 큐 요청을 넣은 쪽. 캐릭터면 보드 id(이 머신은 캐릭터 id, 다른 머신은 `기기id:캐릭터id`)와 보낸 세션. */
 export type WorkRequester =

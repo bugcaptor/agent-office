@@ -540,5 +540,14 @@
       "not-a-plan": "{{value}}은(는) 플랜 루트(단계를 기다리는 --plan 업무)가 아닙니다.",
       "unsafe-body": "업무 {{value}}의 글이 마크다운으로 되돌아오지 않습니다(닫히지 않은 코드 블록?)."
     }
+  },
+  "queue": {
+    "worker": {
+      "intro": "[작업 큐] 이 작업은 작업 큐 \"{{queue}}\"에 들어온 요청입니다(요청한 쪽: {{requester}}, {{attempt}}번째 시도). 새 세션에서 시작하므로 아래 상시 지시를 따르세요.",
+      "memo": "상시 지시:",
+      "report": "이 요청만 처리하세요. 지켜보는 사람도 판단자도 없으니 사람에게 묻고 기다리지 마세요.\n- 되돌릴 수 있는 선택은 상시 지시와 요청에 맞춰 직접 정하세요.\n- 끝낼 수 없으면(요청이 불분명하거나, 필요한 것이 없거나, 상시 지시가 허락하지 않는 일이면) status를 failed로 쓰고 reason에 이유와 요청한 쪽이 고쳐서 다시 넣을 방법을 적으세요. 실패는 요청한 쪽에 그대로 전달되고 큐는 다음 요청으로 넘어갑니다.\n- 턴을 끝내기 전에 Agent Office 작업 보드 안내의 office-task 명령(안내가 없으면 환경 변수 AGENT_OFFICE_TASK의 경로)으로 보고를 남기세요. 보고가 없으면 실패로 처리됩니다.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed일 때만) 실패한 이유와 요청한 쪽이 고칠 것\nchanged: 바꾼 것\nverified: 실행한 확인 명령과 결과\nEOF"
+    },
+    "nudge": "[작업 큐] 이 요청의 보고가 없습니다. 지금 office-task report {{id}}로 status: done 또는 status: failed(와 reason)를 남기세요. 이번에도 보고가 없으면 실패로 처리합니다.",
+    "requesterHuman": "사람"
   }
 }

@@ -540,5 +540,14 @@
       "not-a-plan": "{{value}} はプランルート(ステップを待つ --plan タスク)ではありません。",
       "unsafe-body": "タスク {{value}} の文が Markdown で元に戻りません(閉じていないコードブロック?)。"
     }
+  },
+  "queue": {
+    "worker": {
+      "intro": "[作業キュー] これは作業キュー「{{queue}}」に入った依頼です(依頼元: {{requester}}、{{attempt}}回目の試行)。新しいセッションで始まるので、下の常設指示に従ってください。",
+      "memo": "常設指示:",
+      "report": "この依頼だけを処理してください。見ている人も判定役もいないので、人に質問して待たないでください。\n- 元に戻せる選択は、常設指示と依頼に合わせて自分で決めてください。\n- 終えられない場合(依頼が不明確、必要なものがない、常設指示が許さない作業など)は status を failed にし、reason に理由と、依頼元が直して入れ直す方法を書いてください。失敗はそのまま依頼元に伝わり、キューは次の依頼に進みます。\n- ターンを終える前に、Agent Office 作業ボード案内の office-task コマンド(案内がなければ環境変数 AGENT_OFFICE_TASK のパス)で報告を残してください。報告がなければ失敗として扱います。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (failed のときだけ) 失敗した理由と依頼元が直すこと\nchanged: 変更したこと\nverified: 実行した確認コマンドと結果\nEOF"
+    },
+    "nudge": "[作業キュー] この依頼の報告がありません。今すぐ office-task report {{id}} で status: done、または status: failed と reason を残してください。今回も報告がなければ失敗として扱います。",
+    "requesterHuman": "人"
   }
 }

@@ -57,7 +57,7 @@
 | 터미널 탭·xterm·대화 보기 | `terminal/` (`TerminalHost.tsx`, `TerminalRegistry.ts`, `AgentTabStrip.tsx`), `chatView/` (`ChatView.tsx`, `chatViewModel.ts`, `chatViewStore.ts`, CLI 감싸기 태그 카드·주소 링크 `ChatTagParts.tsx`·`ChatLinkText.tsx`·`chatTags.ts`) |
 | 프로필·외형·책상 지정·출퇴근·라벨 | `profile/`, `portrait/`, `sprite/`, `desk/`, `agent/`, `labels/` |
 | 업무 패널·자동 진행·예약·태스크 대화·일반 에이전트 | `workpanels/` (`workSchedule.ts`, `scheduleRunner.ts`, `autoRun.ts`, `autoRunControl.ts` 등), `officeAgent/officeAgentStore.ts` |
-| 작업 큐(큐 루트·요청·재시도 한도·켜짐/꺼짐) | 타입 `shared/types/workPanels.ts` `WorkQueue`·`WorkRequester`·`InboxQueue`, 순수 계산 `workpanels/workQueue.ts`(`guardQueue`·`queueAttempt`·`inboxRequester`), 저장소 `workItemStore.ts` `importInbox`·`noteQueueRejections`·`setQueue`·`reconcile`, 수신함 `persistence/work_inbox.rs` `QueueRequest`, CLI `work_inbox_cli.rs` `add_queued` |
+| 작업 큐(큐 루트·요청·재시도 한도·켜짐/꺼짐) | 타입 `shared/types/workPanels.ts` `WorkQueue`·`WorkRequester`·`InboxQueue`, 순수 계산 `workpanels/workQueue.ts`(`guardQueue`·`queueAttempt`·`inboxRequester`), 실행 판단 `workpanels/workQueueRun.ts`(`queueStep`·`queueVerdict`·`parseQueueReport`·`queueMembers`), 실행기 `workpanels/queueRunner.ts`(`installQueueRunner`·`onQueueFailure` 실패 보고 이벤트), 저장소 `workItemStore.ts` `importInbox`·`noteQueueRejections`·`setQueue`·`reconcile`, 수신함 `persistence/work_inbox.rs` `QueueRequest`, CLI `work_inbox_cli.rs` `add_queued` |
 | 작업 폴더·문서 팔레트·포스트잇 메모·실행 레시피·저장소 점검 | `workdir/`, `markdown/`, `memo/`, `run/`, `repository-audit/` |
 | 알림·사용량·세션 시간·분석·우수사원·일기·세션 로그 | `notification/`, `usage/`, `timeline/`, `analytics/`, `awards/`, `diary/`, `sessionlog/` |
 | 마스코트 창·신호등·말풍선 | `mascot/`, `store/mascotLights.ts`, `store/mascotSpeech.ts`, `ipc/mascotBridge.ts` |

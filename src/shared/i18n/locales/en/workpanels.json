@@ -540,5 +540,14 @@
       "not-a-plan": "{{value}} is not a plan root (a --plan task that waits on its steps).",
       "unsafe-body": "The text of task {{value}} doesn't survive a Markdown round trip (an unclosed code block?)."
     }
+  },
+  "queue": {
+    "worker": {
+      "intro": "[Work queue] This is a request in the work queue \"{{queue}}\" (from {{requester}}, attempt {{attempt}}). It starts in a fresh session, so follow the standing instructions below.",
+      "memo": "Standing instructions:",
+      "report": "Handle only this request. Nobody is watching and there is no judge, so do not ask a person and wait.\n- Make reversible choices yourself, following the standing instructions and the request.\n- If you cannot finish it (the request is unclear, something you need is missing, or the standing instructions do not allow it), write status failed and put in reason why and how the requester can fix it and send it again. A failure goes straight back to the requester and the queue moves on to the next request.\n- Before you end your turn, write a report with the office-task command from the Agent Office task board guide (if there is no guide, the path in the AGENT_OFFICE_TASK environment variable). Without a report the request fails.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (only when failed) why it failed and what the requester should fix\nchanged: what you changed\nverified: the checks you ran and their results\nEOF"
+    },
+    "nudge": "[Work queue] There is no report for this request. Write one now with office-task report {{id}}: status: done, or status: failed with a reason. If there is still no report, the request fails.",
+    "requesterHuman": "a person"
   }
 }

@@ -1,0 +1,268 @@
+// 작업 큐 실행기. 메인 창에서만 돌며(bootstrap) 켜진 큐 루트를 계속 감시한다.
+// 큐가 비어도 끝내지 않고 기다리다가, 요청이 들어오면 들어온 순서대로 하나씩 담당 캐릭터의 새 세션으로 보낸다.
+// 판단자·검토 대기가 없다. 턴이 끝나면 작업자의 `office-task report`(done/failed)로 판정하고, 보고가 없으면
+// "보고를 남겨라"를 한 번 보낸 뒤에도 없으면 실패다. 권한 대기가 한도를 넘기면 세션을 끊고 실패, 세션이 죽어도 실패다.
+// 실패해도 큐는 멈추지 않는다(needs_human 없음). 실패마다 루트 `queue.failures`에 남기고 `onQueueFailure`로 알린다.
+// 완료한 요청은 완료 상태가 돼 큐에서 떨어져 나간다. 앱을 다시 켜면 하던 요청을 한 번 다시 실행한다.
+// 결정은 workQueueRun.ts(순수)가 하고 여기는 부작용만 한다.
+import type { WorkItem, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun, WorkRequester } from "@shared/types";
+import { t } from "../i18n";
+import { tauriApi } from "../ipc/tauriApi";
+import { useAppStore } from "../store/appStore";
+import { isRemoteAgentId } from "../link/remoteWork";
+import { terminateAgentSession } from "../agent/terminateSession";
+import { useWorkItemStore } from "./workItemStore";
+import { useWorkMonitorStore } from "./workMonitor";
+import { autoSendDisabledReason, planRunRunner, requestWorkSend, useWorkSendStore } from "./workSendStore";
+import { workItemTitle } from "./workItemDraft";
+import { effectiveLimit } from "./autoRunLimits";
+import { parseQueueReport, queueFailure, queueStep, queueVerdict, withFailure, withoutCurrent } from "./workQueueRun";
+
+/** 실패 보고 이벤트. 다음 단계가 의뢰한 쪽 세션(사람이면 앱 알림)으로 전달한다. 같은 내용이 루트 `queue.failures`에도 남는다. */
+export interface QueueFailureEvent extends WorkQueueFailure { rootId: string }
+
+/** 잠시 보낼 수 없을 때(다른 보내기와 겹침·사람 입력) 다시 보는 간격. */
+const RETRY_MS = 5_000;
+/** 권한 대기 한도를 재는 주기. */
+const CHECK_MS = 15_000;
+const MAX_MEMO_CHARS = 16_000;
+/** 곧 풀리는 보내기 오류. 요청을 실패로 돌리지 않고 잠시 뒤 다시 보낸다. */
+const RETRYABLE_SEND = new Set(["work-send-busy", "work-send-human-input", "work-send-save-failed", "work-send-session-changed"]);
+
+const listeners = new Set<(event: QueueFailureEvent) => void>();
+/** 실패 보고를 받는다. 돌려준 함수로 그만 받는다. */
+export function onQueueFailure(listener: (event: QueueFailureEvent) => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** 이 앱 실행이 보낸 요청(`루트\n요청\n보낸 시각`). 여기 없는 `current`는 앱을 다시 켜기 전에 보낸 것이다. */
+const adopted = new Set<string>();
+const runKey = (rootId: string, run: Pick<WorkQueueRun, "taskId" | "startedAt">) => `${rootId}\n${run.taskId}\n${run.startedAt}`;
+/** 잠시 뒤 다시 보낼 루트와 그 시각. */
+const cooling = new Map<string, number>();
+
+const items = () => useWorkItemStore.getState().items;
+const find = (id: string | undefined): WorkItem | undefined => (id ? items().find((item) => item.id === id) : undefined);
+const lastSession = (item: WorkItem): string | undefined => item.sessionIds[item.sessionIds.length - 1];
+function sameRun(rootId: string, run: WorkQueueRun): boolean {
+  const current = find(rootId)?.queue?.current;
+  return !!current && current.taskId === run.taskId && current.startedAt === run.startedAt && current.sentAt === run.sentAt;
+}
+
+/**
+ * 큐가 요청을 보낼 수 없는 이유(기다린다. 요청을 실패로 돌리지 않는다). 없으면 undefined.
+ * 큐 담당은 이 머신 캐릭터여야 하고, 다른 자동 진행이 그 캐릭터를 쓰는 중이면 끝나기를 기다린다.
+ */
+export function queueBlockedReason(root: WorkItem): string | undefined {
+  const agentId = root.assigneeAgentId;
+  if (!agentId) return "queue-no-assignee";
+  if (isRemoteAgentId(agentId)) return "queue-remote-assignee";
+  const state = useAppStore.getState();
+  const profile = autoSendDisabledReason(state.agents[agentId]);
+  if (profile) return profile;
+  if (planRunRunner(agentId)) return "queue-runner-busy";
+  if (items().some((item) => item.id !== root.id && item.queue?.current?.agentId === agentId)) return "queue-runner-busy";
+  if (Object.values(useWorkSendStore.getState().busy).includes(agentId)) return "work-send-busy";
+  if (!state.appSettings.observerEnabled) return "auto-run-observer-off";
+  return undefined;
+}
+
+function requesterText(requester: WorkRequester | undefined): string {
+  if (requester?.kind === "agent") return requester.label ?? requester.agentId;
+  return t("workpanels:queue.requesterHuman");
+}
+/** 요청 프롬프트 뒤에 붙이는 맥락: 큐 이름·의뢰한 쪽·상시 지시(루트 본문)·보고 방법. */
+export function queueWorkerContext(root: WorkItem, task: WorkItem): string {
+  const parts = [
+    "---",
+    t("workpanels:queue.worker.intro", { queue: workItemTitle(root), requester: requesterText(task.requester), attempt: task.attempt ?? 1 }),
+  ];
+  const memo = root.body.trim();
+  if (memo) parts.push(`${t("workpanels:queue.worker.memo")}\n${memo.length > MAX_MEMO_CHARS ? `${memo.slice(0, MAX_MEMO_CHARS)}…` : memo}`);
+  parts.push(t("workpanels:queue.worker.report", { id: task.id }));
+  return parts.join("\n\n");
+}
+
+// ── 루프 ──────────────────────────────────────────────────────────────
+
+const inFlight = new Map<string, { again: boolean }>();
+/** 큐 하나의 단계를 직렬로 돌린다. 도는 중에 다시 불리면 끝난 뒤 한 번 더 돈다. */
+function kick(rootId: string): void {
+  const flight = inFlight.get(rootId);
+  if (flight) { flight.again = true; return; }
+  const state = { again: false };
+  inFlight.set(rootId, state);
+  void (async () => {
+    try {
+      do { state.again = false; await stepQueue(rootId); } while (state.again);
+    } catch (error) {
+      console.warn("work-queue: step failed", error);
+    } finally { inFlight.delete(rootId); }
+  })();
+}
+export function isQueueStepping(rootId: string): boolean { return inFlight.has(rootId); }
+
+function coolDown(rootId: string): void {
+  cooling.set(rootId, Date.now() + RETRY_MS);
+  setTimeout(() => { cooling.delete(rootId); if (find(rootId)?.queue) kick(rootId); }, RETRY_MS);
+}
+
+/** 한 단계. 테스트가 직접 부른다. */
+export async function stepQueue(rootId: string, now = Date.now()): Promise<void> {
+  const store = useWorkItemStore.getState();
+  const root = find(rootId);
+  if (!store.loaded || store.error || !root?.queue) return;
+  const current = root.queue.current;
+  const task = current ? find(current.taskId) : undefined;
+  const session = task ? lastSession(task) : undefined;
+  const observed = session ? useWorkMonitorStore.getState().sessions[session] : undefined;
+  const step = queueStep({
+    root, items: items(), now, observed,
+    permissionWaitMs: effectiveLimit("permissionWaitMinutes", root, task) * 60_000,
+    adopted: !!current && adopted.has(runKey(rootId, current)),
+  });
+  switch (step.kind) {
+    case "idle": case "wait": return;
+    case "clear": store.setQueue(rootId, withoutCurrent(root.queue)); return;
+    case "release":
+      store.setQueue(rootId, withoutCurrent(root.queue));
+      store.edit(step.taskId, { status: "todo" });
+      return;
+    case "fail":
+      if (step.kill && current) await terminateAgentSession(current.agentId);
+      if (current && !sameRun(rootId, current)) return;
+      return fail(rootId, step.taskId, step.reason);
+    case "judge": return judge(rootId, current!, !!step.ended);
+    case "rerun": return rerun(rootId, current!);
+    case "send":
+      if ((cooling.get(rootId) ?? 0) > Date.now() || queueBlockedReason(root)) return;
+      return send(rootId, step.taskId, false);
+  }
+}
+
+/**
+ * 앱을 다시 켜기 전에 보낸 요청. 끊기기 전에 보고를 남겼으면 그 보고로 판정하고, 없으면 한 번 다시 실행한다.
+ * 다시 실행할 수 없는 동안(담당 퇴근·관찰 꺼짐 등)은 보고도 읽지 않고 기다린다.
+ */
+async function rerun(rootId: string, run: WorkQueueRun): Promise<void> {
+  const root = find(rootId);
+  if (!root || (cooling.get(rootId) ?? 0) > Date.now() || queueBlockedReason(root)) return;
+  const report = await tauriApi.autoRunReport(run.taskId, run.startedAt).catch(() => null);
+  const latest = find(rootId);
+  if (!latest || !sameRun(rootId, run)) return;
+  const parsed = parseQueueReport(report);
+  if (parsed?.result === "done") {
+    useWorkItemStore.getState().setQueue(rootId, withoutCurrent(latest.queue!));
+    useWorkItemStore.getState().edit(run.taskId, { status: "done" });
+    return;
+  }
+  if (parsed) return fail(rootId, run.taskId, "reported-failed", parsed.reason);
+  return send(rootId, run.taskId, true);
+}
+
+async function send(rootId: string, taskId: string, rerun: boolean): Promise<void> {
+  const store = useWorkItemStore.getState();
+  const root = find(rootId)!;
+  const task = find(taskId)!;
+  const agentId = root.assigneeAgentId!;
+  const before = root.queue!;
+  const startedAt = Date.now();
+  const run: WorkQueueRun = { taskId, agentId, startedAt, sentAt: startedAt, ...rerun ? { rerun: true } : {} };
+  // 요청은 담당 없이 들어온다. 루트 담당이 루트의 CLI 설정(없으면 그 캐릭터 평소 설정)으로 처리한다.
+  store.edit(taskId, { assigneeAgentId: agentId, ...root.agent && !task.agent ? { agent: root.agent } : {} });
+  store.setQueue(rootId, { ...before, current: run });
+  adopted.add(runKey(rootId, run));
+  const sessions = find(taskId)?.sessionIds.length ?? 0;
+  await requestWorkSend(taskId, { auto: true, overHumanInput: true, appendBody: queueWorkerContext(root, find(taskId)!) });
+  const sent = find(taskId);
+  if (sent && !sent.lastError && sent.sessionIds.length > sessions) return;
+  if (!sameRun(rootId, run)) return;
+  const error = sent?.lastError;
+  if (!sent) { useWorkItemStore.getState().setQueue(rootId, withoutCurrent(find(rootId)!.queue!)); return; }
+  // 곧 풀리는 막힘이면 보내기 전 상태로 되돌리고 잠시 뒤 다시 본다(재실행이면 다시 재실행한다).
+  if (!error || RETRYABLE_SEND.has(error)) {
+    adopted.delete(runKey(rootId, run));
+    const latest = find(rootId)!.queue!;
+    useWorkItemStore.getState().setQueue(rootId, before.current ? { ...latest, current: before.current } : withoutCurrent(latest));
+    return coolDown(rootId);
+  }
+  return fail(rootId, taskId, "send-failed", error);
+}
+
+async function judge(rootId: string, run: WorkQueueRun, ended: boolean): Promise<void> {
+  const report = await tauriApi.autoRunReport(run.taskId, run.startedAt).catch((error: unknown) => {
+    console.warn("work-queue: report read failed", error);
+    return null;
+  });
+  if (!sameRun(rootId, run)) return;
+  const verdict = queueVerdict(report, run, ended);
+  if (verdict.kind === "fail") return fail(rootId, run.taskId, verdict.reason, verdict.detail);
+  const store = useWorkItemStore.getState();
+  if (verdict.kind === "done") {
+    // 완료한 요청은 큐에서 떨어져 나가 별도 완료 작업이 된다(`queueMembers`가 완료를 빼고, 완료 숨김을 풀면 보인다).
+    store.setQueue(rootId, withoutCurrent(find(rootId)!.queue!));
+    store.edit(run.taskId, { status: "done" });
+    return;
+  }
+  return nudge(rootId, run);
+}
+
+/** "보고를 남겨라" 후속 지시를 같은 세션에 한 번 넣는다. */
+async function nudge(rootId: string, run: WorkQueueRun): Promise<void> {
+  const task = find(run.taskId)!;
+  const session = lastSession(task);
+  if (!session) return fail(rootId, run.taskId, "no-report");
+  let submittedAt: number;
+  try {
+    ({ submittedAt } = await tauriApi.sendWorkFollowUp({ agentId: run.agentId, sessionId: session, text: t("workpanels:queue.nudge", { id: task.id }) }));
+  } catch (error) {
+    const code = error instanceof Error ? error.message : String(error);
+    if (!sameRun(rootId, run)) return;
+    // 사람이 그 터미널에 쓰는 중이다. 잠시 뒤 같은 턴을 다시 판정한다.
+    if (code === "work-send-human-input") return coolDown(rootId);
+    return fail(rootId, run.taskId, "no-report", code);
+  }
+  if (!sameRun(rootId, run)) return;
+  const store = useWorkItemStore.getState();
+  store.setQueue(rootId, { ...find(rootId)!.queue!, current: { ...run, nudged: true, sentAt: submittedAt } });
+  adopted.add(runKey(rootId, run));
+  // 새 턴의 prompt 신호보다 먼저 다시 판정하지 않게 바로 진행 중으로 돌린다.
+  if (find(run.taskId)?.status === "review") store.edit(run.taskId, { status: "in_progress" });
+}
+
+/**
+ * 요청을 실패로 처리하고 다음으로 간다. 요청은 검토 대기로 남아 큐에 보이되 다시 집지 않는다
+ * (의뢰한 쪽이 고쳐 `--retry-of`로 다시 넣는다). 실패 보고를 루트에 남기고 알린다.
+ */
+function fail(rootId: string, taskId: string, reason: WorkQueueFailReason, detail?: string): void {
+  const store = useWorkItemStore.getState();
+  const root = find(rootId);
+  const task = find(taskId);
+  if (!root?.queue) return;
+  if (!task) { store.setQueue(rootId, withoutCurrent(root.queue)); return; }
+  const failure = queueFailure(task, reason, Date.now(), detail);
+  store.setQueue(rootId, withFailure(root.queue, failure));
+  if (task.status !== "done" && task.status !== "review") store.edit(taskId, { status: "review" });
+  const event: QueueFailureEvent = { rootId, ...failure };
+  for (const listener of listeners) {
+    try { listener(event); } catch (error) { console.warn("work-queue: failure listener failed", error); }
+  }
+}
+
+/** 업무·모니터·캐릭터 변화마다, 그리고 주기마다 큐를 깨운다. 할 일이 없으면 바로 끝난다. */
+export function installQueueRunner(): () => void {
+  const wake = () => { for (const item of items()) if (item.queue?.enabled || item.queue?.current) kick(item.id); };
+  const offItems = useWorkItemStore.subscribe((state, previous) => { if (state.items !== previous.items || state.loaded !== previous.loaded) wake(); });
+  const offMonitor = useWorkMonitorStore.subscribe(wake);
+  const offApp = useAppStore.subscribe((state, previous) => {
+    if (state.agents !== previous.agents || state.appSettings !== previous.appSettings) wake();
+  });
+  const offSend = useWorkSendStore.subscribe((state, previous) => { if (state.busy !== previous.busy) wake(); });
+  const timer = setInterval(wake, CHECK_MS);
+  wake();
+  return () => { offItems(); offMonitor(); offApp(); offSend(); clearInterval(timer); };
+}
+
+/** 테스트용: 이 앱 실행이 보낸 기록을 지운다(앱을 다시 켠 것과 같다). */
+export function forgetQueueRunsForTest(): void { adopted.clear(); cooling.clear(); }

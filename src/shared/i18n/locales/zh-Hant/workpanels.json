@@ -540,5 +540,14 @@
       "not-a-plan": "{{value}} 不是計畫根(等待其步驟的 --plan 任務)。",
       "unsafe-body": "任務 {{value}} 的文字無法在 Markdown 中照原樣還原(程式碼區塊未關閉?)。"
     }
+  },
+  "queue": {
+    "worker": {
+      "intro": "[工作佇列] 這是工作佇列「{{queue}}」中的請求(請求方:{{requester}},第 {{attempt}} 次嘗試)。它在新工作階段中開始,請遵循下面的常駐指示。",
+      "memo": "常駐指示:",
+      "report": "只處理這個請求。沒有人在看,也沒有判定者,所以不要向人提問並等待。\n- 可以復原的選擇,依常駐指示和請求自行決定。\n- 如果無法完成(請求不明確、缺少所需的東西,或常駐指示不允許),把 status 寫成 failed,並在 reason 中寫明原因以及請求方如何修改後重新提交。失敗會原樣轉給請求方,佇列繼續處理下一個請求。\n- 結束本輪前,用 Agent Office 工作看板說明中的 office-task 指令(沒有說明時用環境變數 AGENT_OFFICE_TASK 的路徑)寫報告。沒有報告就視為失敗。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (僅 failed 時)失敗原因和請求方要修改的地方\nchanged: 改了什麼\nverified: 執行的檢查指令和結果\nEOF"
+    },
+    "nudge": "[工作佇列] 這個請求還沒有報告。現在用 office-task report {{id}} 寫下 status: done,或 status: failed 和 reason。如果這次仍沒有報告,就視為失敗。",
+    "requesterHuman": "人"
   }
 }
