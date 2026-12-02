@@ -1,4 +1,4 @@
-// 터미널 탭 대화 보기: 전사 복사·저장, 확대, 질문·권한 카드 답, 입력·대기열·중단하고 바로 보내기, 되돌리기.
+// 터미널 탭 대화 보기: 전사 복사·저장, 확대, CLI 감싸기 태그 카드·알림 줄과 주소 링크, 질문·권한 카드 답, 입력·대기열·중단하고 바로 보내기, 되돌리기.
 //   npm run gui:shot -- --scenario working --script scripts/gui-steps/chat-view.mjs
 import assert from "node:assert/strict";
 
@@ -18,6 +18,22 @@ export default async ({ page, shot, harness }) => {
   assert.match(await page.locator(".chat-block").first().textContent(), /Found the cause/);
   assert.match(await page.locator(".chat-block").last().textContent(), /Look at this screen/);
   assert.match(await page.locator(".chat-block", { hasText: "Read:" }).locator("> *").last().textContent(), /terminal/);
+
+  // 사람 쪽 말의 CLI 감싸기 태그는 카드로, 하네스 알림뿐인 메시지는 말풍선 대신 알림 줄로. 글 속 주소는 링크.
+  assert.equal(await page.locator(".chat-notice").count(), 2, "작업 알림·다른 세션 메시지는 알림 줄");
+  assert.equal(await page.locator('.chat-msg.user .chat-tag[data-tag="pasted_content"][open]').count(), 1, "짧은 붙여 넣은 글은 펼쳐 둔다");
+  assert.equal(await page.locator('.chat-notice .chat-tag[data-tag="task-notification"] .chat-tag-status.bad').count(), 1);
+  assert.equal(await page.locator(".chat-msg.user .chat-tag-cmd code").textContent(), "/usage");
+  assert.equal(await page.locator(".chat-row.user", { hasText: "/usage" }).locator("button.chat-action").count(), 0, "명령만 담은 말엔 복사 단추가 없다");
+  assert.equal(await page.locator('.chat-msg.user a[href="https://example.com/spec"]').count(), 1, "끝의 마침표는 주소에서 뺀다");
+  assert.equal(await page.locator('.chat-tag a[href="https://example.com/rules"]').count(), 1, "닫는 괄호는 주소에서 뺀다");
+  assert.equal(await page.locator('.chat-msg.assistant .markdown-body a[href="https://example.com/layout"]').count(), 1, "에이전트 말의 맨 주소도 링크");
+  await page.locator('.chat-notice .chat-tag[data-tag="agent-message"] summary').click();
+  await page.locator('.chat-notice .chat-tag[data-tag="agent-message"] .markdown-body h2').waitFor();
+  await page.locator('.chat-notice .chat-tag[data-tag="task-notification"] summary').click();
+  await shot("chat-view-tags");
+  await page.locator('.chat-notice .chat-tag[data-tag="task-notification"] summary').click();
+  await page.locator('.chat-notice .chat-tag[data-tag="agent-message"] summary').click();
 
   const user = page.locator(".chat-msg.user").last();
   await user.locator("button.chat-action").click();
@@ -52,7 +68,7 @@ export default async ({ page, shot, harness }) => {
   await zoom.locator(".chat-actions button").last().click();
   assert.deepEqual(await page.evaluate(() => window.__guiHarness.chatDownloads), [
     { agentId: "p1", source: { kind: "image", imageId: "shot" } },
-    { agentId: "p1", source: { kind: "file", epoch: 1, seq: 8, index: 0 } },
+    { agentId: "p1", source: { kind: "file", epoch: 1, seq: 12, index: 0 } },
     { agentId: "p1", source: { kind: "image", imageId: "shot" } },
   ]);
   await shot("chat-view-zoom");

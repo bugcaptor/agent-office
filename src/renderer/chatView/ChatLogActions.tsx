@@ -5,6 +5,7 @@ import type { ChatDownload } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { renderMarkdown } from "../markdown/renderMarkdown";
 import type { Translate } from "../shared/textKey";
+import { ChatLinkText, openExternalUrl } from "./ChatLinkText";
 
 export type ShowNotice = (message: string) => void;
 
@@ -74,7 +75,7 @@ export function CopyButton({ text, message = false, onNotice }: { text: string; 
 export function CopyableText({ text, onNotice, className }: { text: string; onNotice: ShowNotice; className?: string }) {
   return (
     <div className="chat-text-block">
-      <pre className={className}>{text}</pre>
+      <pre className={className}><ChatLinkText text={text} /></pre>
       {text && <div className="chat-actions"><CopyButton text={text} onNotice={onNotice} /></div>}
     </div>
   );
@@ -152,7 +153,13 @@ export function ChatMarkdown({ text, onNotice }: { text: string; onNotice: ShowN
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element)) return;
-    if (event.target.closest("a")) event.preventDefault();
+    const link = event.target.closest("a");
+    if (link) {
+      // 웹뷰가 페이지를 옮기지 않게 막고, 웹 주소만 OS 기본 브라우저로 연다(상대 경로는 의미가 없다).
+      event.preventDefault();
+      const href = link.getAttribute("href") ?? "";
+      if (/^https?:\/\//i.test(href)) openExternalUrl(href);
+    }
     const button = event.target.closest(".chat-actions > button.chat-action");
     if (!button || !event.currentTarget.contains(button)) return;
     const code = button.parentElement?.previousElementSibling?.querySelector(":scope > code");
@@ -163,12 +170,12 @@ export function ChatMarkdown({ text, onNotice }: { text: string; onNotice: ShowN
 
 export function ChatPlainText({ text, onNotice }: { text: string; onNotice: ShowNotice }) {
   const tokens = useMemo(() => text.includes("```") || text.includes("~~~") ? marked.lexer(text) : null, [text]);
-  if (!tokens?.some((token) => token.type === "code" && token.codeBlockStyle !== "indented")) return <div>{text}</div>;
+  if (!tokens?.some((token) => token.type === "code" && token.codeBlockStyle !== "indented")) return <div><ChatLinkText text={text} /></div>;
   return (
     <div>
       {tokens.map((token, index) => token.type === "code" && token.codeBlockStyle !== "indented"
         ? <CopyableText key={index} text={token.text} onNotice={onNotice} />
-        : token.raw)}
+        : <ChatLinkText key={index} text={token.raw} />)}
     </div>
   );
 }

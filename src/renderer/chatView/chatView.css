@@ -84,6 +84,34 @@
 .chat-msg.assistant table { border-collapse: collapse; }
 .chat-msg.assistant th, .chat-msg.assistant td { border: 1px solid var(--border-dark); padding: 2px 6px; }
 
+/* 사람 쪽 말에 섞인 CLI 감싸기 태그 카드(ChatTagParts). 하네스 알림뿐인 메시지는 말풍선 대신 점선 알림 줄. */
+.chat-tool a, .chat-tag a, .chat-notice a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.chat-tag { margin: 6px 0; padding: 6px 8px; border: 2px solid var(--border-dark); background: var(--bg-panel); white-space: normal; font-size: 12px; }
+.chat-msg > .chat-tag:first-child { margin-top: 0; }
+.chat-tag > summary { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; list-style: none; }
+.chat-tag > summary::-webkit-details-marker { display: none; }
+.chat-tag > summary::before { content: "▸"; color: var(--text-dim); }
+.chat-tag[open] > summary { flex-wrap: wrap; margin-bottom: 6px; }
+.chat-tag[open] > summary::before { content: "▾"; }
+.chat-tag-name { flex: none; font-weight: 700; }
+.chat-tag-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+.chat-tag[data-tag="agent-message"][open] .chat-tag-hint, .chat-tag[data-tag="compact-summary"][open] .chat-tag-hint { display: none; }
+.chat-tag[open] .chat-tag-hint { order: 3; flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+.chat-tag-status { flex: none; padding: 0 6px; border: 1px solid currentColor; color: var(--text-dim); }
+.chat-tag-status.ok { color: var(--accent); }
+.chat-tag-status.bad { color: var(--accent-error); }
+.chat-tag-status.run { color: var(--accent-warn); }
+.chat-tag-fields { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin-bottom: 6px; }
+.chat-tag-fields .k { color: var(--text-dim); }
+.chat-tag-fields .v { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; }
+.chat-tag-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.chat-tag-body, .chat-tag > .markdown-body { max-height: 50vh; overflow: auto; }
+.chat-tag-cmd code { font: 13px ui-monospace, Menlo, monospace; background: var(--bg-panel-hi); padding: 2px 6px; overflow-wrap: anywhere; }
+.chat-notice { margin: 6px 48px 6px 28px; }
+.chat-notice > .chat-tag { margin: 0; border-style: dashed; background: transparent; }
+.chat-notice > div:not(.chat-tag) { margin: 2px 4px; color: var(--text-dim); font-size: 12px; white-space: pre-wrap; }
+.chat-block.side .chat-notice { opacity: 0.75; }
+
 .chat-actions { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
 .chat-action.pixel-btn { font-size: 12px; padding: 3px 7px; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 .chat-action:disabled { opacity: 0.6; cursor: default; }

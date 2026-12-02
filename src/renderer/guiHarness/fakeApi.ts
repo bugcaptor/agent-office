@@ -664,11 +664,25 @@ function chatLog(agentId: string): ChatLogItem[] {
       it({ role: "user", text: "Look at this screen and fix the layout" }),
       it({ role: "user", kind: "image", image: { id: "shot", mediaType: "image/png", bytes: 1000, source: "/tmp/shot.png" } }),
       it({ text: "I'll check **the layout** first.\n\n- read the CSS\n- compare with `dash.html`\n\n```css\n.panel { display: grid; }\n```" }),
+      // 사람 쪽 말에 섞인 CLI 감싸기 태그는 백엔드(`webdash::wrapped`)가 조각으로 나눠 온다.
+      it({ role: "user", text: "Use this spec https://example.com/spec.\n<pasted_content id=\"44e8\">…</pasted_content>", parts: [
+        { type: "text", text: "Use this spec https://example.com/spec." },
+        { type: "tag", tag: "pasted_content", attrs: [["id", "44e8"]], body: "Layout rules\n\n- cards for tags\n- links for addresses (https://example.com/rules)" },
+      ] }),
+      it({ role: "user", text: "<task-notification>…</task-notification>", notice: true, parts: [
+        { type: "tag", tag: "task-notification", fields: [["task-id", "b88xg3sqs"], ["output-file", "/tmp/claude/tasks/b88xg3sqs.output"], ["status", "failed"],
+          ["summary", "Background command \"Wait until tailnet HTTPS starts responding\" failed with exit code 1"]] },
+      ] }),
+      it({ role: "user", text: "<command-name>/usage</command-name>", parts: [{ type: "tag", tag: "command", fields: [["name", "/usage"], ["message", "usage"], ["args", ""]] }] }),
+      it({ role: "user", text: "Another Claude session sent a message:\n<agent-message …>", notice: true, parts: [
+        { type: "text", text: "Another Claude session sent a message:" },
+        { type: "tag", tag: "agent-message", attrs: [["from", "a7e4"]], body: "## Done\n\n- device pairing screen" },
+      ] }),
       it({ kind: "tool_use", toolName: "Read", text: "src/renderer/terminal/terminal.css" }),
       it({ role: "user", kind: "tool_result", text: "1\t/* terminal */\n2\t.agent-tab-strip {" }),
       it({ kind: "tool_use", toolName: "Bash", text: "npm run typecheck" }),
       it({ role: "user", kind: "tool_result", text: "error TS2304: Cannot find name 'x'.", isError: true }),
-      it({ text: "Found the cause. See [layout notes](layout-notes.md).", files: [{ name: "layout-notes.md" }] }),
+      it({ text: "Found the cause. See [layout notes](layout-notes.md) and https://example.com/layout.", files: [{ name: "layout-notes.md" }] }),
     ];
     chatLogs.set(agentId, items);
   }

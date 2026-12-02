@@ -28,6 +28,8 @@ import {
   type LiveState,
 } from "./chatViewModel";
 import { useAgentThumb } from "../portrait/agentThumb";
+import { ChatTagParts } from "./ChatTagParts";
+import { isCommandOnly } from "./chatTags";
 import "./chatView.css";
 
 const POLL_MS = 1500;
@@ -380,16 +382,22 @@ const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested
   const { t } = useTranslation("terminal");
   if (item.kind === "image") return <ChatImage item={item} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />;
   if (item.kind === "text") {
+    if (item.notice && item.parts) {
+      return <div className={`chat-notice${item.sidechain ? " side" : ""}`}><ChatTagParts parts={item.parts} onNotice={onNotice} /></div>;
+    }
+    const copyMessage = !!item.text && !isCommandOnly(item);
     return (
       <div className={`chat-row ${item.role}`}>
         <Speaker role={item.role} />
         <div className={`chat-msg ${item.role}`}>
           {item.role === "assistant"
             ? <ChatMarkdown text={item.text} onNotice={onNotice} />
-            : <ChatPlainText text={item.text} onNotice={onNotice} />}
-          {(item.text || !!item.files?.length) && (
+            : item.parts
+              ? <ChatTagParts parts={item.parts} onNotice={onNotice} />
+              : <ChatPlainText text={item.text} onNotice={onNotice} />}
+          {(copyMessage || !!item.files?.length) && (
             <div className="chat-actions">
-              {item.text && <CopyButton text={item.text} message onNotice={onNotice} />}
+              {copyMessage && <CopyButton text={item.text} message onNotice={onNotice} />}
               {item.files?.map((file, index) => (
                 <DownloadButton
                   key={index}

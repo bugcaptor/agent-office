@@ -112,6 +112,28 @@
     },
     "result_one": "결과 {{count}}줄",
     "result_other": "결과 {{count}}줄",
+    "lines_one": "{{count}}줄",
+    "lines_other": "{{count}}줄",
+    "tag": {
+      "pasted_content": "붙여 넣은 글",
+      "command": "명령",
+      "bash-input": "셸 명령",
+      "bash-stdout": "셸 출력",
+      "bash-stderr": "셸 오류 출력",
+      "local-command-stdout": "명령 출력",
+      "local-command-stderr": "명령 오류 출력",
+      "task-notification": "백그라운드 작업 알림",
+      "agent-message": "다른 세션의 메시지",
+      "system-reminder": "시스템 알림",
+      "compact-summary": "이전 대화 요약"
+    },
+    "taskStatus": {
+      "completed": "완료",
+      "failed": "실패",
+      "stopped": "멈춤",
+      "killed": "중단됨",
+      "running": "실행 중"
+    },
     "imageGone": "🖼 이미지를 더 볼 수 없습니다(오래되어 비웠음)",
     "zoom": "크게 보기",
     "copyMessage": "메시지 복사",

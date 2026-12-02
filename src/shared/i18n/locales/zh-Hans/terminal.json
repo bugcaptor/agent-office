@@ -112,6 +112,28 @@
     },
     "result_one": "结果 {{count}} 行",
     "result_other": "结果 {{count}} 行",
+    "lines_one": "{{count}} 行",
+    "lines_other": "{{count}} 行",
+    "tag": {
+      "pasted_content": "粘贴的文本",
+      "command": "命令",
+      "bash-input": "Shell 命令",
+      "bash-stdout": "Shell 输出",
+      "bash-stderr": "Shell 错误输出",
+      "local-command-stdout": "命令输出",
+      "local-command-stderr": "命令错误输出",
+      "task-notification": "后台任务通知",
+      "agent-message": "其他会话的消息",
+      "system-reminder": "系统提示",
+      "compact-summary": "之前对话的摘要"
+    },
+    "taskStatus": {
+      "completed": "完成",
+      "failed": "失败",
+      "stopped": "已停止",
+      "killed": "已中断",
+      "running": "运行中"
+    },
     "imageGone": "🖼 图片已不可用(已清理)",
     "zoom": "放大查看",
     "copyMessage": "复制消息",

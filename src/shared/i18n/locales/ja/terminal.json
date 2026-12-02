@@ -112,6 +112,28 @@
     },
     "result_one": "結果 {{count}} 行",
     "result_other": "結果 {{count}} 行",
+    "lines_one": "{{count}}行",
+    "lines_other": "{{count}}行",
+    "tag": {
+      "pasted_content": "貼り付けたテキスト",
+      "command": "コマンド",
+      "bash-input": "シェルコマンド",
+      "bash-stdout": "シェル出力",
+      "bash-stderr": "シェルのエラー出力",
+      "local-command-stdout": "コマンド出力",
+      "local-command-stderr": "コマンドのエラー出力",
+      "task-notification": "バックグラウンドタスク通知",
+      "agent-message": "別セッションからのメッセージ",
+      "system-reminder": "システム通知",
+      "compact-summary": "これまでの会話の要約"
+    },
+    "taskStatus": {
+      "completed": "完了",
+      "failed": "失敗",
+      "stopped": "停止",
+      "killed": "中断",
+      "running": "実行中"
+    },
     "imageGone": "🖼 画像はもう表示できません(古いため破棄)",
     "zoom": "拡大表示",
     "copyMessage": "メッセージをコピー",

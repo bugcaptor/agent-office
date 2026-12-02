@@ -15,6 +15,18 @@ export interface ChatImageMeta {
   source?: string;
 }
 
+/** 사람 쪽 말을 CLI 감싸기 태그(`<pasted_content>`·`<task-notification>` …)로 나눈 조각. Rust `webdash::wrapped::Part`. */
+export type ChatPart =
+  | { type: "text"; text: string }
+  | {
+      type: "tag";
+      /** 태그 이름. 이어진 슬래시 명령 태그 셋은 `command` 하나로 묶여 온다. */
+      tag: string;
+      attrs?: [string, string][];
+      fields?: [string, string][];
+      body?: string;
+    };
+
 export interface ChatLogItem {
   seq: number;
   role: ChatItemRole;
@@ -25,6 +37,10 @@ export interface ChatLogItem {
   sidechain: boolean;
   image?: ChatImageMeta;
   files?: { name: string }[];
+  /** 감싸기 태그가 섞인 사람 쪽 말이면 그 조각들. */
+  parts?: ChatPart[];
+  /** 하네스가 넣은 알림뿐인 사람 쪽 메시지(말풍선 대신 알림 줄). */
+  notice?: boolean;
 }
 
 export type ChatDownload =

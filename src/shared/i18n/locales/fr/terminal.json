@@ -112,6 +112,28 @@
     },
     "result_one": "Résultat · {{count}} ligne",
     "result_other": "Résultat · {{count}} lignes",
+    "lines_one": "{{count}} ligne",
+    "lines_other": "{{count}} lignes",
+    "tag": {
+      "pasted_content": "Texte collé",
+      "command": "Commande",
+      "bash-input": "Commande shell",
+      "bash-stdout": "Sortie shell",
+      "bash-stderr": "Erreurs shell",
+      "local-command-stdout": "Sortie de la commande",
+      "local-command-stderr": "Erreurs de la commande",
+      "task-notification": "Tâche en arrière-plan",
+      "agent-message": "Message d’une autre session",
+      "system-reminder": "Note système",
+      "compact-summary": "Résumé de la conversation précédente"
+    },
+    "taskStatus": {
+      "completed": "terminée",
+      "failed": "échec",
+      "stopped": "arrêtée",
+      "killed": "interrompue",
+      "running": "en cours"
+    },
     "imageGone": "🖼 Image plus disponible (effacée)",
     "zoom": "Agrandir",
     "copyMessage": "Copier le message",

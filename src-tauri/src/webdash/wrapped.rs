@@ -3,7 +3,7 @@
 // 사람 쪽 말에 섞여 오는 CLI 감싸기 태그를 조각으로 나눈다. Claude Code는 붙여 넣은 글(`<pasted_content>`),
 // 백그라운드 작업 알림(`<task-notification>`), 다른 세션의 메시지(`<agent-message>`), 슬래시 명령
 // (`<command-name>`…), `!` 셸 명령(`<bash-input>`·`<bash-stdout>`) 같은 것을 사용자 메시지 글에 태그로 감싸
-// 남긴다. 웹 상태판은 이 조각으로 카드를 그린다(`web/dash.js` `tagParts`).
+// 남긴다. 웹 상태판(`web/dash.js` `tagParts`)과 앱 대화 보기(`chatView/ChatTagParts.tsx`)가 이 조각으로 카드를 그린다.
 //
 // - 태그는 줄 머리(앞 공백 허용)에서 열리고 이름에 `-`나 `_`가 든 것만 본다. 표준 HTML 태그에는 이런 이름이
 //   없으므로 사람이 채팅에서 `<div>`를 말한 것은 글 그대로 둔다.

@@ -1677,7 +1677,8 @@ function commandLine(p) {
   return [fieldOf(p, "name") || "/" + fieldOf(p, "message"), fieldOf(p, "args")].filter(Boolean).join(" ");
 }
 function tagHint(p) {
-  return fieldOf(p, "summary") || firstLine(p.body || (p.fields || []).map(([, v]) => v).join(" "), 120);
+  const hint = fieldOf(p, "summary") || firstLine(p.body || (p.fields || []).map(([, v]) => v).join(" "), 120);
+  return p.html ? hint.replace(/^#{1,6}\s+/, "") : hint;
 }
 function partsBrief(it) {
   const said = !it.notice && it.parts.find((p) => p.type === "text");

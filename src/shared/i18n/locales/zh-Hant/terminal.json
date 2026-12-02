@@ -112,6 +112,28 @@
     },
     "result_one": "結果 {{count}} 行",
     "result_other": "結果 {{count}} 行",
+    "lines_one": "{{count}} 行",
+    "lines_other": "{{count}} 行",
+    "tag": {
+      "pasted_content": "貼上的文字",
+      "command": "命令",
+      "bash-input": "Shell 命令",
+      "bash-stdout": "Shell 輸出",
+      "bash-stderr": "Shell 錯誤輸出",
+      "local-command-stdout": "命令輸出",
+      "local-command-stderr": "命令錯誤輸出",
+      "task-notification": "背景工作通知",
+      "agent-message": "其他工作階段的訊息",
+      "system-reminder": "系統提示",
+      "compact-summary": "先前對話的摘要"
+    },
+    "taskStatus": {
+      "completed": "完成",
+      "failed": "失敗",
+      "stopped": "已停止",
+      "killed": "已中斷",
+      "running": "執行中"
+    },
     "imageGone": "🖼 圖片已無法顯示(已清除)",
     "zoom": "放大檢視",
     "copyMessage": "複製訊息",

@@ -124,6 +124,7 @@ button.b.warn-btn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line
 .tagcard .taghint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .tagcard .chip { flex: none; }
 .tagcard[open] > summary { flex-wrap: wrap; }
+.tagcard[data-tag="agent-message"][open] .taghint, .tagcard[data-tag="compact-summary"][open] .taghint { display: none; }
 .tagcard[open] .taghint { order: 3; flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
 .tagcard[open] > summary { margin-bottom: 6px; }
 .tagfields { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin-bottom: 6px; font-size: 12px; }
