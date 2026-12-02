@@ -33,7 +33,10 @@ jobs:
       - run: npm ci
       - name: 태그와 버전 파일 일치 확인
         run: node scripts/release.mjs --check "$TAG"
-      - name: 릴리즈 노트 만들기
+      # checkout이 태그를 경량 태그로 받는 경우가 있어 주석 태그(노트가 든 메시지)를 다시 받는다.
+      - name: 주석 태그 받기
+        run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+      - name: 릴리즈 노트 만들기(태그 메시지 → API 키 요약 → 커밋 제목)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: node scripts/release-notes.mjs "$TAG" --out "$RUNNER_TEMP/notes.md"

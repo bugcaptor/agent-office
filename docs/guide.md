@@ -299,20 +299,21 @@ tccutil reset All com.bugcaptor.agent-office   # 최초 1회, 애드혹 시절 �
 `vX.Y.Z` 태그를 GitHub 원격(`github`)에 푸시하면 `.github/workflows/release.yml`이 macOS Apple Silicon DMG와 Windows x64 NSIS 인스톨러를 빌드해 릴리즈로 게시한다.
 
 ```bash
-npm run release -- minor         # patch(기본)|minor|major|x.y.z
-npm run release -- patch --no-push   # 커밋·태그만 만들고 멈춤
-npm run release:notes -- HEAD --no-ai     # 노트 미리보기(커밋 범위: 직전 vX.Y.Z 태그..이 태그)
+npm run release -- minor              # patch(기본)|minor|major|x.y.z
+npm run release -- patch --no-push    # 커밋·태그만 만들고 멈춤
+npm run release:notes -- HEAD --local --body-only   # 노트 미리보기(직전 vX.Y.Z 태그..HEAD)
 ```
 
-- `release`는 main·깨끗한 작업 트리에서만 돈다. 버전 5개 파일을 올리고 `버전을 x.y.z로 올림` 커밋과 주석 태그를 만든 뒤 main과 태그를 푸시한다. 다른 원격은 `--remote <이름>`으로 지정한다.
+- `release`는 main·깨끗한 작업 트리에서만 돈다. 먼저 노트를 **이 컴퓨터에서** 요약해 화면에 보이고, 버전 5개 파일을 올린 `버전을 x.y.z로 올림` 커밋과 노트를 메시지로 담은 주석 태그를 만든 뒤 main과 태그를 푸시한다. 다른 원격은 `--remote <이름>`, 요약 없이 커밋 제목만 쓰려면 `--no-ai`.
+- 로컬 요약(`scripts/release-notes.mjs --local`)은 `claude -p` → `codex exec` → Ollama → LM Studio 순으로 되는 것을 쓴다(구독으로 돌아가 API 키가 필요 없다). 로컬 모델은 `RELEASE_NOTES_LOCAL_MODEL`로 고르고, 없으면 서버의 첫 모델을 쓴다. 다 안 되면 커밋 제목을 괄호 앞까지 잘라 나열한다. 요약이 실패해 멈춰도 저장소는 바뀌지 않는다(버전을 올리기 전에 요약한다).
 - 워크플로 순서: 태그와 버전 파일 일치 확인(`release.mjs --check`, 다르면 중단) → 노트를 붙인 초안 릴리즈 → 두 OS 빌드·업로드 → 게시하고 Latest로 표시. 한 OS 빌드가 실패하면 초안으로 남는다. 실패한 작업만 다시 실행하면 노트가 갱신되고 같은 이름의 파일은 덮어쓴다.
-- 노트(`scripts/release-notes.mjs`)는 커밋 제목을 Claude(`claude-opus-5-5`)가 기능별 한국어 불릿 6~15줄로 요약한 것이다. 설치 안내(macOS "확인 없이 열기"·Apple Silicon 전용)와 전체 변경 비교 링크가 덧붙는다. API 키가 없거나 요약이 실패하면 커밋 제목을 괄호 앞까지 잘라 나열하고 릴리즈는 계속된다.
+- CI의 노트는 태그 메시지 본문의 불릿을 쓴다. 손으로 `git tag`를 해서 불릿이 없으면 `ANTHROPIC_API_KEY` 비밀값으로 Claude API(`claude-opus-5-5`) 요약, 그것도 없으면 커밋 제목 나열. 어느 쪽이든 설치 안내(macOS "확인 없이 열기"·Apple Silicon 전용)와 전체 변경 비교 링크가 덧붙는다.
 
 저장소 **Settings → Secrets and variables → Actions**에 넣는 비밀값(모두 선택):
 
 | 이름 | 내용 | 없으면 |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | 노트 요약용 API 키 | 커밋 제목 나열 |
+| `ANTHROPIC_API_KEY` | 태그 메시지에 노트가 없을 때만 쓰는 요약용 API 키 | 커밋 제목 나열 |
 | `MACOS_CERT_P12` | 자체 서명 인증서 `.p12`의 base64 | 애드혹 서명(업데이트마다 macOS 권한 프롬프트 재발생) |
 | `MACOS_CERT_PASSWORD` | 그 `.p12`의 암호 | — |
 

@@ -2,15 +2,18 @@
 // 릴리즈 시작 스크립트
 //
 // 사용법:
-//   node scripts/release.mjs [patch|minor|major|x.y.z] [--remote <이름>] [--no-push]
-//     버전 5개 파일을 올리고 "버전을 x.y.z로 올림" 커밋과 vX.Y.Z 태그를 만든 뒤
-//     main과 태그를 GitHub 원격(기본 `github`)에 푸시한다. 태그 푸시가
-//     .github/workflows/release.yml을 시작한다. --no-push면 로컬에서 멈춘다.
+//   node scripts/release.mjs [patch|minor|major|x.y.z] [--remote <이름>] [--no-push] [--no-ai]
+//     직전 태그 이후 커밋을 이 컴퓨터에서 요약해(scripts/release-notes.mjs --local) 화면에 보이고,
+//     버전 5개 파일을 올린 "버전을 x.y.z로 올림" 커밋과 노트를 메시지로 담은 vX.Y.Z 주석 태그를
+//     만든 뒤 main과 태그를 GitHub 원격(기본 `github`)에 푸시한다. 태그 푸시가
+//     .github/workflows/release.yml을 시작하고, 워크플로는 태그 메시지의 노트를 쓴다.
+//     --no-push면 로컬에서 멈춘다. --no-ai면 요약 없이 커밋 제목을 나열한다.
 //   node scripts/release.mjs --check <vX.Y.Z>
 //     태그와 버전 5개 파일이 모두 같은지 확인한다(워크플로가 쓴다).
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -75,6 +78,11 @@ function release(args) {
   if (branch !== "main") fail(`main 브랜치에서만 릴리즈합니다(지금: ${branch}).`);
   if (!noPush) git("remote", "get-url", remote); // 원격이 없으면 여기서 멈춘다
 
+  // 요약이 실패해 멈추더라도 저장소가 바뀌지 않도록 버전을 올리기 전에 노트를 만든다.
+  const notesArgs = [join(ROOT, "scripts/release-notes.mjs"), "HEAD", "--body-only", args.includes("--no-ai") ? "--no-ai" : "--local"];
+  const notes = execFileSync(process.execPath, notesArgs, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+  console.log(`\n릴리즈 노트:\n${notes}\n`);
+
   execFileSync(process.execPath, [join(ROOT, "scripts/bump-version.mjs"), kind], { cwd: ROOT, stdio: "inherit" });
   const version = JSON.parse(read("package.json")).version;
   const tag = `v${version}`;
@@ -86,7 +94,14 @@ function release(args) {
 
   git("add", ...VERSION_FILES);
   git("commit", "-m", `버전을 ${version}로 올림`);
-  git("tag", "-a", tag, "-m", tag);
+  const scratch = mkdtempSync(join(tmpdir(), "release-tag-"));
+  try {
+    const messageFile = join(scratch, "message.txt");
+    writeFileSync(messageFile, `${tag}\n\n${notes}\n`);
+    git("tag", "-a", tag, "-F", messageFile, "--cleanup=verbatim");
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
   console.log(`커밋과 태그를 만들었습니다: ${tag}`);
 
   if (noPush) {
