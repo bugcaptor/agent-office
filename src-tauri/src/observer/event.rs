@@ -55,6 +55,11 @@ pub enum ObserverEvent {
     Attention {
         message: Option<String>,
     },
+    /// CLI가 턴을 마치고 입력창에서 기다린다는 리마인더(Claude `idle_prompt`). 알림은 Attention과
+    /// 같지만 턴 신호로는 "턴 끝"이다 — Stop 훅을 놓쳤거나 출력으로 작업 중에 되돌려진 턴을 정산한다.
+    InputIdle {
+        message: Option<String>,
+    },
     Stop {
         message: Option<String>,
         running: Option<u32>,

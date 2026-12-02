@@ -110,6 +110,21 @@
         assert!(events.notifications().is_empty());
     }
 
+    /// Claude idle_prompt: 입력창에서 기다린다. Stop을 놓쳤거나 출력으로 작업 중에 되돌려진 턴을
+    /// 먼저 정산하고(Idle), 그 뒤 알림을 낸다 — 턴 추적은 턴 끝 뒤 질문 신호를 무시한다.
+    #[test]
+    fn input_idle_settles_the_turn_before_the_reminder() {
+        let (hub, events, _clock) = fixture();
+        hub.ingest_observer("s1", ObserverEvent::Tool { text: None, assistant: None, tokens: None });
+        hub.ingest_observer("s1", ObserverEvent::InputIdle { message: Some("Claude is waiting for your input".into()) });
+
+        let kinds: Vec<_> = events.activities().iter().map(|a| a.kind).collect();
+        assert_eq!(kinds, vec![ActivityKind::Tool, ActivityKind::Idle]);
+        hub.flush_expired();
+        let notes = events.notifications();
+        assert!(notes.iter().all(|n| n.source == NotificationSource::Hook));
+    }
+
     #[test]
     fn sub_count_emits_activity_without_notification() {
         let (hub, events, _clock) = fixture();

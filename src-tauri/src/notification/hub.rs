@@ -360,6 +360,21 @@ impl NotificationHub {
                     .filter(|value| !value.trim().is_empty())
                     .unwrap_or_else(|| attention_fallback(self.lang()).to_string()),
             ),
+            ObserverEvent::InputIdle { message } => {
+                // 입력창에서 기다린다 — 턴은 끝났다. Stop을 놓쳤거나(Esc·API 오류) 출력 휴리스틱이
+                // 작업 중으로 되돌린 턴을 먼저 정산한다. 그 뒤의 알림은 턴 끝 뒤 질문 신호라 턴 추적
+                // (`TurnTracker`·`workMonitor`)이 무시하고 알림 목록에만 남는다.
+                self.end_answer_watch(session_id);
+                self.resume_watch.lock().unwrap().remove(session_id);
+                self.ingest_activity(session_id, ActivityKind::Idle);
+                self.ingest(
+                    session_id,
+                    NotificationSource::Hook,
+                    message
+                        .filter(|value| !value.trim().is_empty())
+                        .unwrap_or_else(|| attention_fallback(self.lang()).to_string()),
+                )
+            }
             ObserverEvent::Stop {
                 message,
                 running,

@@ -51,6 +51,14 @@ fn is_attention_notification(body: &[u8]) -> bool {
         .is_some_and(|notification_type| ATTENTION_NOTIFICATION_TYPES.contains(&notification_type))
 }
 
+/// `idle_prompt`: 턴을 마친 Claude가 입력창에서 한동안(약 60초) 기다린다. 대화상자가 아니다.
+pub(crate) fn is_idle_notification(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("notification_type").and_then(|t| t.as_str()).map(|t| t == "idle_prompt"))
+        .unwrap_or(false)
+}
+
 /// 전사 파일 하나에 대한 사용량 스캔 상태.
 #[derive(Default)]
 struct UsageWatermark {
@@ -443,6 +451,7 @@ impl ObserverAdapter for ClaudeAdapter {
                 (Some(_), Some(running)) => ObserverEvent::SubCount { running },
                 _ => ObserverEvent::SubStop,
             }),
+            "Notification" if is_idle_notification(raw.body) => Some(ObserverEvent::InputIdle { message: message(raw.body) }),
             "Notification" if is_attention_notification(raw.body) => {
                 Some(ObserverEvent::Attention {
                     message: message(raw.body),
@@ -625,18 +634,20 @@ mod tests {
     fn claude_attention_notifications_keep_the_hub_fallback_for_missing_messages() {
         let adapter = ClaudeAdapter::new(scratch_dir(), forwarder_exe());
 
-        for body in [
-            br#"{"notification_type":"permission_prompt"}"#.as_slice(),
-            br#"{"notification_type":"idle_prompt","message":"   "}"#.as_slice(),
-        ] {
-            assert_eq!(
-                adapter.map_hook(&RawObserverHook {
-                    event_name: "Notification",
-                    body,
-                }),
-                Some(ObserverEvent::Attention { message: None }),
-            );
-        }
+        assert_eq!(
+            adapter.map_hook(&RawObserverHook {
+                event_name: "Notification",
+                body: br#"{"notification_type":"permission_prompt"}"#,
+            }),
+            Some(ObserverEvent::Attention { message: None }),
+        );
+        assert_eq!(
+            adapter.map_hook(&RawObserverHook {
+                event_name: "Notification",
+                body: br#"{"notification_type":"idle_prompt","message":"   "}"#,
+            }),
+            Some(ObserverEvent::InputIdle { message: None }),
+        );
 
         for body in [
             b"{}".as_slice(),
@@ -680,14 +691,18 @@ mod tests {
                 "message": "Claude needs input",
             })
             .to_string();
+            let message = Some("Claude needs input".to_string());
+            let expected = if notification_type == "idle_prompt" {
+                ObserverEvent::InputIdle { message }
+            } else {
+                ObserverEvent::Attention { message }
+            };
             assert_eq!(
                 adapter.map_hook(&RawObserverHook {
                     event_name: "Notification",
                     body: body.as_bytes(),
                 }),
-                Some(ObserverEvent::Attention {
-                    message: Some("Claude needs input".into()),
-                }),
+                Some(expected),
                 "{notification_type} must remain an attention event",
             );
         }

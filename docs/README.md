@@ -33,7 +33,7 @@
 | 앱 종료 후 세션 존속(Unix fd 핸드오프) | `session/handoff_v1.rs`, `sessiond/` |
 | CLI 훅 수신·작업 상태 판정·권한/질문 중계 | `observer/` (`server.rs`, `claude.rs`, `codex.rs`, `event.rs`, `forwarder.rs`, `permission.rs`) |
 | 알림·턴 사용량 | `notification/hub.rs` |
-| 대화 입력·보낼 메시지 대기열·Stop 훅 누락 Claude 턴 정산 | `chat_queue.rs`, `turn_halt.rs` (펌프는 `lib.rs`에서 기동) |
+| 대화 입력·보낼 메시지 대기열·Stop 훅 누락 Claude 턴 정산(idle_prompt 포함) | `chat_queue.rs`, `turn_halt.rs` (펌프는 `lib.rs`에서 기동) |
 | 세션 이벤트 시계열·터미널 전사 기록·학습자료 | `session_events/`, `session_log/` (이미지 파싱 포함 `agent_transcript/`) |
 | 구독 사용량(rate limit)·API 키 저장소 | `usage/`, `api_keys.rs`, `key_store.rs` |
 | 라벨 요약·일기 생성(LLM 호출)·Codex 이미지 생성 | `summarizer/`, `codex_imagegen/` |

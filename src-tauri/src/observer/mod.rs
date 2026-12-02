@@ -268,6 +268,8 @@ impl ObserverRuntime {
             }
             "Stop" if event::agent_id(raw.body).is_some() => {}
             "UserPromptSubmit" | "Stop" | "SessionStart" | "SessionEnd" => self.permissions.settle_session(session_id),
+            // idle_prompt: 입력창에서 기다린다 — 떠 있는 대화상자가 없다(터미널에서 거절·Esc로 끝난 요청).
+            "Notification" if claude::is_idle_notification(raw.body) => self.permissions.settle_session(session_id),
             _ => {}
         }
     }

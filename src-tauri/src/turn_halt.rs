@@ -8,7 +8,9 @@
 // 흔적이 남는다 — 본 대화의 마지막 항목이 `[Request interrupted by user…]` 사람 말이거나 API 오류
 // assistant 항목(`isApiErrorMessage`)이다. 턴이 도는 중인데 PTY 출력이 잠잠하면(작업 중인 Claude는
 // 스피너·경과 시간을 늘 다시 그린다) 전사 끝을 읽어 이 흔적이면 `NotificationHub::turn_halted`로
-// 알림 없이 턴을 정산한다(`ActivityKind::Idle`).
+// 알림 없이 턴을 정산한다(`ActivityKind::Idle`). 포그라운드를 읽을 수 없는 Windows에서는 이 턴 동안
+// 전사가 쓰였는지로 Claude 전사임을 믿는다. 그래도 놓친 턴은 Claude `idle_prompt`(입력창 60초 대기,
+// `ObserverEvent::InputIdle`)가 정산한다.
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
@@ -74,6 +76,17 @@ pub(crate) fn read_tail(path: &str) -> Option<(String, u64)> {
     Some((text, len))
 }
 
+/// 파일을 마지막으로 쓴 시각(유닉스 ms).
+fn modified_ms(path: &str) -> Option<u64> {
+    let t = std::fs::metadata(path).ok()?.modified().ok()?;
+    u64::try_from(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
+/// 전사가 이 턴이 시작된 뒤 쓰였는가(파일 시각 해상도·쓰기 순서 어긋남만큼 앞까지 본다).
+fn written_during_turn(modified: Option<u64>, turn_since: u64) -> bool {
+    modified.is_some_and(|m| m + 2_000 >= turn_since)
+}
+
 /// 세션 → 이미 본 (턴 신호 시각, 전사 길이). 그대로면 다시 읽지 않는다.
 type Seen = HashMap<String, (u64, u64)>;
 
@@ -93,19 +106,25 @@ async fn check_once(ctx: &ControlContext, seen: &mut Seen) {
         let Some(path) = ctx.agent_session_lookup.latest_session(&agent).and_then(|s| s.transcript_path) else {
             continue;
         };
-        let read = tokio::task::spawn_blocking(move || read_tail(&path)).await.ok().flatten();
-        let Some((tail, len)) = read else { continue };
+        let read = tokio::task::spawn_blocking(move || read_tail(&path).map(|(tail, len)| (tail, len, modified_ms(&path))))
+            .await
+            .ok()
+            .flatten();
+        let Some((tail, len, modified)) = read else { continue };
         if seen.insert(sid.clone(), (turn.at, len)) == Some((turn.at, len)) || !claude_turn_halted(&tail) {
             continue;
         }
         // 이 캐릭터가 예전에 Claude를 썼던 전사일 수 있다. 지금 포그라운드가 Claude일 때만 믿는다.
+        // 포그라운드를 알 수 없는 곳(Windows)에서는 이 턴 동안 전사가 쓰였으면 믿는다 — 다른 CLI의
+        // 턴은 Claude 전사를 건드리지 않는다.
         let (manager, a) = (ctx.manager.clone(), agent.clone());
         let claude = tokio::task::spawn_blocking(move || {
             crate::webdash::foreground_cli(&manager, &a, manager.foreground_command(&a).as_deref()) == Some("claude")
         })
         .await
         .unwrap_or(false);
-        if !claude {
+        let trusted = claude || (cfg!(not(unix)) && written_during_turn(modified, turn.since));
+        if !trusted {
             continue;
         }
         // 읽는 사이 새 신호(새 프롬프트 등)가 왔으면 그 턴을 덮지 않는다.
@@ -176,6 +195,14 @@ mod tests {
         let partial = r#"{"type":"user","message":{"content":"[Request interrupted by user]"}}"#;
         assert!(!claude_turn_halted(partial));
         assert!(!claude_turn_halted(""));
+    }
+
+    #[test]
+    fn only_a_transcript_written_in_this_turn_counts_without_a_foreground() {
+        assert!(written_during_turn(Some(10_000), 9_000));
+        assert!(written_during_turn(Some(10_000), 11_500));
+        assert!(!written_during_turn(Some(10_000), 20_000));
+        assert!(!written_during_turn(None, 0));
     }
 
     #[test]
