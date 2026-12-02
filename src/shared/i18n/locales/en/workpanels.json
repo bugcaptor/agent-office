@@ -8,6 +8,7 @@
   "resize": "Resize panel",
   "newWork": "New task",
   "newWorkFor": "New task for {{name}}",
+  "showOnFloor": "Show {{name}} in the office",
   "title": "Title",
   "body": "Notes",
   "assignee": "Assignee",

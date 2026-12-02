@@ -13,12 +13,13 @@ import { deskTierOf } from "../office/map/deskAssignment";
 import {
   EMPTY_LOCAL_FLOORS,
   floorShape,
+  localFloorKey,
   parseLocalFloor,
   stepLocalFloors,
   type LocalFloorInput,
   type LocalFloorsState,
 } from "../office/map/floorAssignment";
-import { selectFloor, useRemoteFloors } from "./remoteFloors";
+import { findRemote, selectFloor, useRemoteFloors } from "./remoteFloors";
 import type { AgentProfile, SessionStatus } from "@shared/types";
 
 /** 층 탭에 보일 요약: 일하는 수·답을 기다리는 수. */
@@ -92,6 +93,27 @@ export function installLocalFloors(): () => void {
     if (s.agentOrder === p.agentOrder && s.agents === p.agents && s.sessions === p.sessions && s.notifications === p.notifications && s.scene === p.scene) return;
     recompute();
   });
+}
+
+/**
+ * 씬 밖(알림 카드·상단 바·터미널 탭·업무 패널·마스코트)에서 캐릭터를 고르면 오피스가 그 캐릭터가 있는 층을
+ * 보이게 한다. 이 머신 캐릭터는 그 층(1층·2층…), 다른 머신 캐릭터(`기기id:캐릭터id`)는 그 머신 층으로 간다.
+ * 퇴근했거나 모르는 캐릭터면 그대로 둔다. 씬 안의 클릭은 이미 그 층을 보고 있어 부르지 않는다 — 1층 회의실의
+ * 다른 층 참가자 분신을 눌러도 보던 회의실에 머문다.
+ */
+export function showAgentFloor(agentId: string): void {
+  const local = useAppStore.getState().agents[agentId];
+  const floors = useRemoteFloors.getState();
+  let key: string | null;
+  if (local) {
+    if (local.clockedOut) return;
+    key = localFloorKey(useLocalFloors.getState().floorOf.get(agentId) ?? 1);
+  } else {
+    const found = findRemote(floors.office, agentId);
+    if (!found) return;
+    key = found.machine.deviceId;
+  }
+  if (floors.floor !== key) selectFloor(key);
 }
 
 /** 테스트용: 상태를 처음으로. */

@@ -3,6 +3,7 @@
 // 오피스 위의 층 단추(이 머신 층들 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 이 머신 층은 캐릭터가 씬
 // 하나에 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 이 머신 층이 하나뿐이고 붙은 머신도 없으면
 // 아무것도 그리지 않는다.
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { findRemote, machineSummary, selectFloor, useRemoteFloors } from "./remoteFloors";
 import { useLocalFloors } from "./localFloors";
@@ -23,48 +24,65 @@ export function RemoteFloorBar() {
       <div className="remote-floor-tabs pixel-panel" role="tablist" aria-label={t("floors.aria")}>
         {localSummaries.map(({ working, waiting }, i) => {
           const key = localFloorKey(i + 1);
-          const selected = floor === key;
           const label = !split ? t("floors.local") : i === 0 ? t("floors.localFirst") : t("floors.localFloor", { n: i + 1 });
           return (
-            <button
+            <FloorTab
               key={key ?? "local"}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              className={`remote-floor-tab${selected ? " active" : ""}`}
-              title={split ? t("floors.summary", { working, waiting }) : undefined}
+              selected={floor === key}
+              online
+              working={working}
+              waiting={waiting}
               onClick={() => selectFloor(key)}
             >
               {label}
-              {/* 나뉜 층은 일하는 수도 보인다 — 다른 층에서 무슨 일이 있는지 탭만 보고 알게. */}
-              {split && working > 0 && <span className="remote-floor-work">{t("floors.working", { count: working })}</span>}
-              {split && waiting > 0 && <span className="remote-floor-wait">{t("floors.waiting", { count: waiting })}</span>}
-            </button>
+            </FloorTab>
           );
         })}
         {office.machines.map((m) => {
           const { working, waiting } = machineSummary(m);
-          const selected = m.deviceId === floor;
           return (
-            <button
+            <FloorTab
               key={m.deviceId}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              className={`remote-floor-tab${selected ? " active" : ""}${m.online ? "" : " offline"}`}
-              title={m.online ? t("floors.summary", { working, waiting }) : t("floors.offline")}
+              selected={m.deviceId === floor}
+              online={m.online}
+              working={working}
+              waiting={waiting}
               onClick={() => selectFloor(m.deviceId)}
             >
               <span className={`remote-floor-dot${m.online ? " on" : ""}`} aria-hidden="true" />
               {m.name}
-              {m.online && waiting > 0 && <span className="remote-floor-wait">{t("floors.waiting", { count: waiting })}</span>}
-            </button>
+            </FloorTab>
           );
         })}
       </div>
       {current && !current.online && <div className="remote-floor-note">{t("floors.offlineNote")}</div>}
       {current && current.online && !current.characters.length && <div className="remote-floor-note">{t("floors.empty")}</div>}
     </div>
+  );
+}
+
+/**
+ * 층 탭 하나: 이름과 작업·답 대기 수 배지. 보고 있지 않은 층에 답을 기다리는 캐릭터가 있으면 탭을 강조한다 —
+ * 그 층 씬은 안 보이니 탭만 보고 사람이 가 볼 수 있게. 끊긴 머신은 수를 믿을 수 없어 배지·강조를 뺀다.
+ */
+function FloorTab(props: { selected: boolean; online: boolean; working: number; waiting: number; onClick: () => void; children: ReactNode }) {
+  const { t } = useTranslation("office");
+  const { selected, online, working, waiting } = props;
+  const alert = online && !selected && waiting > 0;
+  const summary = t("floors.summary", { working, waiting });
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={selected}
+      className={`remote-floor-tab${selected ? " active" : ""}${online ? "" : " offline"}${alert ? " alert" : ""}`}
+      title={!online ? t("floors.offline") : alert ? `${summary}\n${t("floors.waitingHere")}` : summary}
+      onClick={props.onClick}
+    >
+      {props.children}
+      {online && working > 0 && <span className="remote-floor-work">{t("floors.working", { count: working })}</span>}
+      {online && waiting > 0 && <span className="remote-floor-wait">{t("floors.waiting", { count: waiting })}</span>}
+    </button>
   );
 }
 

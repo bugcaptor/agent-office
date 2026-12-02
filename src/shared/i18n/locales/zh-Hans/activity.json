@@ -144,6 +144,7 @@
     }
   },
   "timeline": {
+    "showOnFloor": "在办公室里查看{{name}}",
     "title": "会话时长",
     "expand": "展开",
     "collapse": "收起",

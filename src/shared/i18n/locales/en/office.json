@@ -62,6 +62,7 @@
     "summary": "{{working}} working · {{waiting}} waiting for an answer",
     "waiting": "{{count}} waiting",
     "working": "{{count}} working",
+    "waitingHere": "Someone on this floor is waiting for your answer",
     "offline": "Offline — showing the last roster seen",
     "offlineNote": "This machine is offline. Only the characters last seen are shown, dimmed.",
     "empty": "No characters on this machine.",

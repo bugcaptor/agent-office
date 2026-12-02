@@ -35,6 +35,7 @@ import {
   type MascotState,
 } from "../mascot/protocol";
 import { officeBus } from "./sessionBridge";
+import { showAgentFloor } from "../link/localFloors";
 import { tauriApi } from "./tauriApi";
 
 /** visible·lights·lightsVertical·lightsFace·lightsWide·lightsTall·speech를 뺀
@@ -111,6 +112,7 @@ function defaultIo(): MascotBridgeIo {
       });
     },
     openTerminal(agentId) {
+      showAgentFloor(agentId);
       officeBus.emitAgentClicked(agentId);
     },
   };

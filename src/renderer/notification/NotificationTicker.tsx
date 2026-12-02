@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "../store/appStore";
 import { officeBus } from "../ipc/sessionBridge";
+import { showAgentFloor } from "../link/localFloors";
 import { relativeTimeFormatter } from "../shared/relativeTime";
 import { dedupeLatestPerAgent } from "./dedupe";
 import type { Notification } from "../store/types";
@@ -51,6 +52,8 @@ export function NotificationTicker() {
   const overflow = deduped.length - visible.length;
 
   const onClick = (agentId: string) => {
+    // 다른 층 캐릭터의 알림이면 오피스도 그 층으로 넘어간다.
+    showAgentFloor(agentId);
     officeBus.emitAgentClicked(agentId);
   };
 

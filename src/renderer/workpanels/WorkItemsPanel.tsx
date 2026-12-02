@@ -14,6 +14,7 @@ import { useSessionSummaryStore } from "./sessionSummaryStore";
 import { requestWorkSend, decideWorkSend, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
 import { sendErrorText } from "./sendErrorText";
 import { AgentFace } from "./AgentFace";
+import { showAgentFloor } from "../link/localFloors";
 import { dependentCount, pendingPrerequisites } from "./workDependencies";
 import { WorkDialog } from "./WorkDialog";
 import { TaskChatButton, useTaskChatButton } from "./TaskChatButton";
@@ -137,7 +138,7 @@ export function WorkItemsPanel() {
         {item.status !== "done" && <button className="pixel-btn" disabled={sending} onClick={markDone}>{t("markDone")}</button>}
         {/* 대화는 저장된 태스크로 맥락을 만든다. 터미널은 팝업 뒤에 열리므로 둘 다 초안을 둔 채 팝업을 닫는다. */}
         <TaskChatButton chat={chat} label={t("taskChat.open")} title={dirty ? t("taskChat.savedOnly") : undefined} hintId="work-chat-hint" />
-        {terminalAgent && agents[terminalAgent] && <button className="pixel-btn" onClick={() => { select(null); openTerminal(terminalAgent); }}>{t("terminal")}</button>}
+        {terminalAgent && agents[terminalAgent] && <button className="pixel-btn" onClick={() => { select(null); showAgentFloor(terminalAgent); openTerminal(terminalAgent); }}>{t("terminal")}</button>}
         <button className="pixel-btn primary work-send-btn" disabled={sending || !!blockedReason || !hasWorkContent(value) || !validWorkLimits(value)} aria-describedby={blockedReason ? "work-send-hint" : undefined}
           onClick={() => void send()}>{t(sending ? "sending" : dirty ? "saveAndSend" : "send")}</button>
       </div>
@@ -258,7 +259,8 @@ export function WorkItemsPanel() {
       const remaining = open.length + open.reduce((sum, item) => sum + (plans.members.get(item.id)?.filter((member) => member.status !== "done").length ?? 0), 0);
       return <details className={`work-group work-agent-group${byRepo ? " work-repo-group" : ""}${owned.length ? "" : " empty"}`} key={fold} open={!collapsedGroups.includes(fold)}
         onToggle={(e) => setGroupCollapsed(fold, !e.currentTarget.open)}>
-        <summary>{agentId && <AgentFace agentId={agentId} />}
+        <summary>{agentId && <button type="button" className="work-group-face" aria-label={t("showOnFloor", { name })} title={t("showOnFloor", { name })}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); showAgentFloor(agentId); }}><AgentFace agentId={agentId} /></button>}
           <span className="work-group-name"><strong>{name}</strong>
             {project && <small className={`work-group-project${project.name ? "" : " none"}`} title={project.cwd}>{project.name ?? t("homeFolder")}</small>}</span>
           {/* 완료는 아래 접힌 묶음에 따로 세므로 머리에는 남은 업무만 센다. */}

@@ -302,6 +302,35 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       })),
     };
   },
+  /**
+   * 층 탭: 이 머신 캐릭터 17명이 모두 활성(책상 8석) → 이 머신 1층·2층·3층. 둘은 답을 기다린다. 붙은 머신 한 대
+   * (floor-pc, 넷 중 둘이 일하고 하나가 답 대기)가 이 머신 층들 뒤에 탭으로 붙는다. 스크립트가 탭 배지·강조와
+   * 씬 밖(알림 카드·터미널 탭)에서 고른 캐릭터의 층으로 넘어가는지를 본다.
+   */
+  floors: (lang) => {
+    const b = base(lang);
+    const names = ["Ada", "Bo", "Cy", "Dee", "Eun", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kai", "Lia", "Mo", "Nia", "Oto", "Pia", "Quin"];
+    const agents = names.map((n, i) => profile(`f${i + 1}`, n, `floors-${n.toLowerCase()}`, i));
+    const now = Date.now();
+    const floorPc: RemoteOffice["machines"][number] = {
+      deviceId: "d-f100f100", name: "floor-pc", online: true, repos: [],
+      characters: ["Rin", "Sol", "Tae", "Uma"].map((n, i) => ({
+        id: `d-f100f100:r${i + 1}`, agentId: `r${i + 1}`, name: n, role: "",
+        appearance: { archetype: null, seed: `floor-pc-${n.toLowerCase()}`, colors: null },
+        sessionState: i < 3 ? "running" : "exited", needsHuman: i === 2, clockedOut: false,
+      })),
+    };
+    return {
+      ...b,
+      state: { ...b.state, agents },
+      remote: { machines: [floorPc] },
+      adopted: agents.map((a, i) => ({ agentId: a.id, sessionId: `fs${i + 1}`, cols: 100, rows: 30 })),
+      // 마지막 둘(Pia·Quin)이 답을 기다린다 — 층을 나눈 뒤 어느 층에 있든 스크립트가 찾아 본다.
+      notifications: ["f16", "f17"].map((agentId, i) => ({
+        id: `fn${i}`, sessionId: `fs${16 + i}`, agentId, source: "hook" as const, message: "needs input", dedupKey: `hook:fs${16 + i}`, at: now - 60_000 + i,
+      })),
+    };
+  },
   /** 세션 둘이 돌고 하나는 입력을 기다리는 상태. */
   working: (lang) => ({
     ...base(lang),

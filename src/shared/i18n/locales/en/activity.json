@@ -144,6 +144,7 @@
     }
   },
   "timeline": {
+    "showOnFloor": "Show {{name}} in the office",
     "title": "Session time",
     "expand": "Expand",
     "collapse": "Collapse",

@@ -40,6 +40,19 @@
   border-color: var(--border-lite);
 }
 .remote-floor-tab.offline { opacity: 0.7; }
+/* 보고 있지 않은 층에 답을 기다리는 캐릭터가 있다: 노란 테두리가 숨 쉬듯 깜박인다. */
+.remote-floor-tab.alert {
+  color: var(--text);
+  border-color: #f0b84f;
+  animation: remote-floor-alert 1.6s ease-in-out infinite;
+}
+@keyframes remote-floor-alert {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 184, 79, 0); }
+  50% { box-shadow: 0 0 0 2px rgba(240, 184, 79, 0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .remote-floor-tab.alert { animation: none; box-shadow: 0 0 0 1px rgba(240, 184, 79, 0.55); }
+}
 .remote-floor-dot {
   width: 7px;
   height: 7px;

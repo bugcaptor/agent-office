@@ -43,6 +43,7 @@ import { useDiscussionStore } from "../discussion/discussionStore";
 import { officeAgentTitle, requestCloseOfficeAgent, useOfficeAgentStore } from "../officeAgent/officeAgentStore";
 import { useRoleStore } from "../discussion/roleStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
+import { showAgentFloor } from "../link/localFloors";
 import type { TerminalViewMode } from "./terminalViewMode";
 import type { ClaudeResumeEntry } from "@shared/types";
 
@@ -366,6 +367,7 @@ export function AgentTabStrip() {
         const tab = [...tabs, ...sideTabs][Number(e.key) - 1];
         if (tab) {
           e.preventDefault();
+          showAgentFloor(tab.id);
           openTerminal(tab.id);
         }
       }
@@ -415,7 +417,7 @@ export function AgentTabStrip() {
                 tab.id === activeId ? "agent-tab agent-tab-active" : "agent-tab"
               }
               title={tab.title}
-              onClick={() => openTerminal(tab.id)}
+              onClick={() => { showAgentFloor(tab.id); openTerminal(tab.id); }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setFolderError("");

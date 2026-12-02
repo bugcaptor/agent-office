@@ -144,6 +144,7 @@
     }
   },
   "timeline": {
+    "showOnFloor": "오피스에서 {{name}} 보기",
     "title": "세션 시간",
     "expand": "펼치기",
     "collapse": "접기",

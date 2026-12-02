@@ -144,6 +144,7 @@
     }
   },
   "timeline": {
+    "showOnFloor": "Voir {{name}} dans le bureau",
     "title": "Temps de session",
     "expand": "Déplier",
     "collapse": "Replier",

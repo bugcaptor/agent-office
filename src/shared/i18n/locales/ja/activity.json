@@ -144,6 +144,7 @@
     }
   },
   "timeline": {
+    "showOnFloor": "オフィスで{{name}}を見る",
     "title": "セッション時間",
     "expand": "展開",
     "collapse": "折りたたむ",

@@ -75,7 +75,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 6em;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
+.stp-name:hover, .stp-name:focus-visible { text-decoration: underline; }
 
 .stp-icon { text-align: center; }
 .stp-row.phase-working .stp-icon { color: var(--accent); }      /* tokens.css: green */

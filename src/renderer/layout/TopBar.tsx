@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { useAgentCount, usePendingCount, useRunningCount } from "../store/selectors";
 import { officeBus } from "../ipc/sessionBridge";
+import { showAgentFloor } from "../link/localFloors";
 
 export function TopBar() {
   const { t } = useTranslation("common");
@@ -27,7 +28,9 @@ export function TopBar() {
       disabled={targetAgentId === null}
       title={t("topBar.openTerminal")}
       onClick={() => {
-        if (targetAgentId) officeBus.emitAgentClicked(targetAgentId);
+        if (!targetAgentId) return;
+        showAgentFloor(targetAgentId);
+        officeBus.emitAgentClicked(targetAgentId);
       }}
     >
       <span className="top-bar-title">Agent Office</span>

@@ -8,6 +8,7 @@
   "resize": "調整面板寬度",
   "newWork": "建立新任務",
   "newWorkFor": "為{{name}}建立新任務",
+  "showOnFloor": "在辦公室裡查看{{name}}",
   "title": "標題",
   "body": "備註",
   "assignee": "負責角色",

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
 import { useAppStore } from "../../store/appStore";
-import { installLocalFloors, resetLocalFloors, useLocalFloors } from "../localFloors";
+import { installLocalFloors, resetLocalFloors, showAgentFloor, useLocalFloors } from "../localFloors";
 import { selectFloor, setRemoteOffice, useRemoteFloors } from "../remoteFloors";
 import { RemoteFloorBar } from "../RemoteFloorBar";
 import type { AgentProfile, SessionStatus } from "@shared/types";
@@ -84,5 +84,57 @@ describe("RemoteFloorBar: 이 머신 층", () => {
     fireEvent.click(tabs[1]);
     expect(useRemoteFloors.getState().floor).toBe("local:2");
     expect(screen.getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("showAgentFloor: 씬 밖에서 고른 캐릭터의 층으로", () => {
+  it("이 머신 위층 캐릭터면 그 층, 1층 캐릭터면 1층으로 간다", () => {
+    setOffice(12, 10);
+    const { floorOf } = useLocalFloors.getState();
+    const upper = [...floorOf].find(([, f]) => f === 2)![0];
+    const ground = [...floorOf].find(([, f]) => f === 1)![0];
+    showAgentFloor(upper);
+    expect(useRemoteFloors.getState().floor).toBe("local:2");
+    showAgentFloor(ground);
+    expect(useRemoteFloors.getState().floor).toBeNull();
+  });
+
+  it("다른 머신 캐릭터면 그 머신 층, 퇴근했거나 모르는 캐릭터면 그대로", () => {
+    setOffice(4, 1, { clockedOut: ["c03"] });
+    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", needsHuman: false, clockedOut: false }] }] } as never);
+    showAgentFloor("dev-b:x");
+    expect(useRemoteFloors.getState().floor).toBe("dev-b");
+    showAgentFloor("c03");
+    showAgentFloor("nobody");
+    expect(useRemoteFloors.getState().floor).toBe("dev-b");
+    showAgentFloor("c00");
+    expect(useRemoteFloors.getState().floor).toBeNull();
+  });
+});
+
+describe("RemoteFloorBar: 답 대기 강조", () => {
+  it("보고 있지 않은 층에 답 대기가 있으면 그 탭을 강조하고, 그 층을 보면 강조를 뗀다", () => {
+    setOffice(12, 10);
+    const upper = [...useLocalFloors.getState().floorOf].find(([, f]) => f === 2)![0];
+    setOffice(12, 10, { pending: [upper] });
+    render(<RemoteFloorBar />);
+    let tabs = screen.getAllByRole("tab");
+    expect(tabs[1].className).toContain("alert");
+    expect(tabs[1].textContent).toMatch(/답 대기 1/);
+    expect(tabs[0].className).not.toContain("alert");
+    fireEvent.click(tabs[1]);
+    tabs = screen.getAllByRole("tab");
+    expect(tabs[1].className).not.toContain("alert");
+  });
+
+  it("층이 하나여도 붙은 머신이 있으면 이 머신 탭에 배지를 달고, 다른 머신을 보는 동안 답 대기를 강조한다", () => {
+    setOffice(3, 2, { pending: ["c00"] });
+    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", sessionState: "running", needsHuman: false, clockedOut: false }] }] } as never);
+    selectFloor("dev-b");
+    render(<RemoteFloorBar />);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["이 머신작업 1답 대기 1", "B작업 1"]);
+    expect(tabs[0].className).toContain("alert");
+    expect(tabs[1].className).not.toContain("alert");
   });
 });

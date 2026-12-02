@@ -144,6 +144,7 @@
     }
   },
   "timeline": {
+    "showOnFloor": "在辦公室裡查看{{name}}",
     "title": "工作階段時間",
     "expand": "展開",
     "collapse": "收合",

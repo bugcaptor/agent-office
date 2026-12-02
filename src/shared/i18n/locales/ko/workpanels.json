@@ -8,6 +8,7 @@
   "resize": "패널 폭 조절",
   "newWork": "새 태스크 만들기",
   "newWorkFor": "{{name}}에게 새 태스크",
+  "showOnFloor": "오피스에서 {{name}} 보기",
   "title": "제목",
   "body": "본문",
   "assignee": "담당 캐릭터",

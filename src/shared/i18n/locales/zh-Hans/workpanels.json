@@ -8,6 +8,7 @@
   "resize": "调整面板宽度",
   "newWork": "新建任务",
   "newWorkFor": "为{{name}}新建任务",
+  "showOnFloor": "在办公室里查看{{name}}",
   "title": "标题",
   "body": "备注",
   "assignee": "负责人",

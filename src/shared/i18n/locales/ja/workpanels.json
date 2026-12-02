@@ -8,6 +8,7 @@
   "resize": "パネル幅を調整",
   "newWork": "新しいタスクを作成",
   "newWorkFor": "{{name}}に新しいタスク",
+  "showOnFloor": "オフィスで{{name}}を見る",
   "title": "タイトル",
   "body": "メモ",
   "assignee": "担当キャラクター",

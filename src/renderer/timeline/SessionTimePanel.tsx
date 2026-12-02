@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { useSessionTimeRows, useTodayWorkedMs, type SessionTimeRow } from "../store/selectors";
 import { useAgentStats } from "./useAgentStats";
 import { formatDuration } from "./format";
+import { showAgentFloor } from "../link/localFloors";
 
 const PHASE_ICON: Record<SessionTimeRow["phase"], string> = {
   working: "●",
@@ -114,7 +115,15 @@ export function SessionTimePanel() {
                 : 0;
             return (
               <li key={r.agentId} className={`stp-row phase-${r.phase}`}>
-                <span className="stp-name">{r.name}</span>
+                {/* 이름을 누르면 오피스가 그 캐릭터가 있는 층(1층·2층…)으로 넘어간다. */}
+                <button
+                  type="button"
+                  className="stp-name"
+                  title={t("timeline.showOnFloor", { name: r.name })}
+                  onClick={() => showAgentFloor(r.agentId)}
+                >
+                  {r.name}
+                </button>
                 <span className="stp-icon" aria-hidden="true">
                   {PHASE_ICON[r.phase]}
                 </span>

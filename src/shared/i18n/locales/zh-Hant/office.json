@@ -62,6 +62,7 @@
     "summary": "工作中 {{working}} · 等待回答 {{waiting}}",
     "waiting": "等待 {{count}}",
     "working": "工作中 {{count}}",
+    "waitingHere": "這一層有角色在等你回覆",
     "offline": "已中斷 — 僅顯示上次看到的名單",
     "offlineNote": "這台機器已中斷連線。只以淡色顯示上次看到的角色。",
     "empty": "這台機器上沒有角色。",

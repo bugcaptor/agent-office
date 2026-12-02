@@ -8,6 +8,7 @@
   "resize": "Redimensionner le panneau",
   "newWork": "Créer une tâche",
   "newWorkFor": "Nouvelle tâche pour {{name}}",
+  "showOnFloor": "Voir {{name}} dans le bureau",
   "title": "Titre",
   "body": "Notes",
   "assignee": "Responsable",

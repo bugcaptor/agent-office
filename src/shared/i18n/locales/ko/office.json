@@ -62,6 +62,7 @@
     "summary": "작업 중 {{working}} · 답을 기다림 {{waiting}}",
     "waiting": "답 대기 {{count}}",
     "working": "작업 {{count}}",
+    "waitingHere": "이 층에 답을 기다리는 캐릭터가 있습니다",
     "offline": "끊김 — 마지막으로 본 명단만 보입니다",
     "offlineNote": "끊긴 머신입니다. 마지막으로 본 캐릭터만 흐리게 보입니다.",
     "empty": "이 머신에는 캐릭터가 없습니다.",
