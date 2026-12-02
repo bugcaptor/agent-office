@@ -14,7 +14,30 @@ Claude Code, Codex, Antigravity(agy), Pi, Kilo 같은 에이전트를 여러 개
 
 ## Quick Start
 
-소스를 받아 직접 빌드해 쓰는 것이 기본 경로입니다.
+macOS(Apple Silicon)와 Windows(x64)는 [GitHub 릴리즈](https://github.com/bugcaptor/agent-office/releases/latest)의 설치 파일을 받아 쓰는 것이 가장 빠릅니다. Intel Mac·Linux이거나 소스를 고쳐 쓰려면 [직접 빌드](#직접-빌드)하세요.
+
+### 설치 파일 받기
+
+[최신 릴리즈](https://github.com/bugcaptor/agent-office/releases/latest)에서 OS에 맞는 파일을 받습니다.
+
+| OS | 파일 |
+| --- | --- |
+| macOS (Apple Silicon 전용) | `agent-office_<버전>_aarch64.dmg` |
+| Windows (x64) | `agent-office_<버전>_x64-setup.exe` |
+
+**macOS**: DMG를 열어 `agent-office.app`을 **응용 프로그램** 폴더로 끌어다 놓습니다. Apple 공증($99/년 유료 프로그램)을 받지 않은 앱이라 첫 실행 때 "확인되지 않은 개발자" 경고가 뜹니다. **한 번만** 허용해 주세요.
+
+> 앱을 실행 → 경고가 뜨면 닫기 → **시스템 설정 → 개인정보 보호 및 보안** → 아래로 스크롤 → **"확인 없이 열기"**
+>
+> 터미널에서는 `xattr -dr com.apple.quarantine /Applications/agent-office.app`
+
+이후 뜨는 "사진", "미디어 라이브러리", "이동식 볼륨" 권한 요청은 **전부 거부해도 기능에 지장이 없습니다.** 릴리즈는 매번 같은 인증서로 서명하므로 업데이트해도 권한을 다시 묻지 않습니다.
+
+**Windows**: `setup.exe`를 실행해 설치합니다.
+
+**업데이트**: v0.8.1부터는 앱이 시작할 때 새 릴리즈를 확인해 하단 바에 **`새 버전 vX.Y.Z`** 배지를 띄웁니다. 배지를 눌러 **받기**를 고르면 이 컴퓨터용 설치 파일을 받아 체크섬을 확인한 뒤 열어 줍니다. 그 전 버전은 위 방법으로 한 번 손으로 설치하세요. 확인을 끄거나 버전을 건너뛰는 법은 [docs/guide.md](docs/guide.md)의 "앱 업데이트"에 있습니다.
+
+## 직접 빌드
 
 ### 요구사항
 
@@ -55,21 +78,6 @@ cd agent-office
 ```
 
 NSIS 인스톨러를 빌드해 현재 사용자 계정(`%LOCALAPPDATA%\agent-office`)에 조용히 설치하고 실행합니다(관리자 권한 불필요). 인스톨러 파일만 원하면 `npm run build:win` → `src-tauri\target\release\bundle\nsis\`.
-
-<details>
-<summary><b>또는 — macOS DMG를 받아 설치</b></summary>
-
-<br>
-
-DMG를 열어 `agent-office.app`을 **응용 프로그램** 폴더로 끌어다 놓습니다.
-
-첫 실행 때 "확인되지 않은 개발자" 경고가 뜹니다. Apple 공증($99/년 유료 프로그램)을 받지 않은 앱이라 그렇습니다. **한 번만** 허용해 주세요.
-
-> 앱을 실행 → 경고가 뜨면 닫기 → **시스템 설정 → 개인정보 보호 및 보안** → 아래로 스크롤 → **"확인 없이 열기"**
-
-이후 뜨는 "사진", "미디어 라이브러리", "이동식 볼륨" 권한 요청은 **전부 거부해도 기능에 지장이 없습니다.**
-
-</details>
 
 ## 첫 실행 / 첫 에이전트
 
