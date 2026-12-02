@@ -113,23 +113,11 @@ jobs:
       - name: 번들 빌드
         run: npx tauri build --bundles ${{ matrix.bundles }}
 
-      # DMG만 만들면 tauri가 끝에 bundle/macos/*.app을 지우므로 DMG를 마운트해 안의 앱을 본다.
       - name: macOS 서명 확인
         if: runner.os == 'macOS'
         run: |
           DMG="$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -1)"
-          MNT="$(mktemp -d)"
-          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null
-          trap 'hdiutil detach "$MNT" >/dev/null || true' EXIT
-          APP="$MNT/agent-office.app"
-          codesign -dv --verbose=2 "$APP" 2>&1 | grep -E '^(Identifier|Authority|Signature)' || true
-          DR="$(codesign -d -r- "$APP" 2>&1 | grep designated)"
-          echo "$DR"
-          lipo -archs "$APP/Contents/MacOS/agent-office"
-          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && ! grep -q 'certificate root' <<<"$DR"; then
-            echo "::error::인증서 서명이 붙지 않았습니다(DR이 certificate root 형태가 아님)."
-            exit 1
-          fi
+          bash scripts/verify-dmg.sh "$DMG" ${APPLE_SIGNING_IDENTITY:+--require-cert}
 
       - name: 릴리즈에 올리기
         run: gh release upload "$TAG" ${{ matrix.artifacts }} --clobber

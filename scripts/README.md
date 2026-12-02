@@ -10,6 +10,8 @@
 | `make-signing-cert.sh`, `sign-macos.sh` | macOS 자체 서명 인증서 생성 및 `.app` 서명·설치 |
 | `bump-version.mjs` | 버전이 들어 있는 5개 파일 일괄 갱신 |
 | `release.mjs` | 로컬 요약 노트를 담은 `vX.Y.Z` 주석 태그와 버전 올림 커밋을 만들어 GitHub에 푸시(릴리즈 워크플로 시작), `--check`로 태그·버전 일치 확인 |
+| `release-mac-local.mjs` | CI macOS 빌드가 안 될 때 이 Mac에서 태그를 구워(필요하면 임시 worktree) 서명 확인 후 릴리즈 초안에 DMG를 올리고 게시 |
+| `verify-dmg.sh` | 릴리즈 DMG를 마운트해 앱 서명·DR·아키텍처 확인(`--require-cert`), CI와 로컬이 같이 씀 |
 | `release-notes.mjs` | 직전 태그 이후 커밋 요약 노트: `--local`은 claude -p→codex→Ollama→LM Studio, CI는 태그 메시지→API 키, 실패 시 커밋 제목 나열 |
 | `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
 | `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs`, `dash-queue-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |

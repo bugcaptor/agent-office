@@ -308,6 +308,14 @@ npm run release:notes -- HEAD --local --body-only   # 노트 미리보기(직전
 - `release`는 main·깨끗한 작업 트리에서만 돈다. 먼저 노트를 **이 컴퓨터에서** 요약해 화면에 보이고, 버전 5개 파일을 올린 `버전을 x.y.z로 올림` 커밋과 노트를 메시지로 담은 주석 태그를 만든 뒤 main과 태그를 푸시한다. 다른 원격은 `--remote <이름>`, 요약 없이 커밋 제목만 쓰려면 `--no-ai`.
 - 로컬 요약(`scripts/release-notes.mjs --local`)은 `claude -p` → `codex exec` → Ollama → LM Studio 순으로 되는 것을 쓴다(구독으로 돌아가 API 키가 필요 없다). 로컬 모델은 `RELEASE_NOTES_LOCAL_MODEL`로 고르고, 없으면 서버의 첫 모델을 쓴다. 다 안 되면 커밋 제목을 괄호 앞까지 잘라 나열한다. 요약이 실패해 멈춰도 저장소는 바뀌지 않는다(버전을 올리기 전에 요약한다).
 - 워크플로 순서: 태그와 버전 파일 일치 확인(`release.mjs --check`, 다르면 중단) → 노트를 붙인 초안 릴리즈 → 두 OS 빌드·업로드 → 게시하고 Latest로 표시. 한 OS 빌드가 실패하면 초안으로 남는다. 실패한 작업만 다시 실행하면 노트가 갱신되고 같은 이름의 파일은 덮어쓴다.
+- **macOS 러너가 안 잡힐 때**: GitHub macOS arm64 러너가 모자라면 macOS 작업이 "not acquired"로 15분 뒤 취소되고 릴리즈는 초안으로 남는다. 실패한 작업만 다시 실행하거나, 이 Mac에서 대신 올린다:
+
+  ```bash
+  npm run release:mac-local -- v0.8.1            # 굽기 → 서명 확인 → 초안에 DMG 올리기 → (Windows exe가 있으면) 게시·Latest
+  npm run release:mac-local -- v0.8.1 --dry-run  # 굽고 확인만
+  ```
+
+  지금 체크아웃이 태그 커밋이고 깨끗하면 그 자리에서, 아니면 임시 git worktree에서 굽는다(Rust 캐시는 `src-tauri/target`을 같이 쓴다). 서명은 키체인의 같은 자체 서명 인증서라 CI 결과와 DR이 같고, `scripts/verify-dmg.sh --require-cert`(CI의 서명 확인과 같은 스크립트)가 인증서 서명을 확인한다. `--no-publish`면 초안으로 둔다. CI의 macOS 작업이 나중에 성공하면 같은 이름의 DMG로 덮어쓰고 게시를 한 번 더 할 뿐 결과는 같다.
 - CI의 노트는 태그 메시지 본문의 불릿을 쓴다. 손으로 `git tag`를 해서 불릿이 없으면 `ANTHROPIC_API_KEY` 비밀값으로 Claude API(`claude-opus-5-5`) 요약, 그것도 없으면 커밋 제목 나열. 어느 쪽이든 설치 안내(macOS "확인 없이 열기"·Apple Silicon 전용)와 전체 변경 비교 링크가 덧붙는다.
 
 저장소 **Settings → Secrets and variables → Actions**에 넣는 비밀값(모두 선택):
