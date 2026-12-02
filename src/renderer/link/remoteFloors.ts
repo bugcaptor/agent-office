@@ -1,7 +1,7 @@
 // src/renderer/link/remoteFloors.ts
 //
 // 머신 연동 호스트: 붙은 머신들의 캐릭터(`link-remote` 이벤트)와 오피스에서 지금 보는 층. 층 하나가 머신
-// 하나다 — 이 머신 층(null)과 다른 머신 층(기기 id). 다른 층의 캐릭터를 누르면 그 머신에 물어 대화 보기를 연다
+// 하나다 — 이 머신 층(null, 층 나누기로 늘면 `local:2`…)과 다른 머신 층(기기 id). 다른 층의 캐릭터를 누르면 그 머신에 물어 대화 보기를 연다
 // (`RemoteChatDialog`, 입력·권한 답·세션 조작은 그 머신에 넘긴다).
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
@@ -10,10 +10,11 @@ import type { RemoteCharacter, RemoteMachine, RemoteOffice } from "@shared/types
 import type { AgentProfile } from "../office/types";
 import type { RemoteFloorView } from "../office/world/RemoteFloor";
 import { tauriApi } from "../ipc/tauriApi";
+import { parseLocalFloor } from "../office/map/floorAssignment";
 
 interface RemoteFloorsState {
   office: RemoteOffice;
-  /** 보고 있는 층의 기기 id(null = 이 머신). */
+  /** 보고 있는 층: null = 이 머신(1층), `local:N` = 이 머신 N층(층 나누기), 그 밖은 다른 머신의 기기 id. */
   floor: string | null;
   /** 대화 보기를 연 원격 캐릭터(`기기id:캐릭터id`). */
   chat: string | null;
@@ -29,8 +30,8 @@ export const useRemoteFloors = create<RemoteFloorsState>(() => ({ office: EMPTY,
 
 export function setRemoteOffice(office: RemoteOffice): void {
   useRemoteFloors.setState((s) => {
-    // 해제된 머신의 층을 보고 있었으면 이 머신으로 돌아온다.
-    const floor = s.floor && office.machines.some((m) => m.deviceId === s.floor) ? s.floor : null;
+    // 해제된 머신의 층을 보고 있었으면 이 머신으로 돌아온다. 이 머신 층(`local:N`)은 층 나누기(`localFloors.ts`)가 맡는다.
+    const floor = s.floor && (parseLocalFloor(s.floor) !== null || office.machines.some((m) => m.deviceId === s.floor)) ? s.floor : null;
     const chat = s.chat && findRemote(office, s.chat) ? s.chat : null;
     return { office, floor, chat, hover: floor === s.floor ? s.hover : null };
   });

@@ -57,8 +57,11 @@
   "floors": {
     "aria": "머신별 층",
     "local": "이 머신",
+    "localFirst": "이 머신 1층",
+    "localFloor": "{{n}}층",
     "summary": "작업 중 {{working}} · 답을 기다림 {{waiting}}",
     "waiting": "답 대기 {{count}}",
+    "working": "작업 {{count}}",
     "offline": "끊김 — 마지막으로 본 명단만 보입니다",
     "offlineNote": "끊긴 머신입니다. 마지막으로 본 캐릭터만 흐리게 보입니다.",
     "empty": "이 머신에는 캐릭터가 없습니다.",

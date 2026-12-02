@@ -226,7 +226,8 @@ describe("OfficeScene <-> OfficeWorld wiring (Task 3H)", () => {
     await initPromise;
 
     scene.syncAgents([]);
-    expect(spy).toHaveBeenCalledWith([]);
+    // 1층 월드와 위층 월드(층 나누기) 둘 다 층 고르기와 함께 받는다.
+    expect(spy).toHaveBeenCalledWith([], expect.any(Function));
     spy.mockRestore();
   });
 
@@ -238,8 +239,8 @@ describe("OfficeScene <-> OfficeWorld wiring (Task 3H)", () => {
     void scene.init();
     scene.destroy();
 
-    // 이 머신 월드 + 머신 연동의 다른 머신 층 월드(`RemoteFloor`) — 둘 다 구독을 푼다.
-    expect(spy).toHaveBeenCalledTimes(2);
+    // 이 머신 1층 월드 + 위층 월드(층 나누기) + 머신 연동의 다른 머신 층 월드(`RemoteFloor`) — 모두 구독을 푼다.
+    expect(spy).toHaveBeenCalledTimes(3);
     spy.mockRestore();
   });
 });
@@ -759,5 +760,47 @@ describe("bindHoverGate (오버레이 뒤 캐릭터 hover 차단)", () => {
 
     canvas.dispatchEvent(new Event("pointerenter"));
     expect(features.move).toBe(false);
+  });
+});
+
+describe("이 머신 층 나누기(setLocalFloors)", () => {
+  it("1층에는 1층 캐릭터만, 위층을 보면 그 층 캐릭터만 세우고 보스 책상·회의실은 1층에만 둔다", async () => {
+    const { BOSS_DESK_RECT, TILE_SIZE } = await import("../map/mapData");
+    const bus = createMockOfficeBus();
+    let anchors: string[] = [];
+    bus.onLabelAnchorsChanged((m) => { anchors = [...m.keys()].sort(); });
+    let room: unknown = undefined;
+    bus.onMeetingRoomRectChanged((r) => { room = r; });
+    const canvas = document.createElement("canvas");
+    const scene = new OfficeScene({ canvas, bus });
+    const floorOf = new Map([["c", 2]]);
+    scene.setLocalFloors(floorOf, 1);
+    const initPromise = scene.init();
+    state.initResolvers.forEach((resolve) => resolve());
+    await initPromise;
+    const p = (id: string) => ({ id, name: id, role: "", seed: id });
+    scene.syncAgents([p("a"), p("b"), p("c")]);
+    scene.setLocalFloors(new Map(floorOf), 1); // 같은 배정 새 참조 → 다시 맞추고 라벨을 낸다
+    expect(anchors).toEqual(["a", "b"]);
+
+    const floorLayer = (scene as unknown as { floorLayer: { children: Array<Record<string, unknown>> } }).floorLayer;
+    const bossHit = () =>
+      floorLayer.children.find(
+        (c) => (c.position as { x: number }).x === BOSS_DESK_RECT.x * TILE_SIZE && (c.position as { y: number }).y === BOSS_DESK_RECT.y * TILE_SIZE,
+      )!;
+    expect(bossHit().eventMode).toBe("static");
+
+    scene.setLocalFloors(floorOf, 2);
+    expect(anchors).toEqual(["c"]); // 위층 캐릭터도 작업 라벨을 낸다
+    expect(bossHit().eventMode).toBe("none"); // 휴가 토글은 1층에서만
+    expect(room).toBeNull(); // 회의록 보드도 1층에서만
+    const deskHits = floorLayer.children.filter((c) => c.eventMode === "static");
+    expect(deskHits.length).toBeGreaterThanOrEqual(8); // 책상 지정·저장소 점검은 위층에서도
+
+    // c가 1층으로 내려오면 위층은 비고, 1층으로 돌아오면 셋 다 보인다.
+    scene.setLocalFloors(new Map(), 1);
+    expect(anchors).toEqual(["a", "b", "c"]);
+    expect(bossHit().eventMode).toBe("static");
+    scene.destroy();
   });
 });

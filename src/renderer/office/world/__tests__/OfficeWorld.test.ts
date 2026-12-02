@@ -1068,3 +1068,62 @@ describe("OfficeWorld: 핫데스킹", () => {
     expect(onDesksChanged).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("OfficeWorld: 층 나누기(onFloor·upperFloor)", () => {
+  const people = (n: number) => Array.from({ length: n }, (_, i) => profile(`f${i}`));
+  const ids = (world: InstanceType<typeof OfficeWorld>) => {
+    const out = new Map<string, { x: number; y: number }>();
+    world.collectLabelAnchors(out);
+    return [...out.keys()].sort();
+  };
+
+  it("onFloor로 고른 캐릭터만 세우고, 고르지 않은 캐릭터의 세션·알림은 남겨 층을 옮겨 와도 이어진다", () => {
+    const { bus, world } = makeWorld(OFFICE_MAP);
+    const all = people(3);
+    world.syncAgents(all, (id) => id !== "f2");
+    expect(ids(world)).toEqual(["f0", "f1"]);
+    bus.triggerNotificationChanged("f2", true); // 다른 층에서 답을 기다리기 시작
+    world.syncAgents(all); // 이 층으로 옮겨 왔다
+    settle(world);
+    expect(posOf(world, "f2")).toEqual(queuePos(0));
+  });
+
+  it("위층은 지정석을 무시하고(지정석은 1층 책상) 모두 자동 배정한다", () => {
+    const bus = createMockOfficeBus();
+    const world = new OfficeWorld({ bus, characterLayer: new Container(), overlayLayer: new Container(), map: OFFICE_MAP, upperFloor: true });
+    const pinned = { ...profile("pin"), assignedDeskIndex: 3 };
+    const ground = new OfficeWorld({ bus, characterLayer: new Container(), overlayLayer: new Container(), map: OFFICE_MAP });
+    ground.syncAgents([pinned]);
+    world.syncAgents([pinned]);
+    expect(ground.deskOf("pin")?.index).toBe(3);
+    // 위층의 해시 배정은 지정과 무관하다(지정이 없는 같은 id와 같다).
+    const plain = new OfficeWorld({ bus, characterLayer: new Container(), overlayLayer: new Container(), map: OFFICE_MAP });
+    plain.syncAgents([profile("pin")]);
+    expect(world.deskOf("pin")?.index).toBe(plain.deskOf("pin")?.index);
+  });
+
+  it("위층은 토의 회의실 연출을 하지 않고, 1층 회의실에는 다른 층 참가자의 분신이 앉는다", () => {
+    const bus = createMockOfficeBus();
+    const upperLayer = new Container();
+    const groundLayer = new Container();
+    const upper = new OfficeWorld({ bus, characterLayer: upperLayer, overlayLayer: new Container(), map: OFFICE_MAP, upperFloor: true });
+    const ground = new OfficeWorld({ bus, characterLayer: groundLayer, overlayLayer: new Container(), map: OFFICE_MAP });
+    const all = [profile("m"), profile("up")];
+    ground.syncAgents(all, (id) => id === "m");
+    upper.syncAgents(all, (id) => id === "up");
+    bus.triggerDiscussionStageChanged({ discussionId: "d1", members: [
+      { agentId: "m", moderator: true, speaking: false },
+      { agentId: "up", moderator: false, speaking: false },
+    ] });
+    settle(ground);
+    settle(upper);
+    const room = OFFICE_MAP.meetingRoom!.rect;
+    const inRoom = (p: { x: number; y: number }) =>
+      p.x >= room.x * TILE_SIZE && p.x < (room.x + room.w) * TILE_SIZE && p.y >= room.y * TILE_SIZE && p.y < (room.y + room.h + 1) * TILE_SIZE;
+    expect(inRoom(posOf(upper, "up"))).toBe(false); // 위층 본체는 회의실로 가지 않는다
+    const avatars = (layer: Container) =>
+      layer.children.filter((c) => (c.children[0] as { alpha?: number } | undefined)?.alpha === MEETING_AVATAR_ALPHA && c.visible);
+    expect(avatars(upperLayer)).toHaveLength(0);
+    expect(avatars(groundLayer)).toHaveLength(1); // 1층 회의실의 "up" 분신(사회자 m은 본체가 앉았다)
+  });
+});

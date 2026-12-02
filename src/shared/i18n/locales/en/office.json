@@ -57,8 +57,11 @@
   "floors": {
     "aria": "Floors by machine",
     "local": "This machine",
+    "localFirst": "This machine · Floor 1",
+    "localFloor": "Floor {{n}}",
     "summary": "{{working}} working · {{waiting}} waiting for an answer",
     "waiting": "{{count}} waiting",
+    "working": "{{count}} working",
     "offline": "Offline — showing the last roster seen",
     "offlineNote": "This machine is offline. Only the characters last seen are shown, dimmed.",
     "empty": "No characters on this machine.",

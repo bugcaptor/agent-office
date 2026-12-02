@@ -57,8 +57,11 @@
   "floors": {
     "aria": "按机器分层",
     "local": "本机",
+    "localFirst": "本机 1楼",
+    "localFloor": "{{n}}楼",
     "summary": "工作中 {{working}} · 等待回答 {{waiting}}",
     "waiting": "等待 {{count}}",
+    "working": "工作中 {{count}}",
     "offline": "已断开 — 仅显示上次看到的名单",
     "offlineNote": "这台机器已断开。只以淡色显示上次看到的角色。",
     "empty": "这台机器上没有角色。",

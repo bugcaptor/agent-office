@@ -40,6 +40,8 @@ import { MeetingBoard } from "./discussion/MeetingBoard";
 import { RemoteFloorBar, RemoteHoverCard } from "./link/RemoteFloorBar";
 import { RemoteChatDialog } from "./link/RemoteChatDialog";
 import { openRemoteChat, remoteFloorView, setRemoteHover, useRemoteFloors } from "./link/remoteFloors";
+import { useLocalFloors } from "./link/localFloors";
+import { parseLocalFloor } from "./office/map/floorAssignment";
 import { DiscussionDialogs } from "./discussion/DiscussionSection";
 import { TerminalOverlay } from "./terminal/TerminalOverlay";
 import { MarkdownPalette } from "./markdown/MarkdownPalette";
@@ -137,6 +139,10 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- imagesRev는 새 view 참조를 만들기 위한 신호다.
     [remoteOffice, floor, remoteImagesRev],
   );
+  // 이 머신 층 나누기: 캐릭터별 층과 보고 있는 이 머신 층(`local:N`, 아니면 1층).
+  const floorOf = useLocalFloors((s) => s.floorOf);
+  const localView = parseLocalFloor(floor) ?? 1;
+  const localFloor = useMemo(() => ({ floorOf, view: localView }), [floorOf, localView]);
 
   return (
     <div className={`app-root${workPanelsEnabled ? " work-panels-enabled" : ""}`} style={{ "--work-left": `${panelExtent(panelLayout.left)}px`, "--work-right": `${panelExtent(panelLayout.right)}px` } as CSSProperties}>
@@ -148,6 +154,7 @@ function App() {
           theme={theme}
           scene={scene}
           remoteFloor={remoteFloor}
+          localFloor={localFloor}
         />
         {lightsOff && !remoteFloor.view && (
           <div className="office-lights-off" aria-hidden="true">

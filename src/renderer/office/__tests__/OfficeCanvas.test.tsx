@@ -40,6 +40,7 @@ vi.mock("../OfficeScene", () => {
     destroy = vi.fn();
     syncAgents = vi.fn();
     setRemoteFloor = vi.fn();
+    setLocalFloors = vi.fn();
     resolveInit: () => void = () => {};
     canvas: HTMLCanvasElement;
 

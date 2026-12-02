@@ -57,8 +57,11 @@
   "floors": {
     "aria": "マシン別のフロア",
     "local": "このマシン",
+    "localFirst": "このマシン 1階",
+    "localFloor": "{{n}}階",
     "summary": "作業中 {{working}} · 回答待ち {{waiting}}",
     "waiting": "回答待ち {{count}}",
+    "working": "作業中 {{count}}",
     "offline": "切断 — 最後に見た名簿のみ",
     "offlineNote": "切断されたマシンです。最後に見たキャラクターだけを薄く表示します。",
     "empty": "このマシンにはキャラクターがいません。",

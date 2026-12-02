@@ -43,6 +43,14 @@ export interface RemoteFloorProps {
   onHover?: (id: string | null, x: number, y: number) => void;
 }
 
+/** 이 머신 층 나누기: 캐릭터 → 층 번호(없으면 1층)와 보고 있는 이 머신 층(1부터). */
+export interface LocalFloorProps {
+  floorOf: ReadonlyMap<string, number>;
+  view: number;
+}
+
+const NO_FLOORS: ReadonlyMap<string, number> = new Map();
+
 export function useOfficeScene(
   bus: OfficeBus,
   profiles: readonly AgentProfile[],
@@ -50,6 +58,7 @@ export function useOfficeScene(
   theme?: ThemeDef,
   scene?: SceneDef,
   remoteFloor?: RemoteFloorProps,
+  localFloor?: LocalFloorProps,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
@@ -71,6 +80,8 @@ export function useOfficeScene(
   // 다른 머신 층도 마운트 시점이 아니라 최신 값으로 건다. 클릭·hover는 ref로 늘 최신 콜백을 부른다.
   const remoteRef = useRef(remoteFloor);
   remoteRef.current = remoteFloor;
+  const localRef = useRef(localFloor);
+  localRef.current = localFloor;
 
   // Mount: create the scene exactly once (with StrictMode double-mount defense).
   useEffect(() => {
@@ -93,6 +104,7 @@ export function useOfficeScene(
       onRemoteHover: (id, x, y) => remoteRef.current?.onHover?.(id, x, y),
     });
     officeScene.setRemoteFloor(remoteRef.current?.view ?? null);
+    officeScene.setLocalFloors(localRef.current?.floorOf ?? NO_FLOORS, localRef.current?.view ?? 1);
     sceneRef.current = officeScene;
     officeScene.init().then(() => {
       if (disposed) {
@@ -134,6 +146,13 @@ export function useOfficeScene(
   useEffect(() => {
     sceneRef.current?.setRemoteFloor(remoteView);
   }, [remoteView]);
+
+  // 이 머신 층 나누기: 층 배정이 바뀌거나 다른 이 머신 층으로 옮길 때.
+  const floorOf = localFloor?.floorOf ?? NO_FLOORS;
+  const localView = localFloor?.view ?? 1;
+  useEffect(() => {
+    sceneRef.current?.setLocalFloors(floorOf, localView);
+  }, [floorOf, localView]);
 
   return { containerRef };
 }

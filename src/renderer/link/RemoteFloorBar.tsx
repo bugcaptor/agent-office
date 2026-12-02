@@ -1,9 +1,12 @@
 // src/renderer/link/RemoteFloorBar.tsx
 //
-// 머신 연동 호스트: 오피스 위의 층 단추(이 머신 · 붙은 머신들)와 다른 층 캐릭터 hover 카드. 붙은 머신이
-// 없으면(호스트가 아니거나 페어링한 기기가 없으면) 아무것도 그리지 않는다.
+// 오피스 위의 층 단추(이 머신 층들 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 이 머신 층은 캐릭터가 씬
+// 하나에 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 이 머신 층이 하나뿐이고 붙은 머신도 없으면
+// 아무것도 그리지 않는다.
 import { useTranslation } from "react-i18next";
 import { findRemote, machineSummary, selectFloor, useRemoteFloors } from "./remoteFloors";
+import { useLocalFloors } from "./localFloors";
+import { localFloorKey } from "../office/map/floorAssignment";
 import { folderName } from "../workpanels/sessionRows";
 import "./remoteFloors.css";
 
@@ -11,14 +14,34 @@ export function RemoteFloorBar() {
   const { t } = useTranslation("office");
   const office = useRemoteFloors((s) => s.office);
   const floor = useRemoteFloors((s) => s.floor);
-  if (!office.machines.length) return null;
+  const localSummaries = useLocalFloors((s) => s.summaries);
+  const split = localSummaries.length > 1;
+  if (!office.machines.length && !split) return null;
   const current = office.machines.find((m) => m.deviceId === floor);
   return (
     <div className="remote-floors">
       <div className="remote-floor-tabs pixel-panel" role="tablist" aria-label={t("floors.aria")}>
-        <button type="button" role="tab" aria-selected={!floor} className={`remote-floor-tab${!floor ? " active" : ""}`} onClick={() => selectFloor(null)}>
-          {t("floors.local")}
-        </button>
+        {localSummaries.map(({ working, waiting }, i) => {
+          const key = localFloorKey(i + 1);
+          const selected = floor === key;
+          const label = !split ? t("floors.local") : i === 0 ? t("floors.localFirst") : t("floors.localFloor", { n: i + 1 });
+          return (
+            <button
+              key={key ?? "local"}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              className={`remote-floor-tab${selected ? " active" : ""}`}
+              title={split ? t("floors.summary", { working, waiting }) : undefined}
+              onClick={() => selectFloor(key)}
+            >
+              {label}
+              {/* 나뉜 층은 일하는 수도 보인다 — 다른 층에서 무슨 일이 있는지 탭만 보고 알게. */}
+              {split && working > 0 && <span className="remote-floor-work">{t("floors.working", { count: working })}</span>}
+              {split && waiting > 0 && <span className="remote-floor-wait">{t("floors.waiting", { count: waiting })}</span>}
+            </button>
+          );
+        })}
         {office.machines.map((m) => {
           const { working, waiting } = machineSummary(m);
           const selected = m.deviceId === floor;

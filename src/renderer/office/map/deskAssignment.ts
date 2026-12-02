@@ -28,6 +28,13 @@ export interface DeskCandidate {
   lastActiveAt?: number;
 }
 
+/** 책상 등급 판정: 답 대기·세션 활성은 active, 셸 캐릭터(에이전트 CLI 없음)의 세션은 open(쉬는 쪽), 그 밖은 idle. */
+export function deskTierOf(shellAssist: boolean, sessionActive: boolean, pending: boolean): DeskTier {
+  if (pending) return 'active';
+  if (!sessionActive) return 'idle';
+  return shellAssist ? 'open' : 'active';
+}
+
 const TIER_RANK: Record<DeskTier, number> = { active: 0, open: 1, idle: 2 };
 
 /**

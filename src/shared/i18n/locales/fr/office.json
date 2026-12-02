@@ -57,8 +57,11 @@
   "floors": {
     "aria": "Étages par machine",
     "local": "Cette machine",
+    "localFirst": "Cette machine · étage 1",
+    "localFloor": "Étage {{n}}",
     "summary": "{{working}} au travail · {{waiting}} en attente de réponse",
     "waiting": "{{count}} en attente",
+    "working": "{{count}} au travail",
     "offline": "Hors ligne — dernière liste vue",
     "offlineNote": "Cette machine est hors ligne. Seuls les derniers personnages vus sont affichés, estompés.",
     "empty": "Aucun personnage sur cette machine.",

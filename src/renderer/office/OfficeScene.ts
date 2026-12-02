@@ -68,6 +68,17 @@ export class OfficeScene {
   /** 다른 머신 층(머신 연동 호스트). 보일 때는 이 머신 캐릭터·책상 클릭을 숨긴다. */
   private remote: RemoteFloor;
   private remoteView: RemoteFloorView | null = null;
+  /**
+   * 이 머신 2층 이상(층 나누기). 1층(`world`)과 같은 버스를 받아 클릭·hover·터미널 열기·책상 지정·대기 줄이 똑같이
+   * 동작한다. 보스 책상(휴가)·토의 회의실·트로피는 1층에만 있다. 보고 있는 층의 캐릭터만 세운다.
+   */
+  private upper: OfficeWorld;
+  /** 이 머신 캐릭터 → 층 번호(없으면 1층). */
+  private floorOf: ReadonlyMap<string, number> = new Map();
+  /** 보고 있는 이 머신 층(1 = 1층). 다른 머신 층을 보는 동안에는 무시한다. */
+  private localView = 1;
+  /** 마지막으로 받은 이 머신 프로필(층을 바꿀 때 다시 나눠 세운다). */
+  private profiles: readonly AgentProfile[] = [];
   private tickerCallback?: (ticker: Ticker) => void;
   private labelAnchorsWorld = new Map<string, LabelAnchor>();
   private labelAnchorsScreen = new Map<string, LabelAnchor>();
@@ -149,6 +160,14 @@ export class OfficeScene {
       map: this.scene.map,
       onDesksChanged: () => this.updateTrophy(), // 핫데스킹으로 수상자 책상이 바뀌면 트로피도 옮긴다
     });
+    this.upper = new OfficeWorld({
+      bus: this.opts.bus,
+      characterLayer: this.sortableLayer,
+      overlayLayer: this.overlayLayer,
+      map: this.scene.map,
+      upperFloor: true,
+    });
+    this.upper.setHidden(true);
     this.remote = new RemoteFloor({
       characterLayer: this.sortableLayer,
       overlayLayer: this.overlayLayer,
@@ -172,13 +191,48 @@ export class OfficeScene {
     this.applyFloor();
   }
 
+  /**
+   * 층 나누기: 이 머신 캐릭터의 층(`floorOf`, 없으면 1층)과 보고 있는 이 머신 층(1부터). 다른 머신 층을 보는
+   * 동안에는 값만 둔다. init 전에 불려도 값만 둔다.
+   */
+  setLocalFloors(floorOf: ReadonlyMap<string, number>, view: number): void {
+    if (floorOf === this.floorOf && view === this.localView) return;
+    this.floorOf = floorOf;
+    this.localView = Math.max(1, view);
+    if (!this.started) return;
+    this.applyFloor();
+  }
+
+  /** 이 머신 1층을 보고 있다(다른 머신 층도, 이 머신 위층도 아님). */
+  private get onGroundFloor(): boolean {
+    return this.remoteView === null && this.localView <= 1;
+  }
+
+  /** 보고 있는 이 머신 위층 번호(위층이 아니면 0). */
+  private get upperView(): number {
+    return this.remoteView === null && this.localView > 1 ? this.localView : 0;
+  }
+
+  /** 1층 월드에는 1층 캐릭터를, 위층 월드에는 보고 있는 위층 캐릭터를 세운다(안 보는 위층은 비운다). */
+  private syncFloors(): void {
+    const floorOf = this.floorOf;
+    this.world.syncAgents(this.profiles, (id) => (floorOf.get(id) ?? 1) === 1);
+    const upper = this.upperView;
+    this.upper.syncAgents(this.profiles, (id) => upper > 1 && floorOf.get(id) === upper);
+  }
+
   private applyFloor(): void {
     const remote = this.remoteView !== null;
+    const ground = this.onGroundFloor;
+    this.syncFloors();
     this.remote.show(this.remoteView);
-    this.world.setHidden(remote);
+    this.world.setHidden(!ground);
+    this.upper.setHidden(this.upperView === 0);
+    // 책상 주인 지정·저장소 점검은 이 머신 층이면 어느 층이든, 보스 책상(휴가)은 1층에서만.
     const mode = remote ? "none" : "static";
     for (const hit of this.deskHits) hit.eventMode = mode;
-    if (this.bossHit) this.bossHit.eventMode = mode;
+    if (this.bossHit) this.bossHit.eventMode = ground ? "static" : "none";
+    if (this.bossSign) this.bossSign.visible = this.vacationOn && ground;
     if (this.repositoryServer) this.repositoryServer.eventMode = mode;
     this.updateTrophy();
     this.publishLabelAnchors();
@@ -218,7 +272,7 @@ export class OfficeScene {
 
     this.applyCamera();
     this.started = true;
-    if (this.remoteView) this.applyFloor();
+    if (!this.onGroundFloor) this.applyFloor();
 
     // 오버레이(터미널 창 등)가 캔버스를 덮고 있을 때 뒤의 캐릭터가 hover되는
     // 것을 차단. 유닛 테스트의 FakeApplication renderer에는 events가 없어
@@ -233,6 +287,7 @@ export class OfficeScene {
     // and consistent with the rest of this subsystem's determinism rules).
     this.tickerCallback = (ticker) => {
       this.world.update(ticker.deltaMS);
+      if (this.upperView) this.upper.update(ticker.deltaMS);
       this.remote.update(ticker.deltaMS);
       this.publishLabelAnchors();
     };
@@ -342,7 +397,7 @@ export class OfficeScene {
     sign.position.set(p.x, p.y);
     // 풍경을 바꿔도 휴가 팻말이 사라지지 않도록 최신 휴가 상태로 복원한다
     // (bus는 값이 *바뀔 때만* 발화하므로 재구축 직후엔 아무 이벤트도 안 온다).
-    sign.visible = this.vacationOn;
+    sign.visible = this.vacationOn && this.onGroundFloor;
     // 글씨는 월드 배율을 1/scale로 상쇄한다(applyCamera와 같은 규칙) — 재구축
     // 직후 카메라가 다시 측정되지 못하는 경우에도 배율이 어긋나지 않게 여기서 건다.
     label.scale.set(1 / (this.worldContainer.scale.x || 1));
@@ -351,7 +406,7 @@ export class OfficeScene {
 
     this.offVacation = this.opts.bus.onVacationModeChanged((on) => {
       this.vacationOn = on;
-      if (this.bossSign) this.bossSign.visible = on;
+      if (this.bossSign) this.bossSign.visible = on && this.onGroundFloor;
     });
   }
 
@@ -432,8 +487,8 @@ export class OfficeScene {
    * DeskTop 케이스는 왼쪽 타일에만 랩탑을 그린다) 위에 얹는다. */
   private updateTrophy(): void {
     if (!this.trophyOverlay) return;
-    if (this.remoteView) {
-      // 트로피는 이 머신 수상자의 책상에 놓인다 — 다른 층에서는 치운다.
+    if (!this.onGroundFloor) {
+      // 트로피는 이 머신 1층 수상자의 책상에 놓인다 — 다른 층에서는 치운다.
       this.trophyOverlay.setVisible(false);
       return;
     }
@@ -553,6 +608,7 @@ export class OfficeScene {
     // 월드는 Pixi 렌더러에 의존하지 않으므로 init 전에도 안전하게 전파한다
     // (init 전이면 엔티티가 없어 사실상 맵 참조 교체뿐).
     this.world.setMap(scene.map);
+    this.upper.setMap(scene.map);
     this.remote.setMap(scene.map);
     if (!this.started) return;
     // 파기 → 재도색 → 재구축 순서. 먼저 파기해야 repaint가 곧 버릴 팻말을
@@ -563,7 +619,7 @@ export class OfficeScene {
     this.buildBossDesk();
     this.buildRepositoryServer();
     this.buildAwardDisplays();
-    if (this.remoteView) this.applyFloor(); // 새 히트영역도 다른 층이면 꺼 둔다
+    if (!this.onGroundFloor) this.applyFloor(); // 새 히트영역도 다른 층이면 꺼 둔다
     this.applyCamera(); // 맵 크기가 달라질 수 있고, 팻말 글씨 배율도 여기서 다시 건다
     this.publishLabelAnchors(); // 순간이동한 캐릭터의 라벨을 즉시 따라오게
   }
@@ -670,6 +726,7 @@ export class OfficeScene {
     // 커스텀 고해상 시트를 이 정수 스케일에 맞춰 프리필터(이슈 #47). S가 바뀔
     // 때만 커스텀 엔티티 텍스처를 재생성한다(내부에서 no-op 가드).
     this.world.setRenderScale(scale);
+    this.upper.setRenderScale(scale);
     this.remote.setRenderScale(scale);
     this.setAwardRenderScale(scale); // 벽 폴라로이드 초상도 같은 S로 프리필터(내부 no-op 가드)
     this.bossSignLabel?.scale.set(1 / scale);
@@ -693,16 +750,18 @@ export class OfficeScene {
    * dropped here and never replayed → 간헐적 "캐릭터 전원 미표시" 버그.
    */
   syncAgents(profiles: readonly AgentProfile[]): void {
+    this.profiles = profiles; // init 전이어도 둔다 — 층을 바꿀 때 다시 나눠 세운다
     if (!this.started) return; // init() hasn't finished; nothing to sync into yet
-    this.world.syncAgents(profiles);
+    this.syncFloors();
     this.updateTrophy(); // 로스터/책상 배정이 바뀌면 수상자 좌석도 바뀔 수 있다
   }
 
   /** 캐릭터 머리 위 월드좌표를 화면좌표로 투영해 bus로 발행한다(매 tick).
    * Map 두 개를 재사용해 per-frame 할당을 상수로 유지한다. */
   private publishLabelAnchors(): void {
-    // 다른 층을 보는 동안 이 머신 캐릭터의 작업 라벨은 내지 않는다(숨긴 월드는 앵커를 비운다).
-    this.world.collectLabelAnchors(this.labelAnchorsWorld);
+    // 다른 머신 층을 보는 동안 이 머신 캐릭터의 작업 라벨은 내지 않는다(숨긴 월드는 앵커를 비운다). 이 머신 위층을
+    // 보면 그 층 캐릭터의 라벨을 낸다.
+    (this.upperView ? this.upper : this.world).collectLabelAnchors(this.labelAnchorsWorld);
     this.labelAnchorsScreen.clear();
     const scale = this.worldContainer.scale.x;
     const ox = this.worldContainer.position.x;
@@ -717,7 +776,7 @@ export class OfficeScene {
   /** 회의실의 화면 사각형을 바뀔 때만 알린다(회의록 보드가 그 옆에 붙는다). 회의실 없는 맵(구 픽스처)이면 null. */
   private publishMeetingRoomRect(scale: number, ox: number, oy: number): void {
     // 회의록 보드는 이 머신의 토의다 — 다른 층에서는 붙일 자리를 내지 않는다.
-    const room = this.remoteView ? undefined : this.map.meetingRoom?.rect;
+    const room = this.onGroundFloor ? this.map.meetingRoom?.rect : undefined;
     let rect: ScreenRect | null = null;
     if (room) {
       const tl = worldToScreen(room.x * TILE_SIZE, room.y * TILE_SIZE, scale, ox, oy);
@@ -750,6 +809,7 @@ export class OfficeScene {
     this.disposePortraitTexture();
     this.offHoverGate?.();
     this.world.destroy(); // unconditional: only unsubscribes bus + destroys entities, no Pixi dependency
+    this.upper.destroy();
     this.remote.destroy();
     if (!this.started) return; // init() never completed -> nothing else to tear down yet
     this.started = false;
