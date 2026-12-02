@@ -36,6 +36,15 @@ describe("remoteFloors", () => {
     expect(remoteFloorView(o, "d-1a2b3c4d")!.agents.map((a) => a.profile.id)).toEqual(["d-1a2b3c4d:agent-a"]);
   });
 
+  it("a split remote floor (`기기id#N`) shows only that floor's characters", () => {
+    const floorOf = new Map([["d-1a2b3c4d:agent-a", 1], ["d-1a2b3c4d:agent-b", 2]]);
+    expect(remoteFloorView(office, "d-1a2b3c4d", floorOf)!.agents.map((a) => a.profile.id)).toEqual(["d-1a2b3c4d:agent-a"]);
+    const upper = remoteFloorView(office, "d-1a2b3c4d#2", floorOf)!;
+    expect(upper.key).toBe("d-1a2b3c4d#2");
+    expect(upper.agents.map((a) => a.profile.id)).toEqual(["d-1a2b3c4d:agent-b"]);
+    expect(remoteFloorView(office, "d-unknown#2", floorOf)).toBeNull();
+  });
+
   it("profiles use the remote appearance and fall back to the id as seed", () => {
     const [a, b] = office.machines[1].characters;
     expect(remoteProfile(a)).toMatchObject({ id: a.id, seed: "ada-seed", archetype: "human", colors: { hair: "#aa3311" } });

@@ -1,13 +1,13 @@
 // src/renderer/link/RemoteFloorBar.tsx
 //
-// 오피스 위의 층 단추(이 머신 층들 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 이 머신 층은 캐릭터가 씬
-// 하나에 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 이 머신 층이 하나뿐이고 붙은 머신도 없으면
-// 아무것도 그리지 않는다.
+// 오피스 위의 층 단추(이 머신 층들 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 이 머신 층과 다른 머신 층은
+// 캐릭터가 씬 하나에 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 이 머신 층이 하나뿐이고 붙은
+// 머신도 없으면 아무것도 그리지 않는다.
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { findRemote, machineSummary, selectFloor, useRemoteFloors } from "./remoteFloors";
+import { findRemote, floorMachine, machineSummary, selectFloor, useRemoteFloors } from "./remoteFloors";
 import { useLocalFloors } from "./localFloors";
-import { localFloorKey } from "../office/map/floorAssignment";
+import { localFloorKey, remoteFloorKey } from "../office/map/floorAssignment";
 import { folderName } from "../workpanels/sessionRows";
 import "./remoteFloors.css";
 
@@ -16,9 +16,10 @@ export function RemoteFloorBar() {
   const office = useRemoteFloors((s) => s.office);
   const floor = useRemoteFloors((s) => s.floor);
   const localSummaries = useLocalFloors((s) => s.summaries);
+  const remoteSplit = useLocalFloors((s) => s.remote);
   const split = localSummaries.length > 1;
   if (!office.machines.length && !split) return null;
-  const current = office.machines.find((m) => m.deviceId === floor);
+  const current = floorMachine(office, floor);
   return (
     <div className="remote-floors">
       <div className="remote-floor-tabs pixel-panel" role="tablist" aria-label={t("floors.aria")}>
@@ -28,6 +29,7 @@ export function RemoteFloorBar() {
           return (
             <FloorTab
               key={key ?? "local"}
+              floorKey={key ?? "local"}
               selected={floor === key}
               online
               working={working}
@@ -38,21 +40,27 @@ export function RemoteFloorBar() {
             </FloorTab>
           );
         })}
-        {office.machines.map((m) => {
-          const { working, waiting } = machineSummary(m);
-          return (
-            <FloorTab
-              key={m.deviceId}
-              selected={m.deviceId === floor}
-              online={m.online}
-              working={working}
-              waiting={waiting}
-              onClick={() => selectFloor(m.deviceId)}
-            >
-              <span className={`remote-floor-dot${m.online ? " on" : ""}`} aria-hidden="true" />
-              {m.name}
-            </FloorTab>
-          );
+        {office.machines.flatMap((m) => {
+          // 그 머신도 넘치면 "이름 1층 · 2층…"으로 나뉜다. 나누기 전(스냅숏을 막 받음)이면 머신 하나 = 층 하나.
+          const summaries = remoteSplit[m.deviceId]?.summaries ?? [machineSummary(m)];
+          const many = summaries.length > 1;
+          return summaries.map(({ working, waiting }, i) => {
+            const key = remoteFloorKey(m.deviceId, i + 1);
+            return (
+              <FloorTab
+                key={key}
+                floorKey={key}
+                selected={key === floor}
+                online={m.online}
+                working={working}
+                waiting={waiting}
+                onClick={() => selectFloor(key)}
+              >
+                {i === 0 && <span className={`remote-floor-dot${m.online ? " on" : ""}`} aria-hidden="true" />}
+                {i === 0 ? (many ? t("floors.machineFirst", { name: m.name }) : m.name) : t("floors.localFloor", { n: i + 1 })}
+              </FloorTab>
+            );
+          });
         })}
       </div>
       {current && !current.online && <div className="remote-floor-note">{t("floors.offlineNote")}</div>}
@@ -65,7 +73,7 @@ export function RemoteFloorBar() {
  * 층 탭 하나: 이름과 작업·답 대기 수 배지. 보고 있지 않은 층에 답을 기다리는 캐릭터가 있으면 탭을 강조한다 —
  * 그 층 씬은 안 보이니 탭만 보고 사람이 가 볼 수 있게. 끊긴 머신은 수를 믿을 수 없어 배지·강조를 뺀다.
  */
-function FloorTab(props: { selected: boolean; online: boolean; working: number; waiting: number; onClick: () => void; children: ReactNode }) {
+function FloorTab(props: { floorKey: string; selected: boolean; online: boolean; working: number; waiting: number; onClick: () => void; children: ReactNode }) {
   const { t } = useTranslation("office");
   const { selected, online, working, waiting } = props;
   const alert = online && !selected && waiting > 0;
@@ -75,6 +83,7 @@ function FloorTab(props: { selected: boolean; online: boolean; working: number; 
       type="button"
       role="tab"
       aria-selected={selected}
+      data-floor={props.floorKey}
       className={`remote-floor-tab${selected ? " active" : ""}${online ? "" : " offline"}${alert ? " alert" : ""}`}
       title={!online ? t("floors.offline") : alert ? `${summary}\n${t("floors.waitingHere")}` : summary}
       onClick={props.onClick}

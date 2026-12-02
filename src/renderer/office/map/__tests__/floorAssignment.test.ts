@@ -5,6 +5,8 @@ import {
   floorShape,
   localFloorKey,
   parseLocalFloor,
+  parseRemoteFloor,
+  remoteFloorKey,
   stepLocalFloors,
   type FloorCandidate,
   type LocalFloorInput,
@@ -158,6 +160,16 @@ describe("층 키", () => {
     expect(parseLocalFloor("local:1")).toBeNull();
     expect(parseLocalFloor("d-c0ffee00")).toBeNull();
     expect(parseLocalFloor("local:x")).toBeNull();
+  });
+
+  it("다른 머신은 1층이 기기 id, 2층부터 기기id#N", () => {
+    expect(remoteFloorKey("d-c0ffee00", 1)).toBe("d-c0ffee00");
+    expect(remoteFloorKey("d-c0ffee00", 3)).toBe("d-c0ffee00#3");
+    expect(parseRemoteFloor("d-c0ffee00")).toEqual({ deviceId: "d-c0ffee00", n: 1 });
+    expect(parseRemoteFloor("d-c0ffee00#3")).toEqual({ deviceId: "d-c0ffee00", n: 3 });
+    expect(parseRemoteFloor("d-c0ffee00#1")).toEqual({ deviceId: "d-c0ffee00#1", n: 1 });
+    expect(parseRemoteFloor(null)).toBeNull();
+    expect(parseRemoteFloor("local:2")).toBeNull();
   });
 });
 

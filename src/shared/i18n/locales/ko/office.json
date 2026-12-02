@@ -58,6 +58,7 @@
     "aria": "머신별 층",
     "local": "이 머신",
     "localFirst": "이 머신 1층",
+    "machineFirst": "{{name}} 1층",
     "localFloor": "{{n}}층",
     "summary": "작업 중 {{working}} · 답을 기다림 {{waiting}}",
     "waiting": "답 대기 {{count}}",

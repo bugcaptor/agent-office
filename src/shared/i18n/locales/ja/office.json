@@ -58,6 +58,7 @@
     "aria": "マシン別のフロア",
     "local": "このマシン",
     "localFirst": "このマシン 1階",
+    "machineFirst": "{{name}} 1階",
     "localFloor": "{{n}}階",
     "summary": "作業中 {{working}} · 回答待ち {{waiting}}",
     "waiting": "回答待ち {{count}}",

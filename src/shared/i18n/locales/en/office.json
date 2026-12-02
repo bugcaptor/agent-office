@@ -58,6 +58,7 @@
     "aria": "Floors by machine",
     "local": "This machine",
     "localFirst": "This machine · Floor 1",
+    "machineFirst": "{{name}} · Floor 1",
     "localFloor": "Floor {{n}}",
     "summary": "{{working}} working · {{waiting}} waiting for an answer",
     "waiting": "{{count}} waiting",

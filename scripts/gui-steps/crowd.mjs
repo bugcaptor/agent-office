@@ -32,9 +32,9 @@ export default async ({ page, shot, harness }) => {
     }
     return list;
   };
-  /** 이 머신 층 탭 글자(층이 하나면 빈 배열). */
-  const localTabs = async () => (await page.getByRole("tab").allTextContents()).filter((t) => /^(이 머신 1층|\d+층)/.test(t));
-  const floorTab = (n) => page.getByRole("tab", { name: new RegExp(n === 1 ? "^이 머신 1층" : `^${n}층`) });
+  /** 이 머신 층 탭 글자(층이 하나면 빈 배열). 다른 머신 층 탭(`기기id#N`)은 빼고 센다. */
+  const localTabs = async () => (await page.locator('[role=tab][data-floor^="local"]').allTextContents()).filter((t) => /^(이 머신 1층|\d+층)/.test(t));
+  const floorTab = (n) => page.locator(`[role=tab][data-floor="${n === 1 ? "local" : `local:${n}`}"]`);
   /**
    * 이 머신 층이 floors개이고, 층마다 겹침이 없으며, 모든 층을 합치면 출근한 캐릭터가 한 번씩 다 있다. 층마다 사진을
    * 찍고 1층으로 돌아온다.
@@ -106,10 +106,29 @@ export default async ({ page, shot, harness }) => {
   await page.waitForTimeout(SETTLE_MS);
   await assertFloors("crowd-break-zombie", 1);
 
-  // 다른 머신 층: crowd-pc도 12명(1명 퇴근)이 같은 규칙(같은 OfficeWorld)으로 선다. 다른 머신 층은 라벨 앵커를 내지
-  // 않으므로(작업 라벨은 이 머신 것) 사진으로 본다.
+  // 다른 머신 층: crowd-pc도 12명(1명 퇴근, 활성 9 > 책상 8)이 같은 규칙으로 1층·2층에 나뉜다. 다른 머신 층은 라벨
+  // 앵커를 내지 않으므로(작업 라벨은 이 머신 것) 나누기 결과는 스토어로, 모습은 사진으로 본다.
   await scene("office");
-  await page.getByRole("tab", { name: /crowd-pc/ }).click();
+  await page.waitForTimeout(1500);
+  const remoteSplit = await page.evaluate(async () => {
+    const { useLocalFloors } = await import("/src/renderer/link/localFloors.ts");
+    const { useRemoteFloors } = await import("/src/renderer/link/remoteFloors.ts");
+    const split = useLocalFloors.getState().remote["d-c0ffee00"];
+    const chars = useRemoteFloors.getState().office.machines.find((m) => m.deviceId === "d-c0ffee00").characters;
+    const active = (f) => chars.filter((c) => split.floorOf.get(c.id) === f && (c.sessionState === "running" || c.needsHuman)).length;
+    return { count: split.count, placed: split.floorOf.size, active: [active(1), active(2)], kai: split.floorOf.has("d-c0ffee00:r11") };
+  });
+  assert.equal(remoteSplit.count, 2, "crowd-pc도 2층으로 나뉜다");
+  assert.equal(remoteSplit.placed, ON_DUTY, "crowd-pc 출근 11명이 모두 어느 층에 있다");
+  assert.ok(!remoteSplit.kai, "crowd-pc의 퇴근한 Kai는 층에 없다");
+  assert.ok(remoteSplit.active.every((n) => n <= 8), `crowd-pc 층마다 활성 ≤ 책상 (${remoteSplit.active})`);
+  const remoteTabs = await page.locator('[role=tab][data-floor^="d-c0ffee00"]').allTextContents();
+  assert.match(remoteTabs[0], /^crowd-pc 1층/, `crowd-pc 1층 탭 (${remoteTabs.join(" | ")})`);
+  assert.match(remoteTabs[1], /^2층/, "crowd-pc 2층 탭");
+  await page.locator('[role=tab][data-floor="d-c0ffee00"]').click();
   await page.waitForTimeout(SETTLE_MS);
   await shot("crowd-remote");
+  await page.locator('[role=tab][data-floor="d-c0ffee00#2"]').click();
+  await page.waitForTimeout(SETTLE_MS);
+  await shot("crowd-remote-2f");
 };

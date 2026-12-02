@@ -58,6 +58,7 @@
     "aria": "Étages par machine",
     "local": "Cette machine",
     "localFirst": "Cette machine · étage 1",
+    "machineFirst": "{{name}} · étage 1",
     "localFloor": "Étage {{n}}",
     "summary": "{{working}} au travail · {{waiting}} en attente de réponse",
     "waiting": "{{count}} en attente",

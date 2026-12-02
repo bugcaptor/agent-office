@@ -12,7 +12,7 @@
 // 일을 시작한 쪽이, 쉬는 캐릭터는 가장 오래 쉰 쪽이 올라간다.
 //
 // 층 키: 1층 = null(이 머신 층), 2층부터 `local:2`, `local:3`… — `remoteFloors.ts`의 `floor` 값에 다른 머신의
-// 기기 id와 함께 들어간다.
+// 기기 id와 함께 들어간다. 다른 머신도 같은 규칙으로 나눈다: 그 머신 1층은 기기 id, 2층부터 `기기id#2`…
 
 import { BREAK_ROOM_RECT, type OfficeMap } from "./mapData";
 import { isWalkable } from "../world/pathing";
@@ -129,6 +129,22 @@ export function parseLocalFloor(key: string | null): number | null {
   if (!key || !key.startsWith("local:")) return null;
   const n = Number(key.slice("local:".length));
   return Number.isInteger(n) && n >= 2 ? n : null;
+}
+
+/** 다른 머신 층 키: 1층은 기기 id, 2층부터 `기기id#N`. */
+export function remoteFloorKey(deviceId: string, n: number): string {
+  return n <= 1 ? deviceId : `${deviceId}#${n}`;
+}
+
+/** 다른 머신 층 키의 기기 id와 층 번호. 이 머신 층 키(null·`local:N`)면 null. */
+export function parseRemoteFloor(key: string | null): { deviceId: string; n: number } | null {
+  if (!key || parseLocalFloor(key) !== null) return null;
+  const at = key.lastIndexOf("#");
+  if (at > 0) {
+    const n = Number(key.slice(at + 1));
+    if (Number.isInteger(n) && n >= 2) return { deviceId: key.slice(0, at), n };
+  }
+  return { deviceId: key, n: 1 };
 }
 
 /** 층 나누기의 이어지는 상태: 직전 배정과 등급별 논리 시각. */

@@ -138,3 +138,78 @@ describe("RemoteFloorBar: 답 대기 강조", () => {
     expect(tabs[1].className).not.toContain("alert");
   });
 });
+
+describe("다른 머신 층 나누기", () => {
+  /** 기기 dev-c: n명 중 앞의 running명이 일하고, pending 번호는 답을 기다린다. */
+  const machine = (n: number, running: number, opts: { pending?: number[]; clockedOut?: number[]; online?: boolean } = {}) => ({
+    machines: [
+      {
+        deviceId: "dev-c",
+        name: "C",
+        online: opts.online ?? true,
+        characters: Array.from({ length: n }, (_, i) => ({
+          id: `dev-c:r${String(i).padStart(2, "0")}`,
+          agentId: `r${i}`,
+          name: `R${i}`,
+          role: "",
+          sessionState: i < running ? "running" : "exited",
+          needsHuman: opts.pending?.includes(i) ?? false,
+          clockedOut: opts.clockedOut?.includes(i) ?? false,
+        })),
+      },
+    ],
+  }) as never;
+
+  it("활성이 책상보다 많으면 그 머신도 1층·2층으로 나누고 층마다 작업·대기를 센다", () => {
+    setOffice(2, 0);
+    setRemoteOffice(machine(12, 10, { pending: [0], clockedOut: [11] }));
+    const split = useLocalFloors.getState().remote["dev-c"];
+    expect(split.count).toBe(2);
+    expect(split.floorOf.has("dev-c:r11")).toBe(false); // 퇴근
+    const total = split.summaries.reduce((n, x) => ({ working: n.working + x.working, waiting: n.waiting + x.waiting }), { working: 0, waiting: 0 });
+    expect(total).toEqual({ working: 9, waiting: 1 });
+    // 층마다 활성은 책상(8)을 넘지 않는다.
+    for (const f of [1, 2]) {
+      const active = [...split.floorOf].filter(([id, n]) => n === f && Number(id.slice(-2)) < 10).length;
+      expect(active).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it("같은 스냅숏이 다시 와도 층 배정이 그대로다(같은 참조)", () => {
+    setOffice(2, 0);
+    setRemoteOffice(machine(12, 10));
+    const before = useLocalFloors.getState().remote;
+    setRemoteOffice(machine(12, 10));
+    expect(useLocalFloors.getState().remote).toBe(before);
+  });
+
+  it("층 탭에 그 머신 1층·2층을 두고, 누르면 그 층 키로 가며, 층이 줄면 그 머신 1층으로 돌아온다", () => {
+    setOffice(2, 0);
+    setRemoteOffice(machine(12, 10));
+    render(<RemoteFloorBar />);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent?.replace(/작업 \d+|답 대기 \d+/g, "").trim())).toEqual(["이 머신", "C 1층", "2층"]);
+    fireEvent.click(tabs[2]);
+    expect(useRemoteFloors.getState().floor).toBe("dev-c#2");
+    setRemoteOffice(machine(12, 4));
+    expect(useLocalFloors.getState().remote["dev-c"].count).toBe(1);
+    expect(useRemoteFloors.getState().floor).toBe("dev-c");
+  });
+
+  it("다른 머신 위층 캐릭터를 씬 밖에서 고르면 그 머신의 그 층으로 간다", () => {
+    setOffice(2, 0);
+    setRemoteOffice(machine(12, 10));
+    const upper = [...useLocalFloors.getState().remote["dev-c"].floorOf].find(([, f]) => f === 2)![0];
+    showAgentFloor(upper);
+    expect(useRemoteFloors.getState().floor).toBe("dev-c#2");
+  });
+
+  it("보던 머신이 해제되면 이 머신으로 돌아온다(위층을 보고 있었어도)", () => {
+    setOffice(2, 0);
+    setRemoteOffice(machine(12, 10));
+    selectFloor("dev-c#2");
+    setRemoteOffice({ machines: [] });
+    expect(useRemoteFloors.getState().floor).toBeNull();
+    expect(useLocalFloors.getState().remote).toEqual({});
+  });
+});
