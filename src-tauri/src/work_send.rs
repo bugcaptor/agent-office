@@ -206,7 +206,7 @@ impl WorkSendRuntime {
             return Err("work-send-human-input".into());
         }
         let shell = require_supported_shell(sink.as_ref(), &request.agent_id)?;
-        let command = validated_command(&request.agent, shell.syntax())?;
+        let command = launch_command(&request, shell.syntax())?;
         if self.attempted.lock().unwrap().contains(&request.session_id) {
             return Err("work-send-restart-required".into());
         }
@@ -354,19 +354,32 @@ pub fn validated_command(agent: &WorkAgent, syntax: CommandSyntax) -> Result<Str
     {
         return Err("work-send-model-invalid".into());
     }
-    let cli = match agent.cli {
+    launch::launch_command_for(
+        cli_name(&agent.cli),
+        agent.model.as_deref(),
+        agent.effort.as_deref(),
+        syntax,
+    )
+}
+/// 보내기 요청의 기동 문장. 사람이 지켜보지 않는 보내기면 승인 생략 플래그를 덧붙인다.
+fn launch_command(request: &WorkSendRequest, syntax: CommandSyntax) -> Result<String, String> {
+    let mut command = validated_command(&request.agent, syntax)?;
+    if request.unattended {
+        if let Some(flag) = launch::unattended_flag(cli_name(&request.agent.cli)) {
+            command.push(' ');
+            command.push_str(flag);
+        }
+    }
+    Ok(command)
+}
+fn cli_name(cli: &WorkCli) -> &'static str {
+    match cli {
         WorkCli::Claude => "claude",
         WorkCli::Codex => "codex",
         WorkCli::Agy => "agy",
         WorkCli::Kilo => "kilo",
         WorkCli::Pi => "pi",
-    };
-    launch::launch_command_for(
-        cli,
-        agent.model.as_deref(),
-        agent.effort.as_deref(),
-        syntax,
-    )
+    }
 }
 fn work_prompt(title: &str, body: &str) -> Result<String, String> {
     if (title.trim().is_empty() && body.trim().is_empty()) || title.contains(['\r', '\n']) {
@@ -424,6 +437,7 @@ mod tests {
             },
             title: "Implement task".into(),
             body: "Line one\n\n```text\nLine two\n```".into(),
+            unattended: false,
         }
     }
     fn recording() -> Arc<RecordingSink> {
@@ -437,6 +451,21 @@ mod tests {
     const SUPPORTED_SHELL: &str = "/bin/bash";
     #[cfg(windows)]
     const SUPPORTED_SHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+    #[test]
+    fn unattended_send_launches_codex_without_approvals() {
+        let mut req = request();
+        req.agent.cli = WorkCli::Codex;
+        assert_eq!(launch_command(&req, CommandSyntax::Posix).unwrap(), "codex");
+        req.unattended = true;
+        assert_eq!(
+            launch_command(&req, CommandSyntax::Posix).unwrap(),
+            "codex --dangerously-bypass-approvals-and-sandbox"
+        );
+        req.agent.cli = WorkCli::Agy;
+        assert_eq!(launch_command(&req, CommandSyntax::Posix).unwrap(), "agy --dangerously-skip-permissions");
+        req.agent.cli = WorkCli::Claude;
+        assert_eq!(launch_command(&req, CommandSyntax::Posix).unwrap(), "claude");
+    }
     #[test]
     fn validation_preserves_multiline_and_rejects_terminal_control_sequences() {
         assert_eq!(

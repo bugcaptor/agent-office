@@ -676,6 +676,7 @@ pub async fn open_session(app_state: &crate::state::AppState, input: OpenInput) 
                 agent: participant.agent.clone(),
                 title: String::new(),
                 body: prompt,
+                unattended: false,
             },
         )
         .await;

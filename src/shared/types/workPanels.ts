@@ -272,6 +272,8 @@ export interface WorkSendRequest {
   agent: WorkAgent;
   title: string;
   body: string;
+  /** 사람이 지켜보지 않는 보내기(작업 큐): CLI를 승인 묻기 없이 띄운다. */
+  unattended?: boolean;
 }
 export interface WorkSendResult { sessionId: string; submittedAt: number }
 /** 실행 중인 CLI에 넣는 후속 프롬프트. */

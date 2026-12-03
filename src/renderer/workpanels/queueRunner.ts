@@ -175,7 +175,7 @@ async function send(rootId: string, taskId: string, rerun: boolean): Promise<voi
   store.setQueue(rootId, { ...before, current: run });
   adopted.add(runKey(rootId, run));
   const sessions = find(taskId)?.sessionIds.length ?? 0;
-  await requestWorkSend(taskId, { auto: true, overHumanInput: true, appendBody: queueWorkerContext(root, find(taskId)!) });
+  await requestWorkSend(taskId, { auto: true, overHumanInput: true, unattended: true, appendBody: queueWorkerContext(root, find(taskId)!) });
   const sent = find(taskId);
   if (sent && !sent.lastError && sent.sessionIds.length > sessions) return;
   if (!sameRun(rootId, run)) return;

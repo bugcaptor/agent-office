@@ -1708,6 +1708,8 @@ pub struct WorkSendRequest {
     pub agent: WorkAgent,
     pub title: String,
     pub body: String,
+    /// 사람이 지켜보지 않는 보내기(작업 큐). CLI를 승인 묻기 없이 띄운다(`launch::unattended_flag`).
+    #[serde(default)] pub unattended: bool,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

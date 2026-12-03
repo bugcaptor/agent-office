@@ -138,6 +138,7 @@ finally:
         },
         title: title.into(),
         body: body.into(),
+        unattended: false,
     };
     let started = std::time::Instant::now();
     let result = runtime

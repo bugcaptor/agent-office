@@ -83,6 +83,8 @@ describe("작업 큐 실행기", () => {
     expect(body).toContain("Keep the docs site current.");
     expect(body).toContain("office-task report r1");
     expect(body).toContain("Ada@pc");
+    // 지켜보는 사람이 없으니 승인 묻기 없이 띄운다.
+    expect(api.sendWorkItem.mock.calls[0][0].unattended).toBe(true);
     expect(autoRunRunner("w")?.id).toBe("q");
 
     api.autoRunReport.mockResolvedValue("status: done\nchanged: page");

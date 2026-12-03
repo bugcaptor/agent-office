@@ -31,6 +31,16 @@ pub(crate) fn validate_launch_effort(cli: &str, effort: Option<&str>) -> Result<
     }
 }
 
+/// 사람이 지켜보지 않는 보내기(작업 큐)에서 기동 문장 끝에 붙일 승인 생략 플래그.
+/// 작업자가 승인 대기로 멈추면 권한 대기 한도까지 큐가 서므로 묻지 않고 실행하게 한다.
+/// agy·kilo·pi는 기동 문장이 이미 자동 승인으로 띄운다. claude는 사용자 권한 설정을 따른다.
+pub(crate) fn unattended_flag(cli: &str) -> Option<&'static str> {
+    match cli {
+        "codex" => Some("--dangerously-bypass-approvals-and-sandbox"),
+        _ => None,
+    }
+}
+
 /// `syntax` 셸에서 그대로 실행할 CLI 호출 문장. 인자 인용만 셸별로 다르다.
 pub(crate) fn launch_command_for(
     cli: &str,
@@ -177,6 +187,16 @@ mod tests {
             Err("automation-agy-effort-invalid".into())
         );
         assert!(posix("claude", None, Some("unsafe")).is_err());
+    }
+
+    #[test]
+    fn unattended_flag_only_for_codex() {
+        assert_eq!(unattended_flag("codex"), Some("--dangerously-bypass-approvals-and-sandbox"));
+        for cli in ["claude", "agy", "kilo", "pi"] {
+            assert_eq!(unattended_flag(cli), None, "{cli}");
+        }
+        // agy는 평소 기동 문장이 이미 승인 생략이다.
+        assert!(posix("agy", None, None).unwrap().contains("--dangerously-skip-permissions"));
     }
 
     #[test]

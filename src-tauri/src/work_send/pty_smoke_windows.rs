@@ -164,6 +164,7 @@ async fn work_send_multiline_in_real_conpty_with_cli_double() {
             },
             title: title.into(),
             body: body.into(),
+            unattended: false,
         };
         let started = std::time::Instant::now();
         let result = runtime

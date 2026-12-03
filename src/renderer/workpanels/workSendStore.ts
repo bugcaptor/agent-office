@@ -67,6 +67,8 @@ export interface WorkSendOptions {
   restartConfirmed?: boolean;
   /** 자동 진행: 새 세션으로 바꿀 때 옛 세션에 쓰다 만 사람 입력이 있어도 함께 버린다. */
   overHumanInput?: boolean;
+  /** 사람이 지켜보지 않는 보내기(작업 큐): CLI를 승인 묻기 없이 띄운다(codex 승인·샌드박스 생략). */
+  unattended?: boolean;
   /** 프롬프트 본문 뒤에 붙일 자동 진행 맥락. 업무에는 저장하지 않는다. */
   appendBody?: string;
   /** 호스트에서 받은 업무: 이 폴더에서 새 세션을 열어 보낸다(세션이 있으면 재시작한다). */
@@ -149,7 +151,7 @@ export function requestWorkSend(itemId: string, options: WorkSendOptions = {}): 
       if (!target.sessionId) throw new Error("work-send-session-changed");
       if (!options.auto) useAppStore.getState().openTerminal(agent.id);
       const body = options.appendBody ? (item.body.trim() ? `${item.body}\n\n${options.appendBody}` : options.appendBody) : item.body;
-      const result = await tauriApi.sendWorkItem({ agentId: agent.id, sessionId: target.sessionId, humanInputRevision: target.humanInputRevision, freshSession, agent: normalizeWorkAgent(item.agent ?? agent.defaultAgent ?? { cli: "claude" }), title: item.title, body });
+      const result = await tauriApi.sendWorkItem({ agentId: agent.id, sessionId: target.sessionId, humanInputRevision: target.humanInputRevision, freshSession, agent: normalizeWorkAgent(item.agent ?? agent.defaultAgent ?? { cli: "claude" }), title: item.title, body, ...options.unattended ? { unattended: true } : {} });
       if (result.sessionId !== target.sessionId) throw new Error("work-send-session-changed");
       useWorkItemStore.getState().recordSend(itemId, { sessionId: result.sessionId });
       linkWorkSession(itemId, agent.id, result.sessionId, result.submittedAt);
