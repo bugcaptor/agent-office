@@ -390,6 +390,7 @@ main.tasks-wide { max-width: 1380px; }
 .tb-pill.queue.off { opacity: .65; }
 .tb-hint.warn { color: var(--warn); }
 .tb-q-state { margin: 2px 0; font-size: 13.5px; }
+.tb-q-trigger { margin: 6px 0; padding: 6px 8px; border-left: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
 .tb-q-list { margin: 6px 0 0; padding-left: 1.4em; font-size: 13px; }
 .tb-q-list li { margin-bottom: 4px; }
 .tb-q-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }

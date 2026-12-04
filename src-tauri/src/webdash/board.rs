@@ -9,6 +9,7 @@
 // - `GET /api/tasks?allDone=1&machine=`: 보드(`{open, done, doneTotal, allDone, observerEnabled,
 //   sessionCostEnabled, rev}`, 다른 머신이면 `machine`·`online`·`readOnly`·`syncedAt`·`agents`가 더 붙는다).
 // - `POST /api/tasks?machine=`: 만들기. `POST /api/tasks/:id/{edit|delete|reorder|send|autorun|done|schedule}?machine=`.
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Json, Path, Query, State};
@@ -240,14 +241,54 @@ fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Value, String
         (s.observer_enabled, s.session_cost_enabled)
     };
     let names = agent_names(ctx);
-    let mut view = board_view(&items, &|id| names.get(id).cloned(), all_done, own_only);
+    // 큐 트리거는 이 머신에만 있다(연동 동기화 없음). 못 읽으면 트리거 칸 없이 보인다.
+    let triggers: HashMap<String, Value> = crate::queue_trigger::list(&ctx.ctl.app_data_dir)
+        .unwrap_or_default()
+        .iter()
+        .map(|v| (v.trigger.root.clone(), trigger_summary(v)))
+        .collect();
+    let mut view = board_view(&items, &|id| names.get(id).cloned(), &triggers, all_done, own_only);
     view["observerEnabled"] = json!(observer_enabled);
     view["sessionCostEnabled"] = json!(session_cost_enabled);
     Ok(with_rev(view))
 }
 
+/// 큐 트리거 상태 요약(웹 업무 탭 보기 전용). 본문·로그·만든 요청 목록은 싣지 않는다 — 켜기·편집·시험은 앱에서만 한다.
+fn trigger_summary(v: &crate::queue_trigger::TriggerView) -> Value {
+    let last = v.last_run.as_ref().map(|r| {
+        json!({
+            "status": r.status,
+            "startedAt": r.started_at,
+            "endedAt": r.ended_at,
+            "exit": r.exit,
+            "created": r.created.len(),
+            "seenSkipped": r.seen_skipped,
+            "carried": r.carried,
+            "invalid": r.invalid_count,
+        })
+    });
+    json!({
+        "schedule": v.trigger.schedule,
+        "enabled": v.enabled,
+        "offReason": v.off_reason,
+        "queueEnabled": v.queue_enabled,
+        "nextAt": v.next_at,
+        "failures": v.failures,
+        "maxFailures": v.max_failures,
+        "running": v.running.is_some(),
+        "lastRun": last,
+    })
+}
+
 /// 업무 목록 → 보드 모양(열린 것은 순서대로, 끝난 것은 최근 고친 순으로 `DONE_TASKS`개까지).
-pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<String>, all_done: bool, own_only: bool) -> Value {
+/// `triggers`: 큐 루트 id → 트리거 요약(`trigger_summary`). 있으면 루트 행에 `queueTrigger`로 싣는다.
+pub(crate) fn board_view(
+    items: &[WorkItem],
+    name_of: &dyn Fn(&str) -> Option<String>,
+    triggers: &HashMap<String, Value>,
+    all_done: bool,
+    own_only: bool,
+) -> Value {
     let shown = |i: &&WorkItem| !own_only || i.received.is_none();
     let mut open: Vec<_> = items.iter().filter(shown).filter(|i| !is_done(i)).collect();
     open.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal));
@@ -294,6 +335,11 @@ pub(crate) fn board_view(items: &[WorkItem], name_of: &dyn Fn(&str) -> Option<St
         for (key, value) in queue {
             if let Some(value) = value {
                 row[key] = value;
+            }
+        }
+        if i.queue.is_some() {
+            if let Some(trigger) = triggers.get(&i.id) {
+                row["queueTrigger"] = trigger.clone();
             }
         }
         row
@@ -759,14 +805,14 @@ mod tests {
             items.push(item(&format!("t-d{n}"), "done", 0.0, n as u64, false));
         }
         let names = |id: &str| (id == "a1").then(|| "Ada".to_string());
-        let all = board_view(&items, &names, false, false);
+        let all = board_view(&items, &names, &HashMap::new(), false, false);
         let ids = |v: &Value, k: &str| v[k].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!(ids(&all, "open"), ["t-r", "t-a", "t-b"]);
         assert_eq!(all["open"][0]["assigneeName"], json!("Ada"));
         assert_eq!(all["done"].as_array().unwrap().len(), DONE_TASKS);
         assert_eq!(all["done"][0]["id"], json!(format!("t-d{}", DONE_TASKS + 2)), "최근 고친 것부터");
         assert_eq!(all["doneTotal"], json!(DONE_TASKS + 3));
-        let own = board_view(&items, &names, true, true);
+        let own = board_view(&items, &names, &HashMap::new(), true, true);
         assert_eq!(ids(&own, "open"), ["t-a", "t-b"], "호스트에서 받은 업무는 뺀다");
         assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
         assert_eq!(own["allDone"], json!(true));
@@ -783,14 +829,17 @@ mod tests {
             { "id": "t-plain", "title": "Plain", "body": "", "status": "todo", "order": 2, "sessionIds": [], "createdAt": 3, "updatedAt": 3 },
         ]))
         .unwrap();
-        let view = board_view(&items, &|_| None, false, false);
+        let triggers = HashMap::from([("q-root".to_string(), json!({ "enabled": true })), ("t-plain".to_string(), json!({ "enabled": true }))]);
+        let view = board_view(&items, &|_| None, &triggers, false, false);
         let row = |id: &str| view["open"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
         assert_eq!(row("q-root")["queue"]["current"]["taskId"], json!("q-1"));
         let req = row("q-1");
         assert_eq!((req["queueRoot"].clone(), req["attempt"].clone(), req["retryOf"].clone()), (json!("q-root"), json!(2), json!("q-0")));
         assert_eq!(req["requester"]["label"], json!("Bo@pc"));
         let plain = row("t-plain");
-        assert!(["queue", "queueRoot", "requester", "attempt", "retryOf"].iter().all(|k| plain.get(*k).is_none()), "큐가 아닌 행은 그대로");
+        assert!(["queue", "queueRoot", "requester", "attempt", "retryOf", "queueTrigger"].iter().all(|k| plain.get(*k).is_none()), "큐가 아닌 행은 그대로");
+        assert_eq!(row("q-root")["queueTrigger"]["enabled"], json!(true), "큐 루트에만 트리거 요약");
+        assert!(row("q-1").get("queueTrigger").is_none());
     }
 
     /// 앱 업무 패널 원격 보드와 gui 하네스가 쓰는 `link_board_list` 응답 픽스처: 행은 `board_view`가 내는 모양
@@ -815,7 +864,7 @@ mod tests {
             .iter()
             .map(|a| (a["id"].as_str().unwrap().to_string(), a["name"].as_str().unwrap().to_string()))
             .collect();
-        let view = board_view(&items, &|id| names.get(id).cloned(), false, true);
+        let view = board_view(&items, &|id| names.get(id).cloned(), &HashMap::new(), false, true);
         for k in ["open", "done", "doneTotal", "allDone"] {
             assert_eq!(view[k], fixture[k], "{k}");
         }

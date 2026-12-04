@@ -15,6 +15,8 @@ import type {
   AgentOfficeApi,
   CharacterProposal,
   CharacterProposalFieldResult,
+  QueueTriggerRun,
+  QueueTriggerView,
   RepoScript,
   RepoScriptRun,
   AppSettings,
@@ -190,6 +192,25 @@ const PROPOSAL_SPRITE_IMG =
   },
 };
 let workItems = scenario.workItems;
+let triggerState: QueueTriggerView[] = structuredClone(scenario.queueTriggers ?? []);
+const triggerRuns: Record<string, QueueTriggerRun[]> = structuredClone(scenario.queueTriggerRuns ?? {});
+function fakeTrigger(rootId: string): QueueTriggerView {
+  const t = triggerState.find((x) => x.root === rootId);
+  if (!t) throw new Error("queue-trigger-unknown");
+  return t;
+}
+function triggerChanged(rootId: string): void { setTimeout(() => emitTauriEvent(Events.queueTriggersChanged, rootId), 0); }
+/** 짧은 주기(`30m`·`2h`·`daily@09:00`·`mon,wed@09:00`) → 정규형. Rust `schedule::normalize`의 흉내(5분 미만은 거절). */
+function fakeTriggerSchedule(input: string): string {
+  const v = input.trim();
+  if (/^(every|daily|weekly) /u.test(v)) return v;
+  const every = /^(\d+)([mhd])$/u.exec(v);
+  const minutes = every ? Number(every[1]) * { m: 1, h: 60, d: 1440 }[every[2] as "m" | "h" | "d"] : NaN;
+  if (minutes >= 5) return `every ${minutes}m`;
+  const at = /^([a-z,]+)@(\d{2}:\d{2})$/u.exec(v);
+  if (at) return at[1] === "daily" ? `daily ${at[2]}` : `weekly ${at[1]} ${at[2]}`;
+  throw new Error(`queue-trigger-bad-schedule: ${JSON.stringify(input)} is not a repeating schedule of at least 5 minutes`);
+}
 let roles: RolesFile | null = null;
 let discussions: Discussion[] = structuredClone(scenario.discussions);
 const auditRepo = (name: string, extra: Partial<RepositoryAuditItem>): RepositoryAuditItem => ({
@@ -666,6 +687,78 @@ const impl: Partial<AgentOfficeApi> = {
     const r = scriptRuns.find((x) => x.id === runId)!;
     r.explanation = { state: "done", source: provider || "claude", text: "The push was rejected because origin/main has commits you do not have (fetch first).\nNext: run Pull, then press Push main again. If it conflicts, hand it to the character." };
     return r;
+  },
+  // 작업 큐 트리거: 시나리오의 목록을 이 페이지 동안 고친다. 지금 실행은 1.5초 뒤 끝나고 요청 하나를 만든 것처럼 남긴다.
+  async queueTriggersList() { return structuredClone(triggerState); },
+  async queueTriggerSet(rootId, change) {
+    const root = workItems.find((i) => i.id === rootId && i.queue);
+    if (!root) throw new Error(`queue-trigger-not-queue: ${rootId} is not a work queue on this machine's board`);
+    const schedule = change.schedule === undefined ? undefined : fakeTriggerSchedule(change.schedule);
+    let t = triggerState.find((x) => x.root === rootId);
+    if (!t) {
+      if (!change.script || !schedule) throw new Error("queue-trigger-incomplete: a new trigger needs a script and a schedule");
+      t = { root: rootId, queueName: root.title, script: change.script, schedule, by: "human", updatedAt: Date.now(), enabled: false, queueExists: true,
+        queueEnabled: !!root.queue?.enabled, failures: 0, maxFailures: 5, seenCount: 0, overlaps: 0, timeoutSec: 600, maxPerRun: 20 };
+      triggerState.push(t);
+    }
+    if (change.script !== undefined) t.script = change.script;
+    if (schedule) t.schedule = schedule;
+    if (change.timeoutMin !== undefined) { t.timeoutMin = change.timeoutMin || undefined; t.timeoutSec = (change.timeoutMin || 10) * 60; }
+    Object.assign(t, { by: "human", updatedAt: Date.now(), enabled: false, offReason: undefined, nextAt: undefined });
+    triggerChanged(rootId);
+    return structuredClone(t);
+  },
+  async queueTriggerDelete(rootId) { triggerState = triggerState.filter((x) => x.root !== rootId); triggerChanged(rootId); },
+  async queueTriggerSetEnabled(rootId, enabled) {
+    const t = fakeTrigger(rootId);
+    if (enabled && !workItems.find((i) => i.id === rootId)?.assigneeAgentId) throw new Error("queue-trigger-no-assignee");
+    Object.assign(t, { enabled, offReason: undefined, failures: enabled ? 0 : t.failures, nextAt: enabled && t.queueEnabled ? Date.now() + 30 * 60_000 : undefined });
+    triggerChanged(rootId);
+    return structuredClone(t);
+  },
+  async queueTriggerTest(rootId) {
+    const t = fakeTrigger(rootId);
+    const run = { id: `tt-${Date.now()}`, root: rootId, origin: "test" as const, startedAt: Date.now() - 2_000, endedAt: Date.now(), status: "ok" as const, exit: 0, folder: "/Users/me/dev/docs",
+      created: [], seenSkipped: 2, carried: 0, invalidCount: 1, invalid: [{ line: 4, reason: "missing title", text: "{\"key\": \"notice:draft\"}" }],
+      log: "listed 38 pages\nskipped 3 announcements", logDropped: 0, timeoutSec: t.timeoutSec };
+    return {
+      run,
+      wouldCreate: [{ key: "page:/guide/floors:2026-12-04", title: "Reflect notice: Floor tabs", body: "https://docs.example.com/guide/floors" }],
+      seen: ["notice:2-0-hotfix", "notice:2-1-release"],
+      carried: [],
+    };
+  },
+  async queueTriggerRunNow(rootId) {
+    const t = fakeTrigger(rootId);
+    if (!t.enabled) throw new Error("queue-trigger-disabled");
+    if (t.running) throw new Error("queue-trigger-running");
+    const run = { id: `tr-${Date.now()}`, root: rootId, origin: "manual" as const, startedAt: Date.now(), status: "running" as const, folder: "/Users/me/dev/docs",
+      created: [], seenSkipped: 0, carried: 0, invalidCount: 0, log: "listed 38 pages", logDropped: 0, timeoutSec: t.timeoutSec };
+    t.running = run;
+    triggerChanged(rootId);
+    setTimeout(() => {
+      if (t.running?.id !== run.id) return;
+      const done = { ...run, status: "ok" as const, exit: 0, endedAt: Date.now(), seenSkipped: 37, log: "listed 38 pages\nskipped 3 announcements" };
+      t.running = undefined;
+      t.lastRun = done;
+      (triggerRuns[rootId] ??= []).push(done);
+      triggerChanged(rootId);
+    }, 1500);
+    return structuredClone(run);
+  },
+  async queueTriggerStop(rootId) {
+    const t = fakeTrigger(rootId);
+    if (!t.running) throw new Error("queue-trigger-not-running");
+    const stopped = { ...t.running, status: "stopped" as const, endedAt: Date.now() };
+    t.running = undefined;
+    t.lastRun = stopped;
+    (triggerRuns[rootId] ??= []).push(stopped);
+    triggerChanged(rootId);
+  },
+  async queueTriggerResetSeen(rootId) { const t = fakeTrigger(rootId); t.seenCount = 0; triggerChanged(rootId); return structuredClone(t); },
+  async queueTriggerRuns(rootId) {
+    const t = triggerState.find((x) => x.root === rootId);
+    return structuredClone([...(triggerRuns[rootId] ?? []), ...(t?.running ? [t.running] : [])]);
   },
   async repoScriptsHandoff(_agentId, runId) { const r = scriptRuns.find((x) => x.id === runId); if (r) r.handedOffAt = Date.now(); return { outcome: "sent" }; },
   async linkTaskReport() {},

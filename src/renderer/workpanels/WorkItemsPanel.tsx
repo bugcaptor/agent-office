@@ -31,6 +31,8 @@ import { queueRequestResult, queueSummary } from "./workQueueView";
 import { MAX_QUEUE_ATTEMPTS } from "./workQueue";
 import { failReasonText, requesterName } from "./workQueueReport";
 import { queueBlockedReason } from "./queueRunner";
+import { useQueueTriggerStore } from "./queueTriggerStore";
+import { queueTriggerChipClass, queueTriggerState } from "./queueTriggerView";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { projectAnchorCwd, projectNameFromCwd } from "../labels/labelText";
@@ -62,6 +64,8 @@ export function WorkItemsPanel() {
   const summaries = useSessionSummaryStore((s) => s.summaries);
   const monitored = useWorkMonitorStore((s) => s.sessions);
   const collapsedGroups = useWorkGroupStore((s) => s.collapsed);
+  // 큐 트리거는 이 머신에만 있다.
+  const triggers = useQueueTriggerStore((s) => s.byRoot);
   // 머신 연동 호스트: 다른 머신 캐릭터도 담당이 될 수 있다(`기기id:캐릭터id`).
   const remoteOffice = useRemoteFloors((s) => s.office);
   const remoteNames: Record<string, string> = {};
@@ -231,10 +235,13 @@ export function WorkItemsPanel() {
   const queueChips = (root: WorkItem) => {
     const summary = queueSummary(root, items);
     const state = summary.state === "waiting" && queueBlockedReason(root) ? "blocked" : summary.state;
+    const triggerView = triggers[root.id];
+    const trigger = triggerView ? queueTriggerState(triggerView, !!root.queue?.enabled) : undefined;
     return <>
       <small className={`work-queue-chip ${state}`}>{t("queue.chip")} · {t(`queue.state.${state}`)}</small>
       {summary.members.length > 0 && <small>{t("queue.cardCount", { n: summary.members.length })}</small>}
       {summary.unseenRejections > 0 && <small className="work-queue-chip unseen">{t("queue.unseen", { n: summary.unseenRejections })}</small>}
+      {trigger && <small className={`work-queue-chip ${queueTriggerChipClass(trigger)}`}>{t("queue.trigger.chip", { state: t(`queue.trigger.state.${trigger}`) })}</small>}
     </>;
   };
   // 큐 요청 칩: 요청한 쪽·시도 횟수·결과. 완료돼 떨어져 나간 요청은 어느 큐에서 왔는지 단다.

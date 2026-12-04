@@ -9,6 +9,7 @@ import { useWorkSendStore } from "./workSendStore";
 import { workItemTitle } from "./workItemDraft";
 import { codeText } from "./sendErrorText";
 import { WorkCardMonitor } from "./WorkCardMonitor";
+import { QueueTriggerSection } from "./QueueTriggerSection";
 import { disabledQueue, enabledQueue, MAX_QUEUE_ATTEMPTS } from "./workQueue";
 import { failReasonText, requesterName } from "./workQueueReport";
 import { queueBlockedReason } from "./queueRunner";
@@ -23,7 +24,8 @@ export function queueBlockedText(t: TFn, code: string): string {
 
 /**
  * 업무 상세 팝업의 작업 큐 영역.
- * - 큐 루트: 켜짐·대기·처리 중 상태, 보내지 못하는 이유, 대기 요청·최근 실패·재시도 한도 거절, 켜기·끄기·해제.
+ * - 큐 루트: 켜짐·대기·처리 중 상태, 보내지 못하는 이유, 대기 요청·최근 실패·재시도 한도 거절, 켜기·끄기·해제,
+ *   트리거(`QueueTriggerSection`: 스크립트·주기·켜기·시험 실행·최근 실행).
  * - 큐 요청: 어느 큐·요청한 쪽·시도 횟수·결과(실패 이유, 작업자 보고).
  * - 그 밖: 큐로 만들 수 있는 업무면 만들기 단추.
  * 켜기·끄기는 바로 저장한다(편집기 초안과 따로). 켜기는 앱에서만 한다(CLI·수신함·웹 상태판은 못 켠다).
@@ -106,6 +108,7 @@ function QueueRootControls({ root, queue }: { root: WorkItem; queue: WorkQueue }
       {summary.unseenRejections > 0 && <div className="work-dialog-actions"><span className="work-dialog-spacer" />
         <button type="button" className="pixel-btn" onClick={() => persist(root.id, withRejectionsSeen(queue))}>{t("queue.markSeen")}</button></div>}
     </details>}
+    <QueueTriggerSection root={root} />
     <p className="work-muted">{t("queue.howTo", { id: root.id })}</p>
     <p className="work-muted">{t(queue.enabled ? "queue.onHint" : "queue.offHint")}</p>
     <div className="work-dialog-actions">

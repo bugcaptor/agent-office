@@ -17,6 +17,8 @@ import type {
   GetAppSettingsResult,
   NotificationEvent,
   PersistedState,
+  QueueTriggerRun,
+  QueueTriggerView,
   RemoteOffice,
   UsageSnapshot,
   WorkItem,
@@ -51,6 +53,9 @@ export interface Scenario {
   workReports?: Record<string, string>;
   /** 캐릭터 설정 변경·채용 제안(`office-character`, 없으면 빈 목록). */
   characterProposals?: CharacterProposal[];
+  /** 작업 큐 트리거와 큐별 최근 실행(오래된 것부터, 없으면 빈 목록). */
+  queueTriggers?: QueueTriggerView[];
+  queueTriggerRuns?: Record<string, QueueTriggerRun[]>;
 }
 
 const HOST = { machineId: "m-host", machineName: "Studio" };
@@ -197,6 +202,12 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
   queue: (lang) => {
     const w = SCENARIOS.workpanels(lang);
     const now = Date.now();
+    const docsRuns: QueueTriggerRun[] = [
+      triggerRun("q1", "tr-1", now - 3 * 3600_000, { status: "failed", exit: 22, error: "queue-trigger-exit: the script exited with 22", log: "curl: (22) The requested URL returned error: 503" }),
+      triggerRun("q1", "tr-2", now - 150 * 60_000, { created: [{ key: "notice:2-0-hotfix", title: "Reflect notice: 2.0 hotfix", taskId: "q5" }], seenSkipped: 34, log: "listed 35 pages\nskipped 3 announcements" }),
+      triggerRun("q1", "tr-3", now - 18 * 60_000, { created: [{ key: "notice:2-1-release", title: "Reflect notice: 2.1 release", taskId: "q11" }], seenSkipped: 35, invalidCount: 1,
+        invalid: [{ line: 4, reason: "missing title", text: "{\"key\": \"notice:draft\"}" }], log: "listed 37 pages\nskipped 3 announcements" }),
+    ];
     const ada = { kind: "agent" as const, agentId: "p1", sessionId: "s-ada", label: "Ada@studio" };
     const bo = { kind: "agent" as const, agentId: "p2", label: "Bo@studio" };
     const remoteAgent = { kind: "agent" as const, agentId: "d-9f8e7d6c:agent-b", label: "Bo@old-laptop" };
@@ -222,7 +233,20 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
         work("q8", "Release notes queue", "todo", undefined, 27, { body: "Collect release note lines into CHANGELOG.md.", queue: { enabled: true } }),
         work("q9", "Add 2.1 line", "todo", undefined, 28, { queueRoot: "q8", requester: ada, attempt: 1 }),
         work("q10", "Translation queue", "todo", "p2", 29, { body: "Translate new UI strings into all six locales.", queue: { enabled: false } }),
+        work("q11", "Reflect notice: 2.1 release", "todo", undefined, 22.5, { queueRoot: "q1", requester: { kind: "trigger", label: "Docs site updates" }, attempt: 1, createdAt: now - 4 * 60_000,
+          body: "https://docs.example.com/notices/2-1-release changed. Update the matching pages under docs/." }),
       ],
+      queueTriggers: [
+        trigger("q1", "Docs site updates", {
+          script: DOCS_TRIGGER, schedule: "every 30m", by: "human", updatedAt: now - 2 * 86400_000, enabled: true, queueEnabled: true,
+          nextAt: now + 12 * 60_000, seenCount: 37, lastRun: docsRuns[docsRuns.length - 1],
+        }),
+        trigger("q10", "Translation queue", {
+          script: "set -e\n# New UI strings since the last run, one request per locale file.\ngit -C \"$PWD\" diff --name-only HEAD@{1} -- src/shared/i18n/locales/en \\\n  | jq -R -c '{key: (\"i18n:\" + .), title: (\"Translate \" + .)}'",
+          schedule: "daily 09:00", by: "p2", updatedAt: now - 15 * 60_000, enabled: false, queueEnabled: false,
+        }),
+      ],
+      queueTriggerRuns: { q1: docsRuns },
       workReports: {
         q5: "status: done\nchanged: docs/guide.md hot-desking section\nverified: npm run docs:build — ok",
         q6: "status: failed\nreason: docs/work-and-cli.md has no CLI section yet. Add the section outline first, then send this again.",
@@ -491,6 +515,19 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
 };
 
 export const SCENARIO_IDS = Object.keys(SCENARIOS);
+
+const DOCS_TRIGGER = `set -euo pipefail
+# Docs pages that changed since they were last turned into requests (announcements are left out).
+curl -fsS https://docs.example.com/index.json \\
+  | jq -c '.pages[] | select(.section != "announcements")
+      | {key: ("page:" + .path + ":" + .updated), title: ("Reflect notice: " + .title), body: .url}'`;
+
+function trigger(root: string, queueName: string, extra: Partial<QueueTriggerView> & Pick<QueueTriggerView, "script" | "schedule" | "by" | "updatedAt" | "enabled" | "queueEnabled">): QueueTriggerView {
+  return { root, queueName, queueExists: true, failures: 0, maxFailures: 5, seenCount: 0, overlaps: 0, timeoutSec: 600, maxPerRun: 20, ...extra };
+}
+function triggerRun(root: string, id: string, startedAt: number, extra: Partial<QueueTriggerRun>): QueueTriggerRun {
+  return { id, root, origin: "schedule", startedAt, endedAt: startedAt + 4_000, status: "ok", exit: 0, folder: "/Users/me/dev/docs", created: [], seenSkipped: 0, carried: 0, invalidCount: 0, log: "", logDropped: 0, timeoutSec: 600, ...extra };
+}
 
 export function loadScenario(id: string, lang: string): Scenario {
   const make = SCENARIOS[id];

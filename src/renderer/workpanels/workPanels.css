@@ -179,6 +179,21 @@
 .work-queue-chip.off, .work-queue-chip.done, .work-queue-chip.stray, .work-card small.work-queue-chip.off, .work-card small.work-queue-chip.detached { color: var(--text-dim); }
 .work-queue-chip.blocked, .work-queue-chip.failed, .work-card small.work-queue-chip.failed, .work-card small.work-queue-chip.unseen { color: var(--accent-warn); }
 .work-queue-root .work-status-chip.work-queue-root-chip { color: var(--accent); }
+/* 큐 트리거 영역(QueueTriggerSection). */
+.work-queue-trigger { margin: 8px 0; padding: 6px 8px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.work-queue-trigger h4 { margin: 0 0 4px; font-size: inherit; }
+.work-queue-chip.running { color: var(--accent); }
+.work-trigger-script, .work-trigger-tail { margin: 6px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.work-trigger-editor { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.work-trigger-editor textarea { min-height: 140px; font-family: monospace; font-size: 12px; resize: vertical; }
+.work-trigger-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.work-trigger-field { display: flex; flex-direction: column; gap: 2px; flex: 1 1 160px; }
+.work-trigger-confirm, .work-trigger-test { margin: 6px 0; padding: 6px 8px; border: 1px dashed var(--text-dim); }
+.work-trigger-confirm { border-color: var(--accent-warn); }
+.work-trigger-actions { flex-wrap: wrap; }
+.work-trigger-armed { color: var(--accent-warn); }
+.work-trigger-invalid { margin: 4px 0; padding-left: 1.2em; font-size: 12px; }
+.work-trigger-invalid code { overflow-wrap: anywhere; }
 .work-card small.work-schedule-chip { color: var(--accent); }
 .work-card small.work-schedule-chip.off, .work-card small.work-schedule-chip.run { color: var(--text-dim); }
 /* 플랜 루트(선행 작업 사슬의 맨 끝): 막힌 업무가 아니라 묶음 머리로 보이게 대기 줄 대신 진행도를 두고, 플랜 업무를 아래에 들인다. */

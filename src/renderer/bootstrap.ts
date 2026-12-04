@@ -57,6 +57,7 @@ import { installScheduleRunner } from "./workpanels/scheduleRunner";
 import { installQueueRunner } from "./workpanels/queueRunner";
 import { installQueueDelivery } from "./workpanels/queueDelivery";
 import { installQueueTriggerAlerts } from "./workpanels/queueTriggerAlerts";
+import { installQueueTriggers } from "./workpanels/queueTriggerStore";
 import { installUsageForecast } from "./usage/usageForecastStore";
 import { installWorkInboxLifecycle } from "./workpanels/lifecycle";
 import { stopWorkInbox } from "./workpanels/workInbox";
@@ -216,6 +217,7 @@ export async function bootApp(): Promise<() => void> {
   const offQueueDelivery = installQueueDelivery();
   // 작업 큐 트리거(Rust가 주기 실행)의 실패·저절로 꺼짐을 사람에게 앱 알림으로.
   const offQueueTriggerAlerts = installQueueTriggerAlerts();
+  const offQueueTriggers = installQueueTriggers();
   const offWorkInbox = installWorkInboxLifecycle();
   const offBridge = installSessionBridge();
   // 데스크톱 마스코트(이슈 #72) — 세션 브리지 직후. officeBus(=emitAgentClicked)를
@@ -288,6 +290,7 @@ export async function bootApp(): Promise<() => void> {
     offQueueRunner();
     offQueueDelivery();
     offQueueTriggerAlerts();
+    offQueueTriggers();
     offUsageForecast();
     offWorkInbox();
     void stopWorkInbox().then(() => useWorkItemStore.getState().flush());

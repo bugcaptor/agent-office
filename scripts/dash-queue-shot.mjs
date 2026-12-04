@@ -3,7 +3,8 @@
 // 웹 상태판 업무 탭(src-tauri/web/tasks.js)의 작업 큐 표시를 가짜 API로 띄워 찍고 확인한다.
 //   node scripts/dash-queue-shot.mjs [출력 폴더(기본 /tmp/dash-queue-shot)]
 // 찍는 것: 큐 루트 칩(상태·요청 수), 요청 칩(요청한 쪽·시도 n/3·결과·완료 분리), 루트 상세(처리 중·대기·최근 실패·거절 수·
-// 앱에서만 켠다는 안내, 켜기 단추 없음), 실패한 요청 상세(이유·작업자 내용), 큐 루트·요청의 보내기 막힘.
+// 앱에서만 켠다는 안내, 켜기 단추 없음), 트리거 상태(칩·주기·다음 시각·최근 실행, 보기 전용), 트리거가 만든 요청의 요청한 쪽,
+// 실패한 요청 상세(이유·작업자 내용), 큐 루트·요청의 보내기 막힘.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -35,11 +36,18 @@ const board = {
       enabled: true, current: { taskId: "q3", agentId: "c", startedAt: now - 60000, sentAt: now - 60000 },
       failures: [{ at: now - 3600000, taskId: "q4", title: "--queue 문서", reason: "reported-failed", detail: "CLI 절이 아직 없습니다. 절 목차를 먼저 넣고 다시 보내세요.", requester: ada, attempt: 1, delivered: true }],
       rejections: [{ at: now - 600000, title: "--queue 문서", attempt: 4, retryOf: "q4", requester: ada }],
+    }, queueTrigger: {
+      schedule: "every 30m", enabled: true, queueEnabled: true, nextAt: now + 12 * 60000, failures: 0, maxFailures: 5, running: false,
+      lastRun: { status: "ok", startedAt: now - 18 * 60000, endedAt: now - 18 * 60000 + 4000, exit: 0, created: 2, seenSkipped: 5, carried: 0, invalid: 1 },
     } }),
     item("q3", "큐 화면 찍기", { assigneeAgentId: "c", status: "in_progress", order: 2, queueRoot: "q1", requester: { kind: "human" }, attempt: 1, createdAt: now - 70000 }),
     item("q2", "층 탭 설명", { order: 3, queueRoot: "q1", requester: ada, attempt: 1, createdAt: now - 50000 }),
+    item("q6", "새 공지 문서 반영", { order: 3.5, queueRoot: "q1", requester: { kind: "trigger", label: "문서 사이트 갱신" }, attempt: 1, createdAt: now - 40000 }),
     item("q4", "--queue 문서", { assigneeAgentId: "c", status: "review", order: 4, queueRoot: "q1", requester: ada, attempt: 1, createdAt: now - 4000000 }),
-    item("q8", "번역 큐", { assigneeAgentId: "a", order: 5, queue: { enabled: false } }),
+    item("q8", "번역 큐", { assigneeAgentId: "a", order: 5, queue: { enabled: false }, queueTrigger: {
+      schedule: "daily 09:00", enabled: false, offReason: "failures", queueEnabled: false, failures: 5, maxFailures: 5, running: false,
+      lastRun: { status: "failed", startedAt: now - 7200000, endedAt: now - 7190000, exit: 2, created: 0, seenSkipped: 0, carried: 0, invalid: 0 },
+    } }),
   ],
   done: [item("q5", "핫데스킹 안내 고치기", { assigneeAgentId: "c", status: "done", queueRoot: "q1", requester: ada, attempt: 1 })],
 };
@@ -75,7 +83,10 @@ try {
   const card = (title) => p.locator(".tb-card", { has: p.locator(".tb-card-title", { hasText: title }) }).first();
   await card("문서 사이트 갱신").waitFor();
   assert.match(await card("문서 사이트 갱신").innerText(), /큐 · 처리 중/);
-  assert.match(await card("문서 사이트 갱신").innerText(), /요청 3/);
+  assert.match(await card("문서 사이트 갱신").innerText(), /요청 4/);
+  assert.match(await card("문서 사이트 갱신").innerText(), /트리거 · 켜짐/);
+  assert.match(await card("새 공지 문서 반영").innerText(), /← 트리거 · 문서 사이트 갱신/);
+  assert.match(await card("번역 큐").innerText(), /트리거 · 꺼짐 · 잇단 실패/);
   assert.match(await card("층 탭 설명").innerText(), /← 에이다@맥미니[\s\S]*1\/3번째 시도[\s\S]*대기 1번째/);
   assert.match(await card("--queue 문서").innerText(), /실패/);
   assert.match(await card("번역 큐").innerText(), /큐 · 꺼짐/);
@@ -86,7 +97,10 @@ try {
   await section.waitFor();
   const text = await section.innerText();
   assert.match(text, /"큐 화면 찍기" 처리 중/);
-  assert.match(text, /대기 1 · 실패 1 · 완료 1/);
+  assert.match(text, /대기 2 · 실패 1 · 완료 1/);
+  assert.match(text, /30분마다 · 다음 /);
+  assert.match(text, /최근 실행 .* · 성공 · 만든 2 · 건너뜀 5 · 잘못된 줄 1/);
+  assert.match(text, /트리거 편집·켜기·시험 실행은 앱/);
   assert.match(text, /재시도 한도 거절 1건 \(확인 안 함 1\)/);
   assert.match(text, /앱에서만/);
   assert.equal(await section.getByRole("button", { name: /켜기|끄기/ }).count(), 0, "웹에는 켜기·끄기가 없다");
