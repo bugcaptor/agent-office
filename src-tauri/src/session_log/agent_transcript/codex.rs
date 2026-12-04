@@ -193,11 +193,13 @@ fn parse_entry(v: &Value, paths: &super::ImagePaths) -> Vec<TranscriptItem> {
     };
 
     match (v.get("type").and_then(Value::as_str).unwrap_or(""), sub) {
-        // 사용자·에이전트 발화는 event_msg 쪽이 평문이다(response_item의 같은
-        // 내용은 암호화 블롭이라 쓸 수 없다).
+        // 사용자·에이전트 발화는 event_msg 쪽을 쓴다(response_item/message는
+        // 시스템 지침이 섞이거나 item_completed와 중복된다).
+        // 구형 Codex는 user_message/agent_message, 신형은 item_completed로 온다.
         // 빈 발화는 로그에서도 줄이 되지 않았다 — 항목도 만들지 않는다.
         ("event_msg", "user_message") => speech(ItemRole::User, text("message")),
         ("event_msg", "agent_message") => speech(ItemRole::Assistant, text("message")),
+        ("event_msg", "item_completed") => parse_completed_item(payload.get("item")),
         ("event_msg", "patch_apply_end") => {
             vec![TranscriptItem::tool_use(
                 Some("패치 적용".into()),
@@ -263,8 +265,42 @@ fn parse_entry(v: &Value, paths: &super::ImagePaths) -> Vec<TranscriptItem> {
     }
 }
 
+/// Codex 신형 rollout의 사용자·에이전트 발화(`event_msg` `item_completed`).
+/// `UserMessage`의 `content[].type`은 `"text"`, `AgentMessage`는 `"Text"`다.
+/// `CommandExecution`·`FileChange`·`McpToolCall` 등 도구 항목은 `response_item`
+/// (`custom_tool_call`·`function_call`)과 짝으로 이미 나오므로 건너뛴다.
+fn parse_completed_item(item: Option<&Value>) -> Vec<TranscriptItem> {
+    let Some(item) = item else {
+        return Vec::new();
+    };
+    let role = match item.get("type").and_then(Value::as_str).unwrap_or("") {
+        "UserMessage" => ItemRole::User,
+        "AgentMessage" => ItemRole::Assistant,
+        _ => return Vec::new(),
+    };
+    speech(role, extract_item_text(item.get("content")))
+}
+
+fn extract_item_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(blocks)) => blocks
+            .iter()
+            .filter(|b| {
+                b.get("type").and_then(Value::as_str).is_some_and(|t| {
+                    t.eq_ignore_ascii_case("text") || matches!(t, "input_text" | "output_text")
+                })
+            })
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
 fn speech(role: ItemRole, text: String) -> Vec<TranscriptItem> {
-    if text.is_empty() {
+    if text.trim().is_empty() {
         return Vec::new();
     }
     vec![TranscriptItem::speech(role, text)]
@@ -387,6 +423,59 @@ mod tests {
             render(r#"{"type":"event_msg","payload":{"type":"agent_message","message":"만들겠습니다."}}"#),
             vec!["⏺ 에이전트: 만들겠습니다."]
         );
+    }
+
+    /// 신형 Codex rollout은 사용자·에이전트 발화를 `event_msg/item_completed`의
+    /// `UserMessage`(소문자 `text`)·`AgentMessage`(대문자 `Text`, commentary/final_answer)로 남긴다.
+    #[test]
+    fn item_completed_user_and_agent_messages_are_parsed_and_non_speech_items_ignored() {
+        let user = parse(
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"u1","content":[
+                {"type":"local_image","path":"/tmp/ref.png"},
+                {"type":"text","text":"문서를 갱신해 줘","text_elements":[]}]}}}"#,
+        );
+        assert_eq!(user.len(), 1);
+        assert_eq!(user[0].role, ItemRole::User);
+        assert_eq!(user[0].kind, super::super::ItemKind::Text);
+        assert_eq!(user[0].text, "문서를 갱신해 줘");
+
+        let commentary = parse(
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"a1","phase":"commentary","content":[
+                {"type":"Text","text":"먼저 커밋을 확인하겠습니다."}]}}}"#,
+        );
+        assert_eq!(commentary.len(), 1);
+        assert_eq!(commentary[0].role, ItemRole::Assistant);
+        assert_eq!(commentary[0].kind, super::super::ItemKind::Text);
+        assert_eq!(commentary[0].text, "먼저 커밋을 확인하겠습니다.");
+
+        assert_eq!(
+            render(
+                r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"a2","phase":"final_answer","content":[
+                    {"type":"Text","text":"갱신했습니다."}]}}}"#
+            ),
+            vec!["⏺ 에이전트: 갱신했습니다."]
+        );
+
+        // 이미지뿐이거나 빈 발화는 항목이 되지 않는다.
+        assert!(parse(
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"local_image","path":"/tmp/a.png"}]}}}"#
+        )
+        .is_empty());
+        assert!(parse(
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"   "}]}}}"#
+        )
+        .is_empty());
+
+        // 도구·추론 item_completed는 response_item과 겹치므로 남기지 않는다.
+        for raw in [
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["ls"]}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","summary_text":[],"raw_content":[]}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","changes":{}}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","tool":"js"}}}"#,
+            r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"ImageView","path":"file:///tmp/a.png"}}}"#,
+        ] {
+            assert!(parse(raw).is_empty(), "{raw}");
+        }
     }
 
     #[test]
