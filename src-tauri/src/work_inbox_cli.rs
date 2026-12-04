@@ -42,8 +42,7 @@ mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan wi
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
 --make-queue makes a work queue root: its body is the standing instruction and its character (--to) runs
 the requests. On add it makes a new one; on edit it turns an existing task into one (not a done, plan,
-scheduled or received task). A queue you make or change starts turned off; only a person turns it on in the
-app. You can make, configure and turn off queues: edit the body, assignee (--to) and --usage-guard (wait for
+scheduled or received task). A queue you make starts turned off; only a person turns it on in the app. You can make, configure and turn off queues: edit the body, assignee (--to) and --usage-guard (wait for
 the subscription limit window, on by default), --queue-off, and --remove-queue (turned off, no requests).
 --queue <id> adds a request to a work queue: its character runs the requests one by one in arrival order,
 each in a fresh session, and records you as the requester. The result always comes back to your session: the worker's report when it is done, the reason

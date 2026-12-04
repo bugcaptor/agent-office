@@ -78,7 +78,7 @@ export interface WorkQueue {
   failures?: WorkQueueFailure[];
   /** 완료한 요청(최근 것이 뒤, 최대 20개). 의뢰한 쪽에 보낼 완료 보고(작업자 보고 전문)이고, 보냈으면 `delivered`. */
   completions?: WorkQueueCompletion[];
-  /** false면 사용량이 모자라도 기다리지 않는다. 없으면 켜짐(자동 진행 `usageGuard`와 같다). 앱에서만 바꾼다. */
+  /** false면 사용량이 모자라도 기다리지 않는다. 없으면 켜짐(자동 진행 `usageGuard`와 같다). 앱과 `office-task edit --usage-guard`가 바꾸고, 바꿔도 큐는 켜진 채다. */
   usageGuard?: boolean;
   /** 사용량 대기: 다음 요청을 보내면 담당 CLI 구독 한도를 넘길 것 같아 기다리는 중이다(`queueRunner.ts`). */
   usageWait?: WorkQueueUsageWait;
