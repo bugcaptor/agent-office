@@ -20,9 +20,9 @@ const S = {
     office: "일반 에이전트", officeSub: "캐릭터 없음", officeHelp: "캐릭터 없이 Agent Office 안내가 다 들어간 에이전트입니다. 업무·토의를 만들거나 앱을 다루는 일을 맡길 수 있습니다.",
     instruct: "지시하기", instructPh: "에이전트에게 시킬 일", folder: "작업 폴더", home: "홈",
     followUp: "이어서 보내기", newSession: "새 세션으로 보내기", newWarn: "새 세션으로 보내면 지금 세션은 끊기고 고른 작업 폴더에서 새로 엽니다.",
-    officeWorking: "작업 중입니다. 지금 쓰면 대기열에 쌓았다가 턴이 끝나면 이어서 보냅니다.", officeHuman: "답을 기다립니다. 위 카드나 앱에서 답하세요. 지금 쓰면 대기열에 쌓습니다.", officeShellBusy: "터미널에서 다른 명령이 실행 중입니다.",
+    officeWorking: "작업 중입니다. 지금 쓰면 대기열에 쌓았다가 턴이 끝나면 이어서 보냅니다.", officeWorkingSteer: "작업 중입니다. 지금 쓰면 CLI에 바로 넣어 다음 도구 호출 뒤에 반영됩니다.", officeHuman: "답을 기다립니다. 위 카드나 앱에서 답하세요. 지금 쓰면 대기열에 쌓습니다.", officeShellBusy: "터미널에서 다른 명령이 실행 중입니다.",
     opening: "여는 중…", openFailed: "지난 열기 실패",
-    message: "직접 입력", messageHelp: "업무 보드에 남기지 않고 지금 세션의 CLI에 바로 넣습니다. Claude가 작업 중이면 바로 넣어 다음 도구 호출 뒤에 반영되고, 답을 기다리거나 다른 CLI면 대기열에 쌓았다가 턴이 끝날 때마다 하나씩 보냅니다. 작업 중일 때 ‘중단하고 바로 보내기’를 누르면 대기열을 건너뛰고 진행 중인 턴을 끊은 뒤 바로 넣습니다(권한 요청·질문이 떠 있으면 먼저 답하세요). 터미널이 셸 프롬프트에 있으면 업무 보내기처럼 위에서 고른 CLI를 띄워 첫 프롬프트로 넣습니다.", messagePh: "에이전트에게 보낼 말",
+    message: "직접 입력", messageHelp: "업무 보드에 남기지 않고 지금 세션의 CLI에 바로 넣습니다. Claude·Codex·Pi·Antigravity가 작업 중이면 바로 넣어 CLI가 다음 도구 호출 뒤에 반영하고, 답을 기다리거나 작업 중 입력을 받지 않는 CLI면 대기열에 쌓았다가 턴이 끝날 때마다 하나씩 보냅니다. 작업 중일 때 ‘중단하고 바로 보내기’를 누르면 대기열을 건너뛰고 진행 중인 턴을 끊은 뒤 바로 넣습니다(권한 요청·질문이 떠 있으면 먼저 답하세요). 터미널이 셸 프롬프트에 있으면 업무 보내기처럼 위에서 고른 CLI를 띄워 첫 프롬프트로 넣습니다.", messagePh: "에이전트에게 보낼 말",
     launchSend: (cli) => `${cli} 띄워 보내기`, launchedSend: "CLI를 띄워 보냈습니다", launchSending: "CLI를 띄우는 중…",
     sendNow: "중단하고 바로 보내기", sentNow: "진행을 끊고 바로 보냈습니다",
     queueBtn: "대기열에 넣기", queued: "대기열에 넣었습니다. 턴이 끝나면 보냅니다.", queueTitle: (n) => `보낼 대기열 ${n}건 · 턴이 끝날 때마다 하나씩 보냅니다`, queueCancel: "빼기", queueRemoved: "대기열에서 뺐습니다",
@@ -95,9 +95,9 @@ const S = {
     office: "General agent", officeSub: "No character", officeHelp: "An agent without a character that still gets all Agent Office instructions. Ask it to create tasks or discussions, or to operate the app.",
     instruct: "Instruct", instructPh: "What should the agent do?", folder: "Folder", home: "Home",
     followUp: "Send follow-up", newSession: "Send in a new session", newWarn: "Sending in a new session ends the current one and opens a new one in the chosen folder.",
-    officeWorking: "Working. What you send now is queued and follows once the turn ends.", officeHuman: "Waiting for an answer. Reply above or in the app; what you send now is queued.", officeShellBusy: "Another command is running in the terminal.",
+    officeWorking: "Working. What you send now is queued and follows once the turn ends.", officeWorkingSteer: "Working. What you send now goes straight to the CLI and is picked up after the next tool call.", officeHuman: "Waiting for an answer. Reply above or in the app; what you send now is queued.", officeShellBusy: "Another command is running in the terminal.",
     opening: "Opening…", openFailed: "Last open failed",
-    message: "Message", messageHelp: "Goes straight to the CLI in the current session, without a task on the board. While Claude works it goes in right away and is picked up after the next tool call; while waiting for an answer, or with other CLIs, messages are queued and sent one per finished turn. While it works, ‘Interrupt & send now’ skips the queue, stops the running turn and sends this right away (answer any permission request or question first). At a shell prompt it starts the CLI picked above and sends this as the first prompt, like sending a task.", messagePh: "Message to the agent",
+    message: "Message", messageHelp: "Goes straight to the CLI in the current session, without a task on the board. While Claude, Codex, Pi or Antigravity works it goes in right away so the CLI picks it up after the next tool call; while waiting for an answer, or with other CLIs, messages are queued and sent one per finished turn. While it works, ‘Interrupt & send now’ skips the queue, stops the running turn and sends this right away (answer any permission request or question first). At a shell prompt it starts the CLI picked above and sends this as the first prompt, like sending a task.", messagePh: "Message to the agent",
     launchSend: (cli) => `Start ${cli} and send`, launchedSend: "Started the CLI and sent it", launchSending: "Starting the CLI…",
     sendNow: "Interrupt & send now", sentNow: "Interrupted the turn and sent it",
     queueBtn: "Queue", queued: "Queued. It will be sent when the turn ends.", queueTitle: (n) => `${n} queued · one is sent each time a turn ends`, queueCancel: "Remove", queueRemoved: "Removed from the queue",
@@ -1542,7 +1542,9 @@ function renderOfficeForm(c) {
 function renderOfficeActions(c) {
   const d = officeDraft;
   const mode = officeMode(c);
-  const key = JSON.stringify([mode, d.sending, queueOf(c).length > 0]);
+  const steer = !!(c.queue && c.queue.steer);
+  const hasQueue = queueOf(c).length > 0;
+  const key = JSON.stringify([mode, d.sending, hasQueue, steer]);
   const submit = (restart) => async () => {
     if (d.sending) return;
     if (!d.text.trim()) { toast(errText("empty")); return; }
@@ -1559,12 +1561,13 @@ function renderOfficeActions(c) {
     finally { d.sending = false; refreshTaskActions(); }
   };
   const restartBtn = confirmBtn(S.newSession, submit(true), "b danger");
-  const note = { working: S.officeWorking, human: S.officeHuman, "shell-busy": S.officeShellBusy }[mode];
+  const note = { working: steer && !hasQueue ? S.officeWorkingSteer : S.officeWorking, human: S.officeHuman, "shell-busy": S.officeShellBusy }[mode];
   let row;
   if (mode === "opening") row = [el("button", { class: "b primary", disabled: true, text: S.opening })];
   else if (mode === "new") row = [el("button", { class: "b primary", disabled: d.sending, text: S.send, onclick: submit(false) })];
-  else if (mode === "follow") row = [el("button", { class: "b primary", disabled: d.sending, text: queueOf(c).length ? S.queueBtn : S.followUp, onclick: submit(false) }), restartBtn];
-  else if (mode === "working" || mode === "human") row = [el("button", { class: "b primary", disabled: d.sending, text: S.queueBtn, onclick: submit(false) }), restartBtn];
+  else if (mode === "follow") row = [el("button", { class: "b primary", disabled: d.sending, text: hasQueue ? S.queueBtn : S.followUp, onclick: submit(false) }), restartBtn];
+  else if (mode === "working") row = [el("button", { class: "b primary", disabled: d.sending, text: steer && !hasQueue ? S.send : S.queueBtn, onclick: submit(false) }), restartBtn];
+  else if (mode === "human") row = [el("button", { class: "b primary", disabled: d.sending, text: S.queueBtn, onclick: submit(false) }), restartBtn];
   else row = [restartBtn];
   return el("div", { id: "taskact", "data-key": key },
     note && el("div", { class: "note", text: note }),

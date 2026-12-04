@@ -114,6 +114,7 @@ async fn handle_permission(
     if !pi && query.provider.as_deref().and_then(ObserverProvider::parse) != Some(ObserverProvider::Claude) {
         return empty();
     }
+    runtime.note_session_cli(&query.session, if pi { "pi" } else { "claude" });
     let relay = runtime.permissions().clone();
     let Some((id, rx)) = relay.open(&query.session, &body) else {
         return empty();

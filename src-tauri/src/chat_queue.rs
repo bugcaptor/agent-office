@@ -2,10 +2,11 @@
 //
 // 대화 입력과 보낼 메시지 대기열. 터미널 탭 "대화 보기"와 웹 상태판이 함께 쓴다.
 //
-// CLI가 턴을 마치고 입력을 기다리면(턴 관측 Idle) 바로 같은 세션에 넣고, 작업 중·사람 대기면
-// 대기열에 쌓아 두었다가 턴이 끝날 때마다 하나씩 넣는다. 예외: Claude가 작업 중이고 답을 기다리는
-// 권한 요청·질문이 없으면 작업 중에도 바로 넣는다(Claude Code가 다음 도구 호출 뒤에 반영한다).
-// 다른 CLI는 작업 중 Enter를 다르게 다루고, 대화상자가 떠 있으면 글이 거기 들어가므로 기다린다. 넣는 길은 업무 후속 지시 관문
+// CLI가 턴을 마치고 입력을 기다리면(턴 관측 Idle) 바로 같은 세션에 넣고, 작업 중이어도
+// 자체 대기열·스티어링을 지원하는 CLI(Claude·Codex·Pi·Antigravity)이고 답을 기다리는 권한 요청·
+// 질문이 없으면 작업 중에도 바로 PTY에 넣어 CLI가 다음 도구 호출 뒤에 반영하게 한다(진행 중인
+// 도구나 생각을 중단하지 않는다). 자체 작업 중 입력이 없는 CLI이거나 대화상자가 떠 있으면
+// 대기열에 쌓아 두었다가 턴·대화가 끝날 때마다 하나씩 넣는다. 넣는 길은 업무 후속 지시 관문
 // (`WorkSendRuntime::follow_up`)이라 사람이 쓰다 만 입력·바뀐 세션·셸로 돌아온 CLI에는 넣지 않는다.
 // 대기열은 세션에 묶인다 — 세션이 바뀌면(재시작·새 세션) 옛 대화를 향한 메시지는 버리고 알린다.
 // 앱을 끄면 대기열도 사라진다(메모리에만 둔다).
@@ -106,7 +107,7 @@ pub struct QueueView {
     pub items: Vec<QueuedMessage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// 작업 중이지만 지금 보내면 쌓지 않고 바로 넣는다(Claude, 기다리는 권한 요청·질문 없음).
+    /// 작업 중이지만 지금 보내면 쌓지 않고 바로 넣는다(자체 큐·스티어링 지원 CLI, 기다리는 권한 요청·질문 없음).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub steer: bool,
 }
@@ -115,8 +116,8 @@ pub struct QueueView {
 pub struct ChatQueue {
     agents: Mutex<HashMap<String, AgentQueue>>,
     seq: AtomicU64,
-    /// 캐릭터 → (조회한 때, 포그라운드가 Claude인가). 화면 표시용 캐시다.
-    claude_fg: Mutex<HashMap<String, (u64, bool)>>,
+    /// 캐릭터 → (조회한 때, 포그라운드 CLI). 훅 관측이 없을 때 쓰는 화면 표시용 캐시다.
+    fg_cli: Mutex<HashMap<String, (u64, Option<&'static str>)>>,
     probing: Mutex<HashSet<String>>,
 }
 
@@ -150,15 +151,24 @@ fn ready(turn: Option<&TurnObservation>, sent_at: Option<u64>, now: u64) -> bool
     }
 }
 
-/// 작업 중에도 바로 넣어도 되는가. Claude Code만 작업 중 입력을 받아 다음 도구 호출 뒤에 반영하고,
-/// 권한 요청·질문 대화상자가 떠 있으면 친 글이 그 대화상자로 들어가므로 넣지 않는다.
-fn steerable(turn: Option<&TurnObservation>, claude: bool, asks_pending: bool) -> bool {
-    claude && !asks_pending && turn.is_some_and(|t| t.phase == TurnPhase::Working)
+/// 작업 중 Enter로 넣었을 때 진행 중인 도구나 생각을 끊지 않고 자체 큐·스티어링으로 받는 CLI.
+/// - claude: 자체 큐(enqueue) → 다음 도구 호출 뒤 반영.
+/// - codex:  Enter → steer(다음 도구·단계 경계에 반영).
+/// - pi:     Enter → steer(현재 도구 완료 뒤 반영).
+/// - agy:    Enter → queuedMessages 설정에 따라 자체 큐·단계 경계 반영.
+pub(crate) fn supports_mid_turn_input(cli: &str) -> bool {
+    matches!(cli, "claude" | "codex" | "pi" | "agy")
 }
 
-/// 터미널 포그라운드가 Claude인가(블로킹 — 프로세스 명령줄을 읽는다). Windows는 알 수 없어 false다.
-fn claude_in_foreground(manager: &crate::session::manager::SessionManager, agent_id: &str) -> bool {
-    crate::webdash::foreground_cli(manager, agent_id, manager.foreground_command(agent_id).as_deref()) == Some("claude")
+/// 작업 중에도 바로 넣어도 되는가. 자체 작업 중 입력을 받는 CLI이고,
+/// 권한 요청·질문 대화상자가 떠 있지 않아야 한다(떠 있으면 친 글이 대화상자로 들어간다).
+fn steerable(turn: Option<&TurnObservation>, cli: Option<&str>, asks_pending: bool) -> bool {
+    cli.is_some_and(supports_mid_turn_input) && !asks_pending && turn.is_some_and(|t| t.phase == TurnPhase::Working)
+}
+
+/// 터미널 포그라운드 CLI(블로킹 — 프로세스 명령줄을 읽는다). Windows는 알 수 없어 None이다.
+fn foreground_cli_blocking(manager: &crate::session::manager::SessionManager, agent_id: &str) -> Option<&'static str> {
+    crate::webdash::foreground_cli(manager, agent_id, manager.foreground_command(agent_id).as_deref())
 }
 
 /// 넣기 실패가 잠깐 기다리면 풀리는 것인가(아니면 사람이 볼 때까지 붙들고 있는다).
@@ -171,10 +181,12 @@ impl ChatQueue {
     pub fn view(&self, ctx: &ControlContext, agent_id: &str, session_id: Option<&str>) -> QueueView {
         let mut view = self.items_view(agent_id, session_id);
         view.steer = session_id.is_some_and(|sid| {
-            let turn = ctx.turns.get(sid);
-            // 작업 중일 때만 포그라운드를 본다(짧은 순서로 ps를 아낀다).
-            turn.as_ref().is_some_and(|t| t.phase == TurnPhase::Working)
-                && steerable(turn.as_ref(), self.claude_hint(ctx, agent_id), !ctx.observer.permissions().list(sid).is_empty())
+            let Some(turn) = ctx.turns.get(sid) else { return false };
+            if turn.phase != TurnPhase::Working || ctx.hub.answer_inferred(sid) {
+                return false;
+            }
+            let cli = self.active_cli_hint(ctx, agent_id, sid, turn.since);
+            steerable(Some(&turn), cli, !ctx.observer.permissions().list(sid).is_empty())
         });
         view
     }
@@ -193,36 +205,49 @@ impl ChatQueue {
         }
     }
 
-    /// 캐시한 "포그라운드가 Claude인가". 오래됐으면 뒤에서 다시 본다(화면 조회를 막지 않는다).
-    fn claude_hint(&self, ctx: &ControlContext, agent_id: &str) -> bool {
+    /// 지금 턴의 활성 CLI(화면 표시용, 비블로킹). 옵저버가 턴 훅으로 알고 있으면 즉시 쓰고,
+    /// 없으면 포그라운드 조회 캐시로 폴백한다.
+    fn active_cli_hint(&self, ctx: &ControlContext, agent_id: &str, session_id: &str, turn_since: u64) -> Option<&'static str> {
+        if let Some(cli) = ctx.observer.active_cli_for_turn(session_id, turn_since) {
+            return Some(cli);
+        }
         let now = crate::types::now_ms();
-        let cached = self.claude_fg.lock().unwrap().get(agent_id).copied();
+        let cached = self.fg_cli.lock().unwrap().get(agent_id).copied();
         let stale = cached.is_none_or(|(at, _)| now.saturating_sub(at) >= CLI_HINT_TTL_MS);
         if stale && self.probing.lock().unwrap().insert(agent_id.to_string()) {
             let (me, manager, agent) = (ctx.chat_queue.clone(), ctx.manager.clone(), agent_id.to_string());
             std::thread::spawn(move || {
-                let claude = claude_in_foreground(&manager, &agent);
-                me.claude_fg.lock().unwrap().insert(agent.clone(), (crate::types::now_ms(), claude));
+                let cli = foreground_cli_blocking(&manager, &agent);
+                me.fg_cli.lock().unwrap().insert(agent.clone(), (crate::types::now_ms(), cli));
                 me.probing.lock().unwrap().remove(&agent);
             });
         }
-        cached.is_some_and(|(_, claude)| claude)
+        cached.and_then(|(_, cli)| cli)
     }
 
-    /// 지금 작업 중에도 바로 넣어도 되는가(포그라운드를 새로 본다).
-    async fn steer_now(&self, ctx: &ControlContext, agent_id: &str, session_id: &str) -> bool {
-        let turn = ctx.turns.get(session_id);
+    /// 지금 턴의 활성 CLI(전송 시점 확인). 옵저버 훅 기록을 먼저 보고, 없으면 포그라운드를 새로 본다.
+    async fn active_cli_now(&self, ctx: &ControlContext, agent_id: &str, session_id: &str, turn_since: u64) -> Option<&'static str> {
+        if let Some(cli) = ctx.observer.active_cli_for_turn(session_id, turn_since) {
+            return Some(cli);
+        }
+        let cli = foreground_cli_now(ctx, agent_id).await;
+        self.fg_cli.lock().unwrap().insert(agent_id.to_string(), (crate::types::now_ms(), cli));
+        cli
+    }
+
+    /// 지금 작업 중에도 바로 넣어도 되면 그 CLI 이름을 돌려준다.
+    async fn steer_now(&self, ctx: &ControlContext, agent_id: &str, session_id: &str) -> Option<&'static str> {
         // 터미널에서 답한 것을 출력으로만 짐작했으면 대화상자가 아직 떠 있을 수 있다. 끼워 넣은
         // 글이 선택지 키로 읽히지 않게, 훅이 확인할 때까지는 쌓아 둔다.
         if ctx.hub.answer_inferred(session_id) {
-            return false;
+            return None;
         }
-        if !steerable(turn.as_ref(), true, !ctx.observer.permissions().list(session_id).is_empty()) {
-            return false;
+        let turn = ctx.turns.get(session_id)?;
+        if turn.phase != TurnPhase::Working || !ctx.observer.permissions().list(session_id).is_empty() {
+            return None;
         }
-        let claude = foreground_cli_now(ctx, agent_id).await == Some("claude");
-        self.claude_fg.lock().unwrap().insert(agent_id.to_string(), (crate::types::now_ms(), claude));
-        claude
+        let cli = self.active_cli_now(ctx, agent_id, session_id, turn.since).await?;
+        supports_mid_turn_input(cli).then_some(cli)
     }
 
     /// 쌓아 둔 메시지 하나를 뺀다. 이미 넣었거나 없으면 false.
@@ -245,12 +270,12 @@ impl ChatQueue {
         let session_id = running_session(ctx, agent_id)?;
         let turn = ctx.turns.get(&session_id);
         let now = crate::types::now_ms();
-        let mut steer = false;
+        let mut steer_cli: Option<&'static str> = None;
         let deliver_now = match turn.as_ref().map(|t| t.phase) {
             Some(TurnPhase::Idle) => true,
             Some(TurnPhase::Working) => {
-                steer = self.steer_now(ctx, agent_id, &session_id).await;
-                steer
+                steer_cli = self.steer_now(ctx, agent_id, &session_id).await;
+                steer_cli.is_some()
             }
             Some(TurnPhase::NeedsHuman) => false,
             Some(TurnPhase::Ended) => return Err("not-running".into()),
@@ -268,7 +293,7 @@ impl ChatQueue {
             if q.session_id != session_id {
                 *q = AgentQueue { session_id: session_id.clone(), ..Default::default() };
             }
-            let idle_known = steer || turn.is_none() || ready(turn.as_ref(), q.sent_at, now);
+            let idle_known = steer_cli.is_some() || turn.is_none() || ready(turn.as_ref(), q.sent_at, now);
             if !(deliver_now && idle_known && q.items.is_empty() && !q.delivering) {
                 if q.items.len() >= MAX_QUEUED {
                     return Err("queue-full".into());
@@ -279,7 +304,8 @@ impl ChatQueue {
             }
             q.delivering = true;
         }
-        let how = if steer { Delivery::Steer } else { Delivery::Enter };
+        // Claude만 작업 중 넣은 글이 ↑·Esc로 입력창에 되돌려지는지 전사 `popAll`로 지켜본다.
+        let how = if steer_cli == Some("claude") { Delivery::Steer } else { Delivery::Enter };
         deliver_detached(ctx, agent_id, &session_id, text, how).await.map(|_| SendOutcome::Sent)
     }
 
@@ -295,16 +321,19 @@ impl ChatQueue {
         if ctx.gate.has_uncommitted(agent_id) {
             return Err("work-send-human-input".into());
         }
-        let phase = ctx.turns.get(&session_id).map(|t| t.phase);
-        let how = match phase {
+        let turn = ctx.turns.get(&session_id);
+        let how = match turn.as_ref().map(|t| t.phase) {
             Some(TurnPhase::Ended) => return Err("not-running".into()),
             Some(TurnPhase::NeedsHuman) => return Err("send-now-ask-pending".into()),
             Some(TurnPhase::Idle) => Delivery::Enter,
-            // 포그라운드를 알 수 없으면(Windows 등) Esc로 끊고 넣는다 — Claude도 그렇게 끊긴다.
-            Some(TurnPhase::Working) => match foreground_cli_now(ctx, agent_id).await {
-                Some("claude") => Delivery::ClaudeSendNow,
-                _ => Delivery::EscThenEnter,
-            },
+            // Claude는 지금 보내기 키(Ctrl-X Ctrl-S), 다른 CLI나 미식별 시 Esc로 끊고 넣는다.
+            Some(TurnPhase::Working) => {
+                let since = turn.as_ref().map(|t| t.since).unwrap_or(0);
+                match self.active_cli_now(ctx, agent_id, &session_id, since).await {
+                    Some("claude") => Delivery::ClaudeSendNow,
+                    _ => Delivery::EscThenEnter,
+                }
+            }
             None => {
                 if foreground_cli_now(ctx, agent_id).await.is_none() {
                     return Err("chat-view-no-cli".into());
@@ -351,7 +380,7 @@ impl ChatQueue {
     /// 쌓인 메시지를 넣을 차례인 캐릭터마다 하나씩 넣는다.
     pub async fn pump_once(&self, ctx: &ControlContext) {
         let now = crate::types::now_ms();
-        // 작업 중인 Claude에는 턴 끝을 기다리지 않고 넣는다. 포그라운드 조회는 잠금 밖에서 한다.
+        // 작업 중 입력을 받는 CLI에는 턴 끝을 기다리지 않고 넣는다. 포그라운드 조회는 잠금 밖에서 한다.
         let working: Vec<(String, String)> = {
             let agents = self.agents.lock().unwrap();
             agents
@@ -361,10 +390,10 @@ impl ChatQueue {
                 .map(|(agent, q)| (agent.clone(), q.session_id.clone()))
                 .collect()
         };
-        let mut steer = HashSet::new();
+        let mut steer: HashMap<String, &'static str> = HashMap::new();
         for (agent, sid) in working {
-            if self.steer_now(ctx, &agent, &sid).await {
-                steer.insert(agent);
+            if let Some(cli) = self.steer_now(ctx, &agent, &sid).await {
+                steer.insert(agent, cli);
             }
         }
         let mut due: Vec<(String, String, QueuedMessage)> = Vec::new();
@@ -395,7 +424,7 @@ impl ChatQueue {
                     q.error = Some("queue-dropped-session".into());
                     continue;
                 }
-                if !ready(turn.as_ref(), q.sent_at, now) && !steer.contains(agent_id) {
+                if !ready(turn.as_ref(), q.sent_at, now) && !steer.contains_key(agent_id) {
                     continue;
                 }
                 let Some(msg) = q.items.pop_front() else { continue };
@@ -404,7 +433,7 @@ impl ChatQueue {
             }
         }
         for (agent_id, session_id, msg) in due {
-            let steered = steer.contains(&agent_id).then(|| Steered {
+            let steered = (steer.get(&agent_id).copied() == Some("claude")).then(|| Steered {
                 text: msg.text.clone(),
                 at: crate::types::now_ms(),
                 revision: ctx.gate.human_input_revision(&agent_id),
@@ -702,13 +731,16 @@ mod tests {
     }
 
     #[test]
-    fn steers_only_a_working_claude_without_pending_asks() {
-        assert!(steerable(Some(&turn(TurnPhase::Working, 10)), true, false));
-        assert!(!steerable(Some(&turn(TurnPhase::Working, 10)), false, false));
-        assert!(!steerable(Some(&turn(TurnPhase::Working, 10)), true, true));
-        assert!(!steerable(Some(&turn(TurnPhase::NeedsHuman, 10)), true, false));
-        assert!(!steerable(Some(&turn(TurnPhase::Idle, 10)), true, false));
-        assert!(!steerable(None, true, false));
+    fn steers_working_supported_clis_without_pending_asks() {
+        for cli in ["claude", "codex", "pi", "agy"] {
+            assert!(steerable(Some(&turn(TurnPhase::Working, 10)), Some(cli), false), "{cli}");
+            assert!(!steerable(Some(&turn(TurnPhase::Working, 10)), Some(cli), true), "{cli} with asks");
+            assert!(!steerable(Some(&turn(TurnPhase::NeedsHuman, 10)), Some(cli), false), "{cli} needs human");
+            assert!(!steerable(Some(&turn(TurnPhase::Idle, 10)), Some(cli), false), "{cli} idle");
+            assert!(!steerable(None, Some(cli), false), "{cli} no turn");
+        }
+        assert!(!steerable(Some(&turn(TurnPhase::Working, 10)), Some("kilo"), false));
+        assert!(!steerable(Some(&turn(TurnPhase::Working, 10)), None, false));
     }
 
     #[test]

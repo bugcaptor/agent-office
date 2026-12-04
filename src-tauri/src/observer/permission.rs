@@ -320,12 +320,24 @@ impl PermissionRelay {
         self.entries.lock().unwrap().retain(|_, e| e.session_id != session_id);
     }
 
-    /// 같은 도구 호출이 끝났다(터미널에서 허용했다). 입력이 같은 대기를 푼다.
+    /// 같은 도구 호출이 끝났다(터미널에서 허용·실패했다). 입력이 같은 대기를 풀고,
+    /// 입력에 부가 필드가 붙어 정확히 안 맞더라도 같은 도구의 대기 항목이 하나뿐이면 함께 푼다.
     pub fn settle_tool(&self, session_id: &str, tool_name: &str, tool_input: &Value) {
         let key = settle_key(tool_name, tool_input);
-        self.entries.lock().unwrap().retain(|_, e| {
+        let mut entries = self.entries.lock().unwrap();
+        let before = entries.len();
+        entries.retain(|_, e| {
             !(e.session_id == session_id && e.view.tool_name == tool_name && settle_key(tool_name, &e.input) == key)
         });
+        if entries.len() == before {
+            let mut matching = entries
+                .iter()
+                .filter(|(_, e)| e.session_id == session_id && e.view.tool_name == tool_name && e.reply.is_open())
+                .map(|(id, _)| id.clone());
+            if let (Some(only), None) = (matching.next(), matching.next()) {
+                entries.remove(&only);
+            }
+        }
     }
 }
 
@@ -605,6 +617,21 @@ mod tests {
         let left = r.list("s");
         assert_eq!(left.len(), 1, "only the answered question settles");
         assert_eq!(left[0].tool_input["questions"][0]["question"], "Size?");
+    }
+
+    #[test]
+    fn settle_tool_falls_back_only_when_a_single_pending_entry_exists_for_that_tool() {
+        let r = relay();
+        let (_id, _rx) = r.open("s", &bash_body("cargo test")).unwrap();
+        // PostToolUse에 부가 필드가 붙어 tool_input이 정확히 일치하지 않아도 단일 항목이면 내린다.
+        r.settle_tool("s", "Bash", &json!({ "command": "cargo test", "timeout": 120000 }));
+        assert!(r.list("s").is_empty());
+
+        // 같은 도구의 병렬 대기 2건이 있으면 불일치 입력으로 엉뚱한 항목을 지우지 않는다.
+        let (_a, _rx_a) = r.open("s", &bash_body("cmd-a")).unwrap();
+        let (_b, _rx_b) = r.open("s", &bash_body("cmd-b")).unwrap();
+        r.settle_tool("s", "Bash", &json!({ "command": "cmd-unknown" }));
+        assert_eq!(r.list("s").len(), 2);
     }
 
     fn agy_body(id: &str) -> Value {

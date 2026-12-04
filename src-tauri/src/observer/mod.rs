@@ -95,6 +95,9 @@ pub struct ObserverRuntime {
     agy_usage_watermark: Mutex<HashMap<String, i64>>,
     /// 권한 요청·선택지 중계(Claude `PermissionRequest` 훅 → 웹 상태판).
     permissions: Arc<permission::PermissionRelay>,
+    /// 세션별 마지막으로 훅을 보낸 CLI 이름과 수신 시각(유닉스 ms).
+    /// `chat_queue`가 Windows·원격·래퍼 환경에서도 작업 중 입력 가능 CLI를 판별하는 데 쓴다.
+    session_cli: Mutex<HashMap<String, (&'static str, u64)>>,
 }
 
 impl ObserverRuntime {
@@ -140,12 +143,36 @@ impl ObserverRuntime {
             stop_reply_sink: None,
             agy_usage_watermark: Mutex::new(HashMap::new()),
             permissions,
+            session_cli: Mutex::new(HashMap::new()),
         }
     }
 
     /// 권한 요청 중계. 옵저버 서버(`/permission`)가 넣고 웹 상태판이 답한다.
     pub fn permissions(&self) -> &Arc<permission::PermissionRelay> {
         &self.permissions
+    }
+
+    /// 이 세션에서 특정 CLI의 훅을 받았음을 기록한다.
+    pub fn note_session_cli(&self, session_id: &str, cli: &'static str) {
+        self.session_cli
+            .lock()
+            .unwrap()
+            .insert(session_id.to_string(), (cli, crate::types::now_ms()));
+    }
+
+    /// 세션에서 CLI가 끝났음을 알렸을 때 기록을 지운다.
+    fn clear_session_cli(&self, session_id: &str) {
+        self.session_cli.lock().unwrap().remove(session_id);
+    }
+
+    /// 지금 진행 중인 턴(`turn_since`에 시작)을 연·이어 가는 CLI.
+    /// 같은 훅 안의 시각 오차만 허용하고(`HOOK_TURN_SLACK_MS`), `shell_activity`의
+    /// `BUSY_ONSET_MS`(1200ms)보다 짧게 두어 CLI 종료 뒤 일반 셸 배치 명령과 섞지 않는다.
+    pub fn active_cli_for_turn(&self, session_id: &str, turn_since: u64) -> Option<&'static str> {
+        const HOOK_TURN_SLACK_MS: u64 = 1_000;
+        let map = self.session_cli.lock().unwrap();
+        let &(cli, at) = map.get(session_id)?;
+        (at.saturating_add(HOOK_TURN_SLACK_MS) >= turn_since).then_some(cli)
     }
 
     /// Claude 리줌 캡처 sink를 배선한다(builder 스타일 — production/new의
@@ -214,6 +241,11 @@ impl ObserverRuntime {
     }
 
     pub fn ingest(&self, provider: ObserverProvider, session_id: &str, raw: RawObserverHook<'_>) {
+        if provider == ObserverProvider::Claude && raw.event_name == "SessionEnd" {
+            self.clear_session_cli(session_id);
+        } else {
+            self.note_session_cli(session_id, provider.as_str());
+        }
         let Some(adapter) = self
             .adapters
             .iter()
@@ -258,7 +290,7 @@ impl ObserverRuntime {
     /// (PostToolUse) 턴 경계를 지났으면(새 프롬프트·메인 Stop·세션 시작/끝) 더 기다릴 답이 없다.
     fn settle_permissions(&self, session_id: &str, raw: &RawObserverHook<'_>) {
         match raw.event_name {
-            "PostToolUse" => {
+            "PostToolUse" | "PostToolUseFailure" => {
                 let Ok(body) = serde_json::from_slice::<serde_json::Value>(raw.body) else {
                     return;
                 };
@@ -275,6 +307,7 @@ impl ObserverRuntime {
     }
 
     pub fn ingest_pi_source(&self, session_id: &str, source: &str, body: &[u8]) {
+        self.note_session_cli(session_id, "pi");
         let event = match source {
             "prompt" => ObserverEvent::Prompt {
                 text: event::prompt_text(body),
@@ -307,6 +340,7 @@ impl ObserverRuntime {
     /// 크면 hub가 완료 알림을 억제한다(hub.rs, "백그라운드 서브에이전트가
     /// 아직 도는 중의 Stop은 완료가 아니다" 원칙, pi/agy와 동일).
     pub fn ingest_kilo_source(&self, session_id: &str, source: &str, body: &[u8]) {
+        self.note_session_cli(session_id, "kilo");
         let event = match source {
             "prompt" => ObserverEvent::Prompt {
                 text: event::prompt_text(body),
@@ -346,6 +380,7 @@ impl ObserverRuntime {
         body: &[u8],
         cwd_override: Option<&str>,
     ) {
+        self.note_session_cli(session_id, "agy");
         // 리뷰 지적: 아래에서 body를 여러 헬퍼에 나눠 넘기면서도 JSON 파싱은
         // 여기서 딱 한 번만 한다(`_from_value` 코어 함수들이 이미 파싱된
         // `Value`를 받는다). 파싱 실패면 빈 객체로 강등 -- 각 헬퍼가
@@ -1403,5 +1438,64 @@ mod tests {
                 Some("/t.jsonl".to_string()),
             ),
         );
+    }
+
+    #[test]
+    fn active_cli_for_turn_tracks_hooks_and_ignores_later_shell_turns() {
+        let (runtime, _recorded) = agy_runtime();
+        let now = crate::types::now_ms();
+        runtime.ingest_agy_source("s1", "prompt", br#"{"invocationNum":0}"#, None);
+        assert_eq!(runtime.active_cli_for_turn("s1", now), Some("agy"));
+        // 훅 없이 1.2초 이상 뒤 셸 배치 명령으로 열린 턴은 이전 CLI 턴으로 오인하지 않는다.
+        assert_eq!(runtime.active_cli_for_turn("s1", now + 2_000), None);
+
+        runtime.ingest_pi_source("s2", "prompt", br#"{"prompt":"hi"}"#);
+        assert_eq!(runtime.active_cli_for_turn("s2", now), Some("pi"));
+        runtime.ingest_kilo_source("s2", "prompt", br#"{"prompt":"hi"}"#);
+        assert_eq!(runtime.active_cli_for_turn("s2", now), Some("kilo"));
+    }
+
+    #[test]
+    fn claude_post_tool_use_failure_settles_pending_permission_and_clears_session_on_end() {
+        let registry = Arc::new(SessionRegistry::new());
+        registry.insert("s1", "a1", SessionState::Running);
+        let recorded = Arc::new(RecordingEvents::default());
+        let hub = Arc::new(NotificationHub::new(
+            registry,
+            recorded,
+            Arc::new(SystemClock),
+            std::time::Duration::from_millis(3_000),
+        ));
+        let dir = std::env::temp_dir().join(format!("ao-obs-test-{}", uuid::Uuid::new_v4()));
+        let exe = if cfg!(windows) {
+            PathBuf::from(r"C:\agent-office.exe")
+        } else {
+            PathBuf::from("/opt/agent-office")
+        };
+        let runtime = ObserverRuntime::new(hub, vec![Arc::new(ClaudeAdapter::new(dir.clone(), exe))]);
+        runtime.permissions().set_enabled(true);
+        let perm_body = br#"{"tool_name":"Bash","tool_input":{"command":"false"}}"#;
+        let (_id, _rx) = runtime.permissions().open("s1", perm_body).unwrap();
+        assert_eq!(runtime.permissions().list("s1").len(), 1);
+
+        let now = crate::types::now_ms();
+        runtime.ingest(
+            ObserverProvider::Claude,
+            "s1",
+            RawObserverHook {
+                event_name: "PostToolUseFailure",
+                body: br#"{"tool_name":"Bash","tool_input":{"command":"false"},"is_interrupt":false}"#,
+            },
+        );
+        assert!(runtime.permissions().list("s1").is_empty());
+        assert_eq!(runtime.active_cli_for_turn("s1", now), Some("claude"));
+
+        runtime.ingest(
+            ObserverProvider::Claude,
+            "s1",
+            RawObserverHook { event_name: "SessionEnd", body: br#"{}"# },
+        );
+        assert_eq!(runtime.active_cli_for_turn("s1", now), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -163,7 +163,7 @@ export function ChatView({ agentId, active, onShowTerminal, remote }: { agentId:
   const queued = status?.queue.items ?? [];
   const queueError = status?.queue.error;
   // 작업 중이거나 앞서 쌓인 것이 있으면 보내기는 대기열에 쌓는다.
-  // 단, Claude가 작업 중이고 답을 기다리는 대화상자가 없으면 바로 넣는다(다음 도구 호출 뒤에 반영).
+  // 단, 자체 작업 중 입력을 받는 CLI(Claude·Codex·Pi·Antigravity)이고 답을 기다리는 대화상자가 없으면 바로 넣는다.
   const steer = !!status?.queue.steer;
   const willQueue = !!status && ((status.phase === "working" && !steer) || status.phase === "needs-human" || queued.length > 0);
   const newestFirst = useMemo(() => [...blocks].reverse(), [blocks]);

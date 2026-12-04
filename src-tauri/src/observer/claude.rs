@@ -59,6 +59,14 @@ pub(crate) fn is_idle_notification(body: &[u8]) -> bool {
         .unwrap_or(false)
 }
 
+/// `PostToolUseFailure`가 사용자 중단(Esc·거부 중단)으로 끝난 것인가.
+fn is_tool_interrupt(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("is_interrupt").and_then(|b| b.as_bool()))
+        .unwrap_or(false)
+}
+
 /// 전사 파일 하나에 대한 사용량 스캔 상태.
 #[derive(Default)]
 struct UsageWatermark {
@@ -309,6 +317,7 @@ impl ClaudeAdapter {
             "hooks": {
                 "UserPromptSubmit": self.hook_entry("UserPromptSubmit", "")?,
                 "PostToolUse": self.hook_entry("PostToolUse", "")?,
+                "PostToolUseFailure": self.hook_entry("PostToolUseFailure", "")?,
                 "Notification": self.hook_entry("Notification", ATTENTION_NOTIFICATION_MATCHER)?,
                 "Stop": self.hook_entry("Stop", "")?,
                 "SubagentStart": self.hook_entry("SubagentStart", "")?,
@@ -443,6 +452,19 @@ impl ObserverAdapter for ClaudeAdapter {
                 cwd: hook_cwd(raw.body),
             }),
             "PostToolUse" => Some(self.map_post_tool_use(raw.body)),
+            // 도구 실패·거부: 사용자가 중단(is_interrupt)한 경우가 아니면 턴은 계속 도므로
+            // Tool 활동으로 보고해 권한 추정 잠금(answer_inferred)과 작업 중 상태를 정리한다.
+            "PostToolUseFailure" => {
+                if is_tool_interrupt(raw.body) {
+                    None
+                } else {
+                    Some(ObserverEvent::Tool {
+                        text: if agent_id(raw.body).is_some() { None } else { tool_activity_text(raw.body) },
+                        assistant: None,
+                        tokens: None,
+                    })
+                }
+            }
             "SubagentStart" => Some(ObserverEvent::SubStart),
             // 절대 카운트는 self 제외를 위해 top-level agent_id가 반드시 있어야 신뢰할 수
             // 있다(리뷰 지적: agent_id 부재 시 자기 자신까지 세어 off-by-one으로 미니미
@@ -547,7 +569,7 @@ mod tests {
             super::PERMISSION_HOOK_TIMEOUT_SECS,
         );
         for event in [
-            "UserPromptSubmit", "PostToolUse", "Notification", "Stop",
+            "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop",
             "SubagentStart", "SubagentStop", "SessionStart", "SessionEnd", "PermissionRequest",
         ] {
             let entry = &json["hooks"][event][0];
@@ -1271,5 +1293,25 @@ mod tests {
         assert_eq!(tokens.output, Some(3));
 
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn post_tool_use_failure_maps_to_tool_unless_user_interrupted() {
+        let adapter = ClaudeAdapter::new(scratch_dir(), forwarder_exe());
+        let failed = br#"{"tool_name":"Bash","tool_input":{"command":"false"},"error":"exit 1","is_interrupt":false}"#;
+        assert_eq!(
+            adapter.map_hook(&RawObserverHook { event_name: "PostToolUseFailure", body: failed }),
+            Some(ObserverEvent::Tool { text: Some("Bash: false".into()), assistant: None, tokens: None }),
+        );
+        let sub_failed = br#"{"agent_id":"sub-1","tool_name":"Bash","tool_input":{"command":"false"},"is_interrupt":false}"#;
+        assert_eq!(
+            adapter.map_hook(&RawObserverHook { event_name: "PostToolUseFailure", body: sub_failed }),
+            Some(ObserverEvent::Tool { text: None, assistant: None, tokens: None }),
+        );
+        let interrupted = br#"{"tool_name":"Bash","tool_input":{"command":"sleep 9"},"is_interrupt":true}"#;
+        assert_eq!(
+            adapter.map_hook(&RawObserverHook { event_name: "PostToolUseFailure", body: interrupted }),
+            None,
+        );
     }
 }
