@@ -552,7 +552,6 @@ function workSendDisabledReason(c, items) {
   if (!isHere(c)) return c.machine && c.machine.online ? null : "link-device-offline";
   if (items.some((i) => i.autoRun && i.autoRun.state === "running" && i.assigneeAgentId === c.agentId)) return "work-send-auto-run";
   if (c.session && c.session.state === "starting") return "work-send-busy";
-  if (c.clockedOut) return "work-send-clocked-out";
   if (c.hasStartupCommand) return "work-send-profile-unsupported";
   return null;
 }
@@ -745,7 +744,7 @@ async function reorderCard(id, targetId, after) {
 function listFingerprint() {
   const td = D.getTasks();
   const cs = D.getChars() || [];
-  const att = cs.map((c) => [c.agentId, phaseOf(c)[0], c.clockedOut, c.cli, c.atPrompt]);
+  const att = cs.map((c) => [c.agentId, phaseOf(c)[0], c.cli, c.atPrompt]);
   const dirtyIds = [...edits.keys()].filter((id) => { const it = itemById(id); return it && hasDraftChanges(it, edits.get(id)); });
   const repos = byRepo() ? (D.getAllChars() || []).map((c) => [c.agentId, (D.repoOf(c) || {}).key]) : null;
   return JSON.stringify([td && td.board, td && td.rev, td && td.allDone, readOnly(), D.groupBy(), repos, att, view.task, creating, !!boardDraft(), [...collapsed], [...doneGroupOpen], dirtyIds]);

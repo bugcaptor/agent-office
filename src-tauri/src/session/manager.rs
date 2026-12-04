@@ -144,9 +144,6 @@ pub struct SessionManager {
     script_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// `office-character` shim 경로와 실행할 앱 바이너리. None이면 캐릭터 설정 제안 안내를 싣지 않는다 -- 테스트 기본값이다.
     character_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
-    /// 업무 패널 설정(`workPanelsEnabled`) 조회. 켜졌을 때만 공통 안내문과 Codex
-    /// 수신함 쓰기 허용을 싣는다. 세션을 띄울 때 고정된다.
-    work_panels_enabled: Arc<dyn Fn() -> bool + Send + Sync>,
     /// 사용자 Codex `config.toml` 본문 조회(writable_roots 합치기). 테스트는 주입한다.
     codex_user_config: Arc<dyn Fn() -> Option<String> + Send + Sync>,
     /// 세션 로그 저장소 루트(`<app_data>/session-logs/v1`). None이면 기록하지
@@ -193,7 +190,6 @@ impl SessionManager {
             memo_cli: None,
             script_cli: None,
             character_cli: None,
-            work_panels_enabled: Arc::new(|| false),
             codex_user_config: Arc::new(|| {
                 let path = crate::agent_paths::codex_home_from_env()?.join("config.toml");
                 std::fs::read_to_string(path).ok()
@@ -265,12 +261,6 @@ impl SessionManager {
         self.memo_cli = Some((crate::repo_memo::cli::shim_path(), exe.clone()));
         self.script_cli = Some((crate::repo_scripts::cli::shim_path(), exe.clone()));
         self.character_cli = Some((crate::character_proposal::cli::shim_path(), exe));
-        self
-    }
-
-    /// 업무 패널 설정 조회기를 준다(lib.rs). 기본은 꺼짐.
-    pub fn with_work_panels_flag(mut self, enabled: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
-        self.work_panels_enabled = enabled;
         self
     }
 
@@ -501,7 +491,7 @@ impl SessionManager {
         let host_inbox = self.app_data_dir.as_ref().map(|dir| crate::link::work::host_board_inbox(dir));
         let doc_view_cache = self.app_data_dir.as_ref().map(|dir| crate::doc_view::cache_dir(dir));
         // 토의 세션은 업무 보드·문서 뷰어 안내를 싣지 않는다(읽기 전용 토의에 필요 없다).
-        let office_enabled = task_shim.is_some() && (self.work_panels_enabled)() && !discussion;
+        let office_enabled = task_shim.is_some() && !discussion;
         // 파일 보내기 안내문은 머신 연동이 켜져 있거나 이 머신이 파일 받기를 켰을 때만 싣는다.
         let file_instructions_on =
             file_shim.is_some() && self.app_data_dir.as_deref().is_some_and(crate::files::cli::instructions_wanted);
@@ -509,7 +499,7 @@ impl SessionManager {
         if let Some(dir) = file_requests.as_deref().filter(|_| file_instructions_on) {
             let _ = std::fs::create_dir_all(dir);
         }
-        // 켜진 기능만 담은 안내 하나(목차 + 꼭 지킬 규칙). 문서 뷰어는 업무 패널 설정과 무관하게 늘 싣는다.
+        // 켜진 기능만 담은 안내 하나(목차 + 꼭 지킬 규칙). 업무 보드·문서 뷰어는 늘 싣는다.
         // `office-help`는 안내가 실리는 세션이면 함께 둔다(지금 켜진 기능·머신·캐릭터를 실행 시점에 본다).
         let help_shim = if discussion { None } else { ensure(&self.help_cli, "help") };
         // 저장소 메모: 이 머신이 켰을 때(토의·태스크 대화 세션은 빼고). 시작 폴더의 저장소 목차를 붙인다.
@@ -697,8 +687,7 @@ impl SessionManager {
                 dir.to_string_lossy().into_owned(),
             ));
         }
-        // 업무 수신함: 업무 패널 설정과 무관하게 싣는다.
-        // 수신함 규약은 패널이 꺼져 있어도 유효하다. 대화 세션은 `office-task`로 만든 업무가
+        // 업무 수신함. 대화 세션은 `office-task`로 만든 업무가
         // 가짜 담당으로 들어가지 않게 agentId를 싣지 않는다(미배정). 일반 에이전트도 캐릭터가 아니라 같다.
         if !task_chat && !discussion && !crate::types::is_office_agent_id(agent_id) {
             env.push(("AGENT_OFFICE_AGENT_ID".into(), agent_id.to_string()));
@@ -1239,20 +1228,35 @@ impl SessionManager {
             .unwrap_or_default()
     }
 
-    /// 셸이 아닌 포그라운드 프로세스 그룹. 셸 프롬프트이거나 조회할 수 없으면 None.
-    fn foreground_pgid(&self, agent_id: &str) -> Option<i32> {
+    /// 살아 있는(Running, 폐기 요청 전) 세션의 (agentId, sid). `agent_cli` 감시가 매 틱 본다.
+    pub fn live_agent_sessions(&self) -> Vec<(AgentId, SessionId)> {
+        self.sessions
+            .lock()
+            .iter()
+            .filter(|(_, s)| *s.state.lock() == SessionState::Running && !s.kill_requested.load(Ordering::SeqCst))
+            .map(|(a, s)| (a.clone(), s.session_id.clone()))
+            .collect()
+    }
+
+    /// (셸 pgid, 포그라운드 pgid). 프로세스를 띄우지 않는다. 샘플을 볼 수 없으면(Windows·브로커) None.
+    pub fn foreground_pgids(&self, agent_id: &str) -> Option<(i32, i32)> {
         #[cfg(unix)]
         {
             let session = self.find(agent_id)?;
             let shell_pgid = session.handoff.lock().as_ref()?.pgid?;
             let fg = session.control.foreground_sample()?.fg_pgid?;
-            (fg != shell_pgid).then_some(fg)
+            Some((shell_pgid, fg))
         }
         #[cfg(not(unix))]
         {
             let _ = agent_id;
             None
         }
+    }
+
+    /// 셸이 아닌 포그라운드 프로세스 그룹. 셸 프롬프트이거나 조회할 수 없으면 None.
+    fn foreground_pgid(&self, agent_id: &str) -> Option<i32> {
+        self.foreground_pgids(agent_id).and_then(|(shell, fg)| (fg != shell).then_some(fg))
     }
 
     /// 직접 관리하는 PTY의 실제 셸 실행 경로. attach/입양/tmux는 None이다.

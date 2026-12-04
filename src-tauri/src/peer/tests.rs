@@ -111,7 +111,7 @@ fn on_windows_the_reply_goes_through_stdin() {
 #[test]
 fn summary_keeps_what_agents_need() {
     let c = json!({
-        "agentId": "a", "name": "hana", "role": "dev", "cwd": "/w", "clockedOut": false,
+        "agentId": "a", "name": "hana", "role": "dev", "cwd": "/w",
         "session": { "sessionId": "s", "state": "running" },
         "turn": { "phase": "working", "since": 5, "message": "Bash: rm" },
         "cli": "claude", "atPrompt": false, "asks": [{}],

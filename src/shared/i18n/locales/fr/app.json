@@ -30,22 +30,6 @@
       "warning": "La session en cours s’arrête et l’historique d’affichage est effacé.",
       "body": "Terminer la session actuelle de <strong>{{name}}</strong> et reprendre la session Claude précédente ?"
     },
-    "terminate": {
-      "title": "Fermer le terminal",
-      "confirm": "Fermer",
-      "warning": "La session en cours s’arrête. Le personnage attend en salle de pause ; cliquez dessus pour démarrer une nouvelle session.",
-      "body": "Fermer le terminal de <strong>{{name}}</strong> ?"
-    },
-    "clockOut": {
-      "title": "Fin de service",
-      "titleAll": "Fin de service générale",
-      "confirm": "Partir",
-      "warning": "La session en cours sera interrompue.",
-      "warningAll": "Toutes les sessions en cours seront interrompues.",
-      "body": "Faire partir le personnage <strong>{{name}}</strong> ?",
-      "bodyAll_one": "Faire partir {{count}} personnage en service ?",
-      "bodyAll_other": "Faire partir les {{count}} personnages en service ?"
-    },
     "quit": {
       "flushTitle": "Rédaction des journaux…",
       "flushBody": "Le travail du jour est consigné dans les journaux avant la fermeture.",
@@ -55,7 +39,7 @@
       "handoffBody": "Des terminaux tournent encore. Vous pouvez quitter en les laissant ouverts.",
       "keepTerminals": "Quitter, garder les terminaux",
       "closeAll": "Tout fermer et quitter",
-      "body": "Certains agents n’ont pas encore terminé leur service. Quitter maintenant interrompt toutes les sessions en cours.",
+      "body": "Des sessions de terminal sont encore en cours. Quitter maintenant les arrête toutes.",
       "confirm": "Quitter",
       "cancel": "Annuler"
     }
@@ -92,9 +76,6 @@
     "body": "Impossible de lire les profils des personnages (profiles.json). Les modifications ne seront pas enregistrées tant qu'il n'est pas chargé, pour ne pas écraser l'original.",
     "retry": "Réessayer",
     "retrying": "Nouvel essai…"
-  },
-  "shell": {
-    "lightsOff": "Tout le monde est parti"
   },
   "webDash": {
     "clients": "🌐 Web : {{count}} connecté(s)",

@@ -19,7 +19,6 @@ vi.mock("../../layout/BottomBar", () => ({ BottomBar: () => null }));
 vi.mock("../../timeline/SessionTimePanel", () => ({ SessionTimePanel: () => null }));
 vi.mock("../../notification/NotificationTicker", () => ({ NotificationTicker: () => null }));
 import { UIChrome } from "../../layout/UIChrome";
-import { SystemTab } from "../../settings/SystemTab";
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
 import { useSessionSummaryStore } from "../sessionSummaryStore";
@@ -41,12 +40,8 @@ beforeEach(() => {
 });
 afterEach(async () => { window.history.replaceState({}, "", "/"); cleanup(); await settleWorkSends(); await useWorkItemStore.getState().flush(); });
 describe("업무 패널 UI", () => {
-  it("기본 OFF에서는 패널도 이벤트 조회도 만들지 않는다", () => {
-    render(<UIChrome />); expect(screen.queryByRole("complementary")).toBeNull(); expect(api.loadSessionEvents).not.toHaveBeenCalled();
-  });
-  it("설정 토글로 켜며 접기·펼치기와 키보드 폭 조절을 기억한다", async () => {
-    render(<><SystemTab /><UIChrome /></>);
-    fireEvent.click(screen.getByText("업무 패널"));
+  it("늘 보이며 접기·펼치기와 키보드 폭 조절을 기억한다", async () => {
+    render(<UIChrome />);
     await waitFor(() => expect(screen.getAllByRole("complementary")).toHaveLength(2));
     fireEvent.keyDown(screen.getAllByRole("separator")[0],{key:"ArrowRight"});
     expect(usePanelLayoutStore.getState().panels.left.width).toBe(290);
@@ -56,8 +51,8 @@ describe("업무 패널 UI", () => {
     fireEvent.click(screen.getByRole("button",{name:"패널 펼치기"}));
     expect(screen.getByRole("button", { name: "새 태스크 만들기" })).toBeTruthy();
   });
-  it("추가·저장·Esc 접기·삭제 확인을 제공하고 끄고 켜도 저장한 업무를 보존한다", async () => {
-    useAppStore.setState({appSettings:{...initial.appSettings,workPanelsEnabled:true}});
+  it("추가·저장·Esc 접기·삭제 확인을 제공한다", async () => {
+    useAppStore.setState({appSettings:{...initial.appSettings}});
     render(<UIChrome />); await waitFor(() => expect(useWorkItemStore.getState().loaded).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "새 태스크 만들기" }));
     const input = screen.getByLabelText("제목");
@@ -72,9 +67,6 @@ describe("업무 패널 UI", () => {
     // 저장하면 읽기 보기로 돌아가 본문을 글로 보인다.
     expect(screen.queryByLabelText("본문")).toBeNull(); expect(screen.getByText("Notes")).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("dialog"),{key:"Escape"}); expect(screen.queryByRole("dialog")).toBeNull();
-    act(() => useAppStore.setState({appSettings:{...initial.appSettings,workPanelsEnabled:false}}));
-    expect(screen.queryByRole("complementary")).toBeNull();
-    act(() => useAppStore.setState({appSettings:{...initial.appSettings,workPanelsEnabled:true}}));
     expect(useWorkItemStore.getState().items[0].body).toBe("Notes");
     fireEvent.click(screen.getByText("Review feature")); fireEvent.click(screen.getByRole("button",{name:"삭제"}));
     expect(screen.getByRole("alertdialog")).toBeTruthy(); fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button",{name:"취소"})); expect(useWorkItemStore.getState().items).toHaveLength(1);
@@ -84,7 +76,7 @@ describe("업무 패널 UI", () => {
 
 
 it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미제출 경고와 취소를 제공하며 보내기에 성공하면 팝업을 닫는다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
   useWorkItemStore.setState({ loaded: true }); const id = useWorkItemStore.getState().add("Task")!;
   useWorkItemStore.getState().edit(id, { assigneeAgentId: "a" });
   render(<UIChrome />);
@@ -117,7 +109,7 @@ it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미
 
 
 it("새 태스크는 추가할 때까지 저장하지 않고 초안을 버리거나 닫았다가 계속 쓸 수 있다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   render(<UIChrome />);
   await waitFor(() => expect(useWorkItemStore.getState().loaded).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: "새 태스크 만들기" }));
@@ -146,7 +138,7 @@ it("새 태스크는 추가할 때까지 저장하지 않고 초안을 버리거
 });
 
 it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝업을 연 채 모든 필드를 되돌린다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: {
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: {
     a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 },
   } });
   useWorkItemStore.setState({ loaded: true });
@@ -188,7 +180,7 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
 });
 
 it("본문으로 만든 제목은 수정 저장 후 갱신되며 편집 중 자동 상태 전이를 덮어쓰지 않는다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
   const id = store.add("Explicit")!;
@@ -208,7 +200,7 @@ it("본문으로 만든 제목은 수정 저장 후 갱신되며 편집 중 자�
 });
 
 it("완료로 옮긴 업무는 살아 있는 세션의 질문 대기 신호가 남아도 완료로 보이고 강조하지 않는다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
   const id = useWorkItemStore.getState().add("Finished")!;
   useWorkItemStore.getState().recordSend(id, { sessionId: "live" });
@@ -224,7 +216,7 @@ it("완료로 옮긴 업무는 살아 있는 세션의 질문 대기 신호가 �
 });
 
 it("편집기에서 선행 작업을 고르면 플랜으로 묶고 보내기를 막는다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: {
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: {
     a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 },
   } });
   useWorkItemStore.setState({ loaded: true });
@@ -258,7 +250,7 @@ it("편집기에서 선행 작업을 고르면 플랜으로 묶고 보내기를 
 });
 
 it("플랜 안에서도 아직 못 하는 업무만 대기 줄을 보이고, 접으면 플랜 업무를 숨긴다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: {
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: {
     a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 },
   } });
   useWorkItemStore.setState({ loaded: true });
@@ -281,7 +273,7 @@ it("플랜 안에서도 아직 못 하는 업무만 대기 줄을 보이고, 접
 });
 
 it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, 플랜 루트는 보내지 않는다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: {
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: {
     a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 },
   } });
   useWorkItemStore.setState({ loaded: true });
@@ -304,7 +296,7 @@ it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, �
 });
 
 it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
   const id = useWorkItemStore.getState().add("Wrap up")!; useWorkItemStore.getState().select(id);
   render(<UIChrome />);
@@ -325,7 +317,7 @@ it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴
 });
 
 it("내보내기·가져오기 팝업은 고른 상태만 내보내고 취소·실패를 알리며 가져올 업무를 확인 후 새로 추가한다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
   store.add("Open task"); const done = store.add("Closed task")!; store.edit(done, { status: "done" }); store.select(null);
@@ -365,7 +357,7 @@ it("내보내기·가져오기 팝업은 고른 상태만 내보내고 취소·�
 
 it("내보내기는 담당 캐릭터를 골라 이름과 함께 쓰고, 가져오기는 없는 캐릭터의 업무를 고른 캐릭터로 한꺼번에 바꾼다", async () => {
   const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["a", "b"] });
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["a", "b"] });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
   for (const [title, assigneeAgentId] of [["Ada 1", "a"], ["Ada 2", "a"], ["Bob 1", "b"], ["Free", undefined], ["Ghost", "gone"]] as const) {
@@ -404,7 +396,7 @@ it("내보내기는 담당 캐릭터를 골라 이름과 함께 쓰고, 가져�
 it("업무를 캐릭터별로 묶고 묶음 접힘을 기억한다", async () => {
   const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
   useWorkGroupStore.setState({ collapsed: [] });
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["b", "a"] });
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["b", "a"] });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
   store.add({ title: "Ada todo", body: "", status: "todo", assigneeAgentId: "a" });
@@ -436,7 +428,7 @@ it("업무를 캐릭터별로 묶고 묶음 접힘을 기억한다", async () =>
 it("캐릭터 묶음의 ＋는 업무가 없는 캐릭터에도 보이며 그 캐릭터를 담당으로 채운 새 태스크를 연다", async () => {
   const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
   useWorkGroupStore.setState({ collapsed: ["b"] });
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["a", "b"] });
+  useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["a", "b"] });
   useWorkItemStore.setState({ loaded: true });
   useWorkItemStore.getState().add({ title: "Ada todo", body: "", status: "todo", assigneeAgentId: "a" });
   useWorkItemStore.getState().select(null);
@@ -464,7 +456,7 @@ it("캐릭터 묶음 머리에 담당 프로젝트를 보이고 상태 칩을 �
   const profile = (id: string, name: string, cwd?: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0, cwd });
   useWorkGroupStore.setState({ collapsed: [] });
   useAppStore.setState({
-    appSettings: { ...initial.appSettings, workPanelsEnabled: true },
+    appSettings: { ...initial.appSettings },
     agents: { a: profile("a", "Ada", "/dev/agent-office"), b: profile("b", "Bob", "/dev/kbm"), c: profile("c", "Cy") },
     agentOrder: ["a", "b", "c"],
     // 프로필 폴더 안(워크트리)이면 프로필 이름을 지키고, 밖으로 나가면 세션 폴더를 따른다.
@@ -487,7 +479,7 @@ it("캐릭터 묶음 머리에 담당 프로젝트를 보이고 상태 칩을 �
 
 it("진행자를 붙잡은 다른 자동 진행은 이름과 열기로 보이고, 완료 묶음에 있으면 접지 않는다", async () => {
   useWorkGroupStore.setState({ collapsed: [] });
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true, observerEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
+  useAppStore.setState({ appSettings: { ...initial.appSettings, observerEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
   const step = store.add({ title: "Step", body: "", status: "todo", assigneeAgentId: "a" })!;
@@ -508,7 +500,7 @@ it("진행자를 붙잡은 다른 자동 진행은 이름과 열기로 보이고
 });
 
 it("기존 업무 팝업 머리에 ID와 복사 버튼을 두고 성공·실패를 1.5초 보이며 새 초안에는 두지 않는다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
   const id = useWorkItemStore.getState().add("Copy me")!;
   useWorkItemStore.getState().select(id);
@@ -543,7 +535,7 @@ describe("태스크 대화 버튼", () => {
     useTaskChatStore.setState({ chats: {}, order: [], opening: {} });
     api.openTaskChat.mockReset();
     api.openTaskChat.mockImplementation(async (r: { taskId: string }) => ({ agentId: `task-chat-${r.taskId}`, sessionId: `sid-${r.taskId}` }));
-    useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
+    useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
     useWorkItemStore.setState({ loaded: true });
   });
   it("실행 줄의 터미널 왼쪽에 두고, 미저장 변경이면 저장된 내용 기준 툴팁을 단 채 저장된 태스크로 열고 팝업만 닫는다", async () => {
@@ -633,7 +625,7 @@ describe("태스크 대화 버튼", () => {
 });
 
 it("사용량 대기 중이면 막는 창·예측·리셋 시각과 기다리지 않고 계속을 보이고, 누르면 한 번 건너뛴다", async ({ onTestFinished }) => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true, observerEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
+  useAppStore.setState({ appSettings: { ...initial.appSettings, observerEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
   const step = store.add({ title: "Step", body: "", status: "todo", assigneeAgentId: "a" })!;
@@ -660,7 +652,7 @@ it("사용량 대기 중이면 막는 창·예측·리셋 시각과 기다리지
 });
 
 it("외부에서 추가한 플랜 단계가 재마운트 없이 보이고 편집 중 초안도 보존한다", async () => {
-  useAppStore.setState({ appSettings: { ...initial.appSettings, workPanelsEnabled: true } });
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkGroupStore.setState({ collapsed: [] });
   const root = { id: "external-root", title: "External goal", body: "Old memo", status: "todo" as const, order: 0, sessionIds: [], createdAt: 1, updatedAt: 1, plan: true };
   api.loadWorkItems.mockResolvedValueOnce([root]);

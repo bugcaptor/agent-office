@@ -187,176 +187,21 @@ describe("removeAgent", () => {
   });
 });
 
-describe("clockOut (퇴근)", () => {
-  it("clockedOut 플래그를 세우고 세션/최근탭에서 제거하되 프로필은 보존한다", () => {
+describe("agentClis (책상 기준)", () => {
+  it("setAgentCli는 CLI를 담고 null이면 지운다", () => {
+    const s = useAppStore.getState();
+    s.setAgentCli("a1", "claude");
+    expect(useAppStore.getState().agentClis).toEqual({ a1: "claude" });
+    s.setAgentCli("a1", null);
+    expect(useAppStore.getState().agentClis).toEqual({});
+  });
+
+  it("removeAgent는 그 캐릭터의 CLI 기록도 지운다", () => {
     const s = useAppStore.getState();
     s.addAgent(mkProfile({ id: "a1" }));
-    s.setPortrait("a1", "data:image/png;base64,AAA");
-    s.openTerminal("a1");
-
-    s.clockOut("a1");
-
-    const st = useAppStore.getState();
-    expect(st.agents.a1.clockedOut).toBe(true);
-    expect(st.agents.a1.name).toBe("Test Agent"); // 프로필은 보존
-    expect(st.sessions.a1).toBeUndefined();
-    expect(st.recentAgentIds).not.toContain("a1");
-    expect(st.agentOrder).toContain("a1"); // agentOrder는 그대로(삭제 아님)
-    expect(st.portraits.a1).toBe("data:image/png;base64,AAA"); // 초상 보존
-  });
-
-  it("활성 탭이면 이웃(다음, 없으면 이전) 탭으로 전환한다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.addAgent(mkProfile({ id: "a2" }));
-    s.addAgent(mkProfile({ id: "a3" }));
-    s.openTerminal("a3");
-    s.openTerminal("a2");
-    s.openTerminal("a1"); // recentAgentIds = [a1, a2, a3], active = a1
-
-    s.clockOut("a1");
-
-    expect(useAppStore.getState().activeTerminalAgentId).toBe("a2");
-  });
-
-  it("마지막 남은 탭을 퇴근시키면 활성 탭은 null이 된다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.openTerminal("a1");
-
-    s.clockOut("a1");
-
-    expect(useAppStore.getState().activeTerminalAgentId).toBeNull();
-  });
-
-  it("해당 에이전트의 미확인 알림을 지운다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.pushNotification(mkNotifEvent({ agentId: "a1" }));
-
-    s.clockOut("a1");
-
-    expect(useAppStore.getState().notifications).toHaveLength(0);
-  });
-
-  it("이미 퇴근한 에이전트를 다시 퇴근시켜도 아무 일도 하지 않는다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.clockOut("a1");
-    const before = useAppStore.getState();
-
-    s.clockOut("a1");
-
-    expect(useAppStore.getState()).toBe(before);
-  });
-
-  it("존재하지 않는 agentId는 무시한다", () => {
-    const before = useAppStore.getState();
-    before.clockOut("ghost");
-    expect(useAppStore.getState()).toBe(before);
-  });
-});
-
-describe("clockIn (소환)", () => {
-  it("clockedOut 필드를 제거한다(JSON 직렬화에서 생략되도록)", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.clockOut("a1");
-    expect(useAppStore.getState().agents.a1.clockedOut).toBe(true);
-
-    s.clockIn("a1");
-
-    const agent = useAppStore.getState().agents.a1;
-    expect(agent.clockedOut).toBeUndefined();
-    expect("clockedOut" in agent).toBe(false);
-  });
-
-  it("퇴근 때 지워진 세션 런타임을 되살려 상태 갱신이 다시 먹히게 한다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.clockOut("a1");
-    expect(useAppStore.getState().sessions.a1).toBeUndefined();
-
-    s.clockIn("a1");
-
-    // 세션 엔트리가 복원되어야 setSessionState가 no-op이 되지 않는다.
-    expect(useAppStore.getState().sessions.a1).toBeDefined();
-    s.setSessionState({ agentId: "a1", status: "running" });
-    expect(useAppStore.getState().sessions.a1.status).toBe("running");
-  });
-
-  it("근무 중인 에이전트를 소환해도 아무 일도 하지 않는다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    const before = useAppStore.getState();
-
-    s.clockIn("a1");
-
-    expect(useAppStore.getState()).toBe(before);
-  });
-
-  it("존재하지 않는 agentId는 무시한다", () => {
-    const before = useAppStore.getState();
-    before.clockIn("ghost");
-    expect(useAppStore.getState()).toBe(before);
-  });
-});
-
-describe("assignDesk (책상 수동 지정)", () => {
-  it("지정한 에이전트에 assignedDeskIndex를 기록한다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-
-    s.assignDesk(3, "a1");
-
-    expect(useAppStore.getState().agents.a1.assignedDeskIndex).toBe(3);
-  });
-
-  it("같은 책상을 다른 에이전트에 지정하면 기존 주인 지정이 풀린다 (책상당 1명)", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.addAgent(mkProfile({ id: "a2" }));
-    s.assignDesk(3, "a1");
-
-    s.assignDesk(3, "a2");
-
-    const st = useAppStore.getState();
-    expect(st.agents.a2.assignedDeskIndex).toBe(3);
-    expect(st.agents.a1.assignedDeskIndex).toBeUndefined();
-  });
-
-  it("agentId=null이면 그 책상의 지정을 해제한다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.assignDesk(3, "a1");
-
-    s.assignDesk(3, null);
-
-    expect(useAppStore.getState().agents.a1.assignedDeskIndex).toBeUndefined();
-  });
-
-  it("다른 책상 지정은 건드리지 않는다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.addAgent(mkProfile({ id: "a2" }));
-    s.assignDesk(1, "a1");
-    s.assignDesk(2, "a2");
-
-    s.assignDesk(1, null);
-
-    const st = useAppStore.getState();
-    expect(st.agents.a1.assignedDeskIndex).toBeUndefined();
-    expect(st.agents.a2.assignedDeskIndex).toBe(2);
-  });
-
-  it("이미 다른 책상을 가진 에이전트를 새 책상에 지정하면 이전 지정을 대체한다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.assignDesk(1, "a1");
-
-    s.assignDesk(5, "a1");
-
-    expect(useAppStore.getState().agents.a1.assignedDeskIndex).toBe(5);
+    s.setAgentCli("a1", "codex");
+    s.removeAgent("a1");
+    expect(useAppStore.getState().agentClis).toEqual({});
   });
 });
 
@@ -709,7 +554,6 @@ describe("app settings slice", () => {
       keepAwakeEnabled: false,
       sessionLogEnabled: true,
       runRecipesEnabled: false,
-      workPanelsEnabled: false,
       repoMemoEnabled: true,
       characterProposalEnabled: true,
       mascotEnabled: false,
@@ -762,7 +606,6 @@ describe("app settings slice", () => {
         keepAwakeEnabled: false,
         sessionLogEnabled: true,
         runRecipesEnabled: false,
-        workPanelsEnabled: false,
         repoMemoEnabled: true,
       characterProposalEnabled: true,
         mascotEnabled: false,
@@ -813,7 +656,6 @@ describe("app settings slice", () => {
       keepAwakeEnabled: false,
       sessionLogEnabled: true,
       runRecipesEnabled: false,
-      workPanelsEnabled: false,
       repoMemoEnabled: true,
       characterProposalEnabled: true,
       mascotEnabled: false,

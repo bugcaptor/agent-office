@@ -1,6 +1,4 @@
 {
-  "settingsTitle": "工作面板",
-  "settingsHelp": "左側顯示工作清單，右側顯示所有角色的工作階段記錄。關閉後仍保留記錄。",
   "workTitle": "工作清單",
   "historyTitle": "工作階段記錄",
   "expand": "展開面板",
@@ -8,7 +6,7 @@
   "resize": "調整面板寬度",
   "newWork": "建立新任務",
   "newWorkFor": "為{{name}}建立新任務",
-  "showOnFloor": "在辦公室裡查看{{name}}",
+  "openTerminalOf": "打開{{name}}的終端",
   "title": "標題",
   "body": "備註",
   "assignee": "負責角色",

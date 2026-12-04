@@ -1,6 +1,6 @@
 // 머신 간 캐릭터 내보내기·들여오기 확인 시나리오:
 // 연동된 머신(studio-pc)에서 보낸 캐릭터가 새 캐릭터 제안(출처 머신 칩 + 번들 이미지)으로 뜨고,
-// 사람이 카드로 승인하면 이 머신에 퇴근 상태(clockedOut)로 생성된다.
+// 사람이 카드로 승인하면 이 머신에 세션 없이(탕비실) 생성된다.
 //   npm run gui:shot -- --scenario machines-character --script scripts/gui-steps/machines-character.mjs
 export default async ({ page, shot, harness }) => {
   const fail = (msg) => {
@@ -37,7 +37,7 @@ export default async ({ page, shot, harness }) => {
   });
   await shot("mc-02b-review-remote-images");
 
-  // 3) 승인 -> 이 머신에 퇴근 상태(clockedOut: true)로 새 캐릭터 생성 확인.
+  // 3) 승인 -> 이 머신에 세션 없이(탕비실) 새 캐릭터 생성 확인.
   await dialog.getByRole("button", { name: /선택 적용|Apply selected/ }).click();
   await dialog.waitFor({ state: "detached" });
 
@@ -45,7 +45,8 @@ export default async ({ page, shot, harness }) => {
     Object.values(s.agents).find((a) => a.name === "Mina"),
   );
   if (!created) fail("imported character Mina was not created");
-  if (!created.clockedOut) fail("imported character Mina must be created clockedOut");
+  const minaSession = await harness.store((s, id) => s.sessions[id]?.status, created.id);
+  if (minaSession === "running" || minaSession === "starting") fail("imported character Mina must be created without a session");
   if (created.role !== "Build & Release Engineer") fail(`unexpected role: ${created.role}`);
   if (created.cwd !== undefined) fail(`unexpected cwd on imported character: ${created.cwd}`);
 

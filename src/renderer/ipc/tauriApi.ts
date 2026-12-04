@@ -39,6 +39,7 @@ import type {
   PersistedState,
   SessionEventKind,
   SessionStateEvent,
+  AgentCliEvent,
   SessionTurnRecord,
   TurnUsageEvent,
   WorkLogItem,
@@ -629,6 +630,14 @@ export const tauriApi: AgentOfficeApi = {
 
   onSessionState(cb) {
     return wrapListen<SessionStateEvent>(Events.sessionState, cb);
+  },
+
+  onAgentCli(cb) {
+    return wrapListen<AgentCliEvent>(Events.agentCli, cb);
+  },
+
+  getAgentClis() {
+    return invoke<AgentCliEvent[]>(Commands.getAgentClis);
   },
 
   onNotification(cb) {

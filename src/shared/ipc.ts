@@ -8,6 +8,7 @@
 
 /** `invoke()` command names (all commands use `rename_all = "camelCase"` args). */
 export const Commands = {
+  getAgentClis: "get_agent_clis",
   inspectWorkSendTarget: "inspect_work_send_target",
   sendWorkItem: "send_work_item",
   sendWorkFollowUp: "send_work_follow_up",
@@ -285,6 +286,8 @@ export const Commands = {
  */
 export const Events = {
   sessionState: "session-state",
+  /** 터미널에서 에이전트 CLI가 떴다·내려갔다(책상 앉기 기준). Rust `agent_cli`. */
+  agentCli: "agent-cli",
   notificationNew: "notification-new",
   notificationCleared: "notification-cleared",
   activityEvent: "activity-event",

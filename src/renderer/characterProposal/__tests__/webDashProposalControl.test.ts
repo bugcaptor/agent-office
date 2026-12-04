@@ -130,7 +130,6 @@ describe("handleProposalControl", () => {
     expect(data.createdAgentId).toBeTruthy();
     const created = useAppStore.getState().agents[data.createdAgentId!];
     expect(created.name).toBe("루나");
-    expect(created.clockedOut).toBe(true);
     expect(mockResolve).toHaveBeenCalledWith(
       "cp-2",
       "applied",

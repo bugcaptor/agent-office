@@ -138,10 +138,10 @@ describe("업무 보내기", () => {
     expect(create).toHaveBeenCalledWith("a", undefined, { strictCwd: true }); expect(reserve).toHaveBeenCalledWith("a"); expect(api.sendWorkItem).not.toHaveBeenCalled();
     expect(useWorkItemStore.getState().items[0].lastError).toBe("work-send-session-changed");
   });
-  it("프로필이나 저장이 바뀌면 입력 전에 중단하고 퇴근/시작 명령은 차단한다", async () => {
+  it("프로필이나 저장이 바뀌면 입력 전에 중단하고 시작 명령은 차단한다", async () => {
     const id = item(); api.saveWorkItems.mockRejectedValueOnce(new Error("disk")); await requestWorkSend(id);
     expect(api.inspectWorkSendTarget).not.toHaveBeenCalled(); expect(api.sendWorkItem).not.toHaveBeenCalled();
-    for (const patch of [{ clockedOut: true }, { startupCommand: "claude" }]) {
+    for (const patch of [{ startupCommand: "claude" }]) {
       useAppStore.setState({ agents: { a: { ...profile, ...patch } } }); await requestWorkSend(id);
     }
     expect(api.sendWorkItem).not.toHaveBeenCalled();

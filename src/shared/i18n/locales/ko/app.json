@@ -30,22 +30,6 @@
       "warning": "실행 중인 세션이 종료되고 스크롤백이 지워집니다.",
       "body": "<strong>{{name}}</strong>의 현재 세션을 종료하고 이전 Claude 세션을 이어할까요?"
     },
-    "terminate": {
-      "title": "터미널 종료",
-      "confirm": "종료",
-      "warning": "실행 중인 세션이 종료됩니다. 캐릭터는 탕비실에서 대기하며, 캐릭터를 클릭하면 새 세션이 시작됩니다.",
-      "body": "정말 <strong>{{name}}</strong>의 터미널을 종료할까요?"
-    },
-    "clockOut": {
-      "title": "퇴근",
-      "titleAll": "전체 퇴근",
-      "confirm": "퇴근",
-      "warning": "진행 중인 세션이 종료됩니다.",
-      "warningAll": "진행 중인 세션이 모두 종료됩니다.",
-      "body": "정말 <strong>{{name}}</strong> 캐릭터를 퇴근시킬까요?",
-      "bodyAll_one": "근무 중인 캐릭터 {{count}}명을 모두 퇴근시킬까요?",
-      "bodyAll_other": "근무 중인 캐릭터 {{count}}명을 모두 퇴근시킬까요?"
-    },
     "quit": {
       "flushTitle": "일기 쓰는 중…",
       "flushBody": "종료 전에 오늘 한 일을 일기로 남기는 중입니다.",
@@ -55,7 +39,7 @@
       "handoffBody": "실행 중인 터미널이 있습니다. 터미널을 그대로 둔 채 종료할 수 있습니다.",
       "keepTerminals": "터미널 유지하고 종료",
       "closeAll": "모두 종료하고 종료",
-      "body": "아직 퇴근하지 않은 에이전트가 있습니다. 지금 종료하면 실행 중인 세션이 모두 중단됩니다.",
+      "body": "실행 중인 터미널 세션이 있습니다. 지금 종료하면 실행 중인 세션이 모두 중단됩니다.",
       "confirm": "종료",
       "cancel": "취소"
     }
@@ -92,9 +76,6 @@
     "body": "캐릭터 프로필(profiles.json)을 읽지 못했습니다. 원본을 덮어쓰지 않도록, 다시 읽을 때까지 변경 내용은 저장되지 않습니다.",
     "retry": "다시 시도",
     "retrying": "다시 읽는 중…"
-  },
-  "shell": {
-    "lightsOff": "모두 퇴근했습니다"
   },
   "webDash": {
     "clients": "🌐 웹 접속 {{count}}",

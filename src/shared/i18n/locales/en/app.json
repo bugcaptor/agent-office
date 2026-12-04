@@ -30,22 +30,6 @@
       "warning": "The running session ends and the scrollback is cleared.",
       "body": "End <strong>{{name}}</strong>’s current session and resume the previous Claude session?"
     },
-    "terminate": {
-      "title": "Close terminal",
-      "confirm": "Close",
-      "warning": "The running session ends. The character waits in the break room, and clicking them starts a new session.",
-      "body": "Close <strong>{{name}}</strong>’s terminal?"
-    },
-    "clockOut": {
-      "title": "Clock out",
-      "titleAll": "Clock out all",
-      "confirm": "Clock out",
-      "warning": "The running session will be terminated.",
-      "warningAll": "All running sessions will be terminated.",
-      "body": "Clock out the character <strong>{{name}}</strong>?",
-      "bodyAll_one": "Clock out the {{count}} character on duty?",
-      "bodyAll_other": "Clock out all {{count}} characters on duty?"
-    },
     "quit": {
       "flushTitle": "Writing diaries…",
       "flushBody": "Writing today’s work into diaries before quitting.",
@@ -55,7 +39,7 @@
       "handoffBody": "Terminals are running. You can quit and leave them running.",
       "keepTerminals": "Quit, keep terminals",
       "closeAll": "Close all and quit",
-      "body": "Some agents have not clocked out. Quitting now stops every running session.",
+      "body": "Some terminal sessions are still running. Quitting now stops them all.",
       "confirm": "Quit",
       "cancel": "Cancel"
     }
@@ -92,9 +76,6 @@
     "body": "Couldn't read character profiles (profiles.json). Changes won't be saved until it loads, so the original isn't overwritten.",
     "retry": "Retry",
     "retrying": "Retrying…"
-  },
-  "shell": {
-    "lightsOff": "Everyone has clocked out"
   },
   "webDash": {
     "clients": "🌐 Web viewers {{count}}",

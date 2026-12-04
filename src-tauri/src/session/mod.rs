@@ -1,3 +1,4 @@
+pub mod agent_cli;
 pub mod agy_hook;
 pub mod agy_hooks_file;
 pub mod agy_trust;

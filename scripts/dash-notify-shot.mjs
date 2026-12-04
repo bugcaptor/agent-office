@@ -24,7 +24,7 @@ const files = {
 const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, [f, type]]) => [k, [await readFile(resolve(f), "utf8"), type]])));
 const now = Date.now();
 const char = (agentId, name, phase, since) => ({
-  agentId, name, role: "개발", cwd: `/Users/me/${agentId}`, clockedOut: false, defaultCli: "claude",
+  agentId, name, role: "개발", cwd: `/Users/me/${agentId}`, defaultCli: "claude",
   session: { sessionId: `s-${agentId}`, state: "running" }, turn: { phase, at: since, since }, cli: "claude", atPrompt: false,
   queue: { items: [] }, asks: [], label: { goal: `${name}의 목표` },
 });

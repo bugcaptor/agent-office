@@ -176,7 +176,6 @@
     "notifyHelp": "Opens the terminal of the agent with the oldest pending notification. Opening it clears that notification, so pressing again moves to the next one.",
     "agentsTitle": "Open agent terminal",
     "noAgents": "No agents yet.",
-    "clockedOut": "Clocked out — the shortcut does nothing until the agent is back.",
     "pressKey": "Press keys…",
     "none": "None",
     "recordAria": "Set shortcut for {{name}}",

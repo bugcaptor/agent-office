@@ -1,6 +1,4 @@
 {
-  "settingsTitle": "Work panels",
-  "settingsHelp": "Show work items on the left and session history for all characters on the right. Records are kept when disabled.",
   "workTitle": "Work items",
   "historyTitle": "Session history",
   "expand": "Expand panel",
@@ -8,7 +6,7 @@
   "resize": "Resize panel",
   "newWork": "New task",
   "newWorkFor": "New task for {{name}}",
-  "showOnFloor": "Show {{name}} in the office",
+  "openTerminalOf": "Open {{name}}’s terminal",
   "title": "Title",
   "body": "Notes",
   "assignee": "Assignee",

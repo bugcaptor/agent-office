@@ -315,9 +315,6 @@ pub struct AppSettings {
     /// 기능이라 기본은 꺼짐이며, 끄는 것은 저장한 레시피를 지우지 않는다.
     #[serde(default)]
     pub run_recipes_enabled: bool,
-    /// 좌우 업무 패널 opt-in. 수집·보존은 이 설정과 무관하다.
-    #[serde(default)]
-    pub work_panels_enabled: bool,
     /// 저장소 공유 메모(`office-memo`, 세션 안내문 목차). 같은 저장소의 메모를 호스트에 모아 함께 본다.
     /// 머신별로 끌 수 있고 기본 켜짐 — 키가 없는 기존 설정 파일도 켜짐이다. CLI는 이 키를 파일에서 직접 읽는다
     /// (`repo_memo::enabled`).
@@ -420,7 +417,6 @@ impl Default for AppSettings {
             keep_awake_enabled: false,
             session_log_enabled: true,
             run_recipes_enabled: false,
-            work_panels_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             mascot_enabled: false,
@@ -647,7 +643,6 @@ mod tests {
             keep_awake_enabled: false,
             session_log_enabled: true,
             run_recipes_enabled: false,
-            work_panels_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             mascot_enabled: false,
@@ -941,7 +936,6 @@ mod tests {
             keep_awake_enabled: false,
             session_log_enabled: true,
             run_recipes_enabled: false,
-            work_panels_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             mascot_enabled: false,
@@ -1196,15 +1190,18 @@ mod tests {
         let _ = fs::remove_dir_all(file.parent().unwrap());
     }
     #[test]
-    fn work_panels_default_off_and_opt_in_survives_save() {
+    fn removed_work_panels_key_still_loads_and_is_not_written_back() {
+        // 업무 패널은 늘 켜진다. 옛 설정 파일의 `workPanelsEnabled`는 무시하고 다시 쓰지 않는다.
         let mut legacy = serde_json::to_value(AppSettings::default()).unwrap();
-        legacy.as_object_mut().unwrap().remove("workPanelsEnabled");
-        let settings: AppSettings = serde_json::from_value(legacy).unwrap();
-        assert!(!settings.work_panels_enabled);
+        legacy.as_object_mut().unwrap().insert("workPanelsEnabled".into(), serde_json::json!(true));
         let file = scratch_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, serde_json::to_string(&legacy).unwrap()).unwrap();
         let store = SettingsStore::new(file.clone());
-        store.save(&AppSettings { work_panels_enabled: true, ..settings }).unwrap();
-        assert!(store.load().0.work_panels_enabled);
+        let (settings, _) = store.load();
+        assert_eq!(settings, AppSettings::default());
+        store.save(&settings).unwrap();
+        assert!(!fs::read_to_string(&file).unwrap().contains("workPanelsEnabled"));
         let _ = fs::remove_dir_all(file.parent().unwrap());
     }
 

@@ -46,7 +46,7 @@ export function remoteParticipantProfile(agentId: string, office: RemoteOffice =
   return remote ? remoteProfile(remote.character) : undefined;
 }
 
-/** 토의에 고를 수 있는 다른 머신 캐릭터(퇴근하지 않은). 끊긴 머신 캐릭터도 고를 수는 있다(시작할 때 막는다). */
+/** 토의에 고를 수 있는 다른 머신 캐릭터. 끊긴 머신 캐릭터도 고를 수는 있다(시작할 때 막는다). */
 export function remoteParticipantChoices(office: RemoteOffice): RemoteCharacter[] {
-  return office.machines.flatMap((m) => m.characters.filter((c) => !c.clockedOut));
+  return office.machines.flatMap((m) => m.characters);
 }

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import fixture from "@shared/contract-fixtures/link-remote.json";
-import type { RemoteOffice } from "@shared/types";
+import type { RemoteCharacter, RemoteOffice } from "@shared/types";
 import {
   findRemote,
   machineSummary,
   openRemoteChat,
+  remoteAtWork,
   remoteFloorView,
   remoteProfile,
   selectFloor,
@@ -30,10 +31,12 @@ describe("remoteFloors", () => {
     expect(offline.agents[0].online).toBe(false);
   });
 
-  it("clocked-out remote characters do not stand on the floor", () => {
-    const o: RemoteOffice = structuredClone(office);
-    o.machines[1].characters[1].clockedOut = true;
-    expect(remoteFloorView(o, "d-1a2b3c4d")!.agents.map((a) => a.profile.id)).toEqual(["d-1a2b3c4d:agent-a"]);
+  it("remoteAtWork: liveCli가 있으면 그것으로, 옛 머신(키 없음)은 세션 상태로 판단한다", () => {
+    const c = { id: "x", name: "X", role: "", cwd: "", needsHuman: false } as RemoteCharacter;
+    expect(remoteAtWork({ ...c, liveCli: "claude", sessionState: "exited" })).toBe(true);
+    expect(remoteAtWork({ ...c, liveCli: null, sessionState: "running" })).toBe(false);
+    expect(remoteAtWork({ ...c, sessionState: "running" })).toBe(true);
+    expect(remoteAtWork({ ...c, sessionState: "exited" })).toBe(false);
   });
 
   it("a split remote floor (`기기id#N`) shows only that floor's characters", () => {

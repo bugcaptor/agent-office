@@ -280,3 +280,12 @@ pub async fn clear_notifications(
     }
     Ok(())
 }
+
+/// 지금 에이전트 CLI가 도는 캐릭터들(`session::agent_cli`). 렌더러가 시작할 때 한 번 읽고
+/// 이후는 `agent-cli` 이벤트로 따라간다. CLI가 안 도는 캐릭터는 싣지 않는다.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_agent_clis(
+    app_state: State<'_, AppState>,
+) -> Result<Vec<crate::session::agent_cli::AgentCliEvent>, String> {
+    Ok(app_state.control_ctx.agent_cli.snapshot())
+}

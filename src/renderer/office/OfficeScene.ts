@@ -21,7 +21,7 @@
 // unconditionally (before the `started` guard) since it only unsubscribes
 // from `bus` and tears down entities — neither depends on the Pixi app being
 // initialized, and it must not leak listeners on the pre-init destroy path.
-import { Application, Container, Graphics, Rectangle, Text, type FederatedPointerEvent, type Texture, type Ticker } from "pixi.js";
+import { Application, Container, Graphics, Rectangle, Text, type Texture, type Ticker } from "pixi.js";
 import { i18n, t } from "../i18n";
 import { TileRenderer } from "./map/TileRenderer";
 import { BOSS_DESK_RECT, TILE_SIZE, type OfficeMap, type TileRect } from "./map/mapData";
@@ -92,7 +92,6 @@ export class OfficeScene {
   private render: SceneRender;
   private floorTiles?: Container;
   private furnitureTiles: Container[] = [];
-  private deskHits: Container[] = [];
   private bossHit?: Container;
   private repositoryServer?: Container;
   private bossSign?: Container;
@@ -124,7 +123,7 @@ export class OfficeScene {
   private awardRenderScale = 1;
 
   constructor(opts: OfficeSceneOptions) {
-    // hover/책상 메뉴는 fixed DOM이라 창 좌표를 받는다. 라벨 앵커는 캔버스
+    // hover 카드는 fixed DOM이라 창 좌표를 받는다. 라벨 앵커는 캔버스
     // 내부 좌표를 유지하고, 포인터 이벤트에만 축소된 캔버스의 원점을 더한다.
     this.opts = {
       ...opts,
@@ -133,10 +132,6 @@ export class OfficeScene {
         emitAgentHoverChanged: (id, x, y) => {
           const rect = opts.canvas.getBoundingClientRect();
           opts.bus.emitAgentHoverChanged(id, x + rect.left, y + rect.top);
-        },
-        emitDeskClicked: (index, x, y) => {
-          const rect = opts.canvas.getBoundingClientRect();
-          opts.bus.emitDeskClicked(index, x + rect.left, y + rect.top);
         },
       },
     };
@@ -228,9 +223,8 @@ export class OfficeScene {
     this.remote.show(this.remoteView);
     this.world.setHidden(!ground);
     this.upper.setHidden(this.upperView === 0);
-    // 책상 주인 지정·저장소 점검은 이 머신 층이면 어느 층이든, 보스 책상(휴가)은 1층에서만.
+    // 저장소 점검은 이 머신 층이면 어느 층이든, 보스 책상(휴가)은 1층에서만.
     const mode = remote ? "none" : "static";
-    for (const hit of this.deskHits) hit.eventMode = mode;
     if (this.bossHit) this.bossHit.eventMode = ground ? "static" : "none";
     if (this.bossSign) this.bossSign.visible = this.vacationOn && ground;
     if (this.repositoryServer) this.repositoryServer.eventMode = mode;
@@ -265,7 +259,6 @@ export class OfficeScene {
 
     // Static map render.
     this.buildMapLayers();
-    this.buildDeskHitAreas();
     this.buildBossDesk();
     this.buildRepositoryServer();
     this.buildAwardDisplays();
@@ -333,28 +326,6 @@ export class OfficeScene {
     this.floorLayer.addChildAt(this.floorTiles, 0);
     this.furnitureTiles = tiles.buildFurniture();
     this.sortableLayer.addChild(...this.furnitureTiles);
-  }
-
-  /**
-   * 데스크 슬롯마다 데스크 쌍(2x1 타일)을 덮는 보이지 않는 히트영역을
-   * floorLayer(최하단)에 만든다 — 캐릭터·가구보다 아래라서 캐릭터 클릭이
-   * 항상 우선하고, 빈 책상 클릭만 여기로 떨어진다. 테마 전환과는 무관하고
-   * (색이 없다), 풍경 전환에서는 좌석 좌표가 바뀌므로 재구축한다.
-   */
-  private buildDeskHitAreas(): void {
-    for (const desk of this.map.desks) {
-      const hit = new Container();
-      // 좌석은 데스크 상판 바로 위 타일 — 상판 행은 seat.ty + 1.
-      hit.position.set(desk.seat.tx * TILE_SIZE, (desk.seat.ty + 1) * TILE_SIZE);
-      hit.eventMode = "static";
-      hit.cursor = "pointer";
-      hit.hitArea = new Rectangle(0, 0, TILE_SIZE * 2, TILE_SIZE);
-      hit.on("pointertap", (e: FederatedPointerEvent) =>
-        this.opts.bus.emitDeskClicked(desk.index, e.global.x, e.global.y),
-      );
-      this.floorLayer.addChild(hit);
-      this.deskHits.push(hit);
-    }
   }
 
   /** 보스 책상: 클릭 히트영역(휴가 토글) + "휴가중" 표지판(휴가 모드일 때만 표시). */
@@ -615,7 +586,6 @@ export class OfficeScene {
     // 헛되이 칠하지 않는다(paintBossSign은 팻말이 없으면 no-op).
     this.teardownHitAreas();
     this.repaint();
-    this.buildDeskHitAreas();
     this.buildBossDesk();
     this.buildRepositoryServer();
     this.buildAwardDisplays();
@@ -644,13 +614,8 @@ export class OfficeScene {
     this.awardFrame?.paint(this.theme.pixi);
   }
 
-  /** 좌석/보스 히트영역과 휴가 팻말을 파기한다(풍경 전환 전용). */
+  /** 보스 히트영역과 휴가 팻말을 파기한다(풍경 전환 전용). */
   private teardownHitAreas(): void {
-    for (const hit of this.deskHits) {
-      this.floorLayer.removeChild(hit);
-      hit.destroy();
-    }
-    this.deskHits = [];
     if (this.bossHit) {
       this.floorLayer.removeChild(this.bossHit);
       this.bossHit.destroy();

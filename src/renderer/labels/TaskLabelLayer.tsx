@@ -3,10 +3,13 @@
 // 머리 위 작업 라벨 레이어. 캔버스 위 절대배치 DOM. 텍스트/표시
 // 조건은 React(store 셀렉터)로, 위치는 bus의 per-frame 앵커 콜백에서
 // style.transform 직접 갱신(리렌더 없음)으로 나눈다.
+//
+// 일하는 캐릭터(에이전트 CLI가 떠 있음, 셸 캐릭터는 세션이 돌 때)는 폴더·목표·지금 하는 일 두 줄을,
+// 쉬는 캐릭터(탕비실)는 작업 폴더 이름만 보인다 — 탕비실에서도 어느 폴더 작업자인지 골라 갈 수 있게.
 import { useEffect, useRef } from "react";
 import { useAppStore } from "../store/appStore";
 import type { LabelAnchor, OfficeBus } from "../office/bus";
-import { deriveTaskLabelLines, effectiveCwd } from "./labelText";
+import { deriveTaskLabelLines, effectiveCwd, projectAnchorCwd, projectNameFromCwd } from "./labelText";
 import "./labels.css";
 
 const GOAL_FALLBACK_MAX = 24; // 원문 폴백 절단(1줄 목표 자리)
@@ -15,6 +18,7 @@ const CURRENT_FALLBACK_MAX = 30; // 원문 폴백 절단(2줄)
 export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
   const agents = useAppStore((s) => s.agents);
   const sessions = useAppStore((s) => s.sessions);
+  const agentClis = useAppStore((s) => s.agentClis);
   const taskLabels = useAppStore((s) => s.taskLabels);
   const timeTracking = useAppStore((s) => s.timeTracking);
   // cwd→브랜치(gitBranchWatcher가 30초마다 채운다). 키가 있을 때만 line1의
@@ -40,18 +44,26 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
 
   const rows = Object.values(agents).flatMap((agent) => {
     const status = sessions[agent.id]?.status;
-    if (status !== "starting" && status !== "running") return [];
+    const live = status === "starting" || status === "running";
     const label = taskLabels[agent.id];
+    const cwd = effectiveCwd(label, agent.cwd);
+    const branch = cwd ? gitBranches[cwd] : undefined;
+    const working = live && (agent.shellAssist ? true : !!agentClis[agent.id]);
+    if (!working) {
+      // 쉬는 캐릭터: 작업 폴더 이름(저장소면 브랜치까지)만.
+      const project = projectNameFromCwd(projectAnchorCwd(label?.cwd, agent.cwd));
+      if (!project) return [];
+      return [{ id: agent.id, line1: branch ? `${project} (${branch})` : project, line2: undefined, phase: "resting" }];
+    }
     // 두 줄 파생 규칙은 labelText.deriveTaskLabelLines로 일원화(이슈 #44 T1).
     // 표시 결과는 종전과 동일하되 터미널 요약 표시와 규칙을 공유한다.
-    const cwd = effectiveCwd(label, agent.cwd);
     const { line1, line2 } = deriveTaskLabelLines(label, agent.cwd, {
       goalMax: GOAL_FALLBACK_MAX,
       currentMax: CURRENT_FALLBACK_MAX,
-      branch: cwd ? gitBranches[cwd] : undefined,
+      branch,
     });
     if (!line1 && !line2) return [];
-    const phase = timeTracking[agent.id]?.phase ?? "idle";
+    const phase: string = timeTracking[agent.id]?.phase ?? "idle";
     return [{ id: agent.id, line1, line2, phase }];
   });
 

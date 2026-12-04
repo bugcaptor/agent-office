@@ -203,7 +203,6 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "name": a.name,
                 "role": a.role,
                 "cwd": a.cwd,
-                "clockedOut": a.clocked_out,
                 "hasStartupCommand": a.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()),
                 "portrait": a.portrait_updated_at,
                 "defaultCli": a.default_agent.as_ref().map(|w| w.cli.clone()),
@@ -215,6 +214,8 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "work": super::work_progress::agent_work(&work_items, &a.id),
                 "label": dash.label(&a.id),
                 "cli": probe.cli,
+                // 지금 터미널에서 에이전트 CLI가 도는가(`session::agent_cli`). 책상·휴게실을 가른다.
+                "liveCli": ctl.agent_cli.current(&a.id),
                 "atPrompt": probe.at_prompt,
                 "shellAssist": a.shell_assist == Some(true),
                 "repo": repos.get(&a.id).cloned().unwrap_or_else(|| repo_json(None, "", "")),

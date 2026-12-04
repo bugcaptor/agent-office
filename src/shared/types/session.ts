@@ -49,6 +49,15 @@ export interface SessionStateEvent {
 }
 
 /**
+ * 터미널에서 에이전트 CLI가 도는지(책상 앉기 기준). Event name: "agent-cli".
+ * `cli`는 CLI 이름(claude·codex·agy·pi·kilo …), 내려갔으면 null.
+ */
+export interface AgentCliEvent {
+  agentId: AgentId;
+  cli: string | null;
+}
+
+/**
  * Options accepted by `AgentOfficeApi.createSession`'s frozen `opts?` param.
  */
 export interface CreateSessionOptions {

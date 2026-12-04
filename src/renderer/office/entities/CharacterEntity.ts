@@ -19,7 +19,7 @@
 // (different periods for idle vs walk) trivial.
 //
 // Behavior (Phase B office redesign): a character sits at its desk only
-// while its session is "active" (starting/running, per `setSessionActive`)
+// while it is "at work" (its agent CLI runs, per `setSessionActive`)
 // or a notification is pending; otherwise it gets up (after a short linger)
 // and hangs out in the break room, occasionally strolling to another spot
 // in it, until the session re-activates (or a notification arrives), at

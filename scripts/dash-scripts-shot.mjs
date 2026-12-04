@@ -24,9 +24,9 @@ const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(as
 const now = Date.now();
 const repo = { key: "github.com/acme/app", name: "acme/app", kind: "remote" };
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/dev/app", clockedOut: false, repo, scripts: 2, scriptAlert: { id: "r1", label: "Push main", status: "failed", endedAt: now - 60000 },
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/dev/app", repo, scripts: 2, scriptAlert: { id: "r1", label: "Push main", status: "failed", endedAt: now - 60000 },
     session: { sessionId: "s1", state: "running" }, turn: { phase: "working", at: now, since: now - 30000, agentId: "a" }, asks: [], cli: "claude", atPrompt: false, queue: { items: [] } },
-  { agentId: "b", name: "보리", role: "문서", cwd: "/Users/me/notes", clockedOut: false, repo: { key: "", name: "", kind: "none" }, scripts: 0,
+  { agentId: "b", name: "보리", role: "문서", cwd: "/Users/me/notes", repo: { key: "", name: "", kind: "none" }, scripts: 0,
     session: null, turn: null, asks: [], cli: null, atPrompt: null, queue: { items: [] } },
 ];
 let rev = 1;

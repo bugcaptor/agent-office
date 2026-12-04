@@ -245,12 +245,10 @@ describe("OfficeScene <-> OfficeWorld wiring (Task 3H)", () => {
   });
 });
 
-describe("desk click hit areas (책상 지정 메뉴)", () => {
-  it("init() 후 데스크 슬롯마다 인터랙티브 히트영역이 생기고, pointertap이 emitDeskClicked(index, 화면좌표)로 나간다", async () => {
+describe("floor hit areas", () => {
+  it("init() 후 보스 책상과 저장소 점검 서버 랙만 히트영역을 둔다(책상 클릭은 없다)", async () => {
     const { OFFICE_MAP, TILE_SIZE } = await import("../map/mapData");
     const bus = createMockOfficeBus();
-    const seen: Array<[number, number, number]> = [];
-    bus.onDeskClicked((i, x, y) => seen.push([i, x, y]));
 
     const canvas = document.createElement("canvas");
     const scene = new OfficeScene({ canvas, bus });
@@ -258,30 +256,13 @@ describe("desk click hit areas (책상 지정 메뉴)", () => {
     state.initResolvers.forEach((resolve) => resolve());
     await initPromise;
 
-    // floorLayer(최하단 레이어)에 있는 인터랙티브 자식들 = 데스크 히트영역 +
-    // 보스 책상 히트영역 + 저장소 점검 서버 랙.
+    // floorLayer(최하단 레이어)에 있는 인터랙티브 자식들 = 보스 책상 히트영역 + 저장소 점검 서버 랙.
     // 캐릭터/가구보다 아래에 두어 캐릭터 클릭이 항상 우선한다.
     const floorLayer = (
       scene as unknown as { floorLayer: { children: Array<Record<string, unknown>> } }
     ).floorLayer;
     const hits = floorLayer.children.filter((c) => c.eventMode === "static");
-    expect(hits.length).toBe(OFFICE_MAP.desks.length + 2); // + boss desk + server rack
-
-    // 첫 데스크의 히트영역을 찾아 탭 → (index, 화면좌표) 발행 확인.
-    const d0 = OFFICE_MAP.desks[0];
-    const hit = hits.find(
-      (c) =>
-        (c.position as { x: number; y: number }).x === d0.seat.tx * TILE_SIZE &&
-        (c.position as { x: number; y: number }).y === (d0.seat.ty + 1) * TILE_SIZE,
-    ) as unknown as { cursor: string; emit(ev: string, payload: unknown): boolean };
-    expect(hit).toBeDefined();
-    expect(hit.cursor).toBe("pointer");
-
-    hit.emit("pointertap", { global: { x: 33, y: 44 } });
-    expect(seen).toEqual([[d0.index, 33, 44]]);
-    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 280, top: 40 } as DOMRect);
-    hit.emit("pointertap", { global: { x: 33, y: 44 } });
-    expect(seen[1]).toEqual([d0.index, 313, 84]);
+    expect(hits.length).toBe(2);
 
     const server = hits.find(
       (c) =>
@@ -299,7 +280,7 @@ describe("desk click hit areas (책상 지정 메뉴)", () => {
 });
 
 describe("setScene (풍경 교체)", () => {
-  /** floorLayer의 인터랙티브 자식 = 좌석 히트영역 + 보스 책상 히트영역. */
+  /** floorLayer의 인터랙티브 자식 = 보스 책상 히트영역 + 서버 랙. */
   const hitsOf = (s: unknown) =>
     (s as { floorLayer: { children: Array<Record<string, unknown>> } }).floorLayer.children.filter(
       (c) => c.eventMode === "static",
@@ -326,7 +307,7 @@ describe("setScene (풍경 교체)", () => {
     };
     const officeFloor = internals.floorTiles;
     const officeFurniture = internals.furnitureTiles;
-    expect(hitsOf(officeScene)).toHaveLength(SCENES.office.map.desks.length + 2);
+    expect(hitsOf(officeScene)).toHaveLength(2);
 
     officeScene.setScene(SCENES.valley);
 
@@ -338,9 +319,9 @@ describe("setScene (풍경 교체)", () => {
     expect(internals.furnitureTiles.length).toBeGreaterThan(0);
     // 월드: 새 맵 전파(좌석 재배정 + 엔티티 리타깃은 OfficeWorld의 몫).
     expect(setMapSpy).toHaveBeenCalledWith(SCENES.valley.map);
-    // 히트영역: 개수는 새 맵의 좌석 수 + 보스 + 서버 랙, 위치는 새 맵 좌표.
+    // 히트영역: 보스 + 서버 랙, 위치는 새 맵 좌표.
     const hits = hitsOf(officeScene);
-    expect(hits).toHaveLength(SCENES.valley.map.desks.length + 2);
+    expect(hits).toHaveLength(2);
     const bossRect = SCENES.valley.map.bossDesk!;
     const bossHit = hits.find(
       (c) =>
@@ -498,6 +479,7 @@ describe("label anchor publishing (overhead-task-label)", () => {
 
 describe("award trophy + frame (이 달의 우수사원)", () => {
   type Internals = {
+    world: { deskOf(id: string): { seat: { tx: number; ty: number } } | null };
     trophyOverlay?: { root: { visible: boolean; x: number; y: number; zIndex: number } };
     awardFrame?: { root: { visible: boolean } };
     // floorLayer 부착 순서(액자가 벽 타일 위에 남는지) 검증용.
@@ -555,14 +537,15 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
     const { OFFICE_MAP } = await import("../map/mapData");
     const { tileCenterPx } = await import("../world/pathing");
     const { officeScene, bus } = await makeStartedScene();
-    const profiles = [{ id: "a1", name: "하나", role: "eng", seed: "a1", assignedDeskIndex: 0 }];
+    const profiles = [{ id: "a1", name: "하나", role: "eng", seed: "a1" }];
 
     officeScene.syncAgents(profiles);
     bus.triggerAwardeeChanged({ agentId: "a1", name: "하나", month: "2026-07", hasPortrait: false });
 
-    const seat = OFFICE_MAP.desks[0].seat;
-    const expected = tileCenterPx({ tx: seat.tx + 1, ty: seat.ty + 1 });
     const internals = officeScene as unknown as Internals;
+    const seat = internals.world.deskOf("a1")!.seat;
+    expect(OFFICE_MAP.desks.some((d) => d.seat === seat)).toBe(true);
+    const expected = tileCenterPx({ tx: seat.tx + 1, ty: seat.ty + 1 });
 
     expect(internals.trophyOverlay?.root.visible).toBe(true);
     expect(internals.trophyOverlay?.root.x).toBe(expected.x);
@@ -594,7 +577,7 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
     officeScene.destroy();
   });
 
-  it("수상자가 퇴근하거나 핫데스킹으로 책상을 내주면 트로피를 숨기고, 다시 책상을 받으면 놓는다", async () => {
+  it("수상자가 사라지거나 핫데스킹으로 책상을 내주면 트로피를 숨기고, 다시 책상을 받으면 놓는다", async () => {
     const { officeScene, bus } = await makeStartedScene();
     const internals = officeScene as unknown as Internals;
     const base = (id: string) => ({ id, name: id, role: "eng", seed: id });
@@ -605,40 +588,39 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
     expect(internals.trophyOverlay?.root.visible).toBe(true);
 
     officeScene.syncAgents([base("a0"), ...workers]);
-    for (const w of workers) bus.triggerSessionStateChanged(w.id, "running");
+    for (const w of workers) bus.triggerAgentCliChanged(w.id, "claude");
     expect(internals.trophyOverlay?.root.visible).toBe(false); // 가장 오래 쉰 a0가 자리를 내줬다
 
-    bus.triggerSessionStateChanged("a0", "running");
-    bus.triggerSessionStateChanged("w7", "exited");
-    bus.triggerSessionStateChanged("w6", "exited");
+    bus.triggerAgentCliChanged("a0", "claude");
+    bus.triggerAgentCliChanged("w7", null);
+    bus.triggerAgentCliChanged("w6", null);
     // w6·w7 중 누가 비켜도 a0는 활성이라 책상을 되찾는다.
     officeScene.syncAgents([base("a0"), ...workers.slice(0, 7)]);
     expect(internals.trophyOverlay?.root.visible).toBe(true);
 
-    officeScene.syncAgents([{ ...base("a0"), clockedOut: true }, ...workers.slice(0, 7)]);
+    officeScene.syncAgents(workers.slice(0, 7));
     expect(internals.trophyOverlay?.root.visible).toBe(false);
 
     officeScene.destroy();
   });
 
   it("수상자가 교체되면 트로피 위치가 새 좌석으로 갱신된다", async () => {
-    const { OFFICE_MAP } = await import("../map/mapData");
     const { tileCenterPx } = await import("../world/pathing");
     const { officeScene, bus } = await makeStartedScene();
     const profiles = [
-      { id: "a1", name: "하나", role: "eng", seed: "a1", assignedDeskIndex: 0 },
-      { id: "a2", name: "두리", role: "eng", seed: "a2", assignedDeskIndex: 1 },
+      { id: "a1", name: "하나", role: "eng", seed: "a1" },
+      { id: "a2", name: "두리", role: "eng", seed: "a2" },
     ];
     officeScene.syncAgents(profiles);
 
     bus.triggerAwardeeChanged({ agentId: "a1", name: "하나", month: "2026-07", hasPortrait: false });
     const internals = officeScene as unknown as Internals;
-    const seat1 = OFFICE_MAP.desks[0].seat;
+    const seat1 = internals.world.deskOf("a1")!.seat;
     const p1 = tileCenterPx({ tx: seat1.tx + 1, ty: seat1.ty + 1 });
     expect(internals.trophyOverlay?.root.x).toBe(p1.x);
 
     bus.triggerAwardeeChanged({ agentId: "a2", name: "두리", month: "2026-08", hasPortrait: false });
-    const seat2 = OFFICE_MAP.desks[1].seat;
+    const seat2 = internals.world.deskOf("a2")!.seat;
     const p2 = tileCenterPx({ tx: seat2.tx + 1, ty: seat2.ty + 1 });
     expect(internals.trophyOverlay?.root.x).toBe(p2.x);
     expect(p2.x).not.toBe(p1.x); // 실제로 다른 책상으로 옮겨졌는지 확인(픽스처가 우연히 같은 좌표를 고르지 않도록)
@@ -667,7 +649,7 @@ describe("award trophy + frame (이 달의 우수사원)", () => {
   it("setScene으로 씬을 재구축해도 트로피/액자 표시 상태가 유지된다(휴가 팻말과 동일 패턴)", async () => {
     const { SCENES } = await import("../scenes/scenes");
     const { officeScene, bus } = await makeStartedScene();
-    const profiles = [{ id: "a1", name: "하나", role: "eng", seed: "a1", assignedDeskIndex: 0 }];
+    const profiles = [{ id: "a1", name: "하나", role: "eng", seed: "a1" }];
     officeScene.syncAgents(profiles);
     bus.triggerAwardeeChanged({ agentId: "a1", name: "하나", month: "2026-07", hasPortrait: false });
 
@@ -794,8 +776,8 @@ describe("이 머신 층 나누기(setLocalFloors)", () => {
     expect(anchors).toEqual(["c"]); // 위층 캐릭터도 작업 라벨을 낸다
     expect(bossHit().eventMode).toBe("none"); // 휴가 토글은 1층에서만
     expect(room).toBeNull(); // 회의록 보드도 1층에서만
-    const deskHits = floorLayer.children.filter((c) => c.eventMode === "static");
-    expect(deskHits.length).toBeGreaterThanOrEqual(8); // 책상 지정·저장소 점검은 위층에서도
+    const staticHits = floorLayer.children.filter((c) => c.eventMode === "static");
+    expect(staticHits.length).toBe(1); // 저장소 점검은 위층에서도
 
     // c가 1층으로 내려오면 위층은 비고, 1층으로 돌아오면 셋 다 보인다.
     scene.setLocalFloors(new Map(), 1);

@@ -637,17 +637,6 @@ export function AgentTabStrip() {
                 });
               },
             },
-            {
-              label: t("menu.terminate"),
-              icon: "⏹️",
-              // PTY가 살아있을 때만 의미가 있다 — 이미 exited/idle이면 캐릭터는
-              // 탕비실(또는 재소환 대기)이므로 비활성화.
-              disabled: !["starting", "running"].includes(
-                sessions[menu.agentId]?.status ?? "idle",
-              ),
-              onSelect: () =>
-                openModal({ kind: "confirm-terminate", agentId: menu.agentId }),
-            },
             { separator: true as const },
             // ── 열기/보기: 작업 폴더·외부 도구·출력 ──
             {
@@ -833,12 +822,6 @@ export function AgentTabStrip() {
                   },
                 ]
               : []),
-            {
-              label: t("menu.clockOut"),
-              icon: "🏠",
-              onSelect: () =>
-                openModal({ kind: "confirm-clock-out", agentId: menu.agentId }),
-            },
             { separator: true as const },
             // 파괴적(되돌릴 수 없음) — 경고색으로 강조하고 구분선으로 격리.
             {

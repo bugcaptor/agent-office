@@ -36,6 +36,8 @@ export interface Scenario {
   usage: UsageSnapshot;
   /** sessiond에서 되찾은 것처럼 부팅 때 Running으로 시드할 세션. */
   adopted: AdoptedSessionInfo[];
+  /** 에이전트 CLI가 떠 있는 캐릭터(agentId → CLI 이름). 없으면 되찾은 세션 모두 claude. */
+  agentClis?: Record<string, string>;
   /** 세션 구독이 붙으면 흘려보낼 터미널 출력(agentId → ANSI 텍스트). */
   output: Record<string, string>;
   /** 부팅 직후 도착시킬 알림. */
@@ -137,7 +139,7 @@ const work = (id: string, title: string, status: WorkItem["status"], assigneeAge
 });
 
 const SCENARIOS: Record<string, (lang: string) => Scenario> = {
-  /** 업무 패널을 켜고 캐릭터마다 다른 프로젝트 폴더와 업무를 둔 사무실. */
+  /** 캐릭터마다 다른 프로젝트 폴더와 업무를 둔 사무실. */
   workpanels: (lang) => {
     const b = base(lang);
     const dev = IS_WINDOWS ? "C:/Users/me/dev" : "/Users/me/dev";
@@ -145,7 +147,7 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     return {
       ...b,
       state: { ...b.state, agents: AGENTS.map((a, i) => ({ ...a, cwd: cwds[i] })) },
-      settings: { ...b.settings, settings: { ...b.settings.settings, workPanelsEnabled: true } },
+      settings: { ...b.settings, settings: { ...b.settings.settings } },
       usage: nearLimitClaude(b.usage),
       // 끝난 토의(결정 메모 있음)와 준비 상태 토의. 참가자 p1~p3은 AGENTS와 같다.
       discussions: (discussionsFixture as DiscussionsFile).discussions,
@@ -344,7 +346,7 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     return {
       ...b,
       remote: linkRemoteFixture as RemoteOffice,
-      settings: { ...b.settings, settings: { ...b.settings.settings, workPanelsEnabled: true } },
+      settings: { ...b.settings, settings: { ...b.settings.settings } },
       workItems: [
         work("m1", "API: add search endpoint", "in_progress", "d-1a2b3c4d:agent-a", 0, { repo: { url: "github.com/acme/app", subpath: "server", worktree: true }, sessionIds: ["d-1a2b3c4d:s9"] }),
         work("m2", "Web: search page", "todo", "p1", 1, { dependsOn: ["m1"] }),
@@ -354,8 +356,8 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     };
   },
   /**
-   * 핫데스킹: 캐릭터 12명(책상 8·10석보다 많다). 일곱이 일하고 둘이 답을 기다리고(활성 9), 하나는 셸만 켜 두고
-   * (쉬는 쪽), 하나는 퇴근(0번 지정석 주인 — 씬에서 빠지고 그 자리를 다른 캐릭터가 임시로 쓴다), 하나는 쉰다.
+   * 핫데스킹: 캐릭터 12명(책상 8·10석보다 많다). 일곱이 일하고 둘이 답을 기다리고(활성 9), 하나는 셸 캐릭터라
+   * 세션이 있어도 탕비실에 있고, 둘은 세션 없이 탕비실에서 쉰다.
    * 다른 머신(crowd-pc)에도 같은 구성의 12명이 있다. 스크립트가 세션을 바꿔 자리를 넘겨주는 흐름을 본다.
    */
   crowd: (lang) => {
@@ -364,7 +366,6 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     const agents = names.map((n, i) => {
       const p = profile(`c${i + 1}`, n, `crowd-${n.toLowerCase()}`, i);
       if (n === "Jun") return { ...p, shellAssist: true };
-      if (n === "Kai") return { ...p, clockedOut: true, assignedDeskIndex: 0 };
       return p;
     });
     const busy = agents.slice(0, 9).map((a) => a.id); // Ada..Ivo
@@ -375,7 +376,7 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       characters: names.map((n, i) => ({
         id: `d-c0ffee00:r${i + 1}`, agentId: `r${i + 1}`, name: n, role: "",
         appearance: { archetype: null, seed: `remote-${n.toLowerCase()}`, colors: null },
-        sessionState: i < 9 ? "running" : "exited", needsHuman: i === 7 || i === 8, clockedOut: n === "Kai",
+        sessionState: i < 9 ? "running" : "exited", needsHuman: i === 7 || i === 8, liveCli: i < 9 ? "claude" : null,
       })),
     };
     return {
@@ -403,7 +404,7 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       characters: ["Rin", "Sol", "Tae", "Uma"].map((n, i) => ({
         id: `d-f100f100:r${i + 1}`, agentId: `r${i + 1}`, name: n, role: "",
         appearance: { archetype: null, seed: `floor-pc-${n.toLowerCase()}`, colors: null },
-        sessionState: i < 3 ? "running" : "exited", needsHuman: i === 2, clockedOut: false,
+        sessionState: i < 3 ? "running" : "exited", needsHuman: i === 2, liveCli: i < 3 ? "claude" : null,
       })),
     };
     return {

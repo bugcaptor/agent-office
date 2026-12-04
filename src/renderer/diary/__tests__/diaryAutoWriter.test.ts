@@ -54,7 +54,6 @@ const SETTINGS_ON: AppSettings = {
   keepAwakeEnabled: false,
   sessionLogEnabled: true,
   runRecipesEnabled: false,
-  workPanelsEnabled: false,
   repoMemoEnabled: true,
   characterProposalEnabled: true,
   mascotEnabled: false,

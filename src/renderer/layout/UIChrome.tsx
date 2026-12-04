@@ -12,7 +12,6 @@
 // which visually overlapped both this column's ticker cards and the
 // TopBar's stats. Sharing one column makes that overlap structurally
 // impossible.
-import { useAppStore } from "../store/appStore";
 import { WorkItemsPanel } from "../workpanels/WorkItemsPanel";
 import { SessionHistoryPanel } from "../workpanels/SessionHistoryPanel";
 import { NotificationTicker } from "../notification/NotificationTicker";
@@ -24,12 +23,12 @@ import { TopBar } from "./TopBar";
 import { WebDashIndicator } from "../webdash/WebDashIndicator";
 
 export function UIChrome() {
-  const enabled = useAppStore((s) => s.appSettings.workPanelsEnabled);
   return (
     <div className="ui-chrome">
       <TopBar />
       <ProfileLoadBanner />
-      {enabled && <><WorkItemsPanel /><SessionHistoryPanel /></>}
+      <WorkItemsPanel />
+      <SessionHistoryPanel />
       <div className="ticker-column">
         <SessionTimePanel />
         <CharacterProposalTicker />

@@ -43,7 +43,7 @@ let off: () => void;
 function office(online: boolean): RemoteOffice {
   return { machines: [{
     deviceId: "dev1", name: "Studio", online, repos: [],
-    characters: [{ id: R, agentId: "ra", name: "Ra", role: "", appearance: { seed: "ra-seed", archetype: "elf" }, needsHuman: false, clockedOut: false }],
+    characters: [{ id: R, agentId: "ra", name: "Ra", role: "", appearance: { seed: "ra-seed", archetype: "elf" }, needsHuman: false }],
   }] };
 }
 function discussion(): Discussion {

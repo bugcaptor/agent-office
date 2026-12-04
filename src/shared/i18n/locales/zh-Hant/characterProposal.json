@@ -20,7 +20,7 @@
     "proposedBy": "提議者：{{name}}",
     "selectAll": "全選",
     "selectedCount": "已選 {{selected}}/{{total}}",
-    "newClockedOutHint": "套用後將以已下班狀態建立。上班前不會啟動工作階段或執行啟動指令。"
+    "newRestingHint": "套用後會在茶水間建立、不帶工作階段。開啟終端之前不會執行啟動指令。"
   },
   "sections": {
     "identity": "身分",

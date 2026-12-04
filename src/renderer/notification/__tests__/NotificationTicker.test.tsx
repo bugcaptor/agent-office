@@ -29,7 +29,7 @@ vi.mock("../../ipc/sessionBridge", () => ({
   officeBus: {
     emitAgentClicked: (...args: unknown[]) => emitAgentClicked(...args),
     onNotificationChanged: vi.fn(() => () => {}),
-    onSessionStateChanged: vi.fn(() => () => {}),
+    onAgentCliChanged: vi.fn(() => () => {}),
   },
 }));
 

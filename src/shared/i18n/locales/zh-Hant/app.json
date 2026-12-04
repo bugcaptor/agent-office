@@ -30,22 +30,6 @@
       "warning": "執行中的工作階段會結束，捲動紀錄也會清除。",
       "body": "要結束 <strong>{{name}}</strong> 目前的工作階段，接續上一個 Claude 工作階段嗎？"
     },
-    "terminate": {
-      "title": "關閉終端機",
-      "confirm": "關閉",
-      "warning": "執行中的工作階段會結束。角色會在茶水間待命，點一下角色就會開始新的工作階段。",
-      "body": "要關閉 <strong>{{name}}</strong> 的終端機嗎？"
-    },
-    "clockOut": {
-      "title": "下班",
-      "titleAll": "全體下班",
-      "confirm": "下班",
-      "warning": "進行中的工作階段會結束。",
-      "warningAll": "所有進行中的工作階段都會結束。",
-      "body": "確定要讓角色 <strong>{{name}}</strong> 下班嗎？",
-      "bodyAll_one": "要讓上班中的 {{count}} 位角色全部下班嗎？",
-      "bodyAll_other": "要讓上班中的 {{count}} 位角色全部下班嗎？"
-    },
     "quit": {
       "flushTitle": "正在寫日記…",
       "flushBody": "結束前正在把今天做的事寫成日記。",
@@ -55,7 +39,7 @@
       "handoffBody": "還有終端機在執行。可以保留終端機直接結束。",
       "keepTerminals": "保留終端機並結束",
       "closeAll": "全部關閉並結束",
-      "body": "還有代理尚未下班。現在結束會中斷所有執行中的工作階段。",
+      "body": "仍有正在執行的終端工作階段。現在結束會中斷所有正在執行的工作階段。",
       "confirm": "結束",
       "cancel": "取消"
     }
@@ -92,9 +76,6 @@
     "body": "無法讀取角色檔案(profiles.json)。為避免覆寫原檔案，在成功讀取前不會儲存變更。",
     "retry": "重試",
     "retrying": "正在重試…"
-  },
-  "shell": {
-    "lightsOff": "大家都下班了"
   },
   "webDash": {
     "clients": "🌐 網頁連線 {{count}}",

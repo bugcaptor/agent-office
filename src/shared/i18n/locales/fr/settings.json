@@ -176,7 +176,6 @@
     "notifyHelp": "Ouvre le terminal de l'agent ayant la plus ancienne notification en attente. L'ouvrir efface cette notification : appuyer de nouveau passe à la suivante.",
     "agentsTitle": "Ouvrir le terminal d'un agent",
     "noAgents": "Aucun agent pour l'instant.",
-    "clockedOut": "Agent parti : le raccourci n'a aucun effet jusqu'à son retour.",
     "pressKey": "Appuyez sur les touches…",
     "none": "Aucun",
     "recordAria": "Définir le raccourci de {{name}}",

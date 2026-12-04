@@ -149,7 +149,7 @@ describe("proposalModel", () => {
     expect("role" in patch).toBe(false);
   });
 
-  it("creates new character profile in clockedOut state with selected fields", () => {
+  it("creates new character profile with selected fields (no session yet)", () => {
     const p = mkProposal({
       id: "cp-new",
       kind: "new",
@@ -174,7 +174,6 @@ describe("proposalModel", () => {
     expect(profile.cwd).toBe("/work/design");
     expect(profile.startupCommand).toBeUndefined();
     expect(profile.shellAssist).toBe(true);
-    expect(profile.clockedOut).toBe(true);
     expect(profile.deskIndex).toBe(3);
   });
 
@@ -208,6 +207,5 @@ describe("proposalModel", () => {
     expect(canStartConfigureChat(agent, { agentId: "a1", status: "starting", cols: 80, rows: 24, lastActivityAt: 0 })).toBe(true);
     expect(canStartConfigureChat(agent, { agentId: "a1", status: "exited", cols: 80, rows: 24, lastActivityAt: 0 })).toBe(false);
     expect(canStartConfigureChat(agent, undefined)).toBe(false);
-    expect(canStartConfigureChat(mkAgent({ clockedOut: true }), { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0 })).toBe(false);
   });
 });

@@ -153,12 +153,13 @@ describe("OfficeWorld.syncAgents: add", () => {
     expect([world.deskOf("a"), world.deskOf("b")].filter(Boolean)).toHaveLength(1);
   });
 
-  it("퇴근한 캐릭터는 씬에 세우지 않고 책상도 주지 않는다", () => {
-    const { characterLayer, world } = makeWorld(makeMap(2));
-    world.syncAgents([profile("a"), { ...profile("b"), clockedOut: true, assignedDeskIndex: 0 }]);
-    expect(characterLayer.children.length).toBe(1);
-    expect(world.deskOf("b")).toBeNull();
-    expect(world.deskOf("a")).not.toBeNull();
+  it("자리가 모자라면 에이전트 CLI가 떠 있는 캐릭터가 책상을 먼저 받는다", () => {
+    const { bus, characterLayer, world } = makeWorld(makeMap(1));
+    bus.triggerAgentCliChanged("b", "claude");
+    world.syncAgents([profile("a"), profile("b")]);
+    expect(characterLayer.children.length).toBe(2);
+    expect(world.deskOf("b")).not.toBeNull();
+    expect(world.deskOf("a")).toBeNull();
   });
 });
 
@@ -198,53 +199,6 @@ describe("OfficeWorld.syncAgents: remove", () => {
   });
 });
 
-describe("OfficeWorld.syncAgents: 수동 책상 지정(assignedDeskIndex)", () => {
-  const withDesk = (id: string, deskIndex: number): AgentProfile => ({
-    ...profile(id),
-    assignedDeskIndex: deskIndex,
-  });
-
-  it("지정된 에이전트는 정확히 그 책상 좌석에 앉는다", () => {
-    const map = makeMap(2);
-    const { characterLayer, world } = makeWorld(map);
-    world.syncAgents([withDesk("a", 1)]);
-    const seat = map.desks[1].seat;
-    const entity = characterLayer.children[0];
-    expect(entity.x).toBe(seat.tx * 16 + 8);
-  });
-
-  it("지정이 바뀌면 기존 엔티티를 재생성하지 않고 setSeat으로 옮긴다", () => {
-    const map = makeMap(2);
-    const { characterLayer, world } = makeWorld(map);
-    world.syncAgents([withDesk("a", 0)]);
-    const entity = characterLayer.children[0];
-    const spy = vi.spyOn(CharacterEntity.prototype, "setSeat");
-    hoisted.createCharacterAssetsSpy.mockClear();
-
-    world.syncAgents([withDesk("a", 1)]);
-
-    expect(hoisted.createCharacterAssetsSpy).not.toHaveBeenCalled();
-    expect(characterLayer.children[0]).toBe(entity);
-    expect(spy).toHaveBeenCalledWith(map.desks[1].seat);
-    spy.mockRestore();
-  });
-
-  it("지정된 책상은 자동 배정 풀에서 제외된다 (자리 잃은 엔티티는 남아 책상 없이 비켜 준다)", () => {
-    const map = makeMap(1); // 책상 1개뿐
-    const { characterLayer, world } = makeWorld(map);
-    world.syncAgents([profile("a")]); // a가 자동 배정으로 유일한 책상 차지
-    const aEntity = characterLayer.children[0];
-
-    // b가 그 책상을 수동 지정받으면 a는 자리를 잃지만 엔티티는 그대로다.
-    world.syncAgents([profile("a"), withDesk("b", 0)]);
-
-    expect(characterLayer.children.length).toBe(2);
-    expect(aEntity.destroyed).toBe(false);
-    expect(world.deskOf("a")).toBeNull();
-    expect(world.deskOf("b")).toBe(map.desks[0]);
-  });
-});
-
 describe("OfficeWorld: bus -> entity (setPending)", () => {
   it("relays onNotificationChanged to the matching entity's exclamation overlay", () => {
     const { bus, characterLayer, world } = makeWorld();
@@ -267,22 +221,22 @@ describe("OfficeWorld: bus -> entity (setPending)", () => {
 });
 
 describe("OfficeWorld: bus -> entity (setSessionActive)", () => {
-  it("relays onSessionStateChanged to the matching entity's setSessionActive, mapping starting/running -> true and exited/disposed -> false", () => {
+  it("relays onAgentCliChanged to the matching entity's setSessionActive: CLI up -> true, gone -> false", () => {
     const { bus, world } = makeWorld();
     world.syncAgents([profile("a")]);
     const spy = vi.spyOn(CharacterEntity.prototype, "setSessionActive");
     spy.mockClear();
 
-    bus.triggerSessionStateChanged("a", "starting");
+    bus.triggerAgentCliChanged("a", "claude");
     expect(spy).toHaveBeenLastCalledWith(true);
 
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("a", "claude");
     expect(spy).toHaveBeenLastCalledWith(true);
 
-    bus.triggerSessionStateChanged("a", "exited");
+    bus.triggerAgentCliChanged("a", null);
     expect(spy).toHaveBeenLastCalledWith(false);
 
-    bus.triggerSessionStateChanged("a", "disposed");
+    bus.triggerAgentCliChanged("a", null);
     expect(spy).toHaveBeenLastCalledWith(false);
 
     spy.mockRestore();
@@ -291,7 +245,7 @@ describe("OfficeWorld: bus -> entity (setSessionActive)", () => {
   it("ignores session-state events for unknown/not-yet-synced agent ids", () => {
     const { bus, world } = makeWorld();
     world.syncAgents([profile("a")]);
-    expect(() => bus.triggerSessionStateChanged("ghost", "running")).not.toThrow();
+    expect(() => bus.triggerAgentCliChanged("ghost", "claude")).not.toThrow();
   });
 
   it("applies a cached session-active state (received before the entity existed) to a newly created entity", () => {
@@ -299,7 +253,7 @@ describe("OfficeWorld: bus -> entity (setSessionActive)", () => {
     const spy = vi.spyOn(CharacterEntity.prototype, "setSessionActive");
     spy.mockClear();
 
-    bus.triggerSessionStateChanged("a", "running"); // arrives before "a" has a synced entity
+    bus.triggerAgentCliChanged("a", "claude"); // arrives before "a" has a synced entity
     world.syncAgents([profile("a")]);
 
     expect(spy).toHaveBeenCalledWith(true);
@@ -319,7 +273,7 @@ describe("OfficeWorld: bus -> entity (setSessionActive)", () => {
 
   it("cleans the cached session-active state when an agent is removed, so a later re-add starts fresh (inactive)", () => {
     const { bus, world } = makeWorld();
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("a", "claude");
     world.syncAgents([profile("a")]);
     world.syncAgents([]); // remove "a" -> cache entry should be dropped
 
@@ -780,8 +734,9 @@ describe("boss desk queue orchestration", () => {
 
   it("책상이 없는 에이전트도 대기 중이면 도착 순서대로 줄을 선다", () => {
     const { world, bus } = makeWorld(OFFICE_MAP);
-    // 책상 8개를 전부 수동 지정으로 채워 extra는 자리를 못 받게 한다.
-    const desked = Array.from({ length: 8 }, (_, i) => ({ ...profile(`d${i}`), assignedDeskIndex: i }));
+    // 책상 8개를 CLI가 떠 있는 캐릭터로 채워 extra는 자리를 못 받게 한다.
+    const desked = Array.from({ length: 8 }, (_, i) => profile(`d${i}`));
+    for (const d of desked) bus.triggerAgentCliChanged(d.id, "claude");
     const extra = profile("extra");
     world.syncAgents([...desked, extra]);
     expect(world.deskOf("extra")).toBeNull();
@@ -803,27 +758,22 @@ describe("boss desk queue orchestration", () => {
     expect(posOf(world, "d0")).toEqual(queuePos(0));
   });
 
-  it("대기 중 책상을 잃었다가 되찾아도 줄에 그대로 있다", () => {
+  it("책상 없이 줄 서 있다가 책상을 얻어도 줄에 그대로 있다", () => {
     const { world, bus } = makeWorld(OFFICE_MAP);
-    const d = Array.from({ length: 7 }, (_, i) => ({ ...profile(`d${i + 1}`), assignedDeskIndex: i + 1 }));
-    const a = { ...profile("a"), assignedDeskIndex: 0 };
+    const d = Array.from({ length: 8 }, (_, i) => profile(`d${i}`));
+    for (const p of d) bus.triggerAgentCliChanged(p.id, "claude");
+    const a = profile("a");
     world.syncAgents([a, ...d]);
+    expect(world.deskOf("a")).toBeNull();
 
     bus.triggerNotificationChanged("a", true);
     settle(world);
-    expect(posOf(world, "a")).toEqual(queuePos(0));
+    expect(posOf(world, "a")).toEqual(queuePos(0)); // 책상이 없어도 줄은 선다
 
-    // "0z" < "a" 정렬이라 blocker의 수동 지정이 desk 0을 뺏는다(폴백 책상도 전부 점유됨).
-    const blocker = { ...profile("0z"), assignedDeskIndex: 0 };
-    world.syncAgents([a, ...d, blocker]);
+    // 한 명이 빠지면 대기 중인 a가 책상을 얻는다.
+    world.syncAgents([a, ...d.slice(1)]);
     settle(world);
-    expect(world.deskOf("a")).toBeNull();
-    expect(posOf(world, "a")).toEqual(queuePos(0)); // 책상이 없어도 줄은 지킨다
-
-    // blocker 제거 → 책상을 되찾는다.
-    world.syncAgents([a, ...d]);
-    settle(world);
-
+    expect(world.deskOf("a")).not.toBeNull();
     expect(posOf(world, "a")).toEqual(queuePos(0));
   });
 });
@@ -856,11 +806,11 @@ describe("OfficeWorld: 토의 연출(onDiscussionStageChanged)", () => {
   it("본업이 일하는 참가자는 제자리에 있다가, 쉬면 회의실로 온다", () => {
     const { bus, world } = makeWorld(OFFICE_MAP);
     world.syncAgents([profile("m"), profile("a")]);
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("a", "claude");
     bus.triggerDiscussionStageChanged(stage(["m", "a"]));
     settle(world);
     expect(posOf(world, "a")).not.toEqual(seatPos(1));
-    bus.triggerSessionStateChanged("a", "exited");
+    bus.triggerAgentCliChanged("a", null);
     settle(world);
     expect(posOf(world, "a")).toEqual(seatPos(1));
   });
@@ -884,7 +834,7 @@ describe("OfficeWorld: 토의 연출(onDiscussionStageChanged)", () => {
   it("분신: 본업 중인 참가자의 의자를 채우고, 본체가 앉으면 숨고, 본체가 일어나면 바로 다시 나온다", () => {
     const { bus, world, characterLayer } = makeWorld(OFFICE_MAP);
     world.syncAgents([profile("m"), profile("a")]);
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("a", "claude");
     bus.triggerDiscussionStageChanged({ discussionId: "d1", members: [
       { agentId: "m", moderator: true, speaking: false },
       { agentId: "a", moderator: false, speaking: true },
@@ -897,11 +847,11 @@ describe("OfficeWorld: 토의 연출(onDiscussionStageChanged)", () => {
     tap(clone.children[0]);
     expect(bus.clickedAgentIds).toEqual(["a"]);
 
-    bus.triggerSessionStateChanged("a", "exited");
+    bus.triggerAgentCliChanged("a", null);
     settle(world);
     expect(posOf(world, "a")).toEqual(seatPos(1));
     expect(shownClones(characterLayer)).toEqual([]);
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("a", "claude");
     world.update(16);
     expect(shownClones(characterLayer)).toEqual([seatPos(1)]);
   });
@@ -909,8 +859,8 @@ describe("OfficeWorld: 토의 연출(onDiscussionStageChanged)", () => {
   it("책상이 없는 참가자도 본체가 회의실에 앉는다(활성이어도)", () => {
     const { bus, world, characterLayer } = makeWorld({ ...OFFICE_MAP, desks: OFFICE_MAP.desks.slice(0, 1) });
     world.syncAgents([profile("m"), profile("a")]);
-    bus.triggerSessionStateChanged("m", "running");
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("m", "claude");
+    bus.triggerAgentCliChanged("a", "claude");
     bus.triggerDiscussionStageChanged(stage(["m", "a"]));
     settle(world);
     const deskless = ["m", "a"].findIndex((id) => world.deskOf(id) === null);
@@ -923,7 +873,7 @@ describe("OfficeWorld: 토의 연출(onDiscussionStageChanged)", () => {
   it("분신: 토의가 끝나거나 회의실 없는 풍경이면 없다", () => {
     const { bus, world, characterLayer } = makeWorld(OFFICE_MAP);
     world.syncAgents([profile("m"), profile("a")]);
-    bus.triggerSessionStateChanged("a", "running");
+    bus.triggerAgentCliChanged("a", "claude");
     bus.triggerDiscussionStageChanged(stage(["m", "a"]));
     expect(clones(characterLayer)).toHaveLength(2);
     world.setMap(makeMap(2));
@@ -985,14 +935,14 @@ describe("OfficeWorld: 핫데스킹", () => {
     // 앉은 8명이 차례로 일했다가 쉰다: 가장 먼저 쉰 쪽이 가장 오래 쉰 캐릭터다.
     const seated = people.filter((p) => world.deskOf(p.id) !== null).map((p) => p.id);
     const newcomer = people.find((p) => world.deskOf(p.id) === null)!.id;
-    for (const id of seated) bus.triggerSessionStateChanged(id, "running");
-    for (const id of seated) bus.triggerSessionStateChanged(id, "exited");
+    for (const id of seated) bus.triggerAgentCliChanged(id, "claude");
+    for (const id of seated) bus.triggerAgentCliChanged(id, null);
     expect(world.deskOf(newcomer)).toBeNull();
     settle(world);
 
     const yielder = seated[0];
     const desk = world.deskOf(yielder);
-    bus.triggerSessionStateChanged(newcomer, "running");
+    bus.triggerAgentCliChanged(newcomer, "claude");
     expect(world.deskOf(newcomer)).toBe(desk);
     expect(world.deskOf(yielder)).toBeNull();
     settle(world);
@@ -1006,14 +956,14 @@ describe("OfficeWorld: 핫데스킹", () => {
     const { world, bus } = makeWorld(OFFICE_MAP);
     const people = crowd(9);
     world.syncAgents(people);
-    for (const p of people) bus.triggerSessionStateChanged(p.id, "running");
+    for (const p of people) bus.triggerAgentCliChanged(p.id, "claude");
     settle(world);
     const waiting = people.find((p) => world.deskOf(p.id) === null)!.id;
     expect(inBreakRoom(posOf(world, waiting))).toBe(true);
 
     const leaver = people.find((p) => p.id !== waiting)!.id;
     const desk = world.deskOf(leaver);
-    bus.triggerSessionStateChanged(leaver, "exited");
+    bus.triggerAgentCliChanged(leaver, null);
     expect(world.deskOf(waiting)).toBe(desk);
     expect(world.deskOf(leaver)).toBeNull();
     settle(world);
@@ -1036,23 +986,12 @@ describe("OfficeWorld: 핫데스킹", () => {
     const shells = crowd(8).map((p) => ({ ...p, shellAssist: true }));
     const worker = profile("worker");
     world.syncAgents([...shells, worker]);
-    for (const p of shells) bus.triggerSessionStateChanged(p.id, "running");
-    // worker는 아직 쉬는 중 — 셸 세션(open)이 그 밖(idle)보다 앞이라 셸이 다 앉는다.
+    for (const p of shells) bus.triggerAgentCliChanged(p.id, "claude");
+    // 셸 캐릭터는 CLI가 떠 있어도 쉬는 쪽이다 — worker도 쉬는 동안은 앉은 셸이 자리를 지킨다.
     expect(world.deskOf("worker")).toBeNull();
-    bus.triggerSessionStateChanged("worker", "running");
+    bus.triggerAgentCliChanged("worker", "claude");
     expect(world.deskOf("worker")).not.toBeNull();
     expect(shells.filter((p) => world.deskOf(p.id) === null)).toHaveLength(1);
-  });
-
-  it("퇴근했다 다시 출근하면 알림 대기가 이어진다", () => {
-    const { world, bus } = makeWorld(OFFICE_MAP);
-    world.syncAgents([profile("a"), profile("b")]);
-    bus.triggerNotificationChanged("a", true);
-    world.syncAgents([{ ...profile("a"), clockedOut: true }, profile("b")]);
-    expect(() => posOf(world, "a")).toThrow();
-    world.syncAgents([profile("a"), profile("b")]);
-    settle(world);
-    expect(posOf(world, "a")).toEqual(queuePos(0));
   });
 
   it("배정이 바뀌면 onDesksChanged를 부른다", () => {
@@ -1064,7 +1003,7 @@ describe("OfficeWorld: 핫데스킹", () => {
     world.syncAgents(crowd(9));
     expect(onDesksChanged).toHaveBeenCalledTimes(1); // 같은 배정이면 조용하다
     const newcomer = crowd(9).find((p) => world.deskOf(p.id) === null)!.id;
-    bus.triggerSessionStateChanged(newcomer, "running");
+    bus.triggerAgentCliChanged(newcomer, "claude");
     expect(onDesksChanged).toHaveBeenCalledTimes(2);
   });
 });
@@ -1086,20 +1025,6 @@ describe("OfficeWorld: 층 나누기(onFloor·upperFloor)", () => {
     world.syncAgents(all); // 이 층으로 옮겨 왔다
     settle(world);
     expect(posOf(world, "f2")).toEqual(queuePos(0));
-  });
-
-  it("위층은 지정석을 무시하고(지정석은 1층 책상) 모두 자동 배정한다", () => {
-    const bus = createMockOfficeBus();
-    const world = new OfficeWorld({ bus, characterLayer: new Container(), overlayLayer: new Container(), map: OFFICE_MAP, upperFloor: true });
-    const pinned = { ...profile("pin"), assignedDeskIndex: 3 };
-    const ground = new OfficeWorld({ bus, characterLayer: new Container(), overlayLayer: new Container(), map: OFFICE_MAP });
-    ground.syncAgents([pinned]);
-    world.syncAgents([pinned]);
-    expect(ground.deskOf("pin")?.index).toBe(3);
-    // 위층의 해시 배정은 지정과 무관하다(지정이 없는 같은 id와 같다).
-    const plain = new OfficeWorld({ bus, characterLayer: new Container(), overlayLayer: new Container(), map: OFFICE_MAP });
-    plain.syncAgents([profile("pin")]);
-    expect(world.deskOf("pin")?.index).toBe(plain.deskOf("pin")?.index);
   });
 
   it("위층은 토의 회의실 연출을 하지 않고, 1층 회의실에는 다른 층 참가자의 분신이 앉는다", () => {

@@ -9,7 +9,6 @@
 // is a dependency-free stand-in used by this task's own tests and by manual
 // skeleton verification before C wires the real one.
 
-import type { SessionState } from "../../shared/types";
 import type { AgentProfile } from "./types";
 
 /** 머리 위 라벨 앵커(화면좌표 px). TaskLabelLayer가 소비. */
@@ -64,7 +63,8 @@ export interface OfficeBus {
   // B subscribes (A -> B, relayed through C). 구독 즉시 현재 상태를 1회
   // replay한다(기본값 상태 false/idle은 생략) — 재마운트된 씬도 상태를 받는다.
   onNotificationChanged(cb: (agentId: string, hasPending: boolean) => void): () => void;
-  onSessionStateChanged(cb: (agentId: string, state: SessionState) => void): () => void;
+  /** 에이전트 CLI가 떴다(cli 이름)·내려갔다(null). 책상 앉기 기준이다. 구독 즉시 떠 있는 캐릭터를 replay한다. */
+  onAgentCliChanged(cb: (agentId: string, cli: string | null) => void): () => void;
   // B emits (B -> C/A).
   emitAgentClicked(agentId: string): void;
   /** B가 캐릭터 hover in/out을 알림(호버 카드용). agentId=null 이면 hover 해제. */
@@ -77,13 +77,9 @@ export interface OfficeBus {
   emitLabelAnchorsChanged(anchors: ReadonlyMap<string, LabelAnchor>): void;
   /** C가 라벨 앵커를 구독. */
   onLabelAnchorsChanged(cb: (anchors: ReadonlyMap<string, LabelAnchor>) => void): () => void;
-  /** B가 책상(슬롯) 클릭을 알림 — 책상 주인 지정 메뉴용. 좌표는 화면 px. */
-  emitDeskClicked(deskIndex: number, screenX: number, screenY: number): void;
-  /** C가 책상 클릭을 구독. */
-  onDeskClicked(cb: (deskIndex: number, screenX: number, screenY: number) => void): () => void;
   /** B가 부모별 활성 서브에이전트 수 변화를 구독(미니 캐릭터 표시용). */
   onSubagentCountChanged(cb: (agentId: string, count: number) => void): () => void;
-  /** B가 보스 책상 클릭을 알림(책상 주인 지정과 별개 — 보스 자리 클릭 전용 채널). */
+  /** B가 보스 책상 클릭을 알림(휴가 토글). */
   emitBossDeskClicked(): void;
   /** 공용 서버 랙 클릭 — 저장소 점검 오버레이를 연다. */
   emitRepositoryServerClicked(): void;
@@ -103,13 +99,13 @@ export interface OfficeBus {
 }
 
 type NotificationListener = (agentId: string, hasPending: boolean) => void;
-type SessionStateListener = (agentId: string, state: SessionState) => void;
+type AgentCliListener = (agentId: string, cli: string | null) => void;
 
 /** Test/manual-verification-only extensions beyond the frozen `OfficeBus` contract. */
 export interface MockOfficeBus extends OfficeBus {
   /** Drives the A -> B direction from a test or manual harness. */
   triggerNotificationChanged(agentId: string, hasPending: boolean): void;
-  triggerSessionStateChanged(agentId: string, state: SessionState): void;
+  triggerAgentCliChanged(agentId: string, cli: string | null): void;
   /** Drives subagent-count changes from a test/manual harness. */
   triggerSubagentCountChanged(agentId: string, count: number): void;
   /** Records every agentId passed to `emitAgentClicked` (B -> A/C direction), in order. */
@@ -128,12 +124,11 @@ export interface MockOfficeBus extends OfficeBus {
 /** In-memory pub/sub `OfficeBus` implementation. No Pixi/DOM/IPC dependency. */
 export function createMockOfficeBus(): MockOfficeBus {
   const notificationListeners = new Set<NotificationListener>();
-  const sessionStateListeners = new Set<SessionStateListener>();
+  const agentCliListeners = new Set<AgentCliListener>();
   const hoverListeners = new Set<
     (agentId: string | null, x: number, y: number) => void
   >();
   const labelAnchorListeners = new Set<(a: ReadonlyMap<string, LabelAnchor>) => void>();
-  const deskClickListeners = new Set<(deskIndex: number, x: number, y: number) => void>();
   const subagentCountListeners = new Set<(agentId: string, count: number) => void>();
   const vacationModeListeners = new Set<(on: boolean) => void>();
   const awardeeListeners = new Set<(a: OfficeAwardee | null) => void>();
@@ -148,7 +143,7 @@ export function createMockOfficeBus(): MockOfficeBus {
   let awardee: OfficeAwardee | null = null;
   // 구독 시점 replay용 마지막 상태.
   const lastPending = new Map<string, boolean>();
-  const lastSessionState = new Map<string, SessionState>();
+  const lastCli = new Map<string, string>();
 
   return {
     onNotificationChanged(cb) {
@@ -156,10 +151,10 @@ export function createMockOfficeBus(): MockOfficeBus {
       for (const [id, p] of lastPending) if (p) cb(id, true);
       return () => notificationListeners.delete(cb);
     },
-    onSessionStateChanged(cb) {
-      sessionStateListeners.add(cb);
-      for (const [id, st] of lastSessionState) cb(id, st);
-      return () => sessionStateListeners.delete(cb);
+    onAgentCliChanged(cb) {
+      agentCliListeners.add(cb);
+      for (const [id, cli] of lastCli) cb(id, cli);
+      return () => agentCliListeners.delete(cb);
     },
     emitAgentClicked(agentId) {
       clickedAgentIds.push(agentId);
@@ -178,13 +173,6 @@ export function createMockOfficeBus(): MockOfficeBus {
       labelAnchorListeners.add(cb);
       return () => labelAnchorListeners.delete(cb);
     },
-    emitDeskClicked(deskIndex, screenX, screenY) {
-      for (const cb of deskClickListeners) cb(deskIndex, screenX, screenY);
-    },
-    onDeskClicked(cb) {
-      deskClickListeners.add(cb);
-      return () => deskClickListeners.delete(cb);
-    },
     onSubagentCountChanged(cb) {
       subagentCountListeners.add(cb);
       return () => subagentCountListeners.delete(cb);
@@ -196,9 +184,10 @@ export function createMockOfficeBus(): MockOfficeBus {
       lastPending.set(agentId, hasPending);
       for (const cb of notificationListeners) cb(agentId, hasPending);
     },
-    triggerSessionStateChanged(agentId, state) {
-      lastSessionState.set(agentId, state);
-      for (const cb of sessionStateListeners) cb(agentId, state);
+    triggerAgentCliChanged(agentId, cli) {
+      if (cli === null) lastCli.delete(agentId);
+      else lastCli.set(agentId, cli);
+      for (const cb of agentCliListeners) cb(agentId, cli);
     },
     clickedAgentIds,
     emitBossDeskClicked() {

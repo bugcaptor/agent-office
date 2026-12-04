@@ -36,13 +36,13 @@ const machines = [
   { id: OLD, name: "old-mac", online: true, count: 1 },
 ];
 const remote = (device, id, name, extra) => ({
-  agentId: `${device}:${id}`, name, role: "", cwd: "/w", clockedOut: false, portrait: null, remote: true,
+  agentId: `${device}:${id}`, name, role: "", cwd: "/w", portrait: null, remote: true,
   machine: { id: device, name: machines.find((m) => m.id === device).name, online: machines.find((m) => m.id === device).online },
   session: null, turn: null, asks: [], queue: null, ...extra,
 });
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", clockedOut: false, session: { sessionId: "s1", state: "running" }, turn: { phase: "idle", at: now }, asks: [], repo: APP, label: { cwd: "/w/app" } },
-  { agentId: "b", name: "보리", role: "리뷰", cwd: "/Users/me", clockedOut: false, session: null, turn: null, asks: [], repo: { key: "", name: "", kind: "none" } },
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", session: { sessionId: "s1", state: "running" }, turn: { phase: "idle", at: now }, asks: [], repo: APP, label: { cwd: "/w/app" } },
+  { agentId: "b", name: "보리", role: "리뷰", cwd: "/Users/me", session: null, turn: null, asks: [], repo: { key: "", name: "", kind: "none" } },
   remote(ST, "r1", "Ada", { repo: APP, cwd: "/w/app", session: { sessionId: "rs1", state: "running" }, turn: { phase: "working", at: now, since: now - 30000 }, cli: "claude", atPrompt: false, defaultCli: "claude",
     work: { id: "s-2", title: "API 테스트 고치기", plan: null }, label: { cwd: "/w/app", goal: "API 테스트" } }),
   remote(ST, "r2", "Bob", { repo: TOOLS, cwd: "/w/tools", session: { sessionId: "rs2", state: "running" }, turn: { phase: "idle", at: now - 1000 }, atPrompt: true,

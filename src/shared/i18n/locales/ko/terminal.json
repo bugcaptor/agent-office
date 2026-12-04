@@ -20,7 +20,6 @@
   "menu": {
     "restart": "터미널 재시작",
     "resume": "이전 세션 이어하기",
-    "terminate": "터미널 종료",
     "workdir": "작업 폴더 보기",
     "run": "실행…",
     "openInEditor": "{{editor}}로 열기",
@@ -32,7 +31,6 @@
     "memoArchive": "메모 아카이브",
     "sessionLogs": "세션 로그 보기",
     "profileEdit": "프로필 편집",
-    "clockOut": "퇴근",
     "deleteAgent": "캐릭터 삭제",
     "characterFallback": "캐릭터"
   },

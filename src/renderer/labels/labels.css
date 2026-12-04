@@ -49,3 +49,13 @@
 .task-label.phase-idle {
   opacity: 0.45;
 }
+
+/* 탕비실에서 쉬는 캐릭터: 작업 폴더 이름만, 골라 갈 수 있게 흐리지 않는다. */
+.task-label.phase-resting {
+  background: rgba(16, 16, 24, 0.6);
+}
+
+.task-label.phase-resting .task-label-line1 {
+  color: #d8d2c0;
+  font-size: 10px;
+}

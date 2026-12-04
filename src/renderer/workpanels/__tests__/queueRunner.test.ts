@@ -222,17 +222,6 @@ describe("작업 큐 실행기", () => {
     await sentTo("r2");
   });
 
-  it("담당이 퇴근했으면 요청을 소모하지 않고 기다린다", async () => {
-    useAppStore.setState({ agents: { w: { ...writer, clockedOut: true } } });
-    await boot([queueRoot(), request("r1", 10)]);
-    await settled();
-    expect(queueBlockedReason(get("q"))).toBe("work-send-clocked-out");
-    expect(get("r1").status).toBe("todo");
-    expect(api.sendWorkItem).not.toHaveBeenCalled();
-    useAppStore.setState({ agents: { w: writer } });
-    await sentTo("r1");
-  });
-
   it("담당이 끝나지 않은 플랜(일시정지 포함)의 진행자면 그 세션을 덮지 않게 플랜이 끝날 때까지 기다린다", async () => {
     const paused: AutoRun = { state: "paused", pauseReason: "app-restarted", judgeSessionId: "j", judgeStarted: true, followUps: 0, costUsd: 0, log: [], startedAt: 1 };
     await boot([queueRoot(), request("r1", 10), work("plan", { assigneeAgentId: "w", plan: true, autoRun: { ...paused } })]);

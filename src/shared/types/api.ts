@@ -11,6 +11,7 @@ import type {
   CreateSessionOptions,
   CreateSessionResult,
   SessionStateEvent,
+  AgentCliEvent,
   SessionTurnRecord,
   SessionEventRecord,
   SessionEventKind,
@@ -438,6 +439,10 @@ export interface AgentOfficeApi {
    * offsets. Restore snapshots deliver `bytes === 0`. */
   onData(agentId: string, cb: (data: string, bytes: number) => void): () => void;
   onSessionState(cb: (e: SessionStateEvent) => void): () => void;
+  /** 에이전트 CLI가 떴다·내려갔다(책상 앉기 기준). */
+  onAgentCli(cb: (e: AgentCliEvent) => void): () => void;
+  /** 지금 에이전트 CLI가 도는 캐릭터들(부팅 시 한 번). */
+  getAgentClis(): Promise<AgentCliEvent[]>;
   onNotification(cb: (n: NotificationEvent) => void): () => void;
   onNotificationCleared(cb: (p: { agentId: string; ids: string[] }) => void): () => void;
   /** activity-event(prompt/tool) 구독. Returns an unsubscribe function. */

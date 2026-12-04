@@ -14,20 +14,20 @@ export async function flushWorkPanelWrites(): Promise<boolean> {
   if (hasPendingWorkSends()) await settleWorkSends();
   await Promise.all([inbox, useWorkItemStore.getState().flush(), flushSessionSummaries()]);
   const saved = !hasPendingWorkSends() && !hasPendingWorkItems() && !hasPendingSessionSummaries();
-  if (!saved && useAppStore.getState().appSettings.workPanelsEnabled) startWorkInbox();
+  if (!saved) startWorkInbox();
   return saved;
 }
 
-/** 설정 변경·종료 확인창 취소에도 수신 루프의 수명을 맞춘다. 로컬 부팅(bootApp)에서만 설치한다. */
+/** 종료 확인창이 떠 있는 동안 수신 루프를 멈추고, 취소하면 다시 돈다. 로컬 부팅(bootApp)에서만 설치한다. */
 export function installWorkInboxLifecycle(): () => void {
   const refresh = () => {
     const state = useAppStore.getState();
-    if (state.appSettings.workPanelsEnabled && state.modal.kind !== "confirm-quit") startWorkInbox();
+    if (state.modal.kind !== "confirm-quit") startWorkInbox();
     else void stopWorkInbox();
   };
   refresh();
   const off = useAppStore.subscribe((state, previous) => {
-    if (state.appSettings.workPanelsEnabled !== previous.appSettings.workPanelsEnabled || state.modal.kind !== previous.modal.kind) refresh();
+    if (state.modal.kind !== previous.modal.kind) refresh();
   });
   return () => { off(); void stopWorkInbox(); };
 }

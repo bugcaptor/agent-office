@@ -155,17 +155,6 @@ describe("computeMascotLights", () => {
       ]);
     });
 
-    it("clockedOut 에이전트는 제외된다", () => {
-      const lights = computeMascotLights(
-        base({
-          agentOrder: ["a"],
-          agents: { a: { name: "A", clockedOut: true } },
-          timeTracking: { a: turn("working", { turnStartedAt: 1 }) },
-        }),
-      );
-      expect(lights).toEqual([]);
-    });
-
     it("이름이 없으면 라벨은 id로 폴백한다", () => {
       const lights = computeMascotLights(
         base({
@@ -259,27 +248,6 @@ describe("computeMascotLights", () => {
         }),
       );
       expect(lights[0].state).toBe("working");
-    });
-
-    it("clockedOut 에이전트는 소속·집계·대표 전부에서 제외된다", () => {
-      const lights = computeMascotLights(
-        base({
-          mode: "projects",
-          projects: ["/dev/proj"],
-          agentOrder: ["a"],
-          agents: { a: { cwd: "/dev/proj", clockedOut: true } },
-          timeTracking: { a: turn("working", { turnStartedAt: 1 }) },
-        }),
-      );
-      expect(lights[0]).toEqual({
-        id: "/dev/proj",
-        label: "proj",
-        sublabel: null,
-        tooltip: "proj",
-        state: "off",
-        clickAgentId: null,
-        avatar: null,
-      });
     });
 
     it("빈 문자열(공백만)과 중복 경로는 칸 목록에서 제외된다(E1)", () => {

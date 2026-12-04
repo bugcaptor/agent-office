@@ -9,7 +9,7 @@ const turn = (phase: TurnPhase, turnStartedAt: number | null = null) => ({
 });
 
 const agents = (...ids: string[]) =>
-  Object.fromEntries(ids.map((id) => [id, {}])) as Record<string, { clockedOut?: boolean }>;
+  Object.fromEntries(ids.map((id) => [id, {}])) as Record<string, object>;
 
 describe("pickMascotTarget", () => {
   it("활동이 없으면 아무도 고르지 않는다", () => {
@@ -85,12 +85,12 @@ describe("pickMascotTarget", () => {
     expect(pick.agentId).toBe("b");
   });
 
-  it("퇴근했거나 프로필이 사라진 에이전트는 모든 단계에서 제외된다", () => {
+  it("프로필이 사라진 에이전트는 모든 단계에서 제외된다", () => {
     const pick = pickMascotTarget({
-      notifications: [{ agentId: "gone" }, { agentId: "off" }],
-      timeTracking: { off: turn("working", 100), a: turn("working", 1) },
-      agents: { off: { clockedOut: true }, a: {} },
-      prevAgentId: "off",
+      notifications: [{ agentId: "gone" }],
+      timeTracking: { gone: turn("working", 100), a: turn("working", 1) },
+      agents: { a: {} },
+      prevAgentId: "gone",
     });
     expect(pick).toEqual({ agentId: "a", hasPending: false, working: true });
   });

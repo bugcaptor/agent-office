@@ -24,7 +24,7 @@ const DEV = "d-1";
 const ADA = `${DEV}:ada`;
 const office = (online: boolean, repos = ["github.com/acme/app"]): RemoteOffice => ({ machines: [{
   deviceId: DEV, name: "Laptop", online, repos,
-  characters: [{ id: ADA, agentId: "ada", name: "Ada", role: "", appearance: null, needsHuman: false, clockedOut: false }],
+  characters: [{ id: ADA, agentId: "ada", name: "Ada", role: "", appearance: null, needsHuman: false }],
 }] });
 const host: AgentProfile = { id: "h", name: "Hana", role: "lead", seed: "s", createdAt: 1, deskIndex: 0, cwd: "/host" };
 const judged = (decision: AutoRunJudgeResult["decision"], message = ""): AutoRunJudgeResult => ({ decision, message, note: "", costUsd: 0.01 });

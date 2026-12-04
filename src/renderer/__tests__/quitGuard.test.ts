@@ -2,9 +2,9 @@
 //
 // TDD for the app-quit confirmation gate: `installQuitGuard` registers a
 // `CloseRequested` handler that blocks the close and opens the `confirm-quit`
-// modal only when some agent is still on duty (present but not `clockedOut`,
-// the same signal as `useLightsOff`). An empty office, or one where everyone
-// has clocked out, closes without a prompt.
+// modal only when some character still has a live terminal session
+// (running/starting). An empty office, or one with no live session, closes
+// without a prompt.
 //
 // `@tauri-apps/api/window` is mocked at the module boundary (same pattern as
 // `ipc/__tests__/tauriApi.test.ts` mocking `@tauri-apps/api/core`/`event`) so
@@ -34,6 +34,7 @@ vi.mock("../ipc/tauriApi", () => ({
 vi.mock("../terminal/TerminalRegistry", () => ({ terminalRegistry: {} }));
 
 import { useWorkItemStore } from "../workpanels/workItemStore";
+import { stopWorkInbox } from "../workpanels/workInbox";
 import { useTaskChatStore } from "../workpanels/taskChatStore";
 import { useAppStore } from "../store/appStore";
 import type { AgentProfile } from "../store/types";
@@ -41,17 +42,11 @@ import { installQuitGuard, isHandoffSupported } from "../quitGuard";
 
 const initialState = useAppStore.getState();
 
-function mkAgent(id: string, clockedOut?: boolean): AgentProfile {
-  return {
-    id,
-    name: id,
-    role: "",
-    seed: id,
-    createdAt: 0,
-    deskIndex: 0,
-    ...(clockedOut ? { clockedOut: true } : {}),
-  };
+function mkAgent(id: string): AgentProfile {
+  return { id, name: id, role: "", seed: id, createdAt: 0, deskIndex: 0 };
 }
+const live = (...ids: string[]) =>
+  Object.fromEntries(ids.map((id) => [id, { agentId: id, status: "running" as const, cols: 80, rows: 24, lastActivityAt: 0 }]));
 
 beforeEach(() => {
   useAppStore.setState(initialState, true);
@@ -69,10 +64,10 @@ function fireCloseRequested(): { prevented: boolean } {
   return result;
 }
 
-afterEach(async () => { await useWorkItemStore.getState().flush(); });
+afterEach(async () => { await useWorkItemStore.getState().flush(); await stopWorkInbox(); });
 
 describe("installQuitGuard", () => {
-  it("전원 퇴근 상태라도 업무 저장을 기다린 뒤 종료한다", async () => {
+  it("살아 있는 세션이 없어도 업무 저장을 기다린 뒤 종료한다", async () => {
     useWorkItemStore.setState({loaded:true});
     useWorkItemStore.getState().add("Unsaved task");
     installQuitGuard();
@@ -104,9 +99,9 @@ describe("installQuitGuard", () => {
     expect(useAppStore.getState().modal).toEqual({ kind: "none" });
   });
 
-  it("does nothing when every agent has clocked out", () => {
+  it("does nothing when no character has a live session", () => {
     useAppStore.setState({
-      agents: { a1: mkAgent("a1", true), a2: mkAgent("a2", true) },
+      agents: { a1: mkAgent("a1"), a2: mkAgent("a2") },
       agentOrder: ["a1", "a2"],
     });
     installQuitGuard();
@@ -117,8 +112,8 @@ describe("installQuitGuard", () => {
     expect(useAppStore.getState().modal).toEqual({ kind: "none" });
   });
 
-  it("전원 퇴근이어도 살아 있는 태스크 대화가 있으면 확인창으로 알린다", () => {
-    useAppStore.setState({ agents: { a1: mkAgent("a1", true) }, agentOrder: ["a1"] });
+  it("캐릭터 세션이 없어도 살아 있는 태스크 대화가 있으면 확인창으로 알린다", () => {
+    useAppStore.setState({ agents: { a1: mkAgent("a1") }, agentOrder: ["a1"] });
     useTaskChatStore.setState({
       chats: { "task-chat-t1": { agentId: "task-chat-t1", taskId: "t1", title: "T", sessionId: "c1", status: "running", openedAt: 0, viewedAt: 0 } },
       order: ["task-chat-t1"],
@@ -132,10 +127,11 @@ describe("installQuitGuard", () => {
     expect(fireCloseRequested().prevented).toBe(false);
   });
 
-  it("blocks the close and opens confirm-quit when some agent is still on duty", () => {
+  it("blocks the close and opens confirm-quit when some character has a live session", () => {
     useAppStore.setState({
-      agents: { a1: mkAgent("a1", true), a2: mkAgent("a2") },
+      agents: { a1: mkAgent("a1"), a2: mkAgent("a2") },
       agentOrder: ["a1", "a2"],
+      sessions: live("a2"),
     });
     installQuitGuard();
 
@@ -145,11 +141,11 @@ describe("installQuitGuard", () => {
     expect(useAppStore.getState().modal).toEqual({ kind: "confirm-quit" });
   });
 
-  it("blocks even for an idle on-duty agent (clock-out, not turn phase, is the signal)", () => {
-    // An agent that never opened a turn but hasn't clocked out must still block.
+  it("blocks even when the live session is idle at a shell prompt (session, not turn phase, is the signal)", () => {
     useAppStore.setState({
       agents: { a1: mkAgent("a1") },
       agentOrder: ["a1"],
+      sessions: live("a1"),
     });
     installQuitGuard();
 

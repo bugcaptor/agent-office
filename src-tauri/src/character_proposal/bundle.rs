@@ -4,7 +4,7 @@
 // TS `src/shared/types/characterBundle.ts`·`src/renderer/profile/characterIo.ts`와 같은 스키마를 쓴다.
 // 로컬 환경 필드(cwd·startupCommand·shell·defaultAgent·defaultRoleId·shellAssist)는 내보내지 않고,
 // 받는 쪽에서는 새 캐릭터 제안(`kind: "new"`, `sourceMachine` 표시)으로 등록해 사람이 승인하면
-// 퇴근 상태로 생성한다.
+// 새 캐릭터로 생성한다.
 
 use std::path::Path;
 
@@ -322,7 +322,6 @@ mod tests {
                 shirt: Some("#224466".into()),
             }),
             desk_index: 2,
-            assigned_desk_index: Some(2),
             cwd: Some("/secret/local/path".into()),
             shell: Some("pwsh".into()),
             startup_command: Some("claude --resume".into()),
@@ -342,7 +341,6 @@ mod tests {
             minimi_updated_at: Some(1000),
             personality_prompt: Some("Calm and thorough".into()),
             keyboard_sound: Some("topre-hhkb".into()),
-            clocked_out: Some(false),
             legacy_note: None,
             legacy_appearance: None,
         }

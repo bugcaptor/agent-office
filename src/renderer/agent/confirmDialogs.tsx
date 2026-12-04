@@ -1,6 +1,6 @@
 // src/renderer/agent/confirmDialogs.tsx
 //
-// 확인(confirm-*) 모달 6종을 한 껍데기로 모은 모듈. 예전엔 파일 6개가 스토어
+// 확인(confirm-*) 모달들을 한 껍데기로 모은 모듈. 예전엔 파일 6개가 스토어
 // 셀렉터·running 계산·backdrop mousedown 핸들러·패널 마크업·버튼 쌍까지
 // 그대로 복사돼 있었고 modal.kind 문자열/액션/문구만 달랐다 — 그 공통부를
 // `ConfirmDialog`(껍데기) + `useConfirmTarget`(대상 이름/실행 여부)로 뽑고,
@@ -10,8 +10,7 @@
 // pixel-btn / dialog-actions)를 재사용 — layout.css가 App 부팅 시 로드되어
 // 있어 별도 import 불필요. `confirm-<slug>-dialog` / `confirm-<slug>-warning`은
 // 현재 어떤 CSS도 정의하지 않는 식별용 훅(DOM 계약)이며, 종류별로 정확히
-// 붙는다(예전 ConfirmClockOutDialog가 confirm-delete-warning을 복붙했던
-// 버그를 여기서 바로잡았다). 경고색은 하드코딩 #e0574a 대신 테마 토큰
+// 붙는다. 경고색은 하드코딩 #e0574a 대신 테마 토큰
 // `--accent-warn`을 쓴다.
 import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -21,8 +20,6 @@ import { cwdSameOrUnder } from "../labels/labelText";
 import { deleteAgent } from "./deleteAgent";
 import { restartAgentSession } from "./restartAgentSession";
 import { resumeAgentSession } from "./resumeAgentSession";
-import { terminateAgentSession } from "./terminateSession";
-import { clockOutAgent, clockOutAll } from "./clockOut";
 
 interface ConfirmDialogProps {
   /** `confirm-<slug>-dialog` / `confirm-<slug>-warning` 클래스의 어근. */
@@ -262,93 +259,6 @@ export function ConfirmResumeDialog() {
           components={{ strong: <strong /> }}
         />
       </p>
-    </ConfirmDialog>
-  );
-}
-
-/**
- * 터미널 종료 확인. 재시작과 달리 PTY만 죽이고 재생성하지 않는다 — 캐릭터는
- * FSM 규칙대로 탕비실로 이동하고, 캐릭터 클릭으로 재소환된다.
- */
-export function ConfirmTerminateDialog() {
-  const { t } = useTranslation("app");
-  const modal = useAppStore((s) => s.modal);
-  const agentId = modal.kind === "confirm-terminate" ? modal.agentId : undefined;
-  const { name, running } = useConfirmTarget(agentId);
-
-  if (modal.kind !== "confirm-terminate") return null;
-
-  return (
-    <ConfirmDialog
-      slug="terminate"
-      title={t("confirm.terminate.title")}
-      confirmLabel={t("confirm.terminate.confirm")}
-      onConfirm={() => {
-        if (agentId) void terminateAgentSession(agentId);
-      }}
-      warning={running && t("confirm.terminate.warning")}
-    >
-      <p>
-        <Trans
-          t={t}
-          i18nKey="confirm.terminate.body"
-          values={{ name }}
-          components={{ strong: <strong /> }}
-        />
-      </p>
-    </ConfirmDialog>
-  );
-}
-
-/**
- * 퇴근 확인. 개별 퇴근(confirm-clock-out)과 전체 퇴근(confirm-clock-out-all)
- * 두 종류를 한 컴포넌트가 함께 처리한다. 개별은 대상 이름을 보여주고 그 세션이
- * 실행 중일 때만 경고를, 전체는 근무 중 인원 수를 보여주고 여러 세션이 한꺼번에
- * 끝나므로 항상 경고를 띄운다.
- */
-export function ConfirmClockOutDialog() {
-  const { t } = useTranslation("app");
-  const modal = useAppStore((s) => s.modal);
-  const agentId = modal.kind === "confirm-clock-out" ? modal.agentId : undefined;
-  const { name, running } = useConfirmTarget(agentId);
-  // 전체 퇴근 다이얼로그용 근무 중(=clockedOut 아님) 인원 수.
-  const onDutyCount = useAppStore(
-    (s) => s.agentOrder.filter((id) => s.agents[id] && !s.agents[id].clockedOut).length
-  );
-
-  if (modal.kind !== "confirm-clock-out" && modal.kind !== "confirm-clock-out-all") return null;
-
-  const isAll = modal.kind === "confirm-clock-out-all";
-
-  return (
-    <ConfirmDialog
-      slug="clock-out"
-      title={isAll ? t("confirm.clockOut.titleAll") : t("confirm.clockOut.title")}
-      confirmLabel={t("confirm.clockOut.confirm")}
-      onConfirm={() => {
-        if (isAll) {
-          void clockOutAll();
-        } else if (agentId) {
-          void clockOutAgent(agentId);
-        }
-      }}
-      warning={
-        (isAll || running) &&
-        (isAll ? t("confirm.clockOut.warningAll") : t("confirm.clockOut.warning"))
-      }
-    >
-      {isAll ? (
-        <p>{t("confirm.clockOut.bodyAll", { count: onDutyCount })}</p>
-      ) : (
-        <p>
-          <Trans
-            t={t}
-            i18nKey="confirm.clockOut.body"
-            values={{ name }}
-            components={{ strong: <strong /> }}
-          />
-        </p>
-      )}
     </ConfirmDialog>
   );
 }

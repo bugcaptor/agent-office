@@ -20,7 +20,6 @@
   "menu": {
     "restart": "ターミナルを再起動",
     "resume": "前回のセッションを再開",
-    "terminate": "ターミナルを終了",
     "workdir": "作業フォルダーを表示",
     "run": "実行…",
     "openInEditor": "{{editor}} で開く",
@@ -32,7 +31,6 @@
     "memoArchive": "メモアーカイブ",
     "sessionLogs": "セッションログを見る",
     "profileEdit": "プロフィールを編集",
-    "clockOut": "退勤",
     "deleteAgent": "キャラクターを削除",
     "characterFallback": "キャラクター"
   },

@@ -15,6 +15,7 @@ import { requestWorkSend, decideWorkSend, useWorkSendStore, workSendDisabledReas
 import { sendErrorText } from "./sendErrorText";
 import { AgentFace } from "./AgentFace";
 import { showAgentFloor } from "../link/localFloors";
+import { officeBus } from "../ipc/sessionBridge";
 import { dependentCount, pendingPrerequisites } from "./workDependencies";
 import { WorkDialog } from "./WorkDialog";
 import { TaskChatButton, useTaskChatButton } from "./TaskChatButton";
@@ -295,6 +296,9 @@ export function WorkItemsPanel() {
       // 플랜 루트 아래로 옮긴 업무는 제 묶음에서 뺀다.
       items: items.filter((item) => groupOf(item) === key && !plans.claimed.has(item.id) && !queueClaimed.has(item.id)),
     })).filter((group) => group.items.length > 0 || agents[group.key]);
+  // 묶음 머리의 이름과 작업 폴더(저장소별이면 저장소).
+  const groupName = (name: string, project: { cwd?: string; name?: string } | undefined) => <span className="work-group-name"><strong>{name}</strong>
+    {project && <small className={`work-group-project${project.name ? "" : " none"}`} title={project.cwd}>{project.name ?? t("homeFolder")}</small>}</span>;
   // 캐릭터를 지정하면 쓰던 초안은 살린 채 담당만 그 캐릭터로 바꾼다.
   const startNew = (assigneeAgentId: string) => {
     setDraft((current) => ({ ...(current ?? EMPTY_WORK_DRAFT), assigneeAgentId }));
@@ -322,10 +326,10 @@ export function WorkItemsPanel() {
         + (item.queue ? items.filter((member) => member.queueRoot === item.id && queueClaimed.has(member.id)).length : 0), 0);
       return <details className={`work-group work-agent-group${byRepo ? " work-repo-group" : ""}${owned.length ? "" : " empty"}`} key={fold} open={!collapsedGroups.includes(fold)}
         onToggle={(e) => setGroupCollapsed(fold, !e.currentTarget.open)}>
-        <summary>{agentId && <button type="button" className="work-group-face" aria-label={t("showOnFloor", { name })} title={t("showOnFloor", { name })}
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); showAgentFloor(agentId); }}><AgentFace agentId={agentId} /></button>}
-          <span className="work-group-name"><strong>{name}</strong>
-            {project && <small className={`work-group-project${project.name ? "" : " none"}`} title={project.cwd}>{project.name ?? t("homeFolder")}</small>}</span>
+        {/* 캐릭터 묶음은 얼굴·이름을 누르면 그 캐릭터 터미널이 열린다(오피스도 그 층으로). 접기·펴기는 ▸와 나머지 머리. */}
+        <summary>{agentId ? <button type="button" className="work-group-open" aria-label={t("openTerminalOf", { name })} title={t("openTerminalOf", { name })}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); showAgentFloor(agentId); officeBus.emitAgentClicked(agentId); }}>
+          <span className="work-group-face"><AgentFace agentId={agentId} /></span>{groupName(name, project)}</button> : groupName(name, project)}
           {/* 완료는 아래 접힌 묶음에 따로 세므로 머리에는 남은 업무만 센다. */}
           <span className={`work-group-count${remaining ? "" : " zero"}`} aria-label={t("workCount", { count: remaining })}>{remaining}</span>
           {/* summary 안의 버튼이라 기본 동작(묶음 접기·펴기)을 막는다. */}

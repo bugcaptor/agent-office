@@ -176,7 +176,6 @@
     "notifyHelp": "開啟剩餘通知中最早一則通知所屬代理的終端機。開啟後該通知會被清除，再按一次會前往下一則通知。",
     "agentsTitle": "開啟代理終端機",
     "noAgents": "還沒有代理。",
-    "clockedOut": "已下班，按快捷鍵也不會開啟。",
     "pressKey": "請按鍵…",
     "none": "無",
     "recordAria": "設定 {{name}} 的快捷鍵",

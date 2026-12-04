@@ -21,6 +21,8 @@ vi.mock("../tauriApi", () => ({
     onNotificationCleared: () => () => {},
     onActivity: () => () => {},
     onTurnUsage: (cb: any) => ((captured.usage = cb), () => {}),
+    onAgentCli: () => () => {},
+    getAgentClis: () => Promise.resolve([]),
     onTalkMessage: () => () => {},
     setBadgeCount: vi.fn(),
     appendSessionTurn: vi.fn(),

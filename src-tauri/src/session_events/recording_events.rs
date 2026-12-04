@@ -113,6 +113,10 @@ impl AppEvents for RecordingAppEvents {
         self.inner.turn_usage(event);
     }
 
+    fn agent_cli(&self, event: &crate::session::agent_cli::AgentCliEvent) {
+        self.inner.agent_cli(event);
+    }
+
     fn activity_event(&self, event: &ActivityEvent) {
         // 서브에이전트 카운트 신호(SubStart/SubStop/SubCount)는 시각 효과 전용 —
         // 턴 시계열엔 기록하지 않고 렌더러 릴레이만 한다.

@@ -1,5 +1,5 @@
 //! `office-help` shim(`agent-office help`): 세션 안 에이전트가 지금 켜진 사무실 기능과 쓸 명령을 한 번에 본다.
-//! 세션 안내문은 띄울 때 정해지지만, 이 명령은 실행 시점의 설정(업무 패널·머신 연동·에이전트끼리 대화)을
+//! 세션 안내문은 띄울 때 정해지지만, 이 명령은 실행 시점의 설정(머신 연동·에이전트끼리 대화·저장소 메모)을
 //! 읽어 같은 목차를 다시 찍고, 에이전트끼리 대화가 켜져 있으면 머신·캐릭터 상태(`office-peer agents`)를 붙인다.
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,6 @@ pub fn run(args: Vec<String>) -> i32 {
 /// 이 머신에서 지금 켜진 기능.
 #[derive(Debug, PartialEq, Eq)]
 struct Features {
-    task: bool,
     file: bool,
     peer: bool,
     memo: bool,
@@ -31,13 +30,7 @@ struct Features {
 }
 
 fn features(data: &Path) -> Features {
-    let task = std::fs::read(data.join("settings.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v["workPanelsEnabled"].as_bool())
-        .unwrap_or(false);
     Features {
-        task,
         file: crate::files::cli::instructions_wanted(data),
         peer: crate::peer::instructions_wanted(data),
         memo: crate::repo_memo::enabled(data),
@@ -74,7 +67,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
     let repo_memo = repo.as_ref().map(|r| (r, crate::repo_memo::read(data, r)));
     let memo_index = repo_memo.as_ref().map(|(r, m)| crate::repo_memo::format_index(r, m.as_ref()));
     let guide = crate::office_instructions::guide(&crate::office_instructions::Guide {
-        task: f.task.then_some(task.as_path()),
+        task: Some(task.as_path()),
         md: Some(md.as_path()),
         file: f.file.then_some(file.as_path()),
         peer: f.peer.then_some(peer.as_path()),
@@ -88,7 +81,6 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
     let _ = writeln!(out, "{guide}\n");
     let on = |b: bool| if b { "on" } else { "off" };
     let _ = writeln!(out, "## Right now on this machine");
-    let _ = writeln!(out, "- task board: {}{}", on(f.task), if f.task { "" } else { " (a person turns on work panels in Settings)" });
     let _ = writeln!(out, "- file transfer: {}{}", on(f.file), if f.file { "" } else { " (needs a machine link or file receiving in Settings)" });
     let _ = writeln!(
         out,
@@ -144,14 +136,13 @@ mod tests {
         let (code, out, _) = call(&[], Some(tmp.path()));
         assert_eq!(code, 0);
         assert!(out.starts_with("# Agent Office"));
-        assert!(out.contains("office-md") && !out.contains("`office-task` ="), "{out}");
-        assert!(out.contains("- task board: off") && out.contains("- agent talk: off"), "{out}");
+        assert!(out.contains("office-md") && out.contains("`office-task` ="), "{out}");
+        assert!(out.contains("- agent talk: off"), "{out}");
         assert!(out.contains("- repository memo: on (this folder is not in a git repository)") && out.contains("`office-memo` ="), "{out}");
         assert!(out.contains("- character proposals: on") && out.contains("`office-character` ="), "{out}");
 
-        std::fs::write(tmp.path().join("settings.json"), r#"{"workPanelsEnabled":true,"repoMemoEnabled":false,"characterProposalEnabled":false}"#).unwrap();
+        std::fs::write(tmp.path().join("settings.json"), r#"{"repoMemoEnabled":false,"characterProposalEnabled":false}"#).unwrap();
         let (_, out, _) = call(&[], Some(tmp.path()));
-        assert!(out.contains("`office-task` =") && out.contains("- task board: on"), "{out}");
         assert!(out.contains("- repository memo: off") && !out.contains("`office-memo` ="), "{out}");
         assert!(out.contains("- character proposals: off") && !out.contains("`office-character` ="), "{out}");
     }

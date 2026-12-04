@@ -41,7 +41,7 @@ Only one pending proposal is kept per proposer and kind (`self` or `new`); a new
 Cross-machine transfer:
   `machines` lists linked machines. `send <machine> [--self | <character>]` exports the character's
   portable profile (omitting local cwd/shell/startupCommand) plus custom images to that linked machine,
-  where it arrives as a new-character proposal for a person to review and create (clocked out).
+  where it arrives as a new-character proposal for a person to review and create.
   If neither `--self` nor `<character>` is given, your own character (`AGENT_OFFICE_AGENT_ID`) is sent.
 
 Field options for `propose`:
@@ -1167,7 +1167,7 @@ fn cmd_send(
     };
     let _ = writeln!(
         out,
-        "sent {name} to {to_machine} as proposal {proposal_id} (new-character proposal{img_note}; review on {to_machine} to create clocked out)"
+        "sent {name} to {to_machine} as proposal {proposal_id} (new-character proposal{img_note}; review on {to_machine} to create it)"
     );
     0
 }
@@ -1199,7 +1199,6 @@ mod tests {
                         seed: "ada-seed".into(),
                         created_at: 1000,
                         desk_index: 0,
-                        assigned_desk_index: None,
                         cwd: Some("/work/app".into()),
                         legacy_appearance: None,
                         portrait_request: Some("glasses".into()),
@@ -1222,7 +1221,6 @@ mod tests {
                             effort: None,
                         }),
                         personality_prompt: Some("calm".into()),
-                        clocked_out: None,
                         keyboard_sound: Some("cherry-kc1000".into()),
                         default_role_id: None,
                         shell_assist: None,
@@ -1235,7 +1233,6 @@ mod tests {
                         seed: "bo-seed".into(),
                         created_at: 1001,
                         desk_index: 1,
-                        assigned_desk_index: None,
                         cwd: None,
                         legacy_appearance: None,
                         portrait_request: None,
@@ -1250,7 +1247,6 @@ mod tests {
                         startup_command: None,
                         default_agent: None,
                         personality_prompt: None,
-                        clocked_out: None,
                         keyboard_sound: None,
                         default_role_id: None,
                         shell_assist: None,

@@ -11,9 +11,6 @@ fn validate_target(app_state: &AppState, agent_id: &str) -> Result<(), String> {
         .iter()
         .find(|p| p.id == agent_id)
         .ok_or("work-send-agent-missing")?;
-    if profile.clocked_out == Some(true) {
-        return Err("work-send-clocked-out".into());
-    }
     if profile
         .startup_command
         .as_ref()

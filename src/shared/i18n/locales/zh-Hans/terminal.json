@@ -20,7 +20,6 @@
   "menu": {
     "restart": "重启终端",
     "resume": "继续上次会话",
-    "terminate": "关闭终端",
     "workdir": "查看工作文件夹",
     "run": "运行…",
     "openInEditor": "用 {{editor}} 打开",
@@ -32,7 +31,6 @@
     "memoArchive": "便签归档",
     "sessionLogs": "查看会话日志",
     "profileEdit": "编辑资料",
-    "clockOut": "下班",
     "deleteAgent": "删除角色",
     "characterFallback": "角色"
   },

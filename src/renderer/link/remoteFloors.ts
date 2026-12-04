@@ -84,7 +84,16 @@ export function floorMachine(office: RemoteOffice, floor: string | null): Remote
 }
 
 /**
- * 그 층을 씬에 넘길 모양. 이 머신 층이거나 그 머신이 없으면 null. 퇴근한 캐릭터는 세우지 않는다. `floorOf`(그 머신의
+ * 다른 머신 캐릭터가 책상에서 일하는 중인가: 그 머신 터미널에 에이전트 CLI가 떠 있다(`liveCli`).
+ * `liveCli` 키가 없는 옛 버전 머신이면 세션이 도는 동안으로 본다.
+ */
+export function remoteAtWork(c: RemoteCharacter): boolean {
+  if (c.liveCli !== undefined) return c.liveCli !== null;
+  return c.sessionState === "starting" || c.sessionState === "running";
+}
+
+/**
+ * 그 층을 씬에 넘길 모양. 이 머신 층이거나 그 머신이 없으면 null. `floorOf`(그 머신의
  * 층 나누기, `localFloors.ts`)가 있으면 그 층의 캐릭터만 세운다 — 없으면 모두 1층.
  */
 export function remoteFloorView(office: RemoteOffice, floor: string | null, floorOf?: ReadonlyMap<string, number>): RemoteFloorView | null {
@@ -94,10 +103,10 @@ export function remoteFloorView(office: RemoteOffice, floor: string | null, floo
   return {
     key: floor,
     agents: machine.characters
-      .filter((c) => !c.clockedOut && (floorOf?.get(c.id) ?? 1) === at.n)
+      .filter((c) => (floorOf?.get(c.id) ?? 1) === at.n)
       .map((c) => ({
         profile: remoteProfile(c),
-        active: c.sessionState === "starting" || c.sessionState === "running",
+        active: remoteAtWork(c),
         pending: c.needsHuman,
         online: machine.online,
       })),
@@ -110,7 +119,7 @@ export function machineSummary(machine: RemoteMachine): { working: number; waiti
   let waiting = 0;
   for (const c of machine.characters) {
     if (c.needsHuman) waiting += 1;
-    else if (c.sessionState === "running" || c.sessionState === "starting") working += 1;
+    else if (remoteAtWork(c)) working += 1;
   }
   return { working, waiting };
 }

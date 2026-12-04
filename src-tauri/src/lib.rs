@@ -405,7 +405,7 @@ pub fn run() {
                 );
             }
             // `office-md`가 남긴 열기 요청을 1초마다 받아 기본 브라우저로 연다. CLI가
-            // 샌드박스 안이라 직접 못 여는 경우를 앱이 대신한다(업무 패널 설정과 무관).
+            // 샌드박스 안이라 직접 못 여는 경우를 앱이 대신한다.
             {
                 let handle = handle.clone();
                 doc_view::spawn_request_watcher(
@@ -592,16 +592,13 @@ pub fn run() {
                     agy_resume_store.clone(),
                 ),
             );
-            // 사무실 shim 권한 사전 승인. 업무 수신함(office-task)은 업무 패널이 켜졌을
-            // 때만, 문서 뷰어(office-md)는 항상 승인한다. 관찰이 켜진 세션은 훅 설정에
+            // 사무실 shim 권한 사전 승인. 업무 수신함(office-task)·문서 뷰어(office-md)는
+            // 항상 승인한다. 관찰이 켜진 세션은 훅 설정에
             // 조각을 합치고(office_fragment), 꺼진 세션은 권한 전용 설정 파일을 따로 쓴다.
             let office_shims = {
                 let settings = settings_cache.clone();
                 Arc::new(move || {
-                    let mut shims = vec![];
-                    if settings.read().unwrap().work_panels_enabled {
-                        shims.push(crate::work_inbox_cli::shim_path());
-                    }
+                    let mut shims = vec![crate::work_inbox_cli::shim_path()];
                     shims.push(crate::doc_view_cli::shim_path());
                     shims.push(crate::office_help::shim_path());
                     shims.push(crate::files::cli::shim_path());
@@ -708,10 +705,6 @@ pub fn run() {
                 // 업무 수신함 `office-task`와 문서 뷰어
                 // `office-md` shim.
                 .with_office_cli(forwarder_executable_path())
-                .with_work_panels_flag({
-                    let settings = settings_cache.clone();
-                    Arc::new(move || settings.read().unwrap().work_panels_enabled)
-                })
                 // 사무실 shim 권한 전용 설정(관찰 OFF 세션).
                 .with_office_settings(office_settings_provider)
                 // 태스크 대화 세션의 훅 없는 권한 설정.
@@ -822,7 +815,15 @@ pub fn run() {
                     }))
                 },
                 agent_session_lookup: claude_resume_store.clone(),
+                agent_cli: Arc::default(),
             });
+            // 캐릭터 터미널의 에이전트 CLI 감시(책상·휴게실 판정). 바뀌면 `agent-cli` 이벤트.
+            crate::session::agent_cli::spawn_poller(
+                control_ctx.agent_cli.clone(),
+                control_ctx.manager.clone(),
+                control_ctx.observer.clone(),
+                events.clone(),
+            );
             crate::chat_queue::ChatQueue::spawn(control_ctx.chat_queue.clone(), control_ctx.clone());
             crate::turn_halt::spawn(control_ctx.clone());
             crate::shell_assist::install(control_ctx.clone(), &data_dir);
@@ -984,6 +985,7 @@ pub fn run() {
             ipc::commands::unsubscribe_output,
             ipc::commands::list_notifications,
             ipc::commands::clear_notifications,
+            ipc::commands::get_agent_clis,
             ipc::commands::load_state,
             ipc::commands::save_state,
             ipc::commands::set_badge_count,
@@ -1357,7 +1359,6 @@ mod tests {
             keep_awake_enabled: false,
             session_log_enabled: true,
             run_recipes_enabled: false,
-            work_panels_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             mascot_enabled: false,

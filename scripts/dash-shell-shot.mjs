@@ -22,7 +22,7 @@ const files = {
 const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, [f, type]]) => [k, [await readFile(resolve(f), "utf8"), type]])));
 const now = Date.now();
 const characters = [
-  { agentId: "s", name: "셸리", role: "운영", cwd: "/Users/me/work/site", clockedOut: false, shellAssist: true,
+  { agentId: "s", name: "셸리", role: "운영", cwd: "/Users/me/work/site", shellAssist: true,
     session: { sessionId: "s1", state: "running" }, turn: null, asks: [], cli: null, atPrompt: true, queue: { items: [] } },
 ];
 let shellRev = 3;

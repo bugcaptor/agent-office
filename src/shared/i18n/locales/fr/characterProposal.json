@@ -20,7 +20,7 @@
     "proposedBy": "Proposé par {{name}}",
     "selectAll": "Tout sélectionner",
     "selectedCount": "{{selected}}/{{total}} sélectionnés",
-    "newClockedOutHint": "Le personnage sera créé hors service. Aucune session ni commande de démarrage ne sera lancée avant son pointage."
+    "newRestingHint": "Une fois appliqué, le personnage est créé en salle de pause, sans session. Sa commande de démarrage ne s’exécute qu’à l’ouverture de son terminal."
   },
   "sections": {
     "identity": "Identité",

@@ -43,11 +43,6 @@ describe("resolveShortcut", () => {
     expect(resolveShortcut(K1, ctx({ activeTerminalAgentId: "a" }), false)).toBe("consume");
   });
 
-  it("퇴근한 에이전트는 열지 않는다", () => {
-    const c = ctx({ agents: { a: profile("a", { clockedOut: true }) } });
-    expect(resolveShortcut(K1, c, false)).toBe("consume");
-  });
-
   it("알림 키는 가장 오래된 알림으로 가고, 열 수 없는 대상은 건너뛴다", () => {
     // 최신순 배열: c(3) → b(2) → gone(1)
     const notifications = [note("c", 3), note("b", 2), note("gone", 1)];

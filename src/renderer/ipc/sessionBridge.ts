@@ -19,14 +19,13 @@
 //   value is already a valid `SessionStatus`. The sketch's `status: e.state
 //   as any` was papering over a mismatch that doesn't actually exist once
 //   the shared types are used consistently — the `as any` has been dropped.
-// - `stateCbs`'s payload is typed `SessionState`, not `string`, matching the
-//   frozen `OfficeBus.onSessionStateChanged` signature in `office/bus.ts`
-//   (which subsystem B depends on).
+// - 씬의 책상 앉기는 세션 상태가 아니라 `agent-cli`(에이전트 CLI가 떠 있나)를 따른다.
+//   스토어 `agentClis`에 담고 `OfficeBus.onAgentCliChanged`로 릴레이한다.
 //
 // Badge/mute addition: a second subscription on `s.muted` resyncs the badge
 // the instant the BottomBar mute toggle flips, instead of waiting for the
 // next notification event.
-import { isSideSessionId, type SessionState } from "@shared/types";
+import { isSideSessionId } from "@shared/types";
 import type { LabelAnchor, OfficeAwardee, OfficeBus, OfficeDiscussionStage, ScreenRect } from "../office/bus";
 import { awardeeEquals, latestAwardee } from "../office/awardee";
 import { useAppStore } from "../store/appStore";
@@ -41,7 +40,6 @@ import { sessionOptsFor } from "./sessionOpts";
 import { SubagentCountTracker } from "./subagentCounts";
 import { maybeSendOsNotification } from "./osNotify";
 import { computeAnyWorking, createKeepAwakeController } from "../power/keepAwake";
-import { isNotifySuppressed } from "../agent/summonSuppress";
 import { useRepositoryAuditStore } from "../repository-audit/repositoryAuditStore";
 import { recordTurnUsage } from "../usage/usageForecastStore";
 
@@ -49,18 +47,16 @@ import { recordTurnUsage } from "../usage/usageForecastStore";
 const OS_NOTIFY_BODY_MAX = 120;
 
 type NotifCb = (agentId: string, hasPending: boolean) => void;
-type StateCb = (agentId: string, state: SessionState) => void;
+type AgentCliCb = (agentId: string, cli: string | null) => void;
 type HoverCb = (agentId: string | null, screenX: number, screenY: number) => void;
 type LabelAnchorCb = (anchors: ReadonlyMap<string, LabelAnchor>) => void;
-type DeskClickCb = (deskIndex: number, screenX: number, screenY: number) => void;
 type VacationModeCb = (on: boolean) => void;
 type AwardeeCb = (awardee: OfficeAwardee | null) => void;
 
 const notifCbs = new Set<NotifCb>();
-const stateCbs = new Set<StateCb>();
+const agentCliCbs = new Set<AgentCliCb>();
 const hoverCbs = new Set<HoverCb>();
 const labelAnchorCbs = new Set<LabelAnchorCb>();
-const deskClickCbs = new Set<DeskClickCb>();
 const vacationModeCbs = new Set<VacationModeCb>();
 const awardeeCbs = new Set<AwardeeCb>();
 const discussionStageCbs = new Set<(stage: OfficeDiscussionStage | null) => void>();
@@ -255,13 +251,11 @@ export const officeBus: OfficeBus = {
     for (const id of pendingAgentIds(useAppStore.getState().notifications)) cb(id, true);
     return () => notifCbs.delete(cb);
   },
-  onSessionStateChanged(cb) {
-    stateCbs.add(cb);
-    // 구독 시점 replay — idle(세션 없음)은 SessionState가 아니라 생략.
-    for (const [id, rt] of Object.entries(useAppStore.getState().sessions)) {
-      if (rt.status !== "idle") cb(id, rt.status);
-    }
-    return () => stateCbs.delete(cb);
+  onAgentCliChanged(cb) {
+    agentCliCbs.add(cb);
+    // 구독 시점 replay — CLI가 떠 있는 캐릭터만.
+    for (const [id, cli] of Object.entries(useAppStore.getState().agentClis)) cb(id, cli);
+    return () => agentCliCbs.delete(cb);
   },
   onAgentHoverChanged(cb) {
     hoverCbs.add(cb);
@@ -276,13 +270,6 @@ export const officeBus: OfficeBus = {
   onLabelAnchorsChanged(cb) {
     labelAnchorCbs.add(cb);
     return () => labelAnchorCbs.delete(cb);
-  },
-  emitDeskClicked(deskIndex, screenX, screenY) {
-    deskClickCbs.forEach((cb) => cb(deskIndex, screenX, screenY));
-  },
-  onDeskClicked(cb) {
-    deskClickCbs.add(cb);
-    return () => deskClickCbs.delete(cb);
   },
   onSubagentCountChanged(cb) {
     return subagentCounts.subscribe(cb);
@@ -357,29 +344,22 @@ export function installSessionBridge(): () => void {
     // 세션 사용량(터미널 요약 바): sessionId를 잡아둬야 stop이 아직 안 온
     // 세션에도 시드를 붙일 수 있다.
     useAppStore.getState().noteUsageSession(e.agentId, e.sessionId);
-    stateCbs.forEach((cb) => cb(e.agentId, e.state));
-    if (e.state === "exited" || e.state === "disposed") subagentCounts.reset(e.agentId);
+    if (e.state === "exited" || e.state === "disposed") {
+      subagentCounts.reset(e.agentId);
+      useAppStore.getState().setAgentCli(e.agentId, null); // 세션이 끝나면 CLI도 없다
+    }
   });
 
   const offNotif = tauriApi.onNotification((e) => {
     if (isSideSessionId(e.agentId)) return;
     const store = useAppStore.getState();
-    // "전체 자리로" 소환 직후의 짧은 억제 창(summonSuppress.ts): 사용자가 방금
-    // 스스로 부른 것이라 알릴 내용이 아닌데도, 셸이 뜨자마자 직전 턴의 잔여
-    // Stop이 밀려 들어와 캐릭터가 앉기도 전에 pending으로 바뀌던 문제를 막는다.
-    // 스토어에 넣지 않고 백엔드에서도 그 id만 지워 양쪽 상태를 맞춘다.
-    const summonSuppressed = isNotifySuppressed(e.agentId);
-    if (summonSuppressed) {
-      tauriApi.clearNotifications(e.agentId, [e.id]);
-    } else {
-      store.pushNotification(e);
-    }
-    // 시간 추적은 pushNotification 억제와 무관하게 항상 공급(활성 터미널이어도 집계).
+    store.pushNotification(e);
+    // 시간 추적은 활성 터미널이어도 항상 공급한다.
     // Stop 카운트 reset 안전망은 백엔드 Stop→sub-count(0 fallback)로 이동했다.
     store.applyNotificationTiming(e);
     // 이슈 #39: 창이 비포커스일 때만 OS 데스크탑 알림 발송(터미널이 열려 있어도).
     // 제목=에이전트 이름/ID, 본문=메시지 excerpt.
-    if (!summonSuppressed && !store.windowFocused) {
+    if (!store.windowFocused) {
       const agent = store.agents[e.agentId];
       const title = agent?.name ?? e.agentId;
       const body =
@@ -389,6 +369,24 @@ export function installSessionBridge(): () => void {
       void maybeSendOsNotification(title, body);
     }
   });
+
+  // 에이전트 CLI가 떴다·내려갔다 → 스토어(책상 앉기·업무 패널 표시). 부팅 때 지금 떠 있는 것을 한 번 받는다.
+  const offCli = tauriApi.onAgentCli((e) => {
+    if (isSideSessionId(e.agentId)) return;
+    useAppStore.getState().setAgentCli(e.agentId, e.cli);
+  });
+  void tauriApi.getAgentClis().then(
+    (list) => { for (const e of list) if (!isSideSessionId(e.agentId)) useAppStore.getState().setAgentCli(e.agentId, e.cli); },
+    (err) => console.warn("getAgentClis failed", err),
+  );
+  const offCliRelay = useAppStore.subscribe(
+    (s) => s.agentClis,
+    (next, prev) => {
+      for (const id of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+        if (next[id] !== prev[id]) agentCliCbs.forEach((cb) => cb(id, next[id] ?? null));
+      }
+    },
+  );
 
   const offCleared = tauriApi.onNotificationCleared(({ agentId, ids }) => {
     if (isSideSessionId(agentId)) return;
@@ -466,6 +464,8 @@ export function installSessionBridge(): () => void {
 
   return () => {
     offState();
+    offCli();
+    offCliRelay();
     offNotif();
     offCleared();
     offUsage();

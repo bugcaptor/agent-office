@@ -26,7 +26,7 @@ export async function settleWorkSends(): Promise<void> {
   await Promise.all([...active.values()].map((job) => job.promise));
 }
 function snapshot(item: WorkItem, agent: AgentProfile): string {
-  return JSON.stringify([item.title, item.body, item.assigneeAgentId, item.agent, agent.id, agent.cwd, agent.shell, agent.defaultAgent, agent.startupCommand, agent.clockedOut, agent.personalityPrompt]);
+  return JSON.stringify([item.title, item.body, item.assigneeAgentId, item.agent, agent.id, agent.cwd, agent.shell, agent.defaultAgent, agent.startupCommand, agent.personalityPrompt]);
 }
 /** 플랜 자동 진행이 이 캐릭터를 진행자로 쓰는 중인가. */
 export function planRunRunner(agentId: string): WorkItem | undefined {
@@ -43,7 +43,6 @@ function profileError(agent: AgentProfile | undefined, auto = false): string | u
   if (!agent) return "work-send-agent-missing";
   if (!auto && autoRunRunner(agent.id)) return "work-send-auto-run";
   if (useAppStore.getState().sessions[agent.id]?.status === "starting") return "work-send-busy";
-  if (agent.clockedOut) return "work-send-clocked-out";
   if (agent.startupCommand?.trim()) return "work-send-profile-unsupported";
   return undefined;
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // src/renderer/labels/__tests__/TaskLabelLayer.test.tsx
 //
-// 라벨 레이어: 표시 조건(세션 starting|running), 1/2줄 내용
+// 라벨 레이어: 모든 캐릭터에 폴더 이름표, 일하는 중(세션 + 에이전트 CLI)이면 1/2줄 내용
 // (요약 우선, 원문 폴백), phase 클래스, bus 앵커 → transform 직접 갱신.
 import { beforeEach, describe, expect, it } from "vitest";
 import { act, render } from "@testing-library/react";
@@ -19,6 +19,7 @@ function seedStore(opts: {
   status?: "idle" | "starting" | "running" | "exited" | "disposed";
   label?: Partial<import("../../store/types").AgentTaskLabel>;
   phase?: "idle" | "working" | "waiting";
+  cli?: string | null;
 }) {
   useAppStore.setState({
     agents: { a1: agent("a1", "/Users/me/dev/agent-office") },
@@ -26,13 +27,14 @@ function seedStore(opts: {
     sessions: {
       a1: { agentId: "a1", status: opts.status ?? "running", cols: 80, rows: 24, lastActivityAt: 0 },
     },
+    agentClis: opts.cli === null ? {} : { a1: opts.cli ?? "claude" },
     taskLabels: opts.label ? { a1: { sessionId: "s1", ...opts.label } } : {},
     timeTracking: { a1: { ...initialTurnState(), phase: opts.phase ?? "working" } },
   });
 }
 
 beforeEach(() => {
-  useAppStore.setState({ agents: {}, agentOrder: [], sessions: {}, taskLabels: {}, timeTracking: {} });
+  useAppStore.setState({ agents: {}, agentOrder: [], sessions: {}, agentClis: {}, taskLabels: {}, timeTracking: {} });
 });
 
 describe("TaskLabelLayer", () => {
@@ -107,10 +109,19 @@ describe("TaskLabelLayer", () => {
     expect(container.querySelector(".task-label-line2")).toBeNull();
   });
 
-  it("세션이 running/starting이 아니면 라벨을 만들지 않는다", () => {
+  it("세션이 없으면 폴더명만 쉬는 이름표로 보인다(탕비실에서 골라 가기)", () => {
     seedStore({ status: "idle", label: { firstPromptText: "x", latestPromptText: "x" } });
     const { container } = render(<TaskLabelLayer bus={createMockOfficeBus()} />);
-    expect(container.querySelector(".task-label")).toBeNull();
+    expect(container.querySelector(".task-label")!.className).toContain("phase-resting");
+    expect(container.querySelector(".task-label-line1")!.textContent).toBe("agent-office");
+    expect(container.querySelector(".task-label-line2")).toBeNull();
+  });
+
+  it("세션이 떠 있어도 에이전트 CLI가 없으면(셸 프롬프트) 쉬는 이름표다", () => {
+    seedStore({ cli: null, label: { firstPromptText: "x", latestPromptText: "x", goal: "목표" } });
+    const { container } = render(<TaskLabelLayer bus={createMockOfficeBus()} />);
+    expect(container.querySelector(".task-label")!.className).toContain("phase-resting");
+    expect(container.querySelector(".task-label-line1")!.textContent).toBe("agent-office");
   });
 
   it("waiting phase가 클래스에 반영된다", () => {

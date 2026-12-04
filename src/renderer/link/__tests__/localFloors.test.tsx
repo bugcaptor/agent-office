@@ -18,12 +18,14 @@ const initial = useAppStore.getState();
 const agent = (id: string, extra: Partial<AgentProfile> = {}): AgentProfile =>
   ({ id, name: id.toUpperCase(), role: "", seed: id, createdAt: 0, ...extra }) as AgentProfile;
 
-function setOffice(n: number, running: number, opts: { pending?: string[]; clockedOut?: string[] } = {}) {
+/** n명 중 앞의 running명은 에이전트 CLI가 떠 있다(책상 기준). */
+function setOffice(n: number, running: number, opts: { pending?: string[] } = {}) {
   const ids = Array.from({ length: n }, (_, i) => `c${String(i).padStart(2, "0")}`);
-  const agents = Object.fromEntries(ids.map((id) => [id, agent(id, opts.clockedOut?.includes(id) ? { clockedOut: true } : {})]));
+  const agents = Object.fromEntries(ids.map((id) => [id, agent(id)]));
   const sessions = Object.fromEntries(ids.slice(0, running).map((id) => [id, { status: "running" as SessionStatus }]));
+  const agentClis = Object.fromEntries(ids.slice(0, running).map((id) => [id, "claude"]));
   const notifications = (opts.pending ?? []).map((agentId, i) => ({ id: `n${i}`, agentId }));
-  useAppStore.setState({ agentOrder: ids, agents, sessions, notifications, scene: "office" } as never);
+  useAppStore.setState({ agentOrder: ids, agents, sessions, agentClis, notifications, scene: "office" } as never);
 }
 
 let off: (() => void) | undefined;
@@ -49,12 +51,6 @@ describe("localFloors", () => {
     const total = s.summaries.reduce((n, x) => ({ working: n.working + x.working, waiting: n.waiting + x.waiting }), { working: 0, waiting: 0 });
     expect(total).toEqual({ working: 9, waiting: 1 });
     expect(s.summaries[1].working + s.summaries[1].waiting).toBe(2);
-  });
-
-  it("퇴근한 캐릭터는 층 정원에 세지 않는다", () => {
-    setOffice(20, 0, { clockedOut: ["c18", "c19"] }); // 출근 18명 = 오피스 정원 18
-    expect(useLocalFloors.getState().count).toBe(1);
-    expect(useLocalFloors.getState().floorOf.has("c19")).toBe(false);
   });
 
   it("보던 층이 사라지면 1층으로 돌아온다", () => {
@@ -99,12 +95,11 @@ describe("showAgentFloor: 씬 밖에서 고른 캐릭터의 층으로", () => {
     expect(useRemoteFloors.getState().floor).toBeNull();
   });
 
-  it("다른 머신 캐릭터면 그 머신 층, 퇴근했거나 모르는 캐릭터면 그대로", () => {
-    setOffice(4, 1, { clockedOut: ["c03"] });
-    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", needsHuman: false, clockedOut: false }] }] } as never);
+  it("다른 머신 캐릭터면 그 머신 층, 모르는 캐릭터면 그대로", () => {
+    setOffice(4, 1);
+    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", needsHuman: false }] }] } as never);
     showAgentFloor("dev-b:x");
     expect(useRemoteFloors.getState().floor).toBe("dev-b");
-    showAgentFloor("c03");
     showAgentFloor("nobody");
     expect(useRemoteFloors.getState().floor).toBe("dev-b");
     showAgentFloor("c00");
@@ -129,7 +124,7 @@ describe("RemoteFloorBar: 답 대기 강조", () => {
 
   it("층이 하나여도 붙은 머신이 있으면 이 머신 탭에 배지를 달고, 다른 머신을 보는 동안 답 대기를 강조한다", () => {
     setOffice(3, 2, { pending: ["c00"] });
-    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", sessionState: "running", needsHuman: false, clockedOut: false }] }] } as never);
+    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", sessionState: "running", needsHuman: false }] }] } as never);
     selectFloor("dev-b");
     render(<RemoteFloorBar />);
     const tabs = screen.getAllByRole("tab");
@@ -141,7 +136,7 @@ describe("RemoteFloorBar: 답 대기 강조", () => {
 
 describe("다른 머신 층 나누기", () => {
   /** 기기 dev-c: n명 중 앞의 running명이 일하고, pending 번호는 답을 기다린다. */
-  const machine = (n: number, running: number, opts: { pending?: number[]; clockedOut?: number[]; online?: boolean } = {}) => ({
+  const machine = (n: number, running: number, opts: { pending?: number[]; online?: boolean } = {}) => ({
     machines: [
       {
         deviceId: "dev-c",
@@ -154,7 +149,6 @@ describe("다른 머신 층 나누기", () => {
           role: "",
           sessionState: i < running ? "running" : "exited",
           needsHuman: opts.pending?.includes(i) ?? false,
-          clockedOut: opts.clockedOut?.includes(i) ?? false,
         })),
       },
     ],
@@ -162,10 +156,9 @@ describe("다른 머신 층 나누기", () => {
 
   it("활성이 책상보다 많으면 그 머신도 1층·2층으로 나누고 층마다 작업·대기를 센다", () => {
     setOffice(2, 0);
-    setRemoteOffice(machine(12, 10, { pending: [0], clockedOut: [11] }));
+    setRemoteOffice(machine(12, 10, { pending: [0] }));
     const split = useLocalFloors.getState().remote["dev-c"];
     expect(split.count).toBe(2);
-    expect(split.floorOf.has("dev-c:r11")).toBe(false); // 퇴근
     const total = split.summaries.reduce((n, x) => ({ working: n.working + x.working, waiting: n.waiting + x.waiting }), { working: 0, waiting: 0 });
     expect(total).toEqual({ working: 9, waiting: 1 });
     // 층마다 활성은 책상(8)을 넘지 않는다.

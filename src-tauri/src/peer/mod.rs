@@ -716,7 +716,6 @@ fn summary(c: &Value, detail: bool) -> Value {
         "name": c["name"],
         "role": c["role"],
         "cwd": c["cwd"],
-        "clockedOut": c["clockedOut"],
         "session": c["session"]["state"],
         "phase": turn["phase"],
         "since": turn["since"],

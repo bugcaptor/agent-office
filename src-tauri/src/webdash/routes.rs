@@ -510,21 +510,7 @@ fn clip(text: &str, max: usize) -> String {
     s
 }
 
-/// 명령줄 → 에이전트 CLI 이름. `claude …`, `node /…/bin/codex …`,
-/// `codex-aarch64-apple-darwin`, `/…/.local/bin/agy …`처럼 앞 두 토큰의 실행 파일 이름으로 본다.
-pub(crate) fn cli_of_command(command: &str) -> Option<&'static str> {
-    for token in command.split_whitespace().take(2) {
-        let base = token.rsplit(['/', '\\']).next().unwrap_or(token);
-        let base = base.strip_suffix(".exe").unwrap_or(base).to_ascii_lowercase();
-        // pi는 node가 process.title을 `pi`로 바꿔 명령줄이 `pi`로 보인다.
-        for cli in ["claude", "codex", "agy", "pi"] {
-            if base == cli || base.starts_with(&format!("{cli}-")) {
-                return Some(cli);
-            }
-        }
-    }
-    None
-}
+pub(crate) use crate::session::agent_cli::cli_of_command;
 
 /// 터미널 포그라운드의 에이전트 CLI(블로킹). 그룹 리더가 CLI가 아니면 리더의 직계 자식을 본다 —
 /// 업무 보내기는 CLI를 서브셸 `( … )`에서 띄워 리더가 셸 사본(`/bin/zsh -l -i`)이다.
@@ -889,9 +875,6 @@ async fn ensure_open(ctx: &Dash, profile: &AgentProfile) -> Result<(), String> {
     use std::time::{Duration, Instant};
     if ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id)?.session_id.is_some() {
         return Ok(());
-    }
-    if profile.clocked_out == Some(true) {
-        return Err("clocked-out".into());
     }
     bridged(ctx, json!({ "op": "open-session", "agentId": profile.id })).await?;
     let start = Instant::now();

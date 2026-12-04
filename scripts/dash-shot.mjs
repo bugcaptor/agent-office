@@ -29,7 +29,7 @@ let machines = [];
 const characters = [
   {
     agentId: "a", name: "에이다", role: "개발", cwd: "/Volumes/ssd4tb/dev/very/long/path/to/agent-office", portrait: 1,
-    clockedOut: false, defaultCli: "claude", session: { sessionId: "s1", state: "running" },
+    defaultCli: "claude", session: { sessionId: "s1", state: "running" },
     turn: { phase: "working", at: now, since: now - 75000 }, cli: "claude", atPrompt: false, queue: { items: [] },
     asks: [{ id: "ask-1", toolName: "AskUserQuestion", canAlways: false, sidechain: false, at: now, toolInput: { questions: [
       { question: "어떤 방식으로 이미지를 보여 줄까요?", header: "표시", multiSelect: false, options: [
@@ -42,16 +42,16 @@ const characters = [
   },
   {
     agentId: "b", name: "보리", role: "리뷰", cwd: "/Users/me/work/backend-service",
-    clockedOut: false, session: { sessionId: "s2", state: "running" }, turn: { phase: "idle", at: now - 1000 },
+    session: { sessionId: "s2", state: "running" }, turn: { phase: "idle", at: now - 1000 },
     cli: null, atPrompt: true, label: { cwd: "/Users/me/work/backend-service" },
     asks: [{ id: "ask-2", toolName: "Bash", canAlways: true, sidechain: false, at: now,
       toolInput: { command: "npm run build && rm -rf dist/tmp", description: "빌드하고 임시 폴더 정리" } }],
   },
   // 목록 정렬: 답을 기다림 → 작업 중 → 나머지는 최근 턴 관측 순, 관측이 없으면 맨 뒤.
-  { agentId: "c", name: "체리", role: "문서", cwd: "/Users/me/docs", clockedOut: true, session: null, turn: null, asks: [] },
-  { agentId: "d", name: "도토리", role: "테스트", cwd: "/Users/me/work/backend-service", clockedOut: false,
+  { agentId: "c", name: "체리", role: "문서", cwd: "/Users/me/docs", session: null, turn: null, asks: [] },
+  { agentId: "d", name: "도토리", role: "테스트", cwd: "/Users/me/work/backend-service",
     session: { sessionId: "s4", state: "running" }, turn: { phase: "idle", at: now - 60000 }, asks: [], cli: "claude", atPrompt: false },
-  { agentId: "e", name: "이끼", role: "빌드", cwd: "/Users/me/work/backend-service", clockedOut: false,
+  { agentId: "e", name: "이끼", role: "빌드", cwd: "/Users/me/work/backend-service",
     session: { sessionId: "s5", state: "running" }, turn: { phase: "working", at: now - 300000, since: now - 300000 }, asks: [], cli: "codex", atPrompt: false,
     work: { id: "p2", title: "작업보드 UI 구현", plan: { id: "proot", title: "웹 작업보드 출시 플랜", done: 2, total: 5, step: 3, autoRun: "running" } } },
 ];
@@ -588,12 +588,12 @@ await p.locator('#tb-detail[data-id="w2"]').waitFor();
 // 머신 연동 호스트: 붙은 머신(studio-pc)과 끊긴 머신(laptop)의 구역
 machines = [{ id: "d-1a2b3c4d", name: "studio-pc", online: true, count: 1 }, { id: "d-5e6f7a8b", name: "laptop", online: false, count: 1 }];
 characters.push(
-  { agentId: "d-1a2b3c4d:r1", name: "Ada", role: "", cwd: "/work/api", clockedOut: false, portrait: null, remote: true,
+  { agentId: "d-1a2b3c4d:r1", name: "Ada", role: "", cwd: "/work/api", portrait: null, remote: true,
     machine: { id: "d-1a2b3c4d", name: "studio-pc", online: true },
     session: { sessionId: "rs1", state: "running" }, turn: { phase: "needs-human", at: Date.now() - 5000 },
     asks: [{ id: "k1", toolName: "Bash", canAlways: true, sidechain: false, at: Date.now() - 5000, toolInput: { command: "cargo test --lib", description: "Run tests" } }],
     queue: null, label: { goal: "API 테스트 고치기", cwd: "/work/api", branch: "main" } },
-  { agentId: "d-5e6f7a8b:r2", name: "Cleo", role: "", cwd: "/work/web", clockedOut: false, portrait: null, remote: true,
+  { agentId: "d-5e6f7a8b:r2", name: "Cleo", role: "", cwd: "/work/web", portrait: null, remote: true,
     machine: { id: "d-5e6f7a8b", name: "laptop", online: false }, session: null, turn: null, asks: [], queue: null },
 );
 rev++;
@@ -655,7 +655,7 @@ characters[2].repo = repo("", "", "none");
 characters[5].repo = backend; // studio-pc의 Ada도 같은 저장소
 characters[6].repo = repo("local:m-laptop:/work/web", "web · laptop", "local");
 // 사이드 패널이 넘치게: studio-pc에 같은 저장소 캐릭터를 더 둔다.
-for (let i = 0; i < 6; i++) characters.push({ agentId: `d-1a2b3c4d:x${i}`, name: `조수${i + 1}`, role: "", cwd: "/work/backend-service", clockedOut: false, portrait: null, remote: true,
+for (let i = 0; i < 6; i++) characters.push({ agentId: `d-1a2b3c4d:x${i}`, name: `조수${i + 1}`, role: "", cwd: "/work/backend-service", portrait: null, remote: true,
   machine: { id: "d-1a2b3c4d", name: "studio-pc", online: true }, session: null, turn: null, asks: [], queue: null, repo: i < 3 ? backend : office });
 machines[0].count = 7;
 rev++;

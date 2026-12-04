@@ -81,7 +81,6 @@ export function remoteSendBlocked(item: Pick<WorkItem, "assigneeAgentId" | "repo
   const found = remoteAssignee(item.assigneeAgentId);
   if (!found) return "work-send-agent-missing";
   if (!found.machine.online) return "link-device-offline";
-  if (found.character.clockedOut) return "work-send-clocked-out";
   return repoIssue(item.repo, found.machine);
 }
 /** 저장소가 그 머신에 없거나 주소를 읽을 수 없으면 그 이유. */

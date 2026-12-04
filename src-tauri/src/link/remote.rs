@@ -27,7 +27,7 @@ const MAX_CHARACTERS: usize = 200;
 /// 머신 하나에서 받는 저장소 상한.
 const MAX_REPOS: usize = 1000;
 /// 명단에 남기는 키(끊긴 동안 보일 모습).
-const ROSTER_KEYS: &[&str] = &["agentId", "name", "role", "cwd", "clockedOut", "portrait", "appearance", "shellAssist", "label", "repo"];
+const ROSTER_KEYS: &[&str] = &["agentId", "name", "role", "cwd", "portrait", "appearance", "shellAssist", "label", "repo"];
 
 /// 오피스 씬이 보는 원격 캐릭터 하나.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,7 +53,10 @@ pub struct RemoteCharacter {
     pub session_state: Option<String>,
     /// 답을 기다림(권한 요청이 걸렸거나 턴이 사람을 기다림).
     pub needs_human: bool,
-    pub clocked_out: bool,
+    /// 그 머신 터미널에서 지금 도는 에이전트 CLI(웹 스냅숏 `liveCli`). 안 돌면 null, 끊긴 머신도 null.
+    /// 스냅숏에 키가 아예 없으면(옛 버전 머신) 싣지 않는다 — 렌더러가 옛 규칙으로 판정한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_cli: Option<Option<String>>,
     /// 캐릭터 작업 폴더의 저장소(웹 상태판 `repo`와 같은 키). git 저장소가 아니거나 모르면 None.
     /// 원격 대화 보기 머리의 저장소 메모 단추가 쓴다.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -151,7 +154,7 @@ fn web_character(device_id: &str, name: &str, online: bool, c: &Value) -> Value 
     // 외형은 오피스 씬만 쓴다.
     obj.remove("appearance");
     if !online {
-        for key in ["session", "turn", "queue", "cli", "atPrompt", "work"] {
+        for key in ["session", "turn", "queue", "cli", "liveCli", "atPrompt", "work"] {
             obj.insert(key.into(), Value::Null);
         }
         obj.insert("asks".into(), json!([]));
@@ -176,7 +179,11 @@ fn office_character(device_id: &str, online: bool, c: &Value) -> RemoteCharacter
         portrait: c.get("portrait").and_then(Value::as_u64),
         needs_human: online && session_state.is_some() && (asks || waiting),
         session_state,
-        clocked_out: c.get("clockedOut").and_then(Value::as_bool).unwrap_or(false),
+        live_cli: if online {
+            c.get("liveCli").map(|v| v.as_str().map(str::to_string))
+        } else {
+            Some(None)
+        },
         repo: c
             .get("repo")
             .and_then(|v| serde_json::from_value::<crate::repo_memo::screen::RepoRef>(v.clone()).ok())
@@ -541,6 +548,26 @@ mod tests {
                 "queue": { "items": [] },
             }]
         })
+    }
+
+    #[test]
+    fn live_cli_passes_through_null_and_stays_absent_for_old_machines() {
+        let base = json!({ "agentId": "a1", "name": "Ada", "role": "" });
+        let with = |v: Value| {
+            let mut c = base.clone();
+            c["liveCli"] = v;
+            c
+        };
+        let ser = |c: &RemoteCharacter| serde_json::to_value(c).unwrap();
+        assert_eq!(ser(&office_character("d", true, &with(json!("codex"))))["liveCli"], "codex");
+        let null = ser(&office_character("d", true, &with(Value::Null)));
+        assert!(null.get("liveCli").is_some_and(Value::is_null));
+        // 옛 버전 머신(키 없음): 싣지 않아 렌더러가 옛 규칙으로 판정한다.
+        assert!(ser(&office_character("d", true, &base)).get("liveCli").is_none());
+        // 끊긴 머신: 아무것도 돌지 않는다.
+        let off = ser(&office_character("d", false, &with(json!("codex"))));
+        assert!(off.get("liveCli").is_some_and(Value::is_null));
+        assert!(web_character("d", "m", false, &with(json!("codex")))["liveCli"].is_null());
     }
 
     #[test]

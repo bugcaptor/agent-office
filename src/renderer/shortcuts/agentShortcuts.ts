@@ -39,19 +39,19 @@ export function resolveShortcut(
 ): { agentId: string } | "consume" | null {
   if (matchesAccelerator(e, ctx.notifyJumpShortcut, isMac)) {
     // 최신순 배열이므로 뒤에서부터 = 오래된 것부터. 열 수 없는 대상(지워진
-    // 에이전트, 퇴근)은 건너뛴다 — 안 그러면 그 알림에 막혀 영영 못 넘어간다.
+    // 에이전트)은 건너뛴다 — 안 그러면 그 알림에 막혀 영영 못 넘어간다.
     for (let i = ctx.notifications.length - 1; i >= 0; i--) {
       const id = ctx.notifications[i].agentId;
       if (isSideSessionId(id)) return { agentId: id };
       const agent = ctx.agents[id];
-      if (agent && !agent.clockedOut) return { agentId: id };
+      if (agent) return { agentId: id };
     }
     return "consume";
   }
   for (const [agentId, acc] of Object.entries(ctx.agentShortcuts)) {
     if (!matchesAccelerator(e, acc, isMac)) continue;
     const agent = ctx.agents[agentId];
-    if (!agent || agent.clockedOut) return "consume";
+    if (!agent) return "consume";
     if (ctx.activeTerminalAgentId === agentId) return "consume";
     return { agentId };
   }

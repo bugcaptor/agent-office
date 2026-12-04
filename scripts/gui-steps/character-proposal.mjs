@@ -1,4 +1,4 @@
-// 캐릭터 설정 제안 승인 카드·새 캐릭터 퇴근 생성·"캐릭터와 설정하기" 확인 시나리오.
+// 캐릭터 설정 제안 승인 카드·새 캐릭터 세션 없이 생성·"캐릭터와 설정하기" 확인 시나리오.
 //   npm run gui:shot -- --scenario character-proposal --script scripts/gui-steps/character-proposal.mjs
 export default async ({ page, shot, harness }) => {
   const fail = (msg) => {
@@ -53,7 +53,7 @@ export default async ({ page, shot, harness }) => {
     fail(`unexpected resolve results: ${JSON.stringify(resolves1)}`);
   }
 
-  // 5) 남은 "새 캐릭터 제안(Luna)" 검토 후 적용 -> 퇴근 상태로 생성 확인.
+  // 5) 남은 "새 캐릭터 제안(Luna)" 검토 후 적용 -> 세션 없이(탕비실) 생성 확인.
   await page.locator(".cprop-banner").first().getByRole("button", { name: /검토·적용|Review/ }).click();
   await dialog.waitFor();
   await dialog.locator("img.cprop-thumb").first().waitFor();
@@ -65,7 +65,8 @@ export default async ({ page, shot, harness }) => {
     Object.values(s.agents).find((a) => a.name === "Luna"),
   );
   if (!createdAgent) fail("new character Luna was not created");
-  if (!createdAgent.clockedOut) fail("new character Luna must be created clockedOut");
+  const lunaSession = await harness.store((s, id) => s.sessions[id]?.status, createdAgent.id);
+  if (lunaSession === "running" || lunaSession === "starting") fail("new character Luna must be created without a session");
 
   // 6) 프로필 편집창에 "캐릭터와 설정하기" 버튼 표시 확인.
   await harness.store((s, id) => s.openModal({ kind: "profile-edit", agentId: id }), "p1");

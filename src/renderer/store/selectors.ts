@@ -10,59 +10,18 @@
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "./appStore";
-import type { SessionStatus } from "@shared/types";
 import { initialTurnState } from "../timeline/turnReducer";
 import type { TurnPhase } from "../timeline/turnReducer";
 
-/** 근무 중(퇴근하지 않은) 에이전트 목록, 생성 순서. 오피스 캔버스가 소비 —
- * 퇴근한 에이전트는 여기서 빠지므로 캔버스/탕비실에서 사라진다. */
+/** 에이전트 목록, 생성 순서. 오피스 캔버스가 소비한다. */
 export const useAgentList = () =>
-  useAppStore(
-    useShallow((s) => s.agentOrder.map((id) => s.agents[id]).filter((a) => !a.clockedOut))
-  );
-
-/** 퇴근한 에이전트 목록(소환 UI용), 생성 순서. */
-export const useClockedOutAgents = () =>
-  useAppStore(useShallow((s) => s.agentOrder.map((id) => s.agents[id]).filter((a) => a?.clockedOut)));
-
-/** 퇴근한 에이전트 수(소환 버튼 배지용). */
-export const useClockedOutCount = () =>
-  useAppStore((s) => s.agentOrder.reduce((n, id) => n + (s.agents[id]?.clockedOut ? 1 : 0), 0));
-
-/**
- * 출근했지만 터미널(세션)이 없어 탕비실에 있는 에이전트 id 목록, 생성 순서.
- *
- * "세션 없음"의 판정은 `sessionBridge.ensureSession`의 needsStart와 같은 조건
- * (엔트리 없음 · idle · exited)이다 — 그래야 "여기 뜨는 사람 = 소환하면 실제로
- * 터미널이 뜨는 사람"이 되어 버튼 배지와 동작이 어긋나지 않는다.
- * `behaviorFsm` 기준의 탕비실행 조건(sessionActive가 아님)과도 같은 집합이다.
- */
-export const awayFromDeskIds = (s: {
-  agentOrder: string[];
-  agents: Record<string, { clockedOut?: boolean } | undefined>;
-  sessions: Record<string, { status: SessionStatus } | undefined>;
-}): string[] =>
-  s.agentOrder.filter((id) => {
-    const a = s.agents[id];
-    if (!a || a.clockedOut) return false;
-    const status = s.sessions[id]?.status;
-    return status === undefined || status === "idle" || status === "exited";
-  });
-
-/** 탕비실에 있는(=소환 대상) 에이전트 수. "전체 자리로" 메뉴 배지용. */
-export const useAwayFromDeskCount = () => useAppStore((s) => awayFromDeskIds(s).length);
+  useAppStore(useShallow((s) => s.agentOrder.map((id) => s.agents[id]).filter(Boolean)));
 
 export const useAgentCount = () => useAppStore((s) => s.agentOrder.length);
 
-/** 사무실 소등 여부: 에이전트가 하나 이상 있으나 전원 퇴근했을 때 true.
- * (에이전트가 아예 없는 빈 새 사무실은 소등하지 않는다.) */
-export const useLightsOff = () =>
-  useAppStore(
-    (s) => s.agentOrder.length > 0 && s.agentOrder.every((id) => s.agents[id]?.clockedOut)
-  );
-
+/** 에이전트 CLI가 떠 있는(책상에서 일하는) 캐릭터 수. */
 export const useRunningCount = () =>
-  useAppStore((s) => Object.values(s.sessions).filter((x) => x.status === "running").length);
+  useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id] && !s.agents[id]?.shellAssist).length);
 
 /** 알림 대기 중인 agentId 집합 — "pending" 정의의 단일 소스(배지·오피스 릴레이·replay 공용). */
 export const pendingAgentIds = (notifications: ReadonlyArray<{ agentId: string }>): Set<string> =>
@@ -93,19 +52,16 @@ const NO_MASCOT_PICK: MascotPick = { agentId: null, hasPending: false, working: 
  *  3. working 중 `turnStartedAt`이 가장 최근인 캐릭터.
  *  4. 없음.
  *
- * 퇴근(clockedOut)했거나 프로필이 사라진 에이전트는 모든 단계에서 제외된다.
+ * 프로필이 사라진 에이전트는 모든 단계에서 제외된다.
  */
 export function pickMascotTarget(input: {
   notifications: ReadonlyArray<{ agentId: string }>;
   timeTracking: Record<string, { phase: TurnPhase; turnStartedAt: number | null }>;
-  agents: Record<string, { clockedOut?: boolean } | undefined>;
+  agents: Record<string, unknown>;
   prevAgentId: string | null;
 }): MascotPick {
   const { notifications, timeTracking, agents, prevAgentId } = input;
-  const eligible = (id: string) => {
-    const a = agents[id];
-    return a != null && !a.clockedOut;
-  };
+  const eligible = (id: string) => agents[id] != null;
   const isWorking = (id: string) => timeTracking[id]?.phase === "working";
 
   for (const n of notifications) {
@@ -155,7 +111,7 @@ export const useSessionTimeRows = (): SessionTimeRow[] => {
   const timeTracking = useAppStore((s) => s.timeTracking);
   return useMemo(
     () =>
-      agentOrder.filter((id) => !agents[id]?.clockedOut).map((id) => {
+      agentOrder.map((id) => {
         const t = timeTracking[id] ?? initialTurnState();
         return {
           agentId: id,

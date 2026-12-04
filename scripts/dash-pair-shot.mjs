@@ -24,7 +24,7 @@ const files = {
 };
 const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, [f, type]]) => [k, [await readFile(resolve(f), "utf8"), type]])));
 const characters = [{
-  agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/a", clockedOut: false, defaultCli: "claude",
+  agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/a", defaultCli: "claude",
   session: { sessionId: "s-a", state: "running" }, turn: { phase: "idle", at: Date.now(), since: Date.now() }, cli: "claude", atPrompt: false,
   queue: { items: [] }, asks: [], label: { goal: "목표" },
 }];

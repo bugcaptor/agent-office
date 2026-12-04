@@ -683,9 +683,6 @@ pub struct AgentProfile {
     pub seed: String,
     pub created_at: u64,
     pub desk_index: u32,
-    /// 사용자가 책상 클릭으로 수동 지정한 책상 인덱스. 없으면 자동(해시) 배정.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub assigned_desk_index: Option<u32>,
     /// 세션 작업 디렉터리. 미지정 시 백엔드가 홈 디렉터리로 폴백(manager.rs).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cwd: Option<String>,
@@ -739,10 +736,6 @@ pub struct AgentProfile {
     /// Claude Code 세션에 추가 시스템 프롬프트로 주입할 캐릭터 성격(멀티라인 가능).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub personality_prompt: Option<String>,
-    /// 퇴근(clock-out) 상태. Some(true)면 오피스/터미널에서 숨기고 소환 목록에만
-    /// 남긴다. 부재/false = 근무 중. TS `clockedOut?: boolean` 미러.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub clocked_out: Option<bool>,
     /// 키보드 사운드 팩 id (렌더러 sound/packs.ts 참고). 없음/무효 = 기본 팩.
     /// TS `keyboardSound?: string` 미러.
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -1095,24 +1088,16 @@ mod tests {
     }
 
     #[test]
-    fn agent_profile_roundtrips_assigned_desk_index_and_defaults_to_none() {
-        // 수동 책상 지정: 키 부재(레거시) -> None, None은 직렬화에서 생략.
+    fn agent_profile_ignores_removed_desk_pin_and_clock_out_keys() {
+        // 지정석(`assignedDeskIndex`)·퇴근(`clockedOut`)은 없어졌다. 옛 profiles.json에 남은 키는
+        // 파싱을 막지 않고, 다시 저장할 때 사라진다.
         let json = "{\"id\":\"p1\",\"name\":\"Ada\",\"role\":\"backend\",\"note\":\"\",\
-                     \"seed\":\"abc123\",\"createdAt\":1720000000003,\"deskIndex\":0}";
-        let profile: AgentProfile = serde_json::from_str(json).unwrap();
-        assert_eq!(profile.assigned_desk_index, None);
-        assert!(!serde_json::to_string(&profile)
-            .unwrap()
-            .contains("assignedDeskIndex"));
-
-        let json2 = "{\"id\":\"p1\",\"name\":\"Ada\",\"role\":\"backend\",\"note\":\"\",\
                      \"seed\":\"abc123\",\"createdAt\":1720000000003,\"deskIndex\":0,\
-                     \"assignedDeskIndex\":5}";
-        let profile2: AgentProfile = serde_json::from_str(json2).unwrap();
-        assert_eq!(profile2.assigned_desk_index, Some(5));
-        assert!(serde_json::to_string(&profile2)
-            .unwrap()
-            .contains("\"assignedDeskIndex\":5"));
+                     \"assignedDeskIndex\":5,\"clockedOut\":true}";
+        let profile: AgentProfile = serde_json::from_str(json).unwrap();
+        let out = serde_json::to_string(&profile).unwrap();
+        assert!(!out.contains("assignedDeskIndex"));
+        assert!(!out.contains("clockedOut"));
     }
 
     #[test]
@@ -1154,7 +1139,6 @@ mod tests {
             seed: "abc123".into(),
             created_at: 1,
             desk_index: 0,
-            assigned_desk_index: None,
             cwd: None,
             legacy_appearance: None,
             portrait_request: Some("short black hair, glasses".into()),
@@ -1167,7 +1151,6 @@ mod tests {
             colors: None,
             shell: None,
             startup_command: None,
-            clocked_out: None,
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
@@ -1200,7 +1183,6 @@ mod tests {
             seed: "abc123".into(),
             created_at: 1,
             desk_index: 0,
-            assigned_desk_index: None,
             cwd: None,
             legacy_appearance: None,
             portrait_request: None,
@@ -1213,7 +1195,6 @@ mod tests {
             colors: None,
             shell: None,
             startup_command: None,
-            clocked_out: None,
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
@@ -1260,14 +1241,13 @@ mod tests {
     fn agent_profile_serializes_archetype_camel_case_when_present() {
         let profile = AgentProfile {
             id: "p1".into(), name: "Ada".into(), role: "backend".into(), legacy_note: None,
-            seed: "abc123".into(), created_at: 1, desk_index: 0, assigned_desk_index: None, cwd: None, legacy_appearance: None,
+            seed: "abc123".into(), created_at: 1, desk_index: 0, cwd: None, legacy_appearance: None,
             portrait_request: None,
             portrait_updated_at: None, sprite_request: None, minimi_request: None, sprite_updated_at: None, minimi_updated_at: None,
             archetype: Some("orc".into()),
             colors: None,
             shell: None,
             startup_command: None,
-            clocked_out: None,
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
@@ -1291,14 +1271,13 @@ mod tests {
     fn agent_profile_serializes_keyboard_sound_camel_case_when_present() {
         let profile = AgentProfile {
             id: "p1".into(), name: "Ada".into(), role: "backend".into(), legacy_note: None,
-            seed: "abc123".into(), created_at: 1, desk_index: 0, assigned_desk_index: None, cwd: None, legacy_appearance: None,
+            seed: "abc123".into(), created_at: 1, desk_index: 0, cwd: None, legacy_appearance: None,
             portrait_request: None,
             portrait_updated_at: None, sprite_request: None, minimi_request: None, sprite_updated_at: None, minimi_updated_at: None,
             archetype: None,
             colors: None,
             shell: None,
             startup_command: None,
-            clocked_out: None,
             personality_prompt: None,
                        keyboard_sound: Some("topre-hhkb".into()),
                        default_role_id: None,
@@ -1322,12 +1301,11 @@ mod tests {
     fn agent_profile_serializes_shell_when_present() {
         let profile = AgentProfile {
             id: "p1".into(), name: "Ada".into(), role: "backend".into(), legacy_note: None,
-            seed: "abc123".into(), created_at: 1, desk_index: 0, assigned_desk_index: None, cwd: None, legacy_appearance: None,
+            seed: "abc123".into(), created_at: 1, desk_index: 0, cwd: None, legacy_appearance: None,
             portrait_request: None,
             portrait_updated_at: None, sprite_request: None, minimi_request: None, sprite_updated_at: None, minimi_updated_at: None,
             archetype: None,
             colors: None, shell: Some("git-bash".into()), startup_command: None,
-            clocked_out: None,
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
@@ -1336,35 +1314,6 @@ mod tests {
         };
         let json = serde_json::to_string(&profile).unwrap();
         assert!(json.contains("\"shell\":\"git-bash\""));
-    }
-
-    #[test]
-    fn agent_profile_deserializes_without_clocked_out() {
-        // 레거시 profiles.json엔 clockedOut 키가 없다 -> 파싱되고 None(=근무 중).
-        let json = "{\"id\":\"p1\",\"name\":\"Ada\",\"role\":\"backend\",\"note\":\"\",\
-                     \"seed\":\"abc123\",\"createdAt\":1720000000003,\"deskIndex\":0}";
-        let profile: AgentProfile = serde_json::from_str(json).unwrap();
-        assert_eq!(profile.clocked_out, None);
-    }
-
-    #[test]
-    fn agent_profile_serializes_clocked_out_when_present() {
-        let profile = AgentProfile {
-            id: "p1".into(), name: "Ada".into(), role: "backend".into(), legacy_note: None,
-            seed: "abc123".into(), created_at: 1, desk_index: 0, assigned_desk_index: None, cwd: None, legacy_appearance: None,
-            portrait_request: None,
-            portrait_updated_at: None, sprite_request: None, minimi_request: None, sprite_updated_at: None, minimi_updated_at: None,
-            archetype: None,
-            colors: None, shell: None, startup_command: None,
-            clocked_out: Some(true),
-            personality_prompt: None,
-        keyboard_sound: None,
-        default_role_id: None,
-        shell_assist: None,
-        default_agent: None,
-        };
-        let json = serde_json::to_string(&profile).unwrap();
-        assert!(json.contains("\"clockedOut\":true"));
     }
 
     #[test]

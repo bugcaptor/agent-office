@@ -1,21 +1,17 @@
 import "./layout/layout.css";
 
 import { useEffect, useMemo, type CSSProperties } from "react";
-import { useTranslation } from "react-i18next";
 
 import { usePanelLayoutStore, panelExtent } from "./workpanels/panelLayoutStore";
 import { officeBus } from "./ipc/sessionBridge";
 import { OfficeCanvas } from "./office/OfficeCanvas";
 import type { AgentProfile as OfficeAgentProfile } from "./office/types";
 import { AgentHoverCard } from "./portrait/AgentHoverCard";
-import { DeskAssignMenu } from "./desk/DeskAssignMenu";
 import { ProfileDialog } from "./profile/ProfileDialog";
 import {
   ConfirmDeleteDialog,
   ConfirmRestartDialog,
   ConfirmResumeDialog,
-  ConfirmTerminateDialog,
-  ConfirmClockOutDialog,
 } from "./agent/confirmDialogs";
 import { ConfirmQuitDialog } from "./agent/ConfirmQuitDialog";
 import { ConfirmCloseSideTabDialog } from "./terminal/ConfirmCloseSideTabDialog";
@@ -32,7 +28,7 @@ import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
 import { CharacterProposalCard } from "./characterProposal/CharacterProposalCard";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
-import { useAgentList, useLightsOff } from "./store/selectors";
+import { useAgentList } from "./store/selectors";
 import { THEMES } from "./theme/themes";
 import { SCENES } from "./office/scenes/scenes";
 import { applyTerminalBg } from "./theme/applyTheme";
@@ -65,10 +61,6 @@ import { RepositoryAuditOverlay } from "./repository-audit/RepositoryAuditOverla
 //                                     selector -- a stable reference across
 //                                     renders so B's `syncAgents` effect
 //                                     doesn't loop).
-//   Layer 0.4 (z:3) .office-lights-off -- 전원 퇴근 시(에이전트가 하나 이상
-//                                     있고 전부 clockedOut) 켜지는 소등
-//                                     오버레이(`useLightsOff`). 캔버스 위,
-//                                     라벨/UI 아래이며 클릭은 통과시킨다.
 //   Layer 0.5 (z:5) TaskLabelLayer   -- 머리 위 작업 라벨(DOM, pointer-events:none)
 //   Layer 0.6 (z:6) MeetingBoard     -- 토의 중 회의실 옆 회의록 보드(DOM, 보드만 클릭 받음)
 //   Layer 1 (z:10) UIChrome        -- TopBar/SessionTimePanel/NotificationTicker/
@@ -80,7 +72,7 @@ import { RepositoryAuditOverlay } from "./repository-audit/RepositoryAuditOverla
 //   Layer 2 (z:20) TerminalOverlay -- always mounted (keep-alive); closed =
 //                                     display:none, never unmounted.
 //   Layer 3 (z:30) ModalRoot       -- ProfileDialog/ConfirmDeleteDialog/
-//                                     ConfirmRestartDialog/ConfirmClockOutDialog/
+//                                     ConfirmRestartDialog/
 //                                     ConfirmQuitDialog/SettingsDialog/
 //                                     FirstRunDialog/AnalyticsDialog/
 //                                     UsageDialog/AboutDialog/AwardsDialog,
@@ -89,9 +81,7 @@ import { RepositoryAuditOverlay } from "./repository-audit/RepositoryAuditOverla
 //                                     FirstRunDialog which gates on
 //                                     `settingsFirstRun`.
 function App() {
-  const { t } = useTranslation("app");
   const agents = useAgentList();
-  const workPanelsEnabled = useAppStore((s) => s.appSettings.workPanelsEnabled);
   const panelLayout = usePanelLayoutStore((s) => s.panels);
   // The store's `AgentProfile` (src/shared/types.ts) is structurally
   // richer than office/types.ts's `AgentProfile` (id/name/role/seed + an
@@ -131,7 +121,6 @@ function App() {
     applyTerminalBg(themeId, xtermOverride);
   }, [themeId, xtermOverride]);
   // 에이전트가 하나 이상 있으나 전원 퇴근했을 때만 true(빈 새 사무실은 제외).
-  const lightsOff = useLightsOff();
   // 머신 연동 호스트: 지금 보는 다른 머신 층(없으면 이 머신). 스냅숏이 바뀔 때만 새 참조가 된다.
   const remoteOffice = useRemoteFloors((s) => s.office);
   const floor = useRemoteFloors((s) => s.floor);
@@ -151,7 +140,7 @@ function App() {
   const localFloor = useMemo(() => ({ floorOf, view: localView }), [floorOf, localView]);
 
   return (
-    <div className={`app-root${workPanelsEnabled ? " work-panels-enabled" : ""}`} style={{ "--work-left": `${panelExtent(panelLayout.left)}px`, "--work-right": `${panelExtent(panelLayout.right)}px` } as CSSProperties}>
+    <div className="app-root work-panels-enabled" style={{ "--work-left": `${panelExtent(panelLayout.left)}px`, "--work-right": `${panelExtent(panelLayout.right)}px` } as CSSProperties}>
       <div className="office-viewport">
         <OfficeCanvas
           bus={officeBus}
@@ -162,11 +151,6 @@ function App() {
           remoteFloor={remoteFloor}
           localFloor={localFloor}
         />
-        {lightsOff && !remoteFloor.view && (
-          <div className="office-lights-off" aria-hidden="true">
-            <span className="office-lights-off-label">{t("shell.lightsOff")}</span>
-          </div>
-        )}
         <TaskLabelLayer bus={officeBus} />
         <MeetingBoard bus={officeBus} />
       </div>
@@ -180,7 +164,6 @@ function App() {
       <RemoteChatDialog />
       {/* 방금 받은 파일 알림(화면 아래 왼쪽). */}
       <FileArrivals />
-      <DeskAssignMenu />
       <TerminalOverlay />
       {/* 마크다운 문서 탐색·편집(이슈 #10). 항상 마운트, 각자 store 상태로
           self-gate(null 렌더). z-index로 터미널 오버레이 위에 뜬다(markdown.css).
@@ -206,9 +189,7 @@ function App() {
         <ConfirmDeleteDialog />
         <ConfirmRestartDialog />
         <ConfirmResumeDialog />
-        <ConfirmTerminateDialog />
         <ConfirmCloseSideTabDialog />
-        <ConfirmClockOutDialog />
         <ConfirmQuitDialog />
         <SettingsDialog />
         <FirstRunDialog />

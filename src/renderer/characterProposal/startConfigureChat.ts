@@ -9,12 +9,12 @@ import type { SessionRuntime } from "../store/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { t } from "../i18n";
 
-/** 캐릭터와 대화로 설정을 시작할 수 있는 상태인가(출근 중 + 실행 중 세션). */
+/** 캐릭터와 대화로 설정을 시작할 수 있는 상태인가(실행 중 세션). */
 export function canStartConfigureChat(
   agent: AgentProfile | undefined,
   session: SessionRuntime | undefined,
 ): boolean {
-  if (!agent || agent.clockedOut) return false;
+  if (!agent) return false;
   return session?.status === "starting" || session?.status === "running";
 }
 

@@ -1,11 +1,11 @@
-// 핫데스킹·층 나누기: 책상(오피스 8·공장 10)보다 많은 캐릭터 12명. 출근한 11명이 모두 어느 층에든 보이고 서로
+// 핫데스킹·층 나누기: 책상(오피스 8·공장 10)보다 많은 캐릭터 12명. 12명이 모두 어느 층에든 보이고 서로
 // 겹쳐 서지 않는지, 활성 캐릭터가 책상보다 많으면 이 머신 2층이 생기고 층 탭에 작업·대기 수가 보이는지, 층이 줄면
 // 위층 캐릭터가 내려와 빈 책상으로 걸어가는지, 좁은 탕비실(좀비 8칸)이 넘칠 때 흩어지기, 다른 머신 층(crowd-pc)을
 // 본다.
 //   npm run gui:shot -- --scenario crowd --script scripts/gui-steps/crowd.mjs
 import assert from "node:assert/strict";
 
-const ON_DUTY = 11; // 12명 중 Kai(c11)는 퇴근
+const ON_DUTY = 12; // 퇴근이 없다 — 모두 책상이나 탕비실에 있다
 const SETTLE_MS = 9000; // 맵 끝에서 끝까지 걷는 시간(28px/s)보다 넉넉히
 
 export default async ({ page, shot, harness }) => {
@@ -36,7 +36,7 @@ export default async ({ page, shot, harness }) => {
   const localTabs = async () => (await page.locator('[role=tab][data-floor^="local"]').allTextContents()).filter((t) => /^(이 머신 1층|\d+층)/.test(t));
   const floorTab = (n) => page.locator(`[role=tab][data-floor="${n === 1 ? "local" : `local:${n}`}"]`);
   /**
-   * 이 머신 층이 floors개이고, 층마다 겹침이 없으며, 모든 층을 합치면 출근한 캐릭터가 한 번씩 다 있다. 층마다 사진을
+   * 이 머신 층이 floors개이고, 층마다 겹침이 없으며, 모든 층을 합치면 모든 캐릭터가 한 번씩 다 있다. 층마다 사진을
    * 찍고 1층으로 돌아온다.
    */
   const assertFloors = async (label, floors) => {
@@ -55,7 +55,6 @@ export default async ({ page, shot, harness }) => {
     if (floors > 1) await floorTab(1).click();
     assert.equal(new Set(seen).size, seen.length, `${label}: 한 캐릭터가 두 층에 있다`);
     assert.equal(seen.length, ON_DUTY, `${label}: 모든 층의 캐릭터 수`);
-    assert.ok(!seen.includes("c11"), "퇴근한 Kai는 씬에 없다");
     return tabs;
   };
   const scene = (id) => harness.store((s, x) => s.setScene(x), id);
@@ -88,12 +87,12 @@ export default async ({ page, shot, harness }) => {
   await assertSpread("floor-merged", ON_DUTY);
   await shot("crowd-floor-merged");
 
-  // 줄: 출근한 11명이 모두 답을 기다리면 활성 11 > 책상 8이라 다시 2층 — 층마다 줄을 선다.
+  // 줄: 11명이 답을 기다리면 활성 11 > 책상 8이라 다시 2층 — 층마다 줄을 선다.
   for (const id of ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c10", "c12"]) await harness.call("notify", id);
   await page.waitForTimeout(SETTLE_MS);
   await assertFloors("crowd-queue", 2);
 
-  // 탕비실 넘침: 답 대기를 모두 풀고 세션을 모두 끝내 11명이 쉰다(층 하나). 오피스 탕비실 10칸, 좀비 8칸 — 넘친
+  // 탕비실 넘침: 답 대기를 모두 풀고 세션을 모두 끝내 12명이 쉰다(층 하나). 오피스 탕비실 10칸, 좀비 8칸 — 넘친
   // 캐릭터는 곁의 다른 바닥에 선다.
   for (const id of ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c12"]) {
     await harness.store((s, x) => s.clearNotificationsFor(x), id);
@@ -106,7 +105,7 @@ export default async ({ page, shot, harness }) => {
   await page.waitForTimeout(SETTLE_MS);
   await assertFloors("crowd-break-zombie", 1);
 
-  // 다른 머신 층: crowd-pc도 12명(1명 퇴근, 활성 9 > 책상 8)이 같은 규칙으로 1층·2층에 나뉜다. 다른 머신 층은 라벨
+  // 다른 머신 층: crowd-pc도 12명(활성 9 > 책상 8)이 같은 규칙으로 1층·2층에 나뉜다. 다른 머신 층은 라벨
   // 앵커를 내지 않으므로(작업 라벨은 이 머신 것) 나누기 결과는 스토어로, 모습은 사진으로 본다.
   await scene("office");
   await page.waitForTimeout(1500);
@@ -116,11 +115,10 @@ export default async ({ page, shot, harness }) => {
     const split = useLocalFloors.getState().remote["d-c0ffee00"];
     const chars = useRemoteFloors.getState().office.machines.find((m) => m.deviceId === "d-c0ffee00").characters;
     const active = (f) => chars.filter((c) => split.floorOf.get(c.id) === f && (c.sessionState === "running" || c.needsHuman)).length;
-    return { count: split.count, placed: split.floorOf.size, active: [active(1), active(2)], kai: split.floorOf.has("d-c0ffee00:r11") };
+    return { count: split.count, placed: split.floorOf.size, active: [active(1), active(2)] };
   });
   assert.equal(remoteSplit.count, 2, "crowd-pc도 2층으로 나뉜다");
-  assert.equal(remoteSplit.placed, ON_DUTY, "crowd-pc 출근 11명이 모두 어느 층에 있다");
-  assert.ok(!remoteSplit.kai, "crowd-pc의 퇴근한 Kai는 층에 없다");
+  assert.equal(remoteSplit.placed, ON_DUTY, "crowd-pc 12명이 모두 어느 층에 있다");
   assert.ok(remoteSplit.active.every((n) => n <= 8), `crowd-pc 층마다 활성 ≤ 책상 (${remoteSplit.active})`);
   const remoteTabs = await page.locator('[role=tab][data-floor^="d-c0ffee00"]').allTextContents();
   assert.match(remoteTabs[0], /^crowd-pc 1층/, `crowd-pc 1층 탭 (${remoteTabs.join(" | ")})`);

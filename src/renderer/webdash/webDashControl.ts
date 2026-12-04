@@ -64,7 +64,6 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const agentId = request.agentId ?? "";
       const agent = app.agents[agentId];
       if (!agent) return { error: "unknown-agent" };
-      if (agent.clockedOut) return { error: "clocked-out" };
       const status = app.sessions[agentId]?.status ?? "idle";
       if (status === "starting" || status === "running") return {};
       const release = reserveSessionReplacement(agentId);

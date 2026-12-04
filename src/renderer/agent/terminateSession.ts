@@ -14,7 +14,7 @@ import { tauriApi } from "../ipc/tauriApi";
 
 export async function terminateAgentSession(agentId: string): Promise<void> {
 
-  // ① PTY 종료 — 세션이 없거나 이미 죽었어도 계속(clockOut과 동일한 관용).
+  // ① PTY 종료 — 세션이 없거나 이미 죽었어도 계속(관용).
   try {
     await tauriApi.disposeSession(agentId);
   } catch (err) {

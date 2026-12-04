@@ -41,8 +41,9 @@ export function ConfirmQuitDialog() {
   const hasRunningSession = useAppStore((s) =>
     s.agentOrder.some((id) => s.sessions[id]?.status === "running")
   );
+  // 터미널 세션이 하나라도 살아 있다(시작 중 포함).
   const anyOnDuty = useAppStore((s) =>
-    s.agentOrder.some((id) => s.agents[id] && !s.agents[id].clockedOut)
+    s.agentOrder.some((id) => s.sessions[id]?.status === "running" || s.sessions[id]?.status === "starting")
   );
   // 태스크 대화는 핸드오프하지 않고 종료와 함께 끝난다.
   const liveChats = useTaskChatStore((s) =>

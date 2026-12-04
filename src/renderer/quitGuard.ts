@@ -1,17 +1,15 @@
 // src/renderer/quitGuard.ts
 //
 // Gates app quit in the FRONTEND: intercepts the window's `CloseRequested`
-// event (user clicks the OS close button / Alt+F4) and, if any agent is still
-// on duty (has NOT clocked out), blocks the close and asks for confirmation
+// event (user clicks the OS close button / Alt+F4) and, if any character still
+// has a live terminal session, blocks the close and asks for confirmation
 // via the `confirm-quit` modal instead. Rust's `ExitRequested` cleanup
 // (dispose_all) is untouched — a confirmed quit calls
 // `getCurrentWindow().destroy()`, which does NOT re-emit `CloseRequested` (so
 // no re-entrancy guard is needed here) but still triggers the backend's
 // `ExitRequested` handler.
 //
-// "On duty" mirrors the office canvas / `useLightsOff` signal: an agent that
-// is present but not `clockedOut`. An empty office (no agents) or one where
-// everyone has clocked out closes without a prompt — "다 퇴근했으면 그냥 닫는다".
+// 터미널 세션이 하나도 살아 있지 않으면(캐릭터가 없거나 모두 세션 없음) 묻지 않고 닫는다.
 //
 // 세션 핸드오프: `handoff_supported()`는
 // 백엔드 왕복이라 매 종료 시점마다 물어보면 늦다 — 부팅 시(이 모듈이 설치될 때)
@@ -45,8 +43,8 @@ export function installQuitGuard(): () => void {
     });
 
   const unlistenP = getCurrentWindow().onCloseRequested((event) => {
-    const { agents, agentOrder, openModal } = useAppStore.getState();
-    const anyOnDuty = agentOrder.some((id) => agents[id] && !agents[id].clockedOut);
+    const { sessions, agentOrder, openModal } = useAppStore.getState();
+    const anyOnDuty = agentOrder.some((id) => sessions[id]?.status === "running" || sessions[id]?.status === "starting");
     // 살아 있는 태스크 대화·토의 세션은 넘기지 않고 끝난다(handoff_all이 버린다) — 그것도 알린다.
     if (!anyOnDuty && liveTaskChatCount() === 0 && liveDiscussionSessionCount() === 0 && liveOfficeAgentCount() === 0) {
       if (hasPendingWorkPanelWrites()) {

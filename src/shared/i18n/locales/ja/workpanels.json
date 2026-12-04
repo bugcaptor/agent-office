@@ -1,6 +1,4 @@
 {
-  "settingsTitle": "業務パネル",
-  "settingsHelp": "左側に業務一覧、右側に全キャラクターのセッション履歴を表示します。無効にしても記録は保持されます。",
   "workTitle": "業務一覧",
   "historyTitle": "セッション履歴",
   "expand": "パネルを展開",
@@ -8,7 +6,7 @@
   "resize": "パネル幅を調整",
   "newWork": "新しいタスクを作成",
   "newWorkFor": "{{name}}に新しいタスク",
-  "showOnFloor": "オフィスで{{name}}を見る",
+  "openTerminalOf": "{{name}}のターミナルを開く",
   "title": "タイトル",
   "body": "メモ",
   "assignee": "担当キャラクター",

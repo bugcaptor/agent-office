@@ -105,7 +105,6 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   keepAwakeEnabled: false,
   sessionLogEnabled: true,
   runRecipesEnabled: false,
-  workPanelsEnabled: false,
   repoMemoEnabled: true,
   characterProposalEnabled: true,
   mascotEnabled: false,
@@ -163,6 +162,8 @@ interface AppState {
   /** Creation order (tab strip / count display). */
   agentOrder: string[];
   sessions: Record<string, SessionRuntime>;
+  /** 터미널에서 에이전트 CLI가 떠 있는 캐릭터(agentId → CLI 이름). 책상에 앉는 기준이다. */
+  agentClis: Record<string, string>;
   /** Global queue, kept sorted newest-first (`createdAt` desc). */
   notifications: Notification[];
   /** null = terminal overlay closed. */
@@ -286,12 +287,6 @@ interface AppState {
   addAgent(profile: AgentProfile, options?: { startSession?: boolean }): void;
   updateAgent(agentId: string, patch: Partial<AgentProfile>): void;
   removeAgent(agentId: string): void;
-  /**
-   * 책상 수동 지정: `agentId`에게 `deskIndex`를 배정하고, 그 책상을 갖고
-   * 있던 다른 에이전트의 지정은 해제한다(책상당 주인 1명). `agentId=null`
-   * 이면 지정 해제만 한다. agents 객체가 바뀌므로 persist가 자동 저장.
-   */
-  assignDesk(deskIndex: number, agentId: string | null): void;
   setPortrait(agentId: string, dataUrl: string): void;
   removePortrait(agentId: string): void;
   setSpritePreview(agentId: string, dataUrl: string): void;
@@ -302,19 +297,12 @@ interface AppState {
   // ---- session actions ----
   setSessionState(e: { agentId: string; status: SessionStatus }): void;
   setSessionSize(agentId: string, cols: number, rows: number): void;
+  /** 에이전트 CLI가 떴다(이름)·내려갔다(null). */
+  setAgentCli(agentId: string, cli: string | null): void;
 
   // ---- window focus ----
   /** OS 창 포커스 상태 반영(이슈 #39). sessionBridge의 포커스 추적이 호출. */
   setWindowFocused(focused: boolean): void;
-
-  // ---- clock in/out ----
-  /** 퇴근: 프로필을 clockedOut=true로, 세션 런타임/최근탭에서 제거하고,
-   * 활성 터미널이면 이웃 탭으로 전환(없으면 닫음). 프로필/초상/스프라이트/
-   * timeTracking은 보존(되돌릴 수 있음). agents가 바뀌므로 persist가 자동 저장. */
-  clockOut(agentId: string): void;
-  /** 소환: clockedOut 플래그를 해제(필드 제거)한다. 캔버스 재등장은
-   * useAgentList 필터가 처리하고, 세션/터미널 복구는 호출자(clockInAgent)가 한다. */
-  clockIn(agentId: string): void;
 
   // ---- notification actions ----
   pushNotification(e: NotificationEvent): void;
@@ -441,7 +429,6 @@ interface AppState {
         | "keepAwakeEnabled"
         | "sessionLogEnabled"
         | "runRecipesEnabled"
-        | "workPanelsEnabled"
         | "repoMemoEnabled"
         | "characterProposalEnabled"
         | "mascotEnabled"
@@ -477,6 +464,7 @@ export const useAppStore = create<AppState>()(
     agents: {},
     agentOrder: [],
     sessions: {},
+    agentClis: {},
     notifications: [],
     activeTerminalAgentId: null,
     terminalViewMode: loadStoredTerminalViewMode(),
@@ -536,33 +524,14 @@ export const useAppStore = create<AppState>()(
           : s,
       ),
 
-    assignDesk: (deskIndex, agentId) =>
-      set((s) => {
-        const agents = { ...s.agents };
-        let changed = false;
-        for (const [id, a] of Object.entries(agents)) {
-          if (id === agentId) {
-            if (a.assignedDeskIndex !== deskIndex) {
-              agents[id] = { ...a, assignedDeskIndex: deskIndex };
-              changed = true;
-            }
-          } else if (a.assignedDeskIndex === deskIndex) {
-            // 이 책상의 기존 주인 — 지정 해제(필드 제거: undefined는 JSON
-            // 직렬화에서 빠져 Rust Option<None>과 일치).
-            const { assignedDeskIndex: _drop, ...rest } = a;
-            agents[id] = rest as typeof a;
-            changed = true;
-          }
-        }
-        return changed ? { agents } : s;
-      }),
-
     removeAgent: (agentId) =>
       set((s) => {
         const agents = { ...s.agents };
         delete agents[agentId];
         const sessions = { ...s.sessions };
         delete sessions[agentId];
+        const agentClis = { ...s.agentClis };
+        delete agentClis[agentId];
         const portraits = { ...s.portraits };
         delete portraits[agentId];
         const spritePreviews = { ...s.spritePreviews };
@@ -580,6 +549,7 @@ export const useAppStore = create<AppState>()(
         return {
           agents,
           sessions,
+          agentClis,
           portraits,
           spritePreviews,
           minimiPreviews,
@@ -597,57 +567,13 @@ export const useAppStore = create<AppState>()(
         };
       }),
 
-    clockOut: (agentId) =>
+    setAgentCli: (agentId, cli) =>
       set((s) => {
-        const agent = s.agents[agentId];
-        if (!agent || agent.clockedOut) return s;
-        const sessions = { ...s.sessions };
-        delete sessions[agentId];
-        // 퇴근으로 세션 자체가 끝났으므로 마지막 관측 cwd도 더는 "현재"가 아니다.
-        // 재출근 직후 새 prompt가 오기 전 VS Code가 옛 폴더를 열지 않게 지운다.
-        const taskLabels = { ...s.taskLabels };
-        delete taskLabels[agentId];
-        // 활성 터미널이면 이웃(다음, 없으면 이전)으로 전환. 이웃도 퇴근 대상일
-        // 수는 없다(퇴근하는 건 agentId 하나뿐) — recentAgentIds에서 계산.
-        const recent = s.recentAgentIds.filter((id) => id !== agentId);
-        let active = s.activeTerminalAgentId;
-        if (active === agentId) {
-          const idx = s.recentAgentIds.indexOf(agentId);
-          active =
-            s.recentAgentIds[idx + 1] ?? s.recentAgentIds[idx - 1] ?? null;
-        }
-        return {
-          agents: { ...s.agents, [agentId]: { ...agent, clockedOut: true } },
-          sessions,
-          taskLabels,
-          recentAgentIds: recent,
-          activeTerminalAgentId: active,
-          notifications: s.notifications.filter((n) => n.agentId !== agentId),
-        };
-      }),
-
-    clockIn: (agentId) =>
-      set((s) => {
-        const agent = s.agents[agentId];
-        if (!agent || !agent.clockedOut) return s;
-        const { clockedOut: _drop, ...rest } = agent;
-        // clockOut이 지운 세션 런타임 엔트리를 되살린다 — 없으면
-        // setSessionState가 prev 부재로 no-op이 되어 상태가 영영
-        // starting/running으로 못 바뀌고, 머리 위 현황 UI가 (재시작 전까지)
-        // 뜨지 않는다. addAgent와 동일한 초기값으로 재생성.
-        return {
-          agents: { ...s.agents, [agentId]: rest as typeof agent },
-          sessions: {
-            ...s.sessions,
-            [agentId]: {
-              agentId,
-              status: "starting",
-              cols: 80,
-              rows: 24,
-              lastActivityAt: Date.now(),
-            },
-          },
-        };
+        if ((s.agentClis[agentId] ?? null) === cli) return s;
+        const agentClis = { ...s.agentClis };
+        if (cli === null) delete agentClis[agentId];
+        else agentClis[agentId] = cli;
+        return { agentClis };
       }),
 
     setSessionState: ({ agentId, status }) =>

@@ -25,8 +25,8 @@ const files = {
 const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, [f, type]]) => [k, [await readFile(resolve(f), "utf8"), type]])));
 const now = Date.now();
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", clockedOut: false, session: null, turn: null, asks: [], repo: { key: "", name: "", kind: "none" } },
-  { agentId: "c", name: "씨", role: "문서", cwd: "/w/docs", clockedOut: false, session: { sessionId: "s1", state: "running" }, turn: { phase: "working", at: now, since: now - 60000 }, asks: [], repo: { key: "", name: "", kind: "none" } },
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", session: null, turn: null, asks: [], repo: { key: "", name: "", kind: "none" } },
+  { agentId: "c", name: "씨", role: "문서", cwd: "/w/docs", session: { sessionId: "s1", state: "running" }, turn: { phase: "working", at: now, since: now - 60000 }, asks: [], repo: { key: "", name: "", kind: "none" } },
 ];
 const item = (id, title, extra) => ({ id, title, body: "", status: "todo", order: 0, sessionIds: [], createdAt: now, updatedAt: now, ...extra });
 const ada = { kind: "agent", agentId: "a", label: "에이다@맥미니" };

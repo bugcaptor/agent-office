@@ -97,6 +97,8 @@ pub struct ControlContext {
     pub discussion: Arc<autorun::AutoRunBridge>,
     /// Claude 전사 위치(`ask`의 마지막 응답 읽기).
     pub agent_session_lookup: Arc<dyn crate::session_log::agent_transcript::AgentSessionLookup>,
+    /// 캐릭터 터미널에서 지금 도는 에이전트 CLI(`session::agent_cli`). 웹 상태판 `liveCli`·IPC가 읽는다.
+    pub agent_cli: Arc<crate::session::agent_cli::AgentCliTracker>,
 }
 
 impl ControlContext {
@@ -400,6 +402,7 @@ mod tests {
                 }))
             },
             agent_session_lookup: Arc::new(NoLookup),
+            agent_cli: Arc::default(),
         });
         let state = ControlServerState::default();
         state.set_app_data_dir(dir.clone());
@@ -1118,7 +1121,6 @@ mod tests {
             seed: "seed".into(),
             created_at: 1,
             desk_index: 0,
-            assigned_desk_index: None,
             cwd: None,
             legacy_appearance: None,
             portrait_request: None,
@@ -1132,7 +1134,6 @@ mod tests {
             shell: None,
             startup_command: None,
             personality_prompt: None,
-            clocked_out: None,
             keyboard_sound: None,
             default_role_id: None,
             shell_assist: None,

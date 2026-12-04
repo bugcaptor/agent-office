@@ -39,7 +39,6 @@ export interface ComputeMascotLightsInput {
     | {
         name?: string;
         cwd?: string;
-        clockedOut?: boolean;
         /** 칸에 띄울 얼굴을 다시 만드는 데 필요한 스프라이트 좌표. */
         seed?: string;
         archetype?: string;
@@ -84,7 +83,7 @@ function membersOf(project: string, input: ComputeMascotLightsInput): string[] {
   const members: string[] = [];
   for (const id of input.agentOrder) {
     const agent = input.agents[id];
-    if (!agent || agent.clockedOut) continue;
+    if (!agent) continue;
     const cwd = effectiveCwd(input.taskLabels[id], agent.cwd);
     if (cwd === undefined) continue;
     if (isInsideCwd(cwd, project)) members.push(id);
@@ -285,7 +284,7 @@ export function computeMascotLights(input: ComputeMascotLightsInput): MascotLigh
     const out: MascotLight[] = [];
     for (const id of input.agentOrder) {
       const agent = input.agents[id];
-      if (!agent || agent.clockedOut) continue;
+      if (!agent) continue;
       const state = atomicState(id, input.timeTracking, pending);
       if (state === "off") continue;
       const { label, sublabel, tooltip } = agentLightText(id, input.labelMode, input);

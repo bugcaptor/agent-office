@@ -286,8 +286,7 @@ export function buildProfilePatch(
 
 /**
  * `new` 캐릭터 제안의 선택된 필드로 새 `AgentProfile`을 만든다.
- * 결정(2026-12-04): 새 캐릭터는 승인 시 **퇴근 상태(`clockedOut: true`)**로 생성하며,
- * 출근시킬 때까지 세션·시작 명령이 돌지 않는다.
+ * 새 캐릭터는 세션 없이 만들어져 탕비실에 선다 — 클릭해 터미널을 열 때까지 세션·시작 명령이 돌지 않는다.
  */
 export function buildNewAgentProfile(
   proposal: CharacterProposal,
@@ -326,8 +325,7 @@ export function buildNewAgentProfile(
     shellAssist: (valOf("shellAssist") as boolean | undefined) ?? false,
   };
 
-  const profile = draftToProfile(draft, deskIndex);
-  return { ...profile, clockedOut: true };
+  return draftToProfile(draft, deskIndex);
 }
 
 /** 대기 중인 제안만 추린다. */

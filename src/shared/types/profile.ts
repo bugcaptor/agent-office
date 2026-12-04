@@ -31,9 +31,6 @@ export interface AgentProfile {
   createdAt: number;
   /** Reference only; actual seating is decided by B's assignDesks (deterministic hash). */
   deskIndex: number;
-  /** 사용자가 책상 클릭으로 수동 지정한 책상 인덱스. 부재 = 자동(해시) 배정.
-   * 지정된 책상은 자동 배정 풀에서 제외된다(주인 전용). */
-  assignedDeskIndex?: number;
   /** Session working directory. Absent/undefined = backend falls back to the home dir. */
   cwd?: string;
   /** 셸 id(예: "pwsh", "git-bash", "wsl", "powershell"). 부재 = 자동/기본 셸. */
@@ -65,9 +62,6 @@ export interface AgentProfile {
   /** 팔레트 슬롯별 색 오버라이드. 부재/빈 객체 = 시드에서 뽑힌 기본색 그대로.
    * 스프라이트·초상 프롬프트·분석 대표색이 모두 이 색을 따른다. */
   colors?: ColorOverrides;
-  /** 퇴근(clock-out) 상태. true면 오피스/터미널에서 사라지고 소환 목록에만 남는다.
-   * 부재/false = 근무 중. 되돌릴 수 있는 상태이며 프로필 자체는 보존된다. */
-  clockedOut?: boolean;
   /** 키보드 사운드 팩 id (sound/packs.ts). 부재/무효 = 기본 팩. */
   keyboardSound?: string;
   /** 토의 기본 역할(`DiscussionRole.id`). 없는 id면 역할 없음으로 본다. 자유 텍스트 `role`과 별개. */

@@ -20,7 +20,6 @@
   "menu": {
     "restart": "Restart terminal",
     "resume": "Resume last session",
-    "terminate": "Stop terminal",
     "workdir": "Show work folder",
     "run": "Run…",
     "openInEditor": "Open in {{editor}}",
@@ -32,7 +31,6 @@
     "memoArchive": "Note archive",
     "sessionLogs": "Show session logs",
     "profileEdit": "Edit profile",
-    "clockOut": "Clock out",
     "deleteAgent": "Delete character",
     "characterFallback": "Character"
   },

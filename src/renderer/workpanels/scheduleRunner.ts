@@ -124,9 +124,9 @@ async function fire(id: string, now: number): Promise<void> {
 export async function checkSchedules(now = Date.now()): Promise<void> {
   const state = useWorkItemStore.getState();
   if (!state.loaded || state.error) return;
-  // 업무 패널을 끈 동안이나 종료 확인 중에는 실행하지 않는다(수신함과 같은 수명). 그 사이 지난 회차는 놓친 것으로 건너뛴다.
+  // 종료 확인 중에는 실행하지 않는다(수신함과 같은 수명). 그 사이 지난 회차는 놓친 것으로 건너뛴다.
   const app = useAppStore.getState();
-  if (!app.appSettings.workPanelsEnabled || app.modal.kind === "confirm-quit") return;
+  if (app.modal.kind === "confirm-quit") return;
   const due = state.items.filter((item) => item.schedule?.enabled && item.schedule.nextAt !== undefined && item.schedule.nextAt <= now && !firing.has(item.id));
   for (const item of due) {
     firing.add(item.id);

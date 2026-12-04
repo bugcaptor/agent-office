@@ -203,6 +203,9 @@ impl AppEvents for TrackingEvents {
         }
         self.inner.turn_usage(ev);
     }
+    fn agent_cli(&self, ev: &crate::session::agent_cli::AgentCliEvent) {
+        self.inner.agent_cli(ev);
+    }
 }
 
 #[cfg(test)]

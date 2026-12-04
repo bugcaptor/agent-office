@@ -154,8 +154,6 @@ export interface AppSettings {
   /** 프로젝트별 실행·테스트·빌드 명령을 캐릭터 탭에서 조사하고 실행하는
    * "실행…" 항목을 노출할지. 세션 stdin에 문자열을 넣으므로 기본 false. */
   runRecipesEnabled: boolean;
-  /** 좌우 업무·세션 패널. 기본 false, 수집과 보존은 토글과 무관. */
-  workPanelsEnabled: boolean;
   /** 저장소 공유 메모(`office-memo`, 세션 안내문 목차). 같은 저장소의 메모를 호스트에 모아 함께 본다.
    * 머신별로 끌 수 있고 기본 true. */
   repoMemoEnabled: boolean;

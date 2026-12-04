@@ -386,7 +386,7 @@ pub fn take_open_requests(data_dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// 앱 부팅 때 띄우는 요청 감시 스레드. 업무 패널 설정과 무관하게 돈다.
+/// 앱 부팅 때 띄우는 요청 감시 스레드.
 pub fn spawn_request_watcher(
     data_dir: PathBuf,
     interval: Duration,

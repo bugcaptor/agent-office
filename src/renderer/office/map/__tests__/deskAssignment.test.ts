@@ -1,36 +1,25 @@
 // src/renderer/office/map/__tests__/deskAssignment.test.ts
 //
-// assignDesks(핫데스킹): 순서 무관·충돌 없음·결정적. 지정석 > 활성 > 열림 > 그 밖, 직전 배정 유지,
+// assignDesks(핫데스킹): 순서 무관·충돌 없음·결정적. 활성 > 그 밖, 직전 배정 유지,
 // 자리가 모자랄 때만 가장 오래 쉰 캐릭터부터 양보. 모두 자리가 있으면 예전 해시 배정과 같다.
 
 import { describe, it, expect } from 'vitest';
-import { assignDesks, type DeskCandidate, type DeskTier } from '../deskAssignment';
+import { assignDesks, deskTierOf, type DeskCandidate, type DeskTier } from '../deskAssignment';
 import { OFFICE_MAP, type OfficeMap } from '../mapData';
 import { FACTORY_MAP } from '../../scenes/factoryScene';
 import { hashStringToSeed } from '../../gen/prng';
 
 /** 예전(핫데스킹 전) 배정 그대로 — 8명 이하 동등성 기준. */
-function legacyAssign(map: OfficeMap, agentIds: readonly string[], manual?: ReadonlyMap<string, number>): Map<string, number> {
+function legacyAssign(map: OfficeMap, agentIds: readonly string[]): Map<string, number> {
   const n = map.desks.length;
   const taken = new Array<string | null>(n).fill(null);
   const result = new Map<string, number>();
   const ids = [...agentIds].sort();
-  const reserved = new Set<number>();
-  if (manual) {
-    for (const [, idx] of manual) if (Number.isInteger(idx) && idx >= 0 && idx < n) reserved.add(idx);
-    for (const id of ids) {
-      const idx = manual.get(id);
-      if (idx === undefined || !reserved.has(idx) || taken[idx] !== null) continue;
-      taken[idx] = id;
-      result.set(id, idx);
-    }
-  }
   for (const id of ids) {
-    if (result.has(id)) continue;
     const start = hashStringToSeed(id) % n;
     for (let k = 0; k < n; k++) {
       const s = (start + k) % n;
-      if (taken[s] === null && !reserved.has(s)) {
+      if (taken[s] === null) {
         taken[s] = id;
         result.set(id, s);
         break;
@@ -59,7 +48,7 @@ describe('assignDesks: 기본 성질', () => {
 
   it('is stable across shuffles even with tiers, recency and prev mixed', () => {
     const list = ids('agent-', 14).map((id, i) =>
-      cand(id, (['active', 'open', 'idle'] as const)[i % 3], { lastActiveAt: (i * 7) % 5 }),
+      cand(id, (['active', 'idle'] as const)[i % 2], { lastActiveAt: (i * 7) % 5 }),
     );
     const prev = new Map([['agent-4', 2], ['agent-9', 5]]);
     const baseline = indexMap(assignDesks(OFFICE_MAP, list, prev));
@@ -83,16 +72,10 @@ describe('assignDesks: 기본 성질', () => {
 describe('assignDesks: 8명 이하는 예전 배정과 같다', () => {
   for (const count of [1, 3, 5, 8]) {
     it(`${count}명, 등급이 섞여도 같다`, () => {
-      const list = ids('agent-', count).map((id, i) => cand(id, (['active', 'open', 'idle'] as const)[i % 3]));
+      const list = ids('agent-', count).map((id, i) => cand(id, (['active', 'idle'] as const)[i % 2]));
       expect(indexMap(assignDesks(OFFICE_MAP, list))).toEqual(legacyAssign(OFFICE_MAP, list.map((c) => c.id)));
     });
   }
-
-  it('지정석이 섞여도 같다', () => {
-    const manual = new Map([['agent-1', 0], ['agent-4', 6]]);
-    const list = ids('agent-', 7).map((id) => cand(id, 'idle', { assignedDeskIndex: manual.get(id) }));
-    expect(indexMap(assignDesks(OFFICE_MAP, list))).toEqual(legacyAssign(OFFICE_MAP, list.map((c) => c.id), manual));
-  });
 
   it('공장(10석)에서도 10명까지 같다', () => {
     const list = ids('f', 10).map((id) => cand(id, 'active'));
@@ -115,11 +98,10 @@ describe('assignDesks: 직전 배정 유지', () => {
     for (const [id, desk] of next) expect(desk).toBe(first.get(id));
   });
 
-  it('범위 밖·지정석이 된 직전 책상은 버리고 새로 앉는다', () => {
+  it('범위 밖 직전 책상은 버리고 새로 앉는다', () => {
     const prev = new Map([['a', 99], ['b', 3]]);
-    const m = assignDesks(OFFICE_MAP, [cand('a'), cand('b'), cand('c', 'idle', { assignedDeskIndex: 3 })], prev);
-    expect(m.get('c')!.index).toBe(3);
-    expect(m.get('b')!.index).not.toBe(3);
+    const m = assignDesks(OFFICE_MAP, [cand('a'), cand('b'), cand('c')], prev);
+    expect(m.get('b')!.index).toBe(3);
     expect(m.get('a')).toBeDefined();
     expectNoCollision(m);
   });
@@ -157,15 +139,11 @@ describe('assignDesks: 9~20명', () => {
     expect(seated).toEqual([...list.map((c) => c.id)].sort().slice(0, 8));
   });
 
-  it('등급 순서: 활성 > 열림 > 그 밖', () => {
-    const list = [
-      ...ids('i', 4).map((id) => cand(id, 'idle')),
-      ...ids('o', 4).map((id) => cand(id, 'open')),
-      ...ids('a', 3).map((id) => cand(id, 'active')),
-    ];
+  it('등급 순서: 활성 > 그 밖', () => {
+    const list = [...ids('i', 8).map((id) => cand(id, 'idle')), ...ids('a', 3).map((id) => cand(id, 'active'))];
     const m = assignDesks(OFFICE_MAP, list);
-    for (const id of ['a0', 'a1', 'a2', 'o0', 'o1', 'o2', 'o3']) expect(m.has(id)).toBe(true);
-    expect(ids('i', 4).filter((id) => m.has(id))).toHaveLength(1);
+    for (const id of ['a0', 'a1', 'a2']) expect(m.has(id)).toBe(true);
+    expect(ids('i', 8).filter((id) => m.has(id))).toHaveLength(5);
   });
 });
 
@@ -194,18 +172,6 @@ describe('assignDesks: 양보 순서', () => {
     for (const id of ['rest-2', 'rest-3', 'rest-7']) expect(m2.get(id)!.index).toBe(prev.get(id));
   });
 
-  it('열림(셸만 켜짐)은 활성에게 양보하고, 그 밖보다는 먼저 앉는다', () => {
-    const list = [
-      ...ids('open-', 7).map((id, i) => cand(id, 'open', { lastActiveAt: i })),
-      cand('idle-x', 'idle', { lastActiveAt: 100 }),
-    ];
-    const prev = indexMap(assignDesks(OFFICE_MAP, list));
-    const m = assignDesks(OFFICE_MAP, [...list, cand('w', 'active')], prev);
-    expect(m.has('w')).toBe(true);
-    expect(m.has('idle-x')).toBe(false); // 그 밖이 열림보다 먼저 비킨다(최근에 쉬었어도)
-    for (const c of list.slice(0, 7)) expect(m.get(c.id)!.index).toBe(prev.get(c.id));
-  });
-
   it('활성이 끝나 쉬어도 자리를 바로 내주지 않는다', () => {
     const list = ids('a', 8).map((id) => cand(id, 'active'));
     const prev = indexMap(assignDesks(OFFICE_MAP, list));
@@ -214,54 +180,14 @@ describe('assignDesks: 양보 순서', () => {
   });
 });
 
-describe('assignDesks: 지정석', () => {
-  it('seats a manually designated agent at exactly that desk', () => {
-    const m = assignDesks(OFFICE_MAP, [cand('a'), cand('b', 'idle', { assignedDeskIndex: 3 }), cand('c')]);
-    expect(m.get('b')!.index).toBe(3);
+describe('deskTierOf: 책상 등급', () => {
+  it('에이전트 CLI가 떠 있거나 답을 기다리면 활성, 아니면 쉰다', () => {
+    expect(deskTierOf(false, true, false)).toBe('active');
+    expect(deskTierOf(false, false, true)).toBe('active');
+    expect(deskTierOf(false, false, false)).toBe('idle');
   });
-
-  it('지정석은 쉬어도 활성에게 양보하지 않고, 자동 풀에서 빠진다', () => {
-    const list = [
-      cand('owner', 'idle', { assignedDeskIndex: 5, lastActiveAt: 0 }),
-      ...ids('w', 10).map((id) => cand(id, 'active')),
-    ];
-    const m = assignDesks(OFFICE_MAP, list);
-    expect(m.get('owner')!.index).toBe(5);
-    for (const [id, slot] of m) if (slot.index === 5) expect(id).toBe('owner');
-    expect(m.size).toBe(8);
-  });
-
-  it('지정석 충돌: id 순 선착이 차지하고 진 쪽은 자동으로 가며, 그 책상은 비워 둔다', () => {
-    const m = assignDesks(OFFICE_MAP, [
-      cand('a', 'idle', { assignedDeskIndex: 4 }),
-      cand('b', 'active', { assignedDeskIndex: 4 }),
-    ]);
-    expect(m.get('a')!.index).toBe(4);
-    expect(m.get('b')!.index).not.toBe(4);
-    expectNoCollision(m);
-  });
-
-  it('지정석 충돌에서 진 쪽도 자리가 모자라면 등급대로 경쟁한다', () => {
-    const list = [
-      cand('a', 'idle', { assignedDeskIndex: 4 }),
-      cand('b', 'idle', { assignedDeskIndex: 4 }),
-      ...ids('w', 7).map((id) => cand(id, 'active')),
-    ];
-    const m = assignDesks(OFFICE_MAP, list);
-    expect(m.get('a')!.index).toBe(4);
-    expect(m.has('b')).toBe(false); // 자동 풀 7석은 활성 7명 몫
-    expect(m.size).toBe(8);
-  });
-
-  it('treats an out-of-range manual index as unassigned (auto fallback)', () => {
-    const m = assignDesks(OFFICE_MAP, [cand('a', 'idle', { assignedDeskIndex: 99 })]);
-    expect(m.get('a')!.index).toBeLessThan(OFFICE_MAP.desks.length);
-  });
-
-  it('입력에 없는(퇴근한) 주인의 지정석은 다른 캐릭터가 쓸 수 있다', () => {
-    // 퇴근 캐릭터는 호출하는 쪽이 뺀다 — 지정 기록이 입력에 없으면 그 책상은 자동 풀이다.
-    const list = ids('w', 8).map((id) => cand(id, 'active'));
-    expect(assignDesks(OFFICE_MAP, list).size).toBe(8);
+  it('셸 캐릭터는 CLI가 떠 있어도 쉬는 쪽이다', () => {
+    expect(deskTierOf(true, true, false)).toBe('idle');
   });
 });
 

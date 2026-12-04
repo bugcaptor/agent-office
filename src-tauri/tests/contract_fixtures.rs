@@ -392,7 +392,6 @@ fn get_app_settings_result_matches_fixture() {
             keep_awake_enabled: false,
             session_log_enabled: true,
             run_recipes_enabled: false,
-            work_panels_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             mascot_enabled: false,
@@ -814,7 +813,8 @@ fn link_remote_serializes_to_fixture() {
                     portrait: None,
                     session_state: None,
                     needs_human: false,
-                    clocked_out: false,
+                    // 끊긴 머신: null.
+                    live_cli: Some(None),
                     repo: None,
                 }],
                 repos: vec![],
@@ -840,7 +840,7 @@ fn link_remote_serializes_to_fixture() {
                         portrait: Some(1_700_000_000_002),
                         session_state: Some("running".into()),
                         needs_human: true,
-                        clocked_out: false,
+                        live_cli: Some(Some("claude".into())),
                         repo: Some(agent_office_lib::repo_memo::screen::RepoRef {
                             key: "github.com/acme/app".into(),
                             name: "acme/app".into(),
@@ -857,7 +857,8 @@ fn link_remote_serializes_to_fixture() {
                         portrait: None,
                         session_state: Some("exited".into()),
                         needs_human: false,
-                        clocked_out: false,
+                        // 옛 버전 머신(스냅숏에 `liveCli` 키 없음): 싣지 않는다.
+                        live_cli: None,
                         repo: None,
                     },
                 ],

@@ -78,7 +78,6 @@ export function ShortcutsTab() {
         <ShortcutRow
           key={id}
           title={agents[id].name}
-          help={agents[id].clockedOut ? t("shortcuts.clockedOut") : undefined}
           value={agentShortcuts[id] ?? ""}
           recommended={recommendedAgentShortcut(i, IS_MAC)}
           error={errors[id]}

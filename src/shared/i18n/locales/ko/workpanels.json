@@ -1,6 +1,4 @@
 {
-  "settingsTitle": "업무 패널",
-  "settingsHelp": "오피스 좌측에 업무 목록, 우측에 모든 캐릭터의 세션 기록을 표시합니다. 꺼도 기록은 보존됩니다.",
   "workTitle": "업무 목록",
   "historyTitle": "세션 기록",
   "expand": "패널 펼치기",
@@ -8,7 +6,7 @@
   "resize": "패널 폭 조절",
   "newWork": "새 태스크 만들기",
   "newWorkFor": "{{name}}에게 새 태스크",
-  "showOnFloor": "오피스에서 {{name}} 보기",
+  "openTerminalOf": "{{name}} 터미널 열기",
   "title": "제목",
   "body": "본문",
   "assignee": "담당 캐릭터",

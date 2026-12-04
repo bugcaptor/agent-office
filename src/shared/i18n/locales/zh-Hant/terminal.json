@@ -20,7 +20,6 @@
   "menu": {
     "restart": "重新啟動終端機",
     "resume": "接續上一個工作階段",
-    "terminate": "關閉終端機",
     "workdir": "查看工作資料夾",
     "run": "執行…",
     "openInEditor": "以 {{editor}} 開啟",
@@ -32,7 +31,6 @@
     "memoArchive": "便利貼封存",
     "sessionLogs": "查看工作階段記錄",
     "profileEdit": "編輯角色資料",
-    "clockOut": "下班",
     "deleteAgent": "刪除角色",
     "characterFallback": "角色"
   },

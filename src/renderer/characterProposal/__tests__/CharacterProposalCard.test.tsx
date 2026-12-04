@@ -252,7 +252,6 @@ describe("CharacterProposalCard & Ticker", () => {
     const created = useAppStore.getState().agents[createdId];
     expect(created.name).toBe("Luna");
     expect(created.role).toBe("Designer");
-    expect(created.clockedOut).toBe(true);
     expect(useAppStore.getState().sessions[createdId].status).toBe("idle");
   });
 

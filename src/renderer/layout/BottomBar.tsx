@@ -1,13 +1,6 @@
 // src/renderer/layout/BottomBar.tsx
 //
-// Bottom bar (좌→우): "＋ New Agent"(ProfileDialog 생성 모드) · "🏠 출근"
-// (퇴근한 에이전트 수 배지, 클릭 시 이름별 ContextMenu → clockInAgent) ·
-// "전체 출퇴근"(ContextMenu 세 항목: "전체 출근"은 clockInAll을 즉시
-// 호출 — 출근은 비파괴적이라 확인 없음, "전체 자리로"는 출근했지만
-// 세션이 없어 탕비실에 있는 사람 전원의 터미널을 띄운다 →
-// summonAllToDesk, "전체 퇴근"은 confirm-clock-out-all 모달을 연다 →
-// clockOutAll; 각 항목은 대상 집합이 비면 disabled, 버튼 자체는
-// 에이전트가 하나도 없을 때만 disabled) · 가운데
+// Bottom bar (좌→우): "＋ New Agent"(ProfileDialog 생성 모드) · 가운데
 // 가동/대기 상태 요약 텍스트 · `UsageWidget` · "📊 기록"(분석/우수사원을 묶은
 // ContextMenu — 세션 활동 분석(AnalyticsDialog), 이 달의 우수사원
 // (AwardsDialog)) · "⚙"(SettingsDialog, 선택적 에이전트 연동 2종) ·
@@ -20,19 +13,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { UpdateBadge } from "../update/UpdateDialog";
-import {
-  useAgentList,
-  useAwayFromDeskCount,
-  useClockedOutAgents,
-  useClockedOutCount,
-  usePendingCount,
-  useRunningCount,
-} from "../store/selectors";
+import { usePendingCount, useRunningCount } from "../store/selectors";
 import { THEMES, THEME_ORDER } from "../theme/themes";
 import { SCENES, SCENE_ORDER } from "../office/scenes/scenes";
 import { ContextMenu } from "../ui/ContextMenu";
-import { clockInAgent, clockInAll } from "../agent/clockOut";
-import { summonAllToDesk } from "../agent/summonToDesk";
 import { UsageWidget } from "../usage/UsageWidget";
 import { activeCount, useFilesStore } from "../files/filesStore";
 
@@ -47,13 +31,7 @@ export function BottomBar() {
   const setScene = useAppStore((s) => s.setScene);
   const runningCount = useRunningCount();
   const pendingCount = usePendingCount();
-  const onDutyCount = useAgentList().length;
-  const clockedOutAgents = useClockedOutAgents();
-  const clockedOutCount = useClockedOutCount();
-  const awayFromDeskCount = useAwayFromDeskCount();
-  const [summonMenu, setSummonMenu] = useState<{ x: number; y: number } | null>(null);
   const [sceneThemeMenu, setSceneThemeMenu] = useState<{ x: number; y: number } | null>(null);
-  const [clockAllMenu, setClockAllMenu] = useState<{ x: number; y: number } | null>(null);
   const [recordMenu, setRecordMenu] = useState<{ x: number; y: number } | null>(null);
   const { t: tf } = useTranslation("files");
   const { t: tm } = useTranslation("repoMemo");
@@ -68,68 +46,6 @@ export function BottomBar() {
       >
         {t("bottomBar.newAgent")}
       </button>
-      <button
-        type="button"
-        className="pixel-btn summon-btn"
-        disabled={clockedOutCount === 0}
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          setSummonMenu({ x: rect.left, y: rect.top });
-        }}
-      >
-        {t("bottomBar.clockIn", { n: clockedOutCount })}
-      </button>
-      <button
-        type="button"
-        className="pixel-btn clock-all-btn"
-        aria-haspopup="menu"
-        disabled={onDutyCount === 0 && clockedOutCount === 0}
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          setClockAllMenu({ x: rect.left, y: rect.top });
-        }}
-      >
-        {t("bottomBar.clockAll")}
-      </button>
-      {clockAllMenu && (
-        <ContextMenu
-          x={clockAllMenu.x}
-          y={clockAllMenu.y}
-          onClose={() => setClockAllMenu(null)}
-          items={[
-            {
-              icon: "🏠",
-              label: t("bottomBar.clockInAll", { n: clockedOutCount }),
-              disabled: clockedOutCount === 0,
-              onSelect: () => clockInAll(),
-            },
-            {
-              icon: "🪑",
-              label: t("bottomBar.summonAllToDesk", { n: awayFromDeskCount }),
-              disabled: awayFromDeskCount === 0,
-              onSelect: () => summonAllToDesk(),
-            },
-            {
-              icon: "🌙",
-              label: t("bottomBar.clockOutAll", { n: onDutyCount }),
-              danger: true,
-              disabled: onDutyCount === 0,
-              onSelect: () => openModal({ kind: "confirm-clock-out-all" }),
-            },
-          ]}
-        />
-      )}
-      {summonMenu && (
-        <ContextMenu
-          x={summonMenu.x}
-          y={summonMenu.y}
-          onClose={() => setSummonMenu(null)}
-          items={clockedOutAgents.map((agent) => ({
-            label: agent.name,
-            onSelect: () => clockInAgent(agent.id),
-          }))}
-        />
-      )}
       <span className="bottom-bar-status">
         {t("bottomBar.status", { running: runningCount, pending: pendingCount })}
       </span>

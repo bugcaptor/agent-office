@@ -272,6 +272,14 @@ function emitSessionState(agentId: string, next: SessionState, exitCode = 0): vo
   const event: SessionStateEvent = { sessionId, agentId, state: next, at: Date.now() };
   if (next === "exited") event.exit = { sessionId, exitCode, intentional: false };
   emitTauriEvent(Events.sessionState, event);
+  // 가짜 백엔드: 세션이 돌면 에이전트 CLI도 떠 있고, 끝나면 사라진다(실제는 포그라운드 프로세스로 판정).
+  if (next === "running") emitAgentCli(agentId, "claude");
+  else if (next === "exited" || next === "disposed") emitAgentCli(agentId, null);
+}
+
+/** 에이전트 CLI가 뜨고 내려간 것을 알린다(`null` = 셸 프롬프트로 돌아옴 → 탕비실). */
+function emitAgentCli(agentId: string, cli: string | null): void {
+  emitTauriEvent(Events.agentCli, { agentId, cli });
 }
 
 function notify(agentId: string, message = "needs input"): void {
@@ -502,6 +510,9 @@ const impl: Partial<AgentOfficeApi> = {
     return () => { subs.delete(cb); };
   },
   onSessionState: (cb) => subscribe(Events.sessionState, cb),
+  onAgentCli: (cb) => subscribe(Events.agentCli, cb),
+  // 따로 정하지 않으면 되찾은 세션은 모두 Claude가 떠 있는 것으로 본다(책상에 앉는다).
+  async getAgentClis() { return Object.entries(scenario.agentClis ?? Object.fromEntries(scenario.adopted.map((s) => [s.agentId, "claude"]))).map(([agentId, cli]) => ({ agentId, cli })); },
   onNotification: (cb) => subscribe(Events.notificationNew, cb),
   onNotificationCleared: (cb) => subscribe(Events.notificationCleared, cb),
   onActivity: (cb) => subscribe(Events.activityEvent, cb),
@@ -955,6 +966,7 @@ Object.assign(harness, {
   /** 대화 보기 스토어(예: 탭을 대화 보기로). */
   chatViewStore: async () => (await import("../chatView/chatViewStore")).useChatViewStore,
   emitSessionState,
+  emitAgentCli,
   notify,
   /** 스크립트에서 스토어를 직접 조작할 때(예: `openTerminal`). */
   store: async () => (await import("../store/appStore")).useAppStore,

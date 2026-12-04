@@ -13,7 +13,7 @@ import { OfficeWorld } from "./OfficeWorld";
 
 export interface RemoteFloorAgent {
   profile: AgentProfile;
-  /** 세션이 돌고 있다(책상에 앉는다). */
+  /** 에이전트 CLI가 떠 있다(책상에 앉는다). */
   active: boolean;
   /** 답을 기다린다(보스 책상 앞 줄). */
   pending: boolean;
@@ -64,7 +64,7 @@ export class RemoteFloor {
     this.key = view.key;
     this.world.syncAgents(view.agents.map((a) => a.profile));
     for (const a of view.agents) {
-      this.mock.triggerSessionStateChanged(a.profile.id, a.active ? "running" : "exited");
+      this.mock.triggerAgentCliChanged(a.profile.id, a.active ? "remote" : null);
       this.mock.triggerNotificationChanged(a.profile.id, a.pending);
       this.world.setAgentAlpha(a.profile.id, a.online ? 1 : OFFLINE_ALPHA);
     }

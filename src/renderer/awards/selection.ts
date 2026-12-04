@@ -126,7 +126,6 @@ export function humanTurns(s: AgentSummary): number {
  *
  * 제외: 삭제된 캐릭터, 최소 활동일/작업시간 미달. **판정은 전부 사람 몫**이라
  * 봇으로만 돌아간 캐릭터는 자연히 임계에 걸려 빠진다(프로필 기반 제외 없음).
- * 퇴근(clockedOut)은 제외 사유가 아니다 — 그 달에 일한 사실은 남는다.
  * 정렬: 사람 workedMs ↓ → 사람 turns ↓ → 사람 activeDays ↓ → agentId 사전식 ↑.
  */
 export function pickWinner(

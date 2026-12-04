@@ -398,12 +398,11 @@
 
     /// 업무 수신함·문서 뷰어 안내문을 켠 매니저. shim은 scratch 아래에 쓰고 Codex 사용자
     /// 설정은 주입한다.
-    fn with_office(manager: Arc<SessionManager>, scratch: &Path, panels: bool) -> Arc<SessionManager> {
+    fn with_office(manager: Arc<SessionManager>, scratch: &Path) -> Arc<SessionManager> {
         let mut manager = Arc::try_unwrap(manager)
             .ok()
             .expect("유일 소유")
-            .with_app_data_dir(scratch.join("app"))
-            .with_work_panels_flag(Arc::new(move || panels));
+            .with_app_data_dir(scratch.join("app"));
         manager.task_cli = Some((scratch.join("bin").join("office-task"), PathBuf::from("/opt/ao")));
         manager.md_cli = Some((scratch.join("bin").join("office-md"), PathBuf::from("/opt/ao")));
         manager.discuss_cli = Some((scratch.join("bin").join("office-discuss"), PathBuf::from("/opt/ao")));
@@ -418,12 +417,12 @@
         path.display().to_string().replace('\\', "\\\\")
     }
 
-    /// 테스트 shim 폴더 기준의 사무실 안내(업무 패널 켜짐 여부만 다르다).
-    fn office_guide(scratch: &Path, task: bool) -> String {
+    /// 테스트 shim 폴더 기준의 사무실 안내.
+    fn office_guide(scratch: &Path) -> String {
         let bin = scratch.join("bin");
         let (task_shim, md, help) = (bin.join("office-task"), bin.join("office-md"), bin.join("office-help"));
         crate::office_instructions::guide(&crate::office_instructions::Guide {
-            task: task.then_some(task_shim.as_path()),
+            task: Some(task_shim.as_path()),
             md: Some(md.as_path()),
             help: Some(help.as_path()),
             ..Default::default()
@@ -438,7 +437,7 @@
     #[tokio::test]
     async fn repo_memo_index_of_the_start_folder_reaches_the_session() {
         let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
-        let manager = with_office(manager, &scratch, false);
+        let manager = with_office(manager, &scratch);
         let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유");
         manager.memo_cli = Some((scratch.join("bin").join("office-memo"), PathBuf::from("/opt/ao")));
         let manager = Arc::new(manager);
@@ -470,7 +469,7 @@
         // 기본 켜짐: 안내문·env·Codex writable_roots 모두 실린다.
         {
             let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
-            let manager = with_office(manager, &scratch, false);
+            let manager = with_office(manager, &scratch);
             let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유");
             manager.character_cli = Some((scratch.join("bin").join("office-character"), PathBuf::from("/opt/ao")));
             let manager = Arc::new(manager);
@@ -487,7 +486,7 @@
         // 설정에서 끄면 안내문·env·writable_roots 모두 빠진다.
         {
             let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
-            let manager = with_office(manager, &scratch, false);
+            let manager = with_office(manager, &scratch);
             let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유");
             manager.character_cli = Some((scratch.join("bin").join("office-character"), PathBuf::from("/opt/ao")));
             let manager = Arc::new(manager);
@@ -506,11 +505,11 @@
     #[tokio::test]
     async fn office_instructions_alone_reach_claude_and_codex_with_inbox_writable() {
         let (manager, control, recorded_wrappers, scratch) = build_observer_manager(false, vec![]);
-        let manager = with_office(manager, &scratch, true);
+        let manager = with_office(manager, &scratch);
         manager.create(req("a1", Some(false))).unwrap();
 
         let appended = env_value(&control, "AGENT_OFFICE_PERSONA").expect("안내문만으로도 주입");
-        assert_eq!(appended, office_guide(&scratch, true));
+        assert_eq!(appended, office_guide(&scratch));
         assert!(env_value(&control, "AGENT_OFFICE_CODEX_PERSONA").unwrap().starts_with("developer_instructions=\"# Agent Office"));
         assert_eq!(
             env_value(&control, "AGENT_OFFICE_AGY_SESSION_START"),
@@ -554,36 +553,17 @@
     }
 
     #[tokio::test]
-    async fn office_instructions_follow_persona_and_vanish_when_panels_are_off() {
+    async fn office_instructions_follow_persona_and_vanish_without_office_clis() {
         let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
-        let manager = with_office(manager, &scratch, true);
+        let manager = with_office(manager, &scratch);
         manager.create(req_with_persona("a1", Some("해적처럼 말한다.".into()))).unwrap();
         let appended = env_value(&control, "AGENT_OFFICE_PERSONA").unwrap();
         assert!(appended.starts_with("해적처럼 말한다.\n\n# Agent Office\n"));
         cleanup_observer_fixture(&control, &scratch);
 
-        // 업무 패널이 꺼지면 업무 안내문·수신함 쓰기 허용만 빠지고 문서 뷰어는 남는다.
-        let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
-        let manager = with_office(manager, &scratch, false);
-        manager.create(req("a1", Some(false))).unwrap();
-        let doc_view = office_guide(&scratch, false);
-        assert_eq!(env_value(&control, "AGENT_OFFICE_PERSONA"), Some(doc_view.clone()));
-        assert_eq!(env_value(&control, "AGENT_OFFICE_OFFICE_PROMPT"), Some(doc_view));
-        assert_eq!(
-            env_value(&control, "AGENT_OFFICE_CODEX_WRITABLE_ROOTS").unwrap(),
-            format!(
-                "sandbox_workspace_write.writable_roots=[\"/mine\",\"{}\"]",
-                toml_path(&scratch.join("app").join("doc-view"))
-            )
-        );
-        // 환경변수와 shim은 패널 설정과 무관하게 유지한다.
-        assert!(env_value(&control, "AGENT_OFFICE_TASK").is_some());
-        cleanup_observer_fixture(&control, &scratch);
-
         // 사무실 CLI가 하나도 없으면 아무것도 덧붙이지 않는다.
         let (manager, control, recorded_wrappers, scratch) = build_observer_manager(false, vec![]);
-        let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유").with_app_data_dir(scratch.join("app"));
-        manager.task_cli = Some((scratch.join("bin").join("office-task"), PathBuf::from("/opt/ao")));
+        let manager = Arc::try_unwrap(manager).ok().expect("유일 소유").with_app_data_dir(scratch.join("app"));
         Arc::new(manager).create(req("a1", Some(false))).unwrap();
         assert_eq!(env_value(&control, "AGENT_OFFICE_PERSONA"), None);
         assert_eq!(env_value(&control, "AGENT_OFFICE_CODEX_WRITABLE_ROOTS"), None);
@@ -606,7 +586,7 @@
     #[tokio::test]
     async fn doc_view_shim_lands_on_path_with_absolute_env() {
         let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
-        let manager = with_office(manager, &scratch, false);
+        let manager = with_office(manager, &scratch);
         manager.create(req("a1", Some(false))).unwrap();
         let md = scratch.join("bin").join("office-md");
         assert_eq!(env_value(&control, "AGENT_OFFICE_MD").map(PathBuf::from), Some(md.clone()));
@@ -659,7 +639,7 @@
                 plan_adapter(ObserverProvider::Codex, "codex"),
             ],
         );
-        let manager = with_office(manager, &scratch, true);
+        let manager = with_office(manager, &scratch);
         let manager = Arc::try_unwrap(manager)
             .ok()
             .expect("유일 소유")
@@ -689,7 +669,7 @@
         // persona 없이 공통 안내문만 싣는다.
         let shim = scratch.join("bin").join("office-task");
         let md = scratch.join("bin").join("office-md");
-        let office = office_guide(&scratch, true);
+        let office = office_guide(&scratch);
         assert_eq!(env_value(&control, "AGENT_OFFICE_PERSONA"), Some(office.clone()));
         assert_eq!(
             env_value(&control, "AGENT_OFFICE_AGY_SESSION_START"),

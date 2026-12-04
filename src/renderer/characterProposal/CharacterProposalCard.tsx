@@ -665,7 +665,7 @@ function CharacterProposalCardBody({
         </div>
 
         {proposal.kind === "new" && (
-          <p className="cprop-clockout-hint">{t("characterProposal:card.newClockedOutHint")}</p>
+          <p className="cprop-new-hint">{t("characterProposal:card.newRestingHint")}</p>
         )}
         {newNameMissing && (
           <p className="cprop-error" role="alert">

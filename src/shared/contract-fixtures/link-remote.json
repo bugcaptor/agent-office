@@ -12,7 +12,7 @@
           "role": "",
           "appearance": null,
           "needsHuman": false,
-          "clockedOut": false
+          "liveCli": null
         }
       ],
       "repos": []
@@ -31,7 +31,7 @@
           "portrait": 1700000000002,
           "sessionState": "running",
           "needsHuman": true,
-          "clockedOut": false,
+          "liveCli": "claude",
           "repo": { "key": "github.com/acme/app", "name": "acme/app", "kind": "remote" }
         },
         {
@@ -41,8 +41,7 @@
           "role": "",
           "appearance": { "archetype": null, "seed": "bo-seed", "colors": null },
           "sessionState": "exited",
-          "needsHuman": false,
-          "clockedOut": false
+          "needsHuman": false
         }
       ],
       "repos": ["github.com/acme/app"]

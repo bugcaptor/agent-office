@@ -1,6 +1,4 @@
 {
-  "settingsTitle": "Panneaux de travail",
-  "settingsHelp": "Affiche les tâches à gauche et les sessions de tous les personnages à droite. Les données sont conservées après désactivation.",
   "workTitle": "Tâches",
   "historyTitle": "Historique des sessions",
   "expand": "Déplier le panneau",
@@ -8,7 +6,7 @@
   "resize": "Redimensionner le panneau",
   "newWork": "Créer une tâche",
   "newWorkFor": "Nouvelle tâche pour {{name}}",
-  "showOnFloor": "Voir {{name}} dans le bureau",
+  "openTerminalOf": "Ouvrir le terminal de {{name}}",
   "title": "Titre",
   "body": "Notes",
   "assignee": "Responsable",

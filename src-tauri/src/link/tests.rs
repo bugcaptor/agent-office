@@ -646,7 +646,6 @@ async fn character_bundle_transfers_both_ways_over_link() {
         archetype: Some("elf".into()),
         colors: None,
         desk_index: 0,
-        assigned_desk_index: None,
         cwd: Some("/host/only/path".into()),
         shell: None,
         startup_command: Some("claude".into()),
@@ -662,7 +661,6 @@ async fn character_bundle_transfers_both_ways_over_link() {
         minimi_updated_at: None,
         personality_prompt: Some("Direct".into()),
         keyboard_sound: None,
-        clocked_out: None,
         legacy_note: None,
         legacy_appearance: None,
     };
@@ -684,7 +682,7 @@ async fn character_bundle_transfers_both_ways_over_link() {
     assert_eq!(res["name"], "Ada");
     assert_eq!(res["imageCount"], 1);
 
-    // 클라이언트 저장소에 새 캐릭터 제안(퇴근 생성 대기)으로 등록되고 로컬 환경 필드는 없다.
+    // 클라이언트 저장소에 새 캐릭터 제안(승인 대기)으로 등록되고 로컬 환경 필드는 없다.
     let c_store = ProposalStore::in_app_data(&cdir);
     let c_list = c_store.list().unwrap();
     assert_eq!(c_list.len(), 1);

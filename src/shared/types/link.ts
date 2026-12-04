@@ -100,7 +100,8 @@ export interface RemoteCharacter {
   sessionState?: "starting" | "running" | "exited" | "disposed";
   /** 권한 요청이 걸렸거나 턴이 사람을 기다림. */
   needsHuman: boolean;
-  clockedOut: boolean;
+  /** 그 머신 터미널에서 도는 에이전트 CLI(책상 앉기 기준). 없으면 null. 키가 없으면 옛 버전 머신이다. */
+  liveCli?: string | null;
   /** 작업 폴더의 저장소(git이 아니거나 모르면 없다). 원격 대화 보기 머리의 저장소 메모 단추가 쓴다. */
   repo?: RepoRef;
 }

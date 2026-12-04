@@ -58,7 +58,7 @@ export function buildAgentStatsRows(
   diskAgg: Record<string, AgentStatsAgg>,
   memoryWorkedByAgent: Record<string, number>,
   baselineByAgent: Record<string, number>,
-  agents: Record<string, { name: string; clockedOut?: boolean }>
+  agents: Record<string, { name: string }>
 ): AgentStatsRow[] {
   const ids = new Set<string>([...Object.keys(diskAgg), ...Object.keys(memoryWorkedByAgent)]);
   const rows: AgentStatsRow[] = [];

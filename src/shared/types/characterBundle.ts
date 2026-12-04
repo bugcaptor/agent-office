@@ -26,7 +26,7 @@ export const MAX_MINIMI_BYTES = 1024 * 1024;
 
 /**
  * `AgentProfile`에서 이식 가능한(=캐릭터 정체성·외형) 필드만 추린 부분집합.
- * 제외: id/createdAt/deskIndex/assignedDeskIndex/clockedOut/portraitUpdatedAt/
+ * 제외: id/createdAt/deskIndex/portraitUpdatedAt/
  * spriteUpdatedAt/minimiUpdatedAt(가져오기 시 이미지 유무로 재설정), 그리고 로컬 환경 종속값
  * cwd/shell/startupCommand(사용자 결정: 캐릭터만 내보낸다).
  */

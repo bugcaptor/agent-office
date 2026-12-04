@@ -21,7 +21,6 @@ import type { Container } from "pixi.js";
 
 import type { LabelAnchor, OfficeBus, OfficeDiscussionStage } from "../bus";
 import type { AgentProfile } from "../types";
-import type { SessionState } from "../../../shared/types";
 import { QUEUE_SLOTS } from "../map/mapData";
 import type { OfficeMap } from "../map/mapData";
 import { assignDesks, deskTierOf, type DeskCandidate } from "../map/deskAssignment";
@@ -48,7 +47,7 @@ export interface OfficeWorldOptions {
   /** 책상 배정이 바뀔 때(수상자 트로피처럼 책상 위치를 따르는 것을 다시 맞출 때). */
   onDesksChanged?: () => void;
   /**
-   * 이 머신 2층 이상(층 나누기). 지정석은 1층 책상이라 무시하고(모두 자동 배정), 토의 회의실 연출도 하지 않는다 —
+   * 이 머신 2층 이상(층 나누기). 토의 회의실 연출을 하지 않는다 —
    * 토의 참가자는 자기 층에서 하던 대로 지내고, 1층 회의실에는 분신이 앉는다.
    */
   upperFloor?: boolean;
@@ -89,16 +88,6 @@ export function appearanceKey(p: AgentProfile): string {
   ].join("|");
 }
 
-/** "starting"/"running" = actively working (character sits at its desk); "exited"/"disposed" = inactive (heads to the break room). */
-function isSessionActive(state: SessionState): boolean {
-  return state === "starting" || state === "running";
-}
-
-/** 퇴근한 캐릭터는 씬에 세우지 않는다(지정석 기록은 프로필에 남는다). */
-function onDuty(p: AgentProfile): boolean {
-  return p.clockedOut !== true;
-}
-
 /** 커스텀 시트 프리필터 기본 렌더 스케일. 카메라가 측정되기 전(init~첫 resize
  * 사이)의 폴백 — 대개 곧바로 setRenderScale로 실제 정수 S가 들어온다. */
 const DEFAULT_RENDER_SCALE = 3;
@@ -106,7 +95,8 @@ const DEFAULT_RENDER_SCALE = 3;
 export class OfficeWorld {
   private entities = new Map<string, CharacterEntity>();
   private appearanceKeys = new Map<string, string>();
-  private sessionActive = new Map<string, boolean>();
+  // 에이전트 CLI가 떠 있는 캐릭터(책상에 앉는다). 셸 캐릭터는 떠 있어도 쉬는 쪽이다.
+  private cliRunning = new Map<string, boolean>();
   // 핫데스킹: 지금 책상 배정(다음 배정의 "직전 배정"), 캐릭터별 마지막 활성 논리 시각과 그 시계.
   // 시계는 재배정마다 1씩 오른다 — Date.now 없이도 "누가 더 오래 쉬었나"를 가린다.
   private desks = new Map<string, DeskSlot>();
@@ -115,8 +105,8 @@ export class OfficeWorld {
   private subagentCounts = new Map<string, number>();
   // 라이브 프로필 스냅샷(이 층에 세운 캐릭터) — setRenderScale이 커스텀 엔티티를 재프리필터할 때 필요.
   private profiles = new Map<string, AgentProfile>();
-  // 출근한 모든 캐릭터(다른 층 포함) — 회의실 분신은 다른 층 참가자도 그린다.
-  private onDutyProfiles = new Map<string, AgentProfile>();
+  // 모든 캐릭터(다른 층 포함) — 회의실 분신은 다른 층 참가자도 그린다.
+  private allProfiles = new Map<string, AgentProfile>();
   // 카메라 정수 스케일 S. 커스텀 시트를 D=min(N,16·S)로 프리필터하는 기준.
   private renderScale = DEFAULT_RENDER_SCALE;
   // 탕비실 타일 예약(tileKey) — 전 엔티티 공유. 쉬는 캐릭터가 같은 타일에
@@ -156,11 +146,11 @@ export class OfficeWorld {
       }),
     );
     this.unsub.push(
-      o.bus.onSessionStateChanged((agentId, state) => {
-        const active = isSessionActive(state);
-        const changed = (this.sessionActive.get(agentId) ?? false) !== active;
-        this.sessionActive.set(agentId, active);
-        this.entities.get(agentId)?.setSessionActive(active);
+      o.bus.onAgentCliChanged((agentId, cli) => {
+        const running = cli !== null;
+        const changed = (this.cliRunning.get(agentId) ?? false) !== running;
+        this.cliRunning.set(agentId, running);
+        this.entities.get(agentId)?.setSessionActive(this.atWork(agentId));
         if (changed) this.reassignDesks();
       }),
     );
@@ -186,7 +176,7 @@ export class OfficeWorld {
   }
 
   /** 멤버십(알림×휴가) 재계산 후 전 엔티티에 슬롯 반영. 줄 순서는
-   * pendingIds(도착 순) ∩ entities에서 매번 유도 — 엔티티 없는(퇴근·프로필 없음)
+   * pendingIds(도착 순) ∩ entities에서 매번 유도 — 엔티티 없는(다른 층·프로필 없음)
    * pending은 자동으로 걸러져 유령 자리를 만들지 않는다. 책상이 없는 캐릭터도 엔티티가 있어 줄을 선다. */
   private recomputeQueue(): void {
     const order = this.vacationMode
@@ -238,7 +228,7 @@ export class OfficeWorld {
     const seats = this.o.map.meetingRoom?.seats ?? [];
     const wanted = new Map<string, { seatIndex: number; moderator: boolean; speaking: boolean; profile: AgentProfile }>();
     members.forEach((m, i) => {
-      const profile = this.onDutyProfiles.get(m.agentId) ?? m.profile;
+      const profile = this.allProfiles.get(m.agentId) ?? m.profile;
       if (i < seats.length && profile) wanted.set(m.agentId, { seatIndex: i, moderator: m.moderator, speaking: m.speaking, profile });
     });
     for (const [id, avatar] of this.avatars) {
@@ -296,20 +286,19 @@ export class OfficeWorld {
     return this.desks.get(agentId) ?? null;
   }
 
-  /** 출근한 캐릭터 등급·직전 배정으로 책상을 다시 정한다(순수 계산, 엔티티는 건드리지 않는다). */
+  /** 일하는 중인가(책상에 앉는다): 에이전트 CLI가 떠 있고 셸 캐릭터가 아니다. */
+  private atWork(agentId: string): boolean {
+    return (this.cliRunning.get(agentId) ?? false) && this.profiles.get(agentId)?.shellAssist !== true;
+  }
+
+  /** 캐릭터 등급·직전 배정으로 책상을 다시 정한다(순수 계산, 엔티티는 건드리지 않는다). */
   private computeDesks(): Map<string, DeskSlot> {
     const now = ++this.clock;
     const candidates: DeskCandidate[] = [];
     for (const p of [...this.profiles.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-      const tier = deskTierOf(p.shellAssist === true, this.sessionActive.get(p.id) ?? false, this.pendingIds.has(p.id));
+      const tier = deskTierOf(p.shellAssist === true, this.cliRunning.get(p.id) ?? false, this.pendingIds.has(p.id));
       if (tier === "active") this.lastActiveAt.set(p.id, now);
-      candidates.push({
-        id: p.id,
-        tier,
-        // 지정석은 1층 책상이다 — 위층에서는 모두 자동 배정.
-        assignedDeskIndex: !this.o.upperFloor && typeof p.assignedDeskIndex === "number" ? p.assignedDeskIndex : undefined,
-        lastActiveAt: this.lastActiveAt.get(p.id) ?? 0,
-      });
+      candidates.push({ id: p.id, tier, lastActiveAt: this.lastActiveAt.get(p.id) ?? 0 });
     }
     const prev = new Map([...this.desks].map(([id, d]) => [id, d.index]));
     return assignDesks(this.o.map, candidates, prev);
@@ -322,7 +311,7 @@ export class OfficeWorld {
     if (changed) this.o.onDesksChanged?.();
   }
 
-  /** 세션 상태·알림이 바뀌었을 때: 다시 배정해 엔티티의 책상을 옮긴다(자리를 잃은 캐릭터는 탕비실로 비켜 준다). */
+  /** CLI 실행·알림이 바뀌었을 때: 다시 배정해 엔티티의 책상을 옮긴다(자리를 잃은 캐릭터는 탕비실로 비켜 준다). */
   private reassignDesks(): void {
     if (this.profiles.size === 0) return;
     const next = this.computeDesks();
@@ -332,23 +321,22 @@ export class OfficeWorld {
 
   /** Diff the live entity set against `profiles`: destroy dropped agents, create new ones,
    * recreate agents whose appearance key changed, leave the rest untouched.
-   * 퇴근한 캐릭터는 씬에서 뺀다. 책상을 못 받은 캐릭터도 엔티티를 만들어 탕비실에 세운다(핫데스킹).
+   * 책상을 못 받은 캐릭터도 엔티티를 만들어 탕비실에 세운다(핫데스킹).
    *
-   * `onFloor`(층 나누기): 이 층에 세울 캐릭터만 고른다. 없으면 출근한 모두. 고르지 않은 캐릭터도 목록에 있는 한
+   * `onFloor`(층 나누기): 이 층에 세울 캐릭터만 고른다. 없으면 모두. 고르지 않은 캐릭터도 목록에 있는 한
    * 세션·알림 캐시를 남긴다 — 층을 옮겨 와도 그대로 이어진다(bus는 바뀔 때만 발화한다). */
   syncAgents(profiles: readonly AgentProfile[], onFloor?: (agentId: string) => boolean): void {
     const known = new Set(profiles.map((p) => p.id));
-    const onDutyList = profiles.filter(onDuty);
-    const present = onFloor ? onDutyList.filter((p) => onFloor(p.id)) : onDutyList;
+    const present = onFloor ? profiles.filter((p) => onFloor(p.id)) : [...profiles];
     const next = new Set(present.map((p) => p.id));
     // setRenderScale 재프리필터·재배정이 참조할 최신(이 층에 선) 프로필 스냅샷.
     this.profiles = new Map(present.map((p) => [p.id, p]));
-    this.onDutyProfiles = new Map(onDutyList.map((p) => [p.id, p]));
+    this.allProfiles = new Map(profiles.map((p) => [p.id, p]));
 
-    // 목록에서 사라진 에이전트의 캐시를 비운다. 퇴근한 에이전트는 살아 있으니 캐시(세션·알림·
-    // 마지막 활성)를 남긴다 — 다시 출근하면 그대로 이어진다(bus는 바뀔 때만 발화한다).
+    // 목록에서 사라진 에이전트의 캐시를 비운다. 다른 층 캐릭터는 캐시(CLI·알림·마지막 활성)를 남긴다 —
+    // 층을 옮겨 와도 그대로 이어진다(bus는 바뀔 때만 발화한다).
     for (const id of [...this.pendingIds]) if (!known.has(id)) this.pendingIds.delete(id);
-    for (const id of [...this.sessionActive.keys()]) if (!known.has(id)) this.sessionActive.delete(id);
+    for (const id of [...this.cliRunning.keys()]) if (!known.has(id)) this.cliRunning.delete(id);
     for (const id of [...this.subagentCounts.keys()]) if (!known.has(id)) this.subagentCounts.delete(id);
     for (const id of [...this.alphas.keys()]) if (!known.has(id)) this.alphas.delete(id);
     for (const id of [...this.lastActiveAt.keys()]) if (!known.has(id)) this.lastActiveAt.delete(id);
@@ -372,7 +360,12 @@ export class OfficeWorld {
     // 좌석 변화 반영: 책상이 바뀐 엔티티는 새 좌석으로 걸어가고, 책상을 잃은 엔티티는 탕비실로 비켜 준다
     // (setSeat은 같은 타일이면 no-op이라 매 sync 호출해도 안전).
     const desks = this.computeDesks();
-    for (const p of present) this.entities.get(p.id)?.setSeat(desks.get(p.id)?.seat ?? null);
+    for (const p of present) {
+      const e = this.entities.get(p.id);
+      if (!e) continue;
+      e.setSeat(desks.get(p.id)?.seat ?? null);
+      e.setSessionActive(this.atWork(p.id)); // 셸 캐릭터로 바뀌면 탕비실로
+    }
 
     for (const p of present) {
       if (this.entities.has(p.id)) continue;
@@ -388,7 +381,7 @@ export class OfficeWorld {
         this.breakReservations,
         minimi,
       );
-      entity.setSessionActive(this.sessionActive.get(p.id) ?? false);
+      entity.setSessionActive(this.atWork(p.id));
       entity.setSubagentCount(this.subagentCounts.get(p.id) ?? 0);
       entity.setPending(this.pendingIds.has(p.id));
       entity.setDiscussionRole(this.discussionRoleFor(p.id));
@@ -423,7 +416,7 @@ export class OfficeWorld {
   setMap(map: OfficeMap): void {
     if (map === this.o.map) return;
     const profiles = [...this.profiles.values()];
-    const all = [...this.onDutyProfiles.values()];
+    const all = [...this.allProfiles.values()];
     for (const entity of this.entities.values()) entity.destroy();
     this.entities.clear();
     this.appearanceKeys.clear();
@@ -508,10 +501,10 @@ export class OfficeWorld {
     this.destroyAvatars();
     this.queueMore.destroy();
     this.appearanceKeys.clear();
-    this.sessionActive.clear();
+    this.cliRunning.clear();
     this.subagentCounts.clear();
     this.profiles.clear();
-    this.onDutyProfiles.clear();
+    this.allProfiles.clear();
     this.pendingIds.clear();
     this.desks.clear();
     this.lastActiveAt.clear();

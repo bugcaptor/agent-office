@@ -44,7 +44,7 @@ beforeEach(() => {
   api.autoRunReport.mockResolvedValue(null);
   restart.mockResolvedValue({ sessionId: "s", state: "running" }); reserve.mockReturnValue(vi.fn()); flushProfile.mockResolvedValue(undefined);
   useAppStore.setState(initialApp, true);
-  useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"], appSettings: { ...initialApp.appSettings, observerEnabled: true, workPanelsEnabled: true } });
+  useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"], appSettings: { ...initialApp.appSettings, observerEnabled: true } });
   useWorkItemStore.setState({ ...initialWork, loaded: true }, true);
   useWorkSendStore.setState({ busy: {}, confirmation: null }); useWorkMonitorStore.setState({ sessions: {} });
 });
@@ -107,12 +107,9 @@ describe("반복 예약", () => {
     expect(restart).not.toHaveBeenCalled();
     expect(runsOf(id)[0]).toMatchObject({ status: "in_progress", sessionIds: ["s"] });
   });
-  it("관찰이 꺼져 있으면 건너뛰고, 업무 패널이 꺼져 있으면 실행하지 않는다", async () => {
+  it("관찰이 꺼져 있으면 건너뛴다", async () => {
     const id = task("Daily check", {}, daily());
-    useAppStore.setState({ appSettings: { ...useAppStore.getState().appSettings, workPanelsEnabled: false } });
-    await checkSchedules(NOW);
-    expect(get(id).schedule).toEqual(daily());
-    useAppStore.setState({ appSettings: { ...useAppStore.getState().appSettings, workPanelsEnabled: true, observerEnabled: false } });
+    useAppStore.setState({ appSettings: { ...useAppStore.getState().appSettings, observerEnabled: false } });
     await checkSchedules(NOW);
     expect(get(id).schedule!.lastSkip).toEqual({ at: NINE, reason: "blocked", detail: "auto-run-observer-off" });
     expect(api.sendWorkItem).not.toHaveBeenCalled();

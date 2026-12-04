@@ -1,6 +1,4 @@
 {
-  "settingsTitle": "工作面板",
-  "settingsHelp": "左侧显示工作列表，右侧显示所有角色的会话记录。关闭后仍保留记录。",
   "workTitle": "工作列表",
   "historyTitle": "会话记录",
   "expand": "展开面板",
@@ -8,7 +6,7 @@
   "resize": "调整面板宽度",
   "newWork": "新建任务",
   "newWorkFor": "为{{name}}新建任务",
-  "showOnFloor": "在办公室里查看{{name}}",
+  "openTerminalOf": "打开{{name}}的终端",
   "title": "标题",
   "body": "备注",
   "assignee": "负责人",

@@ -84,7 +84,6 @@ describe("자동 진행 계획", () => {
     // 단계는 다른 캐릭터가 맡을 수 있다. 그 캐릭터를 못 쓰면 막는다.
     useWorkItemStore.getState().edit(a, { assigneeAgentId: "b" });
     expect(startBlockedReason(get(root), items(), agents, true)).toBeUndefined();
-    expect(startBlockedReason(get(root), items(), { ...agents, b: { ...agents.b, clockedOut: true } }, true)).toBe("work-send-clocked-out");
     expect(startBlockedReason(get(root), items(), { a: profile }, true)).toBe("work-send-agent-missing");
     useWorkItemStore.getState().edit(a, { status: "done" }); useWorkItemStore.getState().edit(b, { status: "done" });
     expect(startBlockedReason(get(root), items(), agents, true)).toBe("auto-run-no-plan");

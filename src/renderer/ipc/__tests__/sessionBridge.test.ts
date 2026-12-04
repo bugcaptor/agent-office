@@ -11,9 +11,10 @@
 // - onNotificationCleared -> store drops it; hasPending flips back to false;
 //   badge count synced back down.
 // - onSessionState -> store's session status is set from the wire `state`
-//   (SessionState, translated into SessionStatus with no lossy cast); the
-//   same `state` is relayed verbatim to officeBus's onSessionStateChanged
-//   listeners.
+//   (SessionState, translated into SessionStatus with no lossy cast); an
+//   ending session clears the agent's live CLI.
+// - onAgentCli / getAgentClis -> store.agentClis; officeBus.onAgentCliChanged
+//   relays changes and replays current CLIs on subscribe.
 // - Badge sync respects `muted`.
 // - emitAgentClicked -> store.openTerminal(agentId) + tauriApi.clearNotifications(agentId).
 // - installSessionBridge()'s cleanup detaches the store subscription (no
@@ -33,6 +34,7 @@ const { mockApi, capture } = vi.hoisted(() => {
     onNotificationCleared?: (e: NotificationClearedEvent) => void;
     onActivity?: (e: unknown) => void;
     onTurnUsage?: (e: unknown) => void;
+    onAgentCli?: (e: { agentId: string; cli: string | null }) => void;
   } = {};
   const mockApi = {
     createSession: vi.fn(),
@@ -65,6 +67,11 @@ const { mockApi, capture } = vi.hoisted(() => {
       capture.onTurnUsage = cb;
       return vi.fn();
     }),
+    onAgentCli: vi.fn((cb: (e: { agentId: string; cli: string | null }) => void) => {
+      capture.onAgentCli = cb;
+      return vi.fn();
+    }),
+    getAgentClis: vi.fn(() => Promise.resolve([] as Array<{ agentId: string; cli: string }>)),
     appendSessionTurn: vi.fn(),
   };
   return { mockApi, capture };
@@ -81,10 +88,6 @@ import { useAppStore } from "../../store/appStore";
 import { useAwardsStore } from "../../awards/awardsStore";
 import type { AgentProfile } from "../../store/types";
 import { installSessionBridge, officeBus, runGuardedCreateSession } from "../sessionBridge";
-import {
-  resetNotifySuppression,
-  suppressNotifications,
-} from "../../agent/summonSuppress";
 import type { AwardRecord } from "@shared/types";
 
 const initialState = useAppStore.getState();
@@ -146,7 +149,8 @@ beforeEach(() => {
   capture.onNotificationCleared = undefined;
   capture.onActivity = undefined;
   capture.onTurnUsage = undefined;
-  resetNotifySuppression();
+  capture.onAgentCli = undefined;
+  mockApi.getAgentClis.mockImplementation(() => Promise.resolve([]));
   cleanup = installSessionBridge();
 });
 
@@ -208,51 +212,6 @@ describe("installSessionBridge / onNotification", () => {
   });
 });
 
-describe("installSessionBridge / onNotification 소환 억제 창", () => {
-  // "전체 자리로" 소환 직후 잔여 Stop이 캐릭터를 곧장 pending으로 만들던 문제
-  // (agent/summonSuppress.ts). 억제 창 안에서는 스토어에 넣지 않고 백엔드의
-  // 그 알림만 지우되, 시간 집계는 그대로 흘려보낸다.
-  it("억제 창 안의 알림은 스토어에 들어가지 않고 백엔드에서 그 id만 지운다", () => {
-    useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
-    suppressNotifications("a1");
-
-    capture.onNotification?.(mkNotifEvent({ agentId: "a1", id: "n1" }));
-
-    expect(useAppStore.getState().notifications).toHaveLength(0);
-    expect(mockApi.clearNotifications).toHaveBeenCalledWith("a1", ["n1"]);
-  });
-
-  it("억제 창 안에서는 비포커스여도 OS 알림을 보내지 않는다", () => {
-    useAppStore.getState().addAgent(mkProfile({ id: "a1", name: "코더" }));
-    useAppStore.getState().setWindowFocused(false);
-    suppressNotifications("a1");
-
-    capture.onNotification?.(mkNotifEvent({ agentId: "a1", source: "stop", message: "완료" }));
-
-    expect(maybeSendOsNotification).not.toHaveBeenCalled();
-  });
-
-  it("억제는 그 에이전트에만 걸린다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile({ id: "a1" }));
-    s.addAgent(mkProfile({ id: "a2" }));
-    suppressNotifications("a1");
-
-    capture.onNotification?.(mkNotifEvent({ agentId: "a2", id: "n2" }));
-
-    expect(useAppStore.getState().notifications.map((n) => n.agentId)).toEqual(["a2"]);
-  });
-
-  it("억제 창이 만료되면 다시 스토어에 들어간다", () => {
-    useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
-    suppressNotifications("a1", 3000, Date.now() - 5000); // 이미 지난 창
-
-    capture.onNotification?.(mkNotifEvent({ agentId: "a1", id: "n1" }));
-
-    expect(useAppStore.getState().notifications).toHaveLength(1);
-  });
-});
-
 describe("installSessionBridge / onNotificationCleared", () => {
   it("removes the notification from the store and flips hasPending back to false", () => {
     useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
@@ -282,19 +241,34 @@ describe("installSessionBridge / onSessionState", () => {
     expect(useAppStore.getState().sessions.a1.status).toBe("running");
   });
 
-  it("relays the raw wire state to officeBus.onSessionStateChanged listeners", () => {
+  it("onAgentCli 이벤트를 스토어에 담고 officeBus.onAgentCliChanged로 릴레이한다", () => {
     useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
     const listener = vi.fn();
-    officeBus.onSessionStateChanged(listener);
+    const off = officeBus.onAgentCliChanged(listener);
 
-    capture.onSessionState?.({
-      sessionId: "s1",
-      agentId: "a1",
-      state: "exited",
-      at: Date.now(),
-    });
+    capture.onAgentCli?.({ agentId: "a1", cli: "claude" });
+    expect(useAppStore.getState().agentClis).toEqual({ a1: "claude" });
+    expect(listener).toHaveBeenLastCalledWith("a1", "claude");
 
-    expect(listener).toHaveBeenCalledWith("a1", "exited");
+    capture.onAgentCli?.({ agentId: "a1", cli: null });
+    expect(useAppStore.getState().agentClis).toEqual({});
+    expect(listener).toHaveBeenLastCalledWith("a1", null);
+    off();
+  });
+
+  it("세션이 끝나면 그 캐릭터의 CLI도 지운다", () => {
+    useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
+    capture.onAgentCli?.({ agentId: "a1", cli: "codex" });
+    capture.onSessionState?.({ sessionId: "s1", agentId: "a1", state: "exited", at: Date.now() });
+    expect(useAppStore.getState().agentClis).toEqual({});
+  });
+
+  it("설치할 때 getAgentClis로 이미 떠 있는 CLI를 받아 온다", async () => {
+    cleanup();
+    useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
+    mockApi.getAgentClis.mockImplementation(() => Promise.resolve([{ agentId: "a1", cli: "claude" }]));
+    cleanup = installSessionBridge();
+    await vi.waitFor(() => expect(useAppStore.getState().agentClis).toEqual({ a1: "claude" }));
   });
 
   it("disposed 와이어 이벤트는 스토어에 exited로 정규화되어 저장된다", () => {
@@ -313,20 +287,6 @@ describe("installSessionBridge / onSessionState", () => {
     expect(useAppStore.getState().sessions.a1.status).toBe("exited");
   });
 
-  it("disposed 이벤트도 officeBus 릴레이에는 원본 state로 전달된다", () => {
-    useAppStore.getState().addAgent(mkProfile({ id: "a1" }));
-    const listener = vi.fn();
-    officeBus.onSessionStateChanged(listener);
-
-    capture.onSessionState?.({
-      sessionId: "s1",
-      agentId: "a1",
-      state: "disposed",
-      at: Date.now(),
-    });
-
-    expect(listener).toHaveBeenCalledWith("a1", "disposed");
-  });
 });
 
 describe("officeBus.emitAgentClicked", () => {
@@ -654,17 +614,17 @@ describe("officeBus 구독 시점 상태 replay (씬 늦은 마운트/HMR 재마
     off();
   });
 
-  it("onSessionStateChanged: 구독 즉시 현재 세션 상태를 replay한다 (idle은 생략)", () => {
+  it("onAgentCliChanged: 구독 즉시 떠 있는 CLI를 replay한다 (없는 캐릭터는 생략)", () => {
     useAppStore.getState().hydrate({
       agents: [mkProfile({ id: "a1" }), mkProfile({ id: "a2" })],
       version: 1,
     });
-    capture.onSessionState?.({ sessionId: "s1", agentId: "a1", state: "running", at: 1 });
+    capture.onAgentCli?.({ agentId: "a1", cli: "claude" });
 
-    const seen: Array<[string, string]> = [];
-    const off = officeBus.onSessionStateChanged((id, st) => seen.push([id, st]));
+    const seen: Array<[string, string | null]> = [];
+    const off = officeBus.onAgentCliChanged((id, cli) => seen.push([id, cli]));
 
-    expect(seen).toContainEqual(["a1", "running"]);
+    expect(seen).toContainEqual(["a1", "claude"]);
     expect(seen.map(([id]) => id)).not.toContain("a2");
     off();
   });
@@ -712,9 +672,10 @@ describe("installSessionBridge / 태스크 대화 세션", () => {
   it("task-chat- 세션의 상태·알림·사용량·활동은 캐릭터 중심 스토어와 오피스 씬에 넣지 않는다", () => {
     const before = useAppStore.getState();
     const stateListener = vi.fn();
-    const off = officeBus.onSessionStateChanged(stateListener);
+    const off = officeBus.onAgentCliChanged(stateListener);
     const chat = "task-chat-t1";
     capture.onSessionState?.({ agentId: chat, sessionId: "c1", state: "running", at: Date.now() });
+    capture.onAgentCli?.({ agentId: chat, cli: "claude" });
     capture.onNotification?.(mkNotifEvent({ agentId: chat, sessionId: "c1", source: "stop" }));
     capture.onTurnUsage?.({ agentId: chat, sessionId: "c1", at: Date.now(), partial: false, tokens: { input: 100, output: 50, model: "claude-opus-5" } });
     capture.onActivity?.({ agentId: chat, sessionId: "c1", kind: "prompt", at: Date.now(), text: "hi" });

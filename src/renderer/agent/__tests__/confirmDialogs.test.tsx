@@ -2,11 +2,10 @@
 //
 // src/renderer/agent/__tests__/confirmDialogs.test.tsx
 //
-// 확인(confirm-*) 모달 6종 TDD. 예전엔 파일 6개가 거의 같은 테스트를 복붙하고
+// 확인(confirm-*) 모달 TDD. 예전엔 파일 6개가 거의 같은 테스트를 복붙하고
 // 있었다 — 공통 껍데기(self-gate / 이름 표시 / 확인·취소 / backdrop 클릭 /
 // 경고 문단 마크업)는 표 기반으로 한 번에 돌리고, 종류별로 진짜 다른 동작
-// (resume의 sessionId, terminate의 탕비실 안내, 전체 퇴근의 인원 수와 액션
-// 분기, 봇 모드 시작의 상시 경고)만 따로 검증한다.
+// (resume의 sessionId, 봇 모드 시작의 상시 경고)만 따로 검증한다.
 //
 // 오케스트레이터(deleteAgent/restartAgentSession/...)는 모듈 목으로 대체해
 // 다이얼로그의 배선만 본다(실제 PTY/스토어/xterm 정리는 각 오케스트레이터
@@ -20,9 +19,6 @@ import type { AgentProfile, ModalState } from "../../store/types";
 const deleteAgent = vi.fn().mockResolvedValue(undefined);
 const restartAgentSession = vi.fn().mockResolvedValue(undefined);
 const resumeAgentSession = vi.fn().mockResolvedValue(undefined);
-const terminateAgentSession = vi.fn().mockResolvedValue(undefined);
-const clockOutAgent = vi.fn().mockResolvedValue(undefined);
-const clockOutAll = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("../deleteAgent", () => ({
   deleteAgent: (...args: unknown[]) => deleteAgent(...args),
@@ -33,20 +29,10 @@ vi.mock("../restartAgentSession", () => ({
 vi.mock("../resumeAgentSession", () => ({
   resumeAgentSession: (...args: unknown[]) => resumeAgentSession(...args),
 }));
-vi.mock("../terminateSession", () => ({
-  terminateAgentSession: (...args: unknown[]) => terminateAgentSession(...args),
-}));
-vi.mock("../clockOut", () => ({
-  clockOutAgent: (...args: unknown[]) => clockOutAgent(...args),
-  clockOutAll: (...args: unknown[]) => clockOutAll(...args),
-}));
-
 const {
   ConfirmDeleteDialog,
   ConfirmRestartDialog,
   ConfirmResumeDialog,
-  ConfirmTerminateDialog,
-  ConfirmClockOutDialog,
 } = await import("../confirmDialogs");
 
 function mkProfile(id: string, name: string): AgentProfile {
@@ -65,9 +51,6 @@ const allActions = [
   deleteAgent,
   restartAgentSession,
   resumeAgentSession,
-  terminateAgentSession,
-  clockOutAgent,
-  clockOutAll,
 ];
 
 beforeEach(() => {
@@ -139,45 +122,6 @@ const specs: Spec[] = [
     warning: /실행 중인 세션이 종료되고 스크롤백이 지워집니다/,
     alwaysWarns: false,
     showsName: true,
-  },
-  {
-    label: "ConfirmTerminateDialog",
-    Comp: ConfirmTerminateDialog,
-    slug: "terminate",
-    modal: { kind: "confirm-terminate", agentId: "a1" },
-    otherModal: { kind: "confirm-restart", agentId: "a1" },
-    confirmLabel: "종료",
-    action: terminateAgentSession,
-    args: ["a1"],
-    warning: /실행 중인 세션이 종료됩니다/,
-    alwaysWarns: false,
-    showsName: true,
-  },
-  {
-    label: "ConfirmClockOutDialog (개별)",
-    Comp: ConfirmClockOutDialog,
-    slug: "clock-out",
-    modal: { kind: "confirm-clock-out", agentId: "a1" },
-    otherModal: { kind: "confirm-delete", agentId: "a1" },
-    confirmLabel: "퇴근",
-    action: clockOutAgent,
-    args: ["a1"],
-    warning: /진행 중인 세션이 종료됩니다/,
-    alwaysWarns: false,
-    showsName: true,
-  },
-  {
-    label: "ConfirmClockOutDialog (전체)",
-    Comp: ConfirmClockOutDialog,
-    slug: "clock-out",
-    modal: { kind: "confirm-clock-out-all" },
-    otherModal: { kind: "confirm-delete", agentId: "a1" },
-    confirmLabel: "퇴근",
-    action: clockOutAll,
-    args: [],
-    warning: /진행 중인 세션이 모두 종료됩니다/,
-    alwaysWarns: true,
-    showsName: false,
   },
 ];
 
@@ -385,57 +329,5 @@ describe("ConfirmResumeDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "이어하기" }));
 
     expect(resumeAgentSession).toHaveBeenCalledWith("a1", "abc-123");
-  });
-});
-
-describe("ConfirmTerminateDialog", () => {
-  it("경고에 탕비실 대기/재소환 안내가 들어간다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", "코난"));
-    s.setSessionState({ agentId: "a1", status: "running" });
-    s.openModal({ kind: "confirm-terminate", agentId: "a1" });
-
-    render(<ConfirmTerminateDialog />);
-
-    expect(screen.getByText(/탕비실에서 대기/)).toBeTruthy();
-  });
-});
-
-describe("ConfirmClockOutDialog", () => {
-  it("전체 퇴근은 근무 중인 인원 수를 표시한다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", "코난"));
-    s.addAgent(mkProfile("a2", "김전일"));
-    s.addAgent(mkProfile("a3", "소년"));
-    s.clockOut("a3"); // 이미 퇴근 -> 근무 중 카운트에서 제외
-    s.openModal({ kind: "confirm-clock-out-all" });
-
-    render(<ConfirmClockOutDialog />);
-
-    expect(screen.getByText(/근무 중인 캐릭터 2명을 모두 퇴근시킬까요\?/)).toBeTruthy();
-  });
-
-  it("개별 퇴근은 clockOutAll을 호출하지 않는다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", "코난"));
-    s.openModal({ kind: "confirm-clock-out", agentId: "a1" });
-
-    render(<ConfirmClockOutDialog />);
-    fireEvent.click(screen.getByRole("button", { name: "퇴근" }));
-
-    expect(clockOutAgent).toHaveBeenCalledWith("a1");
-    expect(clockOutAll).not.toHaveBeenCalled();
-  });
-
-  it("전체 퇴근은 clockOutAgent를 호출하지 않는다", () => {
-    const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", "코난"));
-    s.openModal({ kind: "confirm-clock-out-all" });
-
-    render(<ConfirmClockOutDialog />);
-    fireEvent.click(screen.getByRole("button", { name: "퇴근" }));
-
-    expect(clockOutAll).toHaveBeenCalledTimes(1);
-    expect(clockOutAgent).not.toHaveBeenCalled();
   });
 });

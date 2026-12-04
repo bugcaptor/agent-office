@@ -27,8 +27,8 @@ const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(as
 const now = Date.now();
 const APP = { key: "github.com/acme/app", name: "acme/app", kind: "remote" };
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", clockedOut: false, session: { sessionId: "s1", state: "running" }, turn: { phase: "idle", at: now }, asks: [], repo: APP, label: { cwd: "/w/app" } },
-  { agentId: "b", name: "보리", role: "리뷰", cwd: "/w/notes", clockedOut: false, session: null, turn: null, asks: [], repo: { key: "local:m1:/w/notes", name: "notes · 맥미니", kind: "local" } },
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", session: { sessionId: "s1", state: "running" }, turn: { phase: "idle", at: now }, asks: [], repo: APP, label: { cwd: "/w/app" } },
+  { agentId: "b", name: "보리", role: "리뷰", cwd: "/w/notes", session: null, turn: null, asks: [], repo: { key: "local:m1:/w/notes", name: "notes · 맥미니", kind: "local" } },
 ];
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 16);
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");

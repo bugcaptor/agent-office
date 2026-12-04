@@ -209,12 +209,6 @@ describe("pickWinner — 후보 제외", () => {
     expect(pickWinner(rows).winner?.agentId).toBe("legacy");
   });
 
-  it("퇴근(clockedOut)은 제외 사유가 아니다", () => {
-    // 프로필을 아예 보지 않으므로 clockedOut도 판정에 끼어들 여지가 없다.
-    const rows = [summary({ agentId: "off", workedMs: 7_200_000 })];
-    expect(pickWinner(rows).winner?.agentId).toBe("off");
-  });
-
   it("임계는 옵션으로 낮출 수 있다", () => {
     const rows = [summary({ agentId: "a", activeDays: 1, workedMs: 60_000 })];
     expect(pickWinner(rows).winner).toBeNull();

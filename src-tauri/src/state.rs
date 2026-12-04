@@ -36,6 +36,9 @@ pub trait AppEvents: Send + Sync {
     /// 그렇지 않으면 이 이벤트가 배선 중간에서 조용히 사라진다(실제로 한 번
     /// 그렇게 유실됐었다, 필수 2 참고).
     fn turn_usage(&self, _ev: &crate::types::TurnUsageEvent) {}
+    /// 캐릭터 터미널에서 도는 에이전트 CLI가 바뀌었다(`session::agent_cli`, 기본 no-op).
+    /// 데코레이터는 `turn_usage`와 같이 반드시 안쪽으로 forward한다.
+    fn agent_cli(&self, _ev: &crate::session::agent_cli::AgentCliEvent) {}
 }
 
 pub struct TauriEvents {
@@ -60,6 +63,9 @@ impl AppEvents for TauriEvents {
     }
     fn turn_usage(&self, ev: &crate::types::TurnUsageEvent) {
         let _ = self.app.emit("turn-usage", ev);
+    }
+    fn agent_cli(&self, ev: &crate::session::agent_cli::AgentCliEvent) {
+        let _ = self.app.emit("agent-cli", ev);
     }
 }
 

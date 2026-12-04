@@ -165,6 +165,12 @@ impl ObserverRuntime {
         self.session_cli.lock().unwrap().remove(session_id);
     }
 
+    /// 세션에서 마지막으로 훅을 보낸 CLI와 받은 시각(유닉스 ms). `session::agent_cli`가
+    /// 포그라운드로 CLI를 가리지 못할 때(Windows·브로커·kilo) 쓴다.
+    pub fn session_cli_record(&self, session_id: &str) -> Option<(&'static str, u64)> {
+        self.session_cli.lock().unwrap().get(session_id).copied()
+    }
+
     /// 지금 진행 중인 턴(`turn_since`에 시작)을 연·이어 가는 CLI.
     /// 같은 훅 안의 시각 오차만 허용하고(`HOOK_TURN_SLACK_MS`), `shell_activity`의
     /// `BUSY_ONSET_MS`(1200ms)보다 짧게 두어 CLI 종료 뒤 일반 셸 배치 명령과 섞지 않는다.

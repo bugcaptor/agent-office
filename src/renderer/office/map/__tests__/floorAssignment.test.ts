@@ -126,31 +126,6 @@ describe("assignFloors: 직전 배정 유지", () => {
   });
 });
 
-describe("assignFloors: 지정석", () => {
-  it("지정석 주인은 쉬어도 1층이고 1층 책상 하나를 쓴다", () => {
-    const list: FloorCandidate[] = [
-      ...people(8, 8),
-      { id: "zz-owner", tier: "idle", assignedDeskIndex: 2 },
-    ];
-    const plan = assignFloors(SHAPE, list);
-    expect(plan.floorOf.get("zz-owner")).toBe(1);
-    expect(plan.count).toBe(2); // 활성 8명은 남은 책상 7개에 다 들어가지 않는다
-    expect(list.filter((c) => c.tier === "active" && plan.floorOf.get(c.id) === 1)).toHaveLength(7);
-  });
-
-  it("같은 책상을 둘이 지정하면 id 순 선착 한 명만 1층에 고정된다", () => {
-    const list: FloorCandidate[] = [
-      { id: "b", tier: "idle", assignedDeskIndex: 1 },
-      { id: "a", tier: "idle", assignedDeskIndex: 1 },
-      ...people(16, 0, "x"),
-    ];
-    const plan = assignFloors(SHAPE, list);
-    expect(plan.floorOf.get("a")).toBe(1);
-    // b는 자동 쪽이라 정원(1층 15칸 남음)을 두고 다른 쉬는 캐릭터와 겨룬다.
-    expectValid(plan, list);
-  });
-});
-
 describe("층 키", () => {
   it("1층은 null, 2층부터 local:N", () => {
     expect(localFloorKey(1)).toBeNull();

@@ -52,6 +52,8 @@ describe("rendering", () => {
     useAppStore.getState().addAgent(mkProfile("a1"));
     useAppStore.getState().addAgent(mkProfile("a2"));
     useAppStore.getState().setSessionState({ agentId: "a1", status: "running" });
+    useAppStore.getState().setSessionState({ agentId: "a2", status: "running" });
+    useAppStore.getState().setAgentCli("a1", "claude"); // a2는 셸 프롬프트만 — 세지 않는다
 
     const { getByRole } = render(<TopBar />);
     const bar = getByRole("button");

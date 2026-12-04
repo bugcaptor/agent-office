@@ -586,7 +586,7 @@
   gap: var(--unit);
 }
 
-.cprop-clockout-hint {
+.cprop-new-hint {
   margin: 0;
   font-size: 0.78rem;
   color: var(--text-dim);

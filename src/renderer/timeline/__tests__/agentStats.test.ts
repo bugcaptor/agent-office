@@ -34,7 +34,7 @@ describe("aggregateByAgent", () => {
 });
 
 describe("buildAgentStatsRows", () => {
-  const agents = { a: { name: "Alice" }, b: { name: "Bob", clockedOut: true } };
+  const agents = { a: { name: "Alice" }, b: { name: "Bob" } };
 
   it("adds the clamped live delta to both total and today", () => {
     const disk = { a: { totalWorkedMs: 1000, todayWorkedMs: 400 } };
