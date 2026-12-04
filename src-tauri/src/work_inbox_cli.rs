@@ -2,7 +2,7 @@
 //! GUI·tokio 없이 수신함에 파일 하나를 원자적으로 쓰거나(`--list`) 저장된 업무 목록을
 //! 읽는다. control 서버와 토큰이 필요 없어 CLI 제어가 꺼져 있어도 동작한다.
 
-use crate::persistence::work_inbox::{forbidden_control, parse_after, parse_usage_limit, QueueUsageLimits, USAGE_LIMIT_DEFAULT, USAGE_LIMIT_MAX, USAGE_LIMIT_MIN, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, QUEUE_REQUESTER_TRIGGER, STATUSES};
+use crate::persistence::work_inbox::{forbidden_control, parse_after, parse_handoff_minutes, parse_time_limit, parse_usage_limit, QueueTimeLimit, QueueUsageLimits, QUEUE_TIME_LIMIT_MAX, QUEUE_TIME_LIMIT_MIN, USAGE_LIMIT_DEFAULT, USAGE_LIMIT_MAX, USAGE_LIMIT_MIN, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, QUEUE_REQUESTER_TRIGGER, STATUSES};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,8 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task add [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
        office-task add --queue <queue root id> [--retry-of <id>] <title> [body | -]
        office-task add --make-queue [--to <name|id> | --unassigned] [--usage-guard on|off]
-                   [--usage-limit-5h <50-100>] [--usage-limit-week <50-100>] <title> [body | -]
+                   [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>]
+                   [--time-limit <5-1440 minutes>] [--handoff-before <minutes>] <title> [body | -]
        office-task list [--all]
        office-task show <id> [--json]
        office-task edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
@@ -19,6 +20,7 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
                    [--at <when> | --every <rule> | --no-schedule]
                    [--make-queue | --remove-queue] [--queue-off] [--usage-guard on|off]
                    [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>]
+                   [--time-limit <5-1440 minutes|off>] [--handoff-before <minutes>]
        office-task done <id>...
        office-task delete <id>...
        office-task report <id> [text | -]
@@ -49,6 +51,10 @@ the subscription limit window, on by default), --queue-off, and --remove-queue (
 --usage-limit-5h and --usage-limit-week set where the usage guard stops: when the window's usage plus the
 next request would cross that percentage, the queue waits for the reset (default 95; 5h also covers
 per-model 5-hour windows, week also per-model weekly and monthly ones).
+--time-limit sets how long one request may run, counted from when it is sent (off by default). --handoff-before
+minutes before the deadline (default 10, at most half the limit) the worker's terminal is told to stop at a safe
+point and report failed with a handoff; past the deadline the session is stopped and the request fails with the
+handoff attached. A --retry-of request starts with the previous try's report. Neither turns a queue off.
 --queue <id> adds a request to a work queue: its character runs the requests one by one in arrival order,
 each in a fresh session, and records you as the requester. The result always comes back to your session: the worker's report when it is done, the reason
 when it fails (show <id> shows a failure too); fix a failed one and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
@@ -296,6 +302,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     let (mut queue, mut retry_of): (Option<String>, Option<String>) = (None, None);
     let (mut make_queue, mut usage_guard): (bool, Option<bool>) = (false, None);
     let mut usage_limits: Option<QueueUsageLimits> = None;
+    let mut time_limit: Option<QueueTimeLimit> = None;
     let mut positional = vec![];
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -303,6 +310,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
             "--make-queue" if positional.is_empty() => make_queue = true,
             "--usage-guard" if positional.is_empty() => match parse_on_off(iter.next(), err) { Ok(on) => usage_guard = Some(on), Err(code) => return code },
             "--usage-limit-5h" | "--usage-limit-week" if positional.is_empty() => if let Err(code) = set_usage_limit(&mut usage_limits, arg, iter.next(), err) { return code; },
+            "--time-limit" | "--handoff-before" if positional.is_empty() => if let Err(code) = set_time_limit(&mut time_limit, arg, iter.next(), err) { return code; },
             "--queue" | "--retry-of" if positional.is_empty() => {
                 let slot = if arg == "--queue" { &mut queue } else { &mut retry_of };
                 match iter.next() {
@@ -335,6 +343,11 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if retry_of.is_some() && queue.is_none() { return usage_error(err, "--retry-of needs --queue: retries are counted only for work queue requests"); }
     if usage_guard.is_some() && !make_queue { return usage_error(err, "--usage-guard on add needs --make-queue (use office-task edit <queue id> --usage-guard for a queue that exists)"); }
     if usage_limits.is_some() && !make_queue { return usage_error(err, "--usage-limit-5h/--usage-limit-week on add need --make-queue (use office-task edit <queue id> for a queue that exists)"); }
+    if time_limit.is_some() && !make_queue { return usage_error(err, "--time-limit/--handoff-before on add need --make-queue (use office-task edit <queue id> for a queue that exists)"); }
+    if let Some(limit) = time_limit {
+        if limit.minutes.is_none_or(|m| m == 0) && limit.handoff_minutes.is_some() { return usage_error(err, "--handoff-before needs --time-limit"); }
+        if let Err(message) = check_time_limit_pair(limit) { return usage_error(err, &message); }
+    }
     if make_queue && (queue.is_some() || !after.is_empty() || plan || schedule.is_some()) {
         return usage_error(err, "--make-queue takes no --queue, --after, --plan, --at or --every: a queue root is a standing instruction that its requests run under");
     }
@@ -373,6 +386,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
         let mut head = String::from("queue-root: true\n");
         if let Some(on) = usage_guard { head.push_str(&format!("queue-usage-guard: {on}\n")); }
         write_usage_limits(&mut head, usage_limits);
+        write_time_limit(&mut head, time_limit.filter(|l| l.minutes != Some(0)));
         content.insert_str(content.find('\n').map_or(0, |n| n + 1), &head);
     }
     if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
@@ -705,6 +719,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     let (mut add, mut remove) = (vec![], vec![]);
     let (mut queue_root, mut queue_off, mut usage_guard): (Option<bool>, bool, Option<bool>) = (None, false, None);
     let mut usage_limits: Option<QueueUsageLimits> = None;
+    let mut time_limit: Option<QueueTimeLimit> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let result = match arg.as_str() {
@@ -714,6 +729,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
             "--queue-off" => { queue_off = true; Ok(()) }
             "--usage-guard" => parse_on_off(iter.next(), err).map(|on| usage_guard = Some(on)),
             "--usage-limit-5h" | "--usage-limit-week" => set_usage_limit(&mut usage_limits, arg, iter.next(), err),
+            "--time-limit" | "--handoff-before" => set_time_limit(&mut time_limit, arg, iter.next(), err),
             "--title" => match iter.next() {
                 Some(value) => { title = Some(value.split_whitespace().collect::<Vec<_>>().join(" ")); Ok(()) }
                 None => Err(usage_error(err, "--title requires a value")),
@@ -760,20 +776,33 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
         return usage_error(err, "--after/--no-after replace all prerequisites; do not combine them with --add-after/--remove-after");
     }
     if title.is_none() && body.is_none() && assignee.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty()
-        && queue_root.is_none() && !queue_off && usage_guard.is_none() && usage_limits.is_none() {
+        && queue_root.is_none() && !queue_off && usage_guard.is_none() && usage_limits.is_none() && time_limit.is_none() {
         return usage_error(err, "edit needs at least one change");
     }
     if queue_root == Some(true) && (queue_off || plan == Some(true) || schedule.as_deref().is_some_and(|s| s != "none") || after.as_ref().is_some_and(|a| !a.is_empty()) || !add.is_empty()) {
         return usage_error(err, "--make-queue takes no --queue-off, --plan, --at, --every, --after or --add-after: a new queue starts turned off and a queue root has no prerequisites");
     }
-    if queue_root == Some(false) && (usage_guard.is_some() || usage_limits.is_some()) { return usage_error(err, "--usage-guard and --usage-limit-5h/--usage-limit-week cannot be combined with --remove-queue"); }
+    if queue_root == Some(false) && (usage_guard.is_some() || usage_limits.is_some() || time_limit.is_some()) {
+        return usage_error(err, "--usage-guard, --usage-limit-5h/--usage-limit-week and --time-limit/--handoff-before cannot be combined with --remove-queue");
+    }
+    if let Some(limit) = time_limit {
+        if let Err(message) = check_time_limit_pair(limit) { return usage_error(err, &message); }
+    }
     if let Some(c) = title.as_deref().and_then(forbidden_control).or_else(|| body.as_deref().and_then(forbidden_control)) {
         return fail(err, &format!("title or body contains control character U+{:04X}; only tab and newline are allowed", c as u32));
     }
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     if !board.unknown(std::slice::from_ref(id)).is_empty() { return fail(err, &format!("no such task: {id} (see office-task list)")); }
     if let Some(item) = board.item(id) {
-        if let Err(message) = check_queue_edit(&board, id, item, queue_root, queue_off, usage_guard.is_some() || usage_limits.is_some()) { return fail(err, &message); }
+        if let Err(message) = check_queue_edit(&board, id, item, queue_root, queue_off, usage_guard.is_some() || usage_limits.is_some() || time_limit.is_some()) { return fail(err, &message); }
+        // 제한이 없는 큐에 인계 시점만 바꾸면 앱이 무시한다. 미리 알린다.
+        if let Some(QueueTimeLimit { minutes: None, handoff_minutes: Some(handoff) }) = time_limit {
+            match item.pointer("/queue/timeLimit/minutes").and_then(|v| v.as_u64()) {
+                None => return fail(err, &format!("{id} has no time limit; add --time-limit <minutes>")),
+                Some(minutes) if u64::from(handoff) >= minutes => return fail(err, &format!("--handoff-before must be shorter than the {minutes}-minute time limit")),
+                Some(_) => {}
+            }
+        }
         let field = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
         let next_title = title.clone().unwrap_or_else(|| field("title"));
         let next_body = body.clone().unwrap_or_else(|| field("body"));
@@ -811,6 +840,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     if queue_off { text.push_str("queue-enabled: false\n"); }
     if let Some(on) = usage_guard { text.push_str(&format!("queue-usage-guard: {on}\n")); }
     write_usage_limits(&mut text, usage_limits);
+    write_time_limit(&mut text, time_limit);
     if body.is_some() { text.push_str("body: replace\n"); }
     text.push_str("---\n");
     if let Some(body) = body.as_deref().filter(|b| !b.is_empty()) { text.push_str(body); text.push('\n'); }
@@ -834,6 +864,41 @@ fn write_usage_limits(text: &mut String, limits: Option<QueueUsageLimits>) {
     let Some(limits) = limits else { return };
     if let Some(v) = limits.session { text.push_str(&format!("queue-usage-limit-5h: {v}\n")); }
     if let Some(v) = limits.weekly { text.push_str(&format!("queue-usage-limit-week: {v}\n")); }
+}
+
+/// `--time-limit <분|off>`·`--handoff-before <분>` 하나를 모은다.
+fn set_time_limit(limit: &mut Option<QueueTimeLimit>, arg: &str, value: Option<&String>, err: &mut dyn Write) -> Result<(), i32> {
+    let entry = limit.get_or_insert_with(Default::default);
+    if arg == "--time-limit" {
+        let Some(minutes) = value.and_then(|v| parse_time_limit(v)) else {
+            return Err(usage_error(err, &format!("--time-limit takes whole minutes from {QUEUE_TIME_LIMIT_MIN} to {QUEUE_TIME_LIMIT_MAX}, or off")));
+        };
+        entry.minutes = Some(minutes);
+    } else {
+        let Some(minutes) = value.and_then(|v| parse_handoff_minutes(v)) else {
+            return Err(usage_error(err, "--handoff-before takes whole minutes before the deadline (1 or more)"));
+        };
+        entry.handoff_minutes = Some(minutes);
+    }
+    Ok(())
+}
+/// 같이 준 제한과 인계 시점이 맞는지.
+fn check_time_limit_pair(limit: QueueTimeLimit) -> Result<(), String> {
+    match (limit.minutes, limit.handoff_minutes) {
+        (Some(0), Some(_)) => Err("--handoff-before cannot be combined with --time-limit off".into()),
+        (Some(m), Some(h)) if h >= m => Err(format!("--handoff-before must be shorter than --time-limit ({m} minutes)")),
+        _ => Ok(()),
+    }
+}
+/// 처리 시간 제한을 수신함 머리 줄로.
+fn write_time_limit(text: &mut String, limit: Option<QueueTimeLimit>) {
+    let Some(limit) = limit else { return };
+    match limit.minutes {
+        Some(0) => text.push_str("queue-time-limit: off\n"),
+        Some(m) => text.push_str(&format!("queue-time-limit: {m}\n")),
+        None => {}
+    }
+    if let Some(h) = limit.handoff_minutes { text.push_str(&format!("queue-handoff-before: {h}\n")); }
 }
 
 /// `--usage-guard on|off` 값.
@@ -1137,6 +1202,7 @@ fn describe_queue_failure(id: &str, item: &serde_json::Value, failure: Option<&s
         "session-ended" => "the session ended before a report",
         "send-failed" => "the request could not be sent to the worker",
         "app-restarted" => "the app restarted twice while it ran",
+        "time-limit" => "it ran past the queue's time limit, so the session was stopped (the report holds any handoff)",
         other => other,
     };
     let mut lines = vec![format!("failed: {reason}")];
@@ -1813,6 +1879,40 @@ mod tests {
     }
 
     #[test]
+    fn agents_set_a_queue_time_limit_and_handoff_point() {
+        let (dir, env) = board(r#"[
+            {"id":"w1","title":"Plain","body":"x","status":"todo","order":0},
+            {"id":"q-on","title":"Q","body":"x","status":"todo","order":1,"queue":{"enabled":true}},
+            {"id":"q-tl","title":"Q2","body":"x","status":"todo","order":2,"queue":{"enabled":true,"timeLimit":{"minutes":30}}}
+        ]"#);
+        let clear = || { let _ = std::fs::remove_dir_all(dir.path().join("work-inbox")); };
+        assert_eq!(call(&["add", "--make-queue", "--time-limit", "60", "--handoff-before", "15", "Site"], &env, "").0, 0);
+        let p = requests(dir.path()).remove(0);
+        assert_eq!(p.queue_time_limit, Some(QueueTimeLimit { minutes: Some(60), handoff_minutes: Some(15) }));
+        clear();
+        let (code, _, err) = call(&["edit", "q-on", "--time-limit", "90m"], &env, "");
+        assert!(code == 0 && !err.contains("turn"), "{err}");
+        assert_eq!(requests(dir.path()).remove(0).edit.unwrap().queue_time_limit, Some(QueueTimeLimit { minutes: Some(90), handoff_minutes: None }));
+        clear();
+        assert_eq!(call(&["edit", "q-tl", "--time-limit", "off"], &env, "").0, 0);
+        assert_eq!(requests(dir.path()).remove(0).edit.unwrap().queue_time_limit, Some(QueueTimeLimit { minutes: Some(0), handoff_minutes: None }));
+        clear();
+        assert_eq!(call(&["edit", "q-tl", "--handoff-before", "5"], &env, "").0, 0);
+        clear();
+        // 제한 없는 큐에 인계 시점만, 제한보다 긴 인계 시점, 범위 밖 값은 받지 않는다.
+        assert!(call(&["edit", "q-on", "--handoff-before", "5"], &env, "").2.contains("has no time limit"));
+        assert!(call(&["edit", "q-tl", "--handoff-before", "30"], &env, "").2.contains("shorter than the 30-minute"));
+        assert!(call(&["edit", "w1", "--time-limit", "30"], &env, "").2.contains("not a work queue"));
+        for bad in [vec!["add", "--time-limit", "30", "x"], vec!["add", "--make-queue", "--time-limit", "4", "x"], vec!["add", "--make-queue", "--time-limit", "1441", "x"],
+                    vec!["add", "--make-queue", "--handoff-before", "5", "x"], vec!["add", "--make-queue", "--time-limit", "30", "--handoff-before", "30", "x"],
+                    vec!["edit", "q-tl", "--time-limit", "off", "--handoff-before", "5"], vec!["edit", "q-tl", "--handoff-before", "0"],
+                    vec!["edit", "q-tl", "--remove-queue", "--queue-off", "--time-limit", "30"]] {
+            assert_eq!(call(&bad, &env, "").0, 2, "{bad:?}");
+        }
+        assert!(!dir.path().join("work-inbox").exists());
+    }
+
+    #[test]
     fn schedules_start_off_and_show_their_state() {
         let dir = tempfile::tempdir().unwrap();
         let inbox = env(dir.path(), Some("a"));
@@ -1893,7 +1993,7 @@ mod tests {
         assert_eq!(edit, crate::persistence::work_inbox::Edit {
             id: "w1".into(), title: Some("New title".into()), body: Some("# heading\n  kept".into()), assignee: Some("하나".into()),
             after: None, add_after: vec!["w3".into()], remove_after: vec!["w0".into()], status: Some("review".into()), plan: None, limits: Default::default(), schedule: None,
-            queue_root: None, queue_off: false, queue_usage_guard: None, queue_usage_limits: None,
+            queue_root: None, queue_off: false, queue_usage_guard: None, queue_usage_limits: None, queue_time_limit: None,
         });
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
         assert_eq!(call(&["edit", "w1", "--unassigned", "--no-after"], &env, "").0, 0);

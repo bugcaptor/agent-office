@@ -556,7 +556,9 @@
     "worker": {
       "intro": "[工作佇列] 這是工作佇列「{{queue}}」中的請求(請求方:{{requester}},第 {{attempt}} 次嘗試)。它在新工作階段中開始,請遵循下面的常駐指示。",
       "memo": "常駐指示:",
-      "report": "只處理這個請求。沒有人在看,也沒有判定者,所以不要向人提問並等待。\n- 可以復原的選擇,依常駐指示和請求自行決定。\n- 如果無法完成(請求不明確、缺少所需的東西,或常駐指示不允許),把 status 寫成 failed,並在 reason 中寫明原因以及請求方如何修改後重新提交。失敗會原樣轉給請求方,佇列繼續處理下一個請求。\n- 結束本輪前,用 Agent Office 工作看板說明中的 office-task 指令(沒有說明時用環境變數 AGENT_OFFICE_TASK 的路徑)寫報告。無論 done 還是 failed,報告都會原樣轉給請求方。沒有報告就視為失敗。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (僅 failed 時)失敗原因和請求方要修改的地方\nchanged: 改了什麼\nverified: 執行的檢查指令和結果\nnotes: (有時才寫)與請求不同之處、因超出範圍而沒做的事、後續建議\nEOF"
+      "report": "只處理這個請求。沒有人在看,也沒有判定者,所以不要向人提問並等待。\n- 可以復原的選擇,依常駐指示和請求自行決定。\n- 如果無法完成(請求不明確、缺少所需的東西,或常駐指示不允許),把 status 寫成 failed,並在 reason 中寫明原因以及請求方如何修改後重新提交。失敗會原樣轉給請求方,佇列繼續處理下一個請求。\n- 結束本輪前,用 Agent Office 工作看板說明中的 office-task 指令(沒有說明時用環境變數 AGENT_OFFICE_TASK 的路徑)寫報告。無論 done 還是 failed,報告都會原樣轉給請求方。沒有報告就視為失敗。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (僅 failed 時)失敗原因和請求方要修改的地方\nchanged: 改了什麼\nverified: 執行的檢查指令和結果\nnotes: (有時才寫)與請求不同之處、因超出範圍而沒做的事、後續建議\nEOF",
+      "previous": "上一次嘗試(第 {{attempt}} 次，{{reason}})留下的報告。如有交接說明，請從那裡繼續:",
+      "timeLimit": "此請求的處理時限為 {{minutes}} 分鐘。截止前 {{handoff}} 分鐘收到交接指示時，請在安全的位置停下並留下交接說明。超過截止時間會結束工作階段並視為失敗。"
     },
     "nudge": "[工作佇列] 這個請求還沒有報告。現在用 office-task report {{id}} 寫下 status: done,或 status: failed 和 reason。如果這次仍沒有報告,就視為失敗。",
     "requesterHuman": "人",
@@ -579,7 +581,8 @@
       "permission-timeout": "等待權限核准或提問過久,已中斷工作階段。",
       "session-ended": "在留下回報前工作階段已結束。",
       "send-failed": "無法把請求傳送給執行者。",
-      "app-restarted": "處理期間應用程式重新啟動了兩次。"
+      "app-restarted": "處理期間應用程式重新啟動了兩次。",
+      "time-limit": "超過處理時限，已結束工作階段。"
     },
     "notify": {
       "failedTitle": "工作佇列「{{queue}}」:請求失敗",
@@ -792,6 +795,18 @@
       "session": "5 小時",
       "weekly": "每週",
       "limitsHint": "目前用量加上下一個請求的預估用量若超過此百分比就等待。5 小時也適用於各模型的 5 小時視窗；每週也適用於各模型的每週與每月視窗。{{min}}–{{max}}%，預設 {{base}}%。留空恢復預設值。"
+    },
+    "handoff": "[工作佇列] {{minutes}} 分鐘的處理時限還剩約 {{left}} 分鐘。{{deadline}} 將結束此工作階段並視為失敗。\n請在安全的位置停下，現在就留下報告，讓下一次嘗試在新工作階段中接手:\n\noffice-task report {{id}} - <<'EOF'\nstatus: failed\nreason: 因處理時限而交接\nchanged: 目前為止的變更(已提交則寫提交)\nhandoff: 已完成的、剩下的、改過的檔案、下一次嘗試首先要做的\nEOF\n\n若在此期間已完成，請回報 status: done。",
+    "time": {
+      "limit": "處理時限",
+      "unit": "分鐘",
+      "none": "無",
+      "handoff": "截止前",
+      "handoffUnit": "分鐘發交接指示",
+      "hint": "從送出請求時開始計時。截止前指定分鐘向工作者終端送出交接指示(留下交接說明並回報 failed)，超過截止時間則結束工作階段並視為失敗。{{min}}–{{max}} 分鐘，留空為不限。交接指示預設截止前 {{handoff}} 分鐘。",
+      "halfway": "時限較短，將在時限過半時(截止前 {{minutes}} 分鐘)送出交接指示。",
+      "running": "此請求: {{handoff}} 送交接指示 · {{deadline}} 截止",
+      "handoffSent": "此請求: {{time}} 已送交接指示 · {{deadline}} 截止"
     }
   }
 }

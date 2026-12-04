@@ -85,9 +85,17 @@ export interface WorkQueue {
    * (모델별 5시간 포함), `weekly`는 주간 창(모델별 주간·월간 포함)이다. 없는 쪽은 95. 앱과 `office-task edit --usage-limit-5h|--usage-limit-week`가 바꾼다.
    */
   usageLimits?: WorkQueueUsageLimits;
+  /**
+   * 요청 하나의 처리 시간 제한. 보낸 시각부터 센다(앱 재시작으로 다시 실행하면 새로 센다). 마감 `handoffMinutes`분 전
+   * (기본 10, 제한의 절반을 넘지 않는다)에 작업자 터미널로 인계 지시를 넣고, 마감이 지나면 세션을 끊고 실패(`time-limit`)로 처리한다.
+   * 없으면 제한 없음. 앱과 `office-task edit --time-limit|--handoff-before`가 바꾼다.
+   */
+  timeLimit?: WorkQueueTimeLimit;
   /** 사용량 대기: 다음 요청을 보내면 담당 CLI 구독 한도를 넘길 것 같아 기다리는 중이다(`queueRunner.ts`). */
   usageWait?: WorkQueueUsageWait;
 }
+/** 작업 큐 요청의 처리 시간 제한(분). */
+export interface WorkQueueTimeLimit { minutes: number; handoffMinutes?: number }
 /** 작업 큐 사용량 대기의 창 종류별 한계선(%). */
 export interface WorkQueueUsageLimits { session?: number; weekly?: number }
 /** 작업 큐의 사용량 대기. 자동 진행 대기(`AutoRunUsageWait`)의 막는 창 필드와 같다. 판단자가 없어 `stage`는 늘 다음 요청이다. */
@@ -107,6 +115,8 @@ export interface WorkQueueRun {
   rerun?: boolean;
   /** 보낼 때 담당 캐릭터의 누적 비용 표시. 완료하면 차이를 사용량 예측 표본으로 남긴다. */
   costMark?: { epoch: number; cost: number; at: number };
+  /** 처리 시간 마감이 다가와 인계 지시를 넣은 시각(넣지 못했어도 다시 넣지 않는다). */
+  handoffAt?: number;
 }
 /**
  * 실패 판정 이유.
@@ -116,8 +126,9 @@ export interface WorkQueueRun {
  * - session-ended: 처리 중 세션이 끝났다.
  * - send-failed: 요청을 보내지 못했다(`detail`에 보내기 오류 코드).
  * - app-restarted: 재시작 뒤 다시 실행한 시도도 재시작으로 끊겼다.
+ * - time-limit: 처리 시간 제한(`queue.timeLimit`)을 넘겨 세션을 끊었다. 인계 지시 뒤 남긴 보고가 있으면 `report`에 싣는다.
  */
-export type WorkQueueFailReason = "reported-failed" | "no-report" | "permission-timeout" | "session-ended" | "send-failed" | "app-restarted";
+export type WorkQueueFailReason = "reported-failed" | "no-report" | "permission-timeout" | "session-ended" | "send-failed" | "app-restarted" | "time-limit";
 /** 큐 요청 하나의 실패 보고. 의뢰한 쪽 세션(사람이면 앱 알림)에 보낼 내용이다. */
 export interface WorkQueueFailure {
   at: number;
@@ -391,7 +402,11 @@ export interface InboxEntry {
   queueUsageGuard?: boolean;
   /** 새 큐 루트의 사용량 대기 한계선(%). 95는 기본. */
   queueUsageLimits?: WorkQueueUsageLimits;
+  /** 새 큐 루트의 처리 시간 제한. `minutes: 0`은 없음. */
+  queueTimeLimit?: InboxQueueTimeLimit;
 }
+/** 수신함의 처리 시간 제한 바꾸기(Rust `QueueTimeLimit`). 있는 키만 바꾸고 `minutes: 0`이면 제한을 없앤다. */
+export interface InboxQueueTimeLimit { minutes?: number; handoffMinutes?: number }
 /** Rust `QueueRequest`. `requester`가 없으면 사람이 넣었다. */
 export interface InboxQueue {
   root: string;
@@ -457,4 +472,6 @@ export interface InboxEdit {
   queueUsageGuard?: boolean;
   /** 큐의 사용량 대기 한계선(%). 있는 키만 바꾸고, 95는 기본으로 되돌린다. */
   queueUsageLimits?: WorkQueueUsageLimits;
+  /** 큐의 처리 시간 제한. */
+  queueTimeLimit?: InboxQueueTimeLimit;
 }

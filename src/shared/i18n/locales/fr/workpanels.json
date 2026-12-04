@@ -556,7 +556,9 @@
     "worker": {
       "intro": "[File de travail] Ceci est une demande de la file de travail « {{queue}} » (de {{requester}}, tentative {{attempt}}). Elle démarre dans une nouvelle session : suivez les consignes permanentes ci-dessous.",
       "memo": "Consignes permanentes :",
-      "report": "Traitez uniquement cette demande. Personne ne regarde et il n'y a pas de juge : ne posez pas de question à une personne pour attendre sa réponse.\n- Faites vous-même les choix réversibles, selon les consignes permanentes et la demande.\n- Si vous ne pouvez pas la terminer (demande floue, élément manquant, travail que les consignes permanentes n'autorisent pas), écrivez status failed et indiquez dans reason pourquoi et comment le demandeur peut corriger puis renvoyer la demande. L'échec est renvoyé tel quel au demandeur et la file passe à la demande suivante.\n- Avant de terminer votre tour, écrivez un rapport avec la commande office-task du guide du tableau de travail Agent Office (sans guide, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Le rapport est renvoyé tel quel au demandeur, done ou failed. Sans rapport, la demande échoue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (seulement si failed) pourquoi c'est un échec et ce que le demandeur doit corriger\nchanged: ce que vous avez modifié\nverified: les vérifications lancées et leurs résultats\nnotes: (seulement s'il y en a) ce qui diffère de la demande, ce qui n'a pas été fait car hors périmètre, suites proposées\nEOF"
+      "report": "Traitez uniquement cette demande. Personne ne regarde et il n'y a pas de juge : ne posez pas de question à une personne pour attendre sa réponse.\n- Faites vous-même les choix réversibles, selon les consignes permanentes et la demande.\n- Si vous ne pouvez pas la terminer (demande floue, élément manquant, travail que les consignes permanentes n'autorisent pas), écrivez status failed et indiquez dans reason pourquoi et comment le demandeur peut corriger puis renvoyer la demande. L'échec est renvoyé tel quel au demandeur et la file passe à la demande suivante.\n- Avant de terminer votre tour, écrivez un rapport avec la commande office-task du guide du tableau de travail Agent Office (sans guide, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Le rapport est renvoyé tel quel au demandeur, done ou failed. Sans rapport, la demande échoue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (seulement si failed) pourquoi c'est un échec et ce que le demandeur doit corriger\nchanged: ce que vous avez modifié\nverified: les vérifications lancées et leurs résultats\nnotes: (seulement s'il y en a) ce qui diffère de la demande, ce qui n'a pas été fait car hors périmètre, suites proposées\nEOF",
+      "previous": "Rapport laissé par l'essai précédent (n° {{attempt}}, {{reason}}). S'il contient un passage de relais, reprenez à partir de là :",
+      "timeLimit": "Cette demande a une limite de temps de {{minutes}} minutes. Quand une consigne de relais arrive {{handoff}} minutes avant l'échéance, arrêtez-vous à un point sûr et laissez un relais. Après l'échéance, la session est arrêtée et la demande échoue."
     },
     "nudge": "[File de travail] Cette demande n'a pas de rapport. Écrivez-le maintenant avec office-task report {{id}} : status: done, ou status: failed avec reason. Sans rapport cette fois encore, la demande échoue.",
     "requesterHuman": "une personne",
@@ -579,7 +581,8 @@
       "permission-timeout": "Une demande d'autorisation ou une question a attendu trop longtemps ; la session a été arrêtée.",
       "session-ended": "La session de travail s'est terminée avant le rapport.",
       "send-failed": "La demande n'a pas pu être envoyée au responsable.",
-      "app-restarted": "L'application a redémarré deux fois pendant le traitement."
+      "app-restarted": "L'application a redémarré deux fois pendant le traitement.",
+      "time-limit": "La limite de temps a été dépassée, la session a été arrêtée."
     },
     "notify": {
       "failedTitle": "File de travail « {{queue}} » : une demande a échoué",
@@ -792,6 +795,18 @@
       "session": "5 heures",
       "weekly": "Hebdo",
       "limitsHint": "Attend si l'usage plus la demande suivante dépasserait ce pourcentage. 5 heures couvre aussi les fenêtres de 5 heures par modèle ; hebdo couvre aussi les fenêtres hebdomadaires par modèle et mensuelles. {{min}}–{{max}} %, par défaut {{base}} %. Laissez vide pour la valeur par défaut."
+    },
+    "handoff": "[File de travail] Il reste environ {{left}} min sur la limite de {{minutes}} min. À {{deadline}}, cette session sera arrêtée et la demande échouera.\nArrêtez-vous à un point sûr et laissez maintenant un rapport pour que l'essai suivant reprenne dans une nouvelle session :\n\noffice-task report {{id}} - <<'EOF'\nstatus: failed\nreason: relais passé à la limite de temps\nchanged: ce que vous avez modifié (commit si vous avez commité)\nhandoff: ce qui est fait, ce qui reste, fichiers modifiés, ce que l'essai suivant doit faire en premier\nEOF\n\nSi vous avez terminé entre-temps, indiquez status: done.",
+    "time": {
+      "limit": "Limite de temps",
+      "unit": "min",
+      "none": "aucune",
+      "handoff": "Relais",
+      "handoffUnit": "min avant",
+      "hint": "Compté à partir de l'envoi de la demande. Ce nombre de minutes avant l'échéance, le terminal du travailleur reçoit une consigne de relais (laisser un relais et signaler failed) ; après l'échéance, la session est arrêtée et la demande échoue. {{min}}–{{max}} min, vide pour aucune limite. Relais par défaut {{handoff}} min avant.",
+      "halfway": "La limite est courte : la consigne de relais part à mi-parcours ({{minutes}} min avant l'échéance).",
+      "running": "Cette demande : relais à {{handoff}} · échéance {{deadline}}",
+      "handoffSent": "Cette demande : relais envoyé à {{time}} · échéance {{deadline}}"
     }
   }
 }

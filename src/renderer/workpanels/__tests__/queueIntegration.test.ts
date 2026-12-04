@@ -197,7 +197,7 @@ describe("작업 큐 통합", () => {
     await settled();
     expect(api.sendWorkItem).not.toHaveBeenCalled();
     // edit --make-queue: 앱과 같은 규칙으로 막는다(플랜·완료). 막히면 수정 전체를 버린다.
-    const apply = (id: string, queue: { root?: boolean; off?: boolean; usageGuard?: boolean; usageLimits?: { session?: number; weekly?: number } }, patch = {}) =>
+    const apply = (id: string, queue: { root?: boolean; off?: boolean; usageGuard?: boolean; usageLimits?: { session?: number; weekly?: number }; timeLimit?: { minutes?: number | null; handoffMinutes?: number | null } }, patch = {}) =>
       useWorkItemStore.getState().applyInbox([{ kind: "edit", id, patch, queue }])[0];
     expect(apply("w1", { root: true }, { title: "renamed" })).toMatchObject({ queueBlocked: "plan" });
     expect(get("w1")).toMatchObject({ title: "w1" });
@@ -210,6 +210,13 @@ describe("작업 큐 통합", () => {
     expect(apply("q", { usageGuard: true, usageLimits: { session: 80, weekly: 95 } }).queueBlocked).toBeUndefined();
     expect(get("q")?.queue).toEqual({ enabled: false, usageLimits: { session: 80 } });
     expect(apply("q", { usageLimits: { session: 95 } }).queueBlocked).toBeUndefined();
+    expect(get("q")?.queue).toEqual({ enabled: false });
+    // 처리 시간 제한: 정하고, 인계 시점만 바꾸고, 없앤다.
+    expect(apply("w2", { timeLimit: { minutes: 30 } }).queueBlocked).toBe("not-queue");
+    expect(apply("q", { timeLimit: { minutes: 30 } }).queueBlocked).toBeUndefined();
+    expect(apply("q", { timeLimit: { handoffMinutes: 5 } }).queueBlocked).toBeUndefined();
+    expect(get("q")?.queue).toEqual({ enabled: false, timeLimit: { minutes: 30, handoffMinutes: 5 } });
+    expect(apply("q", { timeLimit: { minutes: null } }).queueBlocked).toBeUndefined();
     expect(get("q")?.queue).toEqual({ enabled: false });
     // 사람이 켜면 돈다. 에이전트가 끄면 멈춘다.
     useWorkItemStore.getState().setQueue("q", enabledQueue(get("q")!.queue));

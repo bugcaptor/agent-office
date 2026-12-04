@@ -4,7 +4,7 @@
 //   node scripts/dash-queue-shot.mjs [출력 폴더(기본 /tmp/dash-queue-shot)]
 // 찍는 것: 큐 루트 칩(상태·요청 수), 요청 칩(요청한 쪽·시도 n/3·결과·완료 분리), 루트 상세(처리 중·대기·최근 실패·거절 수·
 // 앱에서만 켠다는 안내, 켜기 단추 없음), 트리거 상태(칩·주기·다음 시각·최근 실행, 보기 전용), 트리거가 만든 요청의 요청한 쪽,
-// 실패한 요청 상세(이유·작업자 내용), 큐 루트·요청의 보내기 막힘, 사용량 대기 큐(칩·이어 갈 시각·대기 이유·한계선).
+// 실패한 요청 상세(이유·작업자 내용), 큐 루트·요청의 보내기 막힘, 사용량 대기 큐(칩·이어 갈 시각·대기 이유·한계선·처리 시간 제한).
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -48,7 +48,7 @@ const board = {
       schedule: "daily 09:00", enabled: false, offReason: "failures", queueEnabled: false, failures: 5, maxFailures: 5, running: false,
       lastRun: { status: "failed", startedAt: now - 7200000, endedAt: now - 7190000, exit: 2, created: 0, seenSkipped: 0, carried: 0, invalid: 0 },
     } }),
-    item("q9", "야간 리뷰", { assigneeAgentId: "a", order: 6, queue: { enabled: true, usageLimits: { weekly: 70 }, usageWait: {
+    item("q9", "야간 리뷰", { assigneeAgentId: "a", order: 6, queue: { enabled: true, usageLimits: { weekly: 70 }, timeLimit: { minutes: 12 }, usageWait: {
       provider: "claude", kind: "session", label: null, nowPercent: 96.2, addPercent: null, limit: 95, until: now + 97 * 60000, resetsAtMs: now + 95 * 60000, worker: "claude",
     } } }),
     item("q10", "12-04 병합 리뷰", { order: 7, queueRoot: "q9", requester: { kind: "trigger", label: "야간 리뷰" }, attempt: 1, createdAt: now - 30000 }),
@@ -131,6 +131,8 @@ try {
   assert.match(usageText, /예상 96% \/ 한도 95%/);
   assert.match(usageText, /리셋되면 스스로 이어 감/);
   assert.match(usageText, /사용량 대기 한계선 · 5시간 95% · 주간 70%/);
+  // 인계 지시 기본 10분은 제한(12분)의 절반을 넘지 않는다.
+  assert.match(usageText, /처리 시간 제한 12분 · 마감 6분 전 인계 지시/);
   await p.locator("#tb-queue").scrollIntoViewIfNeeded();
   await p.screenshot({ path: `${outDir}/queue-usage.png` });
   assert.deepEqual(errors, []);

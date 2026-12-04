@@ -6,7 +6,8 @@ const { api } = vi.hoisted(() => ({
 vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 import { useWorkItemStore } from "../workItemStore";
 import { startWorkInbox, stopWorkInbox } from "../workInbox";
-import { guardQueue, inboxRequester, MAX_QUEUE_REJECTIONS, queueAttempt, withRejection } from "../workQueue";
+import { guardQueue, inboxRequester, MAX_QUEUE_REJECTIONS, queueAttempt, withRejection, withTimeLimit } from "../workQueue";
+import { effectiveHandoffMinutes, queueRunTimes } from "../workQueueRun";
 
 const initial = useWorkItemStore.getState();
 const work = (id: string, extra: Partial<WorkItem> = {}): WorkItem =>
@@ -59,6 +60,32 @@ describe("workQueue helpers", () => {
   });
 });
 
+describe("처리 시간 제한", () => {
+  it("분은 5–1440, 인계 지시는 1–(제한−1)로 자르고 기본(10)·없음은 필드를 지운다", () => {
+    const q = { enabled: true };
+    expect(withTimeLimit(q, { minutes: 2 }).timeLimit).toEqual({ minutes: 5 });
+    expect(withTimeLimit(q, { minutes: 3000, handoffMinutes: 20 }).timeLimit).toEqual({ minutes: 1440, handoffMinutes: 20 });
+    expect(withTimeLimit(q, { minutes: 60, handoffMinutes: 10 }).timeLimit).toEqual({ minutes: 60 });
+    expect(withTimeLimit(q, { minutes: 30, handoffMinutes: 90 }).timeLimit).toEqual({ minutes: 30, handoffMinutes: 29 });
+    // 제한 없이 인계 지시만 주면 그대로, 기존 제한이 있으면 그 제한에 맞춘다.
+    expect(withTimeLimit(q, { handoffMinutes: 5 })).toBe(q);
+    expect(withTimeLimit({ ...q, timeLimit: { minutes: 60 } }, { handoffMinutes: 5 }).timeLimit).toEqual({ minutes: 60, handoffMinutes: 5 });
+    expect(withTimeLimit({ ...q, timeLimit: { minutes: 60, handoffMinutes: 5 } }, { minutes: 90 }).timeLimit).toEqual({ minutes: 90, handoffMinutes: 5 });
+    expect(withTimeLimit({ ...q, timeLimit: { minutes: 60 } }, { minutes: null })).toEqual(q);
+    const same = { ...q, timeLimit: { minutes: 60 } };
+    expect(withTimeLimit(same, { minutes: 60 })).toBe(same);
+  });
+  it("인계 지시는 제한의 절반을 넘지 않고, 손으로 고친 잘못된 제한은 없는 것으로 본다", () => {
+    expect(effectiveHandoffMinutes({ minutes: 60 })).toBe(10);
+    expect(effectiveHandoffMinutes({ minutes: 12 })).toBe(6);
+    expect(effectiveHandoffMinutes({ minutes: 60, handoffMinutes: 45 })).toBe(30);
+    expect(queueRunTimes({ minutes: 60 }, 0)).toEqual({ handoffAt: 50 * 60_000, deadline: 60 * 60_000 });
+    expect(queueRunTimes({ minutes: 1 }, 0)).toBeUndefined();
+    expect(queueRunTimes({ minutes: 7.5 }, 0)).toBeUndefined();
+    expect(queueRunTimes(undefined, 0)).toBeUndefined();
+  });
+});
+
 describe("work queue requests from the inbox", () => {
   it("큐 루트에 요청을 붙이고 요청자·시도를 남기며 큐가 아니거나 한도를 넘긴 요청은 받지 않는다", async () => {
     await loadWith([root(), work("plain"), work("t-try3", { queueRoot: "q", attempt: 3, status: "done" })]);
@@ -91,6 +118,17 @@ describe("work queue requests from the inbox", () => {
       { title: "Refused", attempt: 4, retryOf: "t-x", requester: { kind: "human" } },
     ] });
     expect(disk.find((i) => i.id === "t-new")?.queueRoot).toBe("q");
+  });
+  it("수신함으로 큐를 만들며 처리 시간 제한을 정하고, minutes 0이면 제한을 없앤다", async () => {
+    await loadWith([root()]);
+    api.scanWorkInbox.mockResolvedValueOnce([
+      entry("1.md", "Site", { id: "t-site", makeQueue: true, queueTimeLimit: { minutes: 45, handoffMinutes: 5 } }),
+      entry("2.md", "", { edit: { id: "q", queueTimeLimit: { minutes: 0 } } }),
+    ]);
+    startWorkInbox(); await vi.advanceTimersByTimeAsync(3000);
+    expect(api.ackWorkInbox).toHaveBeenCalledWith(["1.md", "2.md"]);
+    expect(item("t-site")?.queue).toEqual({ enabled: false, timeLimit: { minutes: 45, handoffMinutes: 5 } });
+    expect(item("q")?.queue).toEqual({ enabled: true });
   });
   it("재시도는 보드의 앞 시도 횟수를 잇는다", async () => {
     await loadWith([root(), work("t-1", { queueRoot: "q", attempt: 1, status: "done" })]);

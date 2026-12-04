@@ -556,7 +556,9 @@
     "worker": {
       "intro": "[工作队列] 这是工作队列“{{queue}}”中的请求(请求方:{{requester}},第 {{attempt}} 次尝试)。它在新会话中开始,请遵循下面的常驻指示。",
       "memo": "常驻指示:",
-      "report": "只处理这个请求。没有人在看,也没有判定者,所以不要向人提问并等待。\n- 可以撤回的选择,按常驻指示和请求自行决定。\n- 如果无法完成(请求不明确、缺少所需的东西,或常驻指示不允许),把 status 写成 failed,并在 reason 中写明原因以及请求方如何修改后重新提交。失败会原样转给请求方,队列继续处理下一个请求。\n- 结束本轮前,用 Agent Office 工作看板说明中的 office-task 命令(没有说明时用环境变量 AGENT_OFFICE_TASK 的路径)写报告。无论 done 还是 failed,报告都会原样转给请求方。没有报告就按失败处理。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (仅 failed 时)失败原因和请求方要修改的地方\nchanged: 改了什么\nverified: 运行的检查命令和结果\nnotes: (有时才写)与请求不同之处、因超出范围而没做的事、后续建议\nEOF"
+      "report": "只处理这个请求。没有人在看,也没有判定者,所以不要向人提问并等待。\n- 可以撤回的选择,按常驻指示和请求自行决定。\n- 如果无法完成(请求不明确、缺少所需的东西,或常驻指示不允许),把 status 写成 failed,并在 reason 中写明原因以及请求方如何修改后重新提交。失败会原样转给请求方,队列继续处理下一个请求。\n- 结束本轮前,用 Agent Office 工作看板说明中的 office-task 命令(没有说明时用环境变量 AGENT_OFFICE_TASK 的路径)写报告。无论 done 还是 failed,报告都会原样转给请求方。没有报告就按失败处理。\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (仅 failed 时)失败原因和请求方要修改的地方\nchanged: 改了什么\nverified: 运行的检查命令和结果\nnotes: (有时才写)与请求不同之处、因超出范围而没做的事、后续建议\nEOF",
+      "previous": "上一次尝试(第 {{attempt}} 次，{{reason}})留下的报告。如有交接说明，请从那里继续:",
+      "timeLimit": "此请求的处理时限为 {{minutes}} 分钟。截止前 {{handoff}} 分钟收到交接指示时，请在安全的位置停下并留下交接说明。超过截止时间会结束会话并按失败处理。"
     },
     "nudge": "[工作队列] 这个请求还没有报告。现在用 office-task report {{id}} 写下 status: done,或 status: failed 和 reason。如果这次仍没有报告,就按失败处理。",
     "requesterHuman": "人",
@@ -579,7 +581,8 @@
       "permission-timeout": "等待权限批准或提问过久,已断开会话。",
       "session-ended": "在留下报告前工作会话已结束。",
       "send-failed": "无法把请求发送给执行者。",
-      "app-restarted": "处理期间应用重启了两次。"
+      "app-restarted": "处理期间应用重启了两次。",
+      "time-limit": "超过处理时限，已结束会话。"
     },
     "notify": {
       "failedTitle": "工作队列“{{queue}}”:请求失败",
@@ -792,6 +795,18 @@
       "session": "5 小时",
       "weekly": "每周",
       "limitsHint": "当前用量加上下一个请求的预计用量若超过此百分比就等待。5 小时也适用于按模型的 5 小时窗口；每周也适用于按模型的每周和每月窗口。{{min}}–{{max}}%，默认 {{base}}%。留空恢复默认值。"
+    },
+    "handoff": "[工作队列] {{minutes}} 分钟的处理时限还剩约 {{left}} 分钟。{{deadline}} 将结束此会话并按失败处理。\n请在安全的位置停下，现在就留下报告，以便下一次尝试在新会话中接手:\n\noffice-task report {{id}} - <<'EOF'\nstatus: failed\nreason: 因处理时限而交接\nchanged: 目前为止的改动(已提交则写提交)\nhandoff: 已完成的、剩下的、改过的文件、下一次尝试首先要做的\nEOF\n\n如果在此期间已完成，请报告 status: done。",
+    "time": {
+      "limit": "处理时限",
+      "unit": "分钟",
+      "none": "无",
+      "handoff": "截止前",
+      "handoffUnit": "分钟发交接指示",
+      "hint": "从发送请求时开始计时。截止前指定分钟向工作者终端发送交接指示(留下交接说明并报告 failed)，超过截止时间则结束会话并按失败处理。{{min}}–{{max}} 分钟，留空为不限。交接指示默认截止前 {{handoff}} 分钟。",
+      "halfway": "时限较短，将在时限过半时(截止前 {{minutes}} 分钟)发送交接指示。",
+      "running": "此请求: {{handoff}} 发交接指示 · {{deadline}} 截止",
+      "handoffSent": "此请求: {{time}} 已发交接指示 · {{deadline}} 截止"
     }
   }
 }

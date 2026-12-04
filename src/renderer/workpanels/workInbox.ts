@@ -1,8 +1,9 @@
-import type { AgentProfile, InboxEntry, InboxRejection, InboxWarning } from "@shared/types";
+import type { AgentProfile, InboxEntry, InboxQueueTimeLimit, InboxRejection, InboxWarning } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useWorkItemStore, type InboxRequest } from "./workItemStore";
 import { parseScheduleSpec } from "./workSchedule";
+import type { QueueTimeLimitPatch } from "./workQueue";
 import { receiveDiscussionInbox, receiveRoleInbox } from "../discussion/discussionInbox";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { resolvePlanMarkdown } from "./planMarkdown";
@@ -42,8 +43,14 @@ function toRequest(entry: InboxEntry, profiles: Pick<AgentProfile, "id" | "name"
     dependsOn: edit.after, addDependsOn: edit.addAfter, removeDependsOn: edit.removeAfter, plan: edit.plan,
     maxFollowUps: edit.maxFollowUps, permissionWaitMinutes: edit.permissionWaitMinutes,
     scheduleRule: edit.schedule === undefined ? undefined : parseScheduleSpec(edit.schedule) ?? (edit.schedule.trim() === "none" ? null : undefined),
-  }, ...edit.queueRoot !== undefined || edit.queueOff || edit.queueUsageGuard !== undefined || edit.queueUsageLimits
-    ? { queue: { root: edit.queueRoot, off: edit.queueOff || undefined, usageGuard: edit.queueUsageGuard, usageLimits: edit.queueUsageLimits } } : {} };
+  }, ...edit.queueRoot !== undefined || edit.queueOff || edit.queueUsageGuard !== undefined || edit.queueUsageLimits || edit.queueTimeLimit
+    ? { queue: { root: edit.queueRoot, off: edit.queueOff || undefined, usageGuard: edit.queueUsageGuard, usageLimits: edit.queueUsageLimits, timeLimit: timeLimitPatch(edit.queueTimeLimit) } } : {} };
+}
+
+/** 수신함 처리 시간 제한을 `withTimeLimit` 패치로(`minutes: 0`은 없앰). */
+function timeLimitPatch(limit: InboxQueueTimeLimit | undefined): QueueTimeLimitPatch | undefined {
+  if (!limit) return undefined;
+  return { ...limit.minutes !== undefined ? { minutes: limit.minutes === 0 ? null : limit.minutes } : {}, ...limit.handoffMinutes !== undefined ? { handoffMinutes: limit.handoffMinutes } : {} };
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -81,7 +88,7 @@ async function receive(epoch: number): Promise<void> {
       maxFollowUps: entry.maxFollowUps ?? undefined, permissionWaitMinutes: entry.permissionWaitMinutes ?? undefined,
       scheduleRule: entry.schedule ? parseScheduleSpec(entry.schedule) ?? undefined : undefined,
       queue: entry.queue,
-      ...entry.makeQueue ? { makeQueue: { usageGuard: entry.queueUsageGuard, usageLimits: entry.queueUsageLimits } } : {},
+      ...entry.makeQueue ? { makeQueue: { usageGuard: entry.queueUsageGuard, usageLimits: entry.queueUsageLimits, timeLimit: timeLimitPatch(entry.queueTimeLimit) } } : {},
     })));
     const noted = queueRejects.length
       ? useWorkItemStore.getState().noteQueueRejections(queueRejects.map((entry) => ({ root: entry.queue!.root, title: entry.title, queue: entry.queue! })))

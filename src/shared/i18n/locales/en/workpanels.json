@@ -556,7 +556,9 @@
     "worker": {
       "intro": "[Work queue] This is a request in the work queue \"{{queue}}\" (from {{requester}}, attempt {{attempt}}). It starts in a fresh session, so follow the standing instructions below.",
       "memo": "Standing instructions:",
-      "report": "Handle only this request. Nobody is watching and there is no judge, so do not ask a person and wait.\n- Make reversible choices yourself, following the standing instructions and the request.\n- If you cannot finish it (the request is unclear, something you need is missing, or the standing instructions do not allow it), write status failed and put in reason why and how the requester can fix it and send it again. A failure goes straight back to the requester and the queue moves on to the next request.\n- Before you end your turn, write a report with the office-task command from the Agent Office task board guide (if there is no guide, the path in the AGENT_OFFICE_TASK environment variable). The report goes straight back to the requester, done or failed. Without a report the request fails.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (only when failed) why it failed and what the requester should fix\nchanged: what you changed\nverified: the checks you ran and their results\nnotes: (only if any) what differs from the request, what you left out as out of scope, follow-up suggestions\nEOF"
+      "report": "Handle only this request. Nobody is watching and there is no judge, so do not ask a person and wait.\n- Make reversible choices yourself, following the standing instructions and the request.\n- If you cannot finish it (the request is unclear, something you need is missing, or the standing instructions do not allow it), write status failed and put in reason why and how the requester can fix it and send it again. A failure goes straight back to the requester and the queue moves on to the next request.\n- Before you end your turn, write a report with the office-task command from the Agent Office task board guide (if there is no guide, the path in the AGENT_OFFICE_TASK environment variable). The report goes straight back to the requester, done or failed. Without a report the request fails.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | failed\nreason: (only when failed) why it failed and what the requester should fix\nchanged: what you changed\nverified: the checks you ran and their results\nnotes: (only if any) what differs from the request, what you left out as out of scope, follow-up suggestions\nEOF",
+      "previous": "Report left by the previous try (#{{attempt}}, {{reason}}). If it has a handoff, continue from there:",
+      "timeLimit": "This request has a time limit of {{minutes}} minutes. When a handoff instruction arrives {{handoff}} minutes before the deadline, stop at a safe point and leave a handoff. After the deadline the session is stopped and the request fails."
     },
     "nudge": "[Work queue] There is no report for this request. Write one now with office-task report {{id}}: status: done, or status: failed with a reason. If there is still no report, the request fails.",
     "requesterHuman": "a person",
@@ -579,7 +581,8 @@
       "permission-timeout": "A permission prompt or question waited too long, so the session was stopped.",
       "session-ended": "The work session ended before a report.",
       "send-failed": "The request could not be sent to the worker.",
-      "app-restarted": "The app restarted twice while the request ran."
+      "app-restarted": "The app restarted twice while the request ran.",
+      "time-limit": "It ran past the time limit, so the session was stopped."
     },
     "notify": {
       "failedTitle": "Work queue \"{{queue}}\": a request failed",
@@ -792,6 +795,18 @@
       "session": "5-hour",
       "weekly": "Weekly",
       "limitsHint": "Waits when usage plus the next request would cross this percentage. 5-hour also covers per-model 5-hour windows; weekly also covers per-model weekly and monthly windows. {{min}}–{{max}}%, default {{base}}%. Leave empty for the default."
+    },
+    "handoff": "[Work queue] About {{left}} of the {{minutes}}-minute time limit left. At {{deadline}} this session is stopped and the request fails.\nStop at a safe point and leave a report now so the next try can continue in a fresh session:\n\noffice-task report {{id}} - <<'EOF'\nstatus: failed\nreason: handed off at the time limit\nchanged: what you changed so far (commit if you committed)\nhandoff: what is done, what is left, files changed, what the next try should do first\nEOF\n\nIf you finished in the meantime, report status: done instead.",
+    "time": {
+      "limit": "Time limit",
+      "unit": "min",
+      "none": "none",
+      "handoff": "Hand off",
+      "handoffUnit": "min before",
+      "hint": "Counted from when the request is sent. That many minutes before the deadline the worker's terminal gets a handoff instruction (leave a handoff and report failed); past the deadline the session is stopped and the request fails. {{min}}–{{max}} min, empty for no limit. Handoff defaults to {{handoff}} min before.",
+      "halfway": "The limit is short, so the handoff instruction goes in halfway ({{minutes}} min before the deadline).",
+      "running": "This request: handoff at {{handoff}} · deadline {{deadline}}",
+      "handoffSent": "This request: handoff sent at {{time}} · deadline {{deadline}}"
     }
   }
 }

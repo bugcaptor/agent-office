@@ -1,6 +1,7 @@
 // 작업 큐의 순수 계산: 큐 루트 판정, 켜기·끄기, 밖에서 바뀐 루트 끄기, 수신함 요청 해석.
 // 실행(감시·보내기·판정)은 여기 두지 않는다. 스토어를 import하지 않는다.
-import type { InboxQueue, WorkItem, WorkQueue, WorkQueueRejection, WorkQueueUsageLimits, WorkRequester } from "@shared/types";
+import type { InboxQueue, WorkItem, WorkQueue, WorkQueueRejection, WorkQueueTimeLimit, WorkQueueUsageLimits, WorkRequester } from "@shared/types";
+import { DEFAULT_HANDOFF_MINUTES, QUEUE_TIME_LIMIT_MAX, QUEUE_TIME_LIMIT_MIN } from "./workQueueRun";
 import { clampUsageLimit, USAGE_LIMIT_PERCENT } from "../usage/usageForecast";
 import { sameWorkValue } from "./workItemSync";
 
@@ -46,6 +47,24 @@ export function withUsageLimits(queue: WorkQueue, patch: { session?: number | nu
   const { usageLimits: before, ...rest } = queue;
   if (before?.session === limits.session && before?.weekly === limits.weekly) return queue;
   return withoutUsageWait(Object.keys(limits).length ? { ...rest, usageLimits: limits } : rest);
+}
+
+/**
+ * 처리 시간 제한을 바꾼 큐. `minutes: null`이면 제한을 없앤다. 분은 5–1440으로, 인계 지시(마감 몇 분 전)는
+ * 1–(제한−1)로 자르고 기본(10)이면 지운다. 인계 지시만 줬는데 제한이 없으면 그대로 둔다. 처리 중인 요청에도 바로 적용된다.
+ */
+export type QueueTimeLimitPatch = { minutes?: number | null; handoffMinutes?: number | null };
+export function withTimeLimit(queue: WorkQueue, patch: QueueTimeLimitPatch): WorkQueue {
+  const { timeLimit: before, ...rest } = queue;
+  if (patch.minutes === null) return before ? rest : queue;
+  const rawMinutes = patch.minutes ?? before?.minutes;
+  if (rawMinutes === undefined || !Number.isFinite(rawMinutes)) return queue;
+  const minutes = Math.min(QUEUE_TIME_LIMIT_MAX, Math.max(QUEUE_TIME_LIMIT_MIN, Math.round(rawMinutes)));
+  const rawHandoff = "handoffMinutes" in patch ? patch.handoffMinutes : before?.handoffMinutes;
+  const handoff = rawHandoff == null || !Number.isFinite(rawHandoff) ? undefined : Math.min(minutes - 1, Math.max(1, Math.round(rawHandoff)));
+  const next: WorkQueueTimeLimit = { minutes, ...handoff !== undefined && handoff !== DEFAULT_HANDOFF_MINUTES ? { handoffMinutes: handoff } : {} };
+  if (before?.minutes === next.minutes && before?.handoffMinutes === next.handoffMinutes) return queue;
+  return { ...rest, timeLimit: next };
 }
 
 /** 켜진 큐 루트의 지킬 필드가 바뀌었으면 끈 루트를, 아니면 `next` 그대로. */

@@ -93,12 +93,12 @@ const T = {
     qtExit: (c) => `종료 코드 ${c}`, qtAppOnly: "트리거 편집·켜기·시험 실행은 앱 큐 상세에서만 합니다.",
     qHuman: "사람", qResult: { queued: (n) => `대기 ${n}번째`, running: "처리 중", failed: "실패", done: "큐 완료", stray: "처리되지 않음" },
     qText: { off: "꺼짐. 요청은 받아 두지만 처리하지 않습니다.", idle: "켜짐. 요청을 기다립니다.", waiting: "켜짐. 다음 요청을 보낼 차례입니다.", usage: "켜짐. 기다리는 요청이 있지만 담당 구독 사용량이 모자라 리셋을 기다립니다.", running: (t) => `"${t}" 처리 중` },
-    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "리셋되면 스스로 이어 감" : `${fmtTime(w.until)}에 다시 확인`}`, qUsageOff: "사용량 대기 꺼짐 (한도에 가까워도 기다리지 않음)", qUsageLimits: (h, w) => `사용량 대기 한계선 · 5시간 ${h}% · 주간 ${w}%`, qUsageUntil: (time) => `${time}에 이어 감`,
+    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "리셋되면 스스로 이어 감" : `${fmtTime(w.until)}에 다시 확인`}`, qUsageOff: "사용량 대기 꺼짐 (한도에 가까워도 기다리지 않음)", qUsageLimits: (h, w) => `사용량 대기 한계선 · 5시간 ${h}% · 주간 ${w}%`, qTimeLimit: (m, h) => `처리 시간 제한 ${m}분 · 마감 ${h}분 전 인계 지시`, qDeadline: (h, d, sent) => `이 요청: ${sent ? `${h}에 인계 지시를 넣음` : `${h}에 인계 지시`} · ${d}에 마감`, qUsageUntil: (time) => `${time}에 이어 감`,
     qCounts: (p, f, d) => `대기 ${p} · 실패 ${f} · 완료 ${d}`, qMembers: (n) => `큐에 붙은 요청 (${n})`, qFailures: (n) => `최근 실패 (${n})`,
     qRejections: (n, u) => `재시도 한도 거절 ${n}건${u ? ` (확인 안 함 ${u})` : ""}`, qQueue: "큐", qRequester: "요청한 쪽", qRetryOf: "앞 시도",
     qDelivered: "보고 전달됨", qUndelivered: "보고 전달 전", qAppOnly: "작업 큐 켜기·끄기·거절 확인은 앱에서만 할 수 있습니다. 여기서 본문·담당을 고치면 큐가 꺼집니다.",
     qHowTo: (id) => `요청 넣기: office-task add --queue ${id} "<제목>" "<본문>"`, qMissing: "(지워진 큐)",
-    qReasons: { "reported-failed": "작업자가 실패로 보고했습니다", "no-report": "작업자가 보고를 남기지 않았습니다", "permission-timeout": "권한 대기가 너무 길어 세션을 끊었습니다", "session-ended": "보고 전에 세션이 끝났습니다", "send-failed": "요청을 보내지 못했습니다", "app-restarted": "처리 중 앱이 두 번 다시 켜졌습니다" },
+    qReasons: { "reported-failed": "작업자가 실패로 보고했습니다", "no-report": "작업자가 보고를 남기지 않았습니다", "permission-timeout": "권한 대기가 너무 길어 세션을 끊었습니다", "session-ended": "보고 전에 세션이 끝났습니다", "send-failed": "요청을 보내지 못했습니다", "app-restarted": "처리 중 앱이 두 번 다시 켜졌습니다", "time-limit": "처리 시간 제한을 넘겨 세션을 끊었습니다" },
     scRuleOnce: (w) => `한 번 · ${w}`, scRuleMin: (n) => `${n}분마다`, scRuleHour: (n) => `${n}시간마다`, scRuleDay: (n) => `${n}일마다`,
     scRuleDaily: (t) => `매일 ${t}`, scRuleWeekly: (d, t) => `매주 ${d} ${t}`,
     scHintOnce: "정한 시각에 이 업무를 담당 캐릭터에게 보내고 예약을 지웁니다.",
@@ -216,12 +216,12 @@ const T = {
     qtExit: (c) => `exit ${c}`, qtAppOnly: "Editing, turning on and test-running the trigger is done in the app's queue details.",
     qHuman: "a person", qResult: { queued: (n) => `#${n} in line`, running: "Running", failed: "Failed", done: "From queue", stray: "Not handled" },
     qText: { off: "Off. Requests are kept but not handled.", idle: "On. Waiting for requests.", waiting: "On. The next request is about to be sent.", usage: "On. Requests are waiting, but the assignee's subscription usage is running short, so the queue waits for the reset.", running: (t) => `Working on "${t}"` },
-    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "resumes by itself after the reset" : `checks again at ${fmtTime(w.until)}`}`, qUsageOff: "Usage guard off (does not wait near the limit)", qUsageLimits: (h, w) => `Usage guard stops at · 5-hour ${h}% · weekly ${w}%`, qUsageUntil: (time) => `resumes at ${time}`,
+    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "resumes by itself after the reset" : `checks again at ${fmtTime(w.until)}`}`, qUsageOff: "Usage guard off (does not wait near the limit)", qUsageLimits: (h, w) => `Usage guard stops at · 5-hour ${h}% · weekly ${w}%`, qTimeLimit: (m, h) => `Time limit ${m} min · handoff ${h} min before the deadline`, qDeadline: (h, d, sent) => `This request: ${sent ? `handoff sent at ${h}` : `handoff at ${h}`} · deadline ${d}`, qUsageUntil: (time) => `resumes at ${time}`,
     qCounts: (p, f, d) => `Waiting ${p} · Failed ${f} · Done ${d}`, qMembers: (n) => `Requests in the queue (${n})`, qFailures: (n) => `Recent failures (${n})`,
     qRejections: (n, u) => `${n} retry-limit rejection(s)${u ? ` (${u} unseen)` : ""}`, qQueue: "Queue", qRequester: "From", qRetryOf: "Previous try",
     qDelivered: "report delivered", qUndelivered: "report not yet delivered", qAppOnly: "Turning a work queue on or off and marking rejections seen is only done in the app. Editing the body or assignee here turns the queue off.",
     qHowTo: (id) => `Add a request: office-task add --queue ${id} "<title>" "<body>"`, qMissing: "(deleted queue)",
-    qReasons: { "reported-failed": "The worker reported it as failed", "no-report": "The worker left no report", "permission-timeout": "A permission prompt waited too long, so the session was stopped", "session-ended": "The session ended before a report", "send-failed": "The request could not be sent", "app-restarted": "The app restarted twice while it ran" },
+    qReasons: { "reported-failed": "The worker reported it as failed", "no-report": "The worker left no report", "permission-timeout": "A permission prompt waited too long, so the session was stopped", "session-ended": "The session ended before a report", "send-failed": "The request could not be sent", "app-restarted": "The app restarted twice while it ran", "time-limit": "It ran past the time limit, so the session was stopped" },
     scRuleOnce: (w) => `Once · ${w}`, scRuleMin: (n) => `Every ${n}m`, scRuleHour: (n) => `Every ${n}h`, scRuleDay: (n) => `Every ${n}d`,
     scRuleDaily: (t) => `Daily ${t}`, scRuleWeekly: (d, t) => `Weekly ${d} ${t}`,
     scHintOnce: "Sends this task at the scheduled time and clears the schedule.",
@@ -1319,6 +1319,17 @@ function renderQueueSection(item) {
     if (state === "usage") box.append(line(T.qUsageWait(q.usageWait), "tb-hint warn"));
     if (q.usageGuard === false) box.append(line(T.qUsageOff));
     else box.append(line(T.qUsageLimits((q.usageLimits && q.usageLimits.session) || 95, (q.usageLimits && q.usageLimits.weekly) || 95)));
+    const tl = q.timeLimit;
+    if (tl && tl.minutes >= 5) {
+      // 앱 workQueueRun.ts `effectiveHandoffMinutes`와 같다(기본 10분, 제한의 절반을 넘지 않는다).
+      const handoff = Math.max(1, Math.min(tl.handoffMinutes || 10, Math.floor(tl.minutes / 2)));
+      box.append(line(T.qTimeLimit(tl.minutes, handoff)));
+      if (q.current) {
+        const deadline = q.current.startedAt + tl.minutes * 60000;
+        const sent = q.current.handoffAt != null;
+        box.append(line(T.qDeadline(fmtTime(sent ? q.current.handoffAt : deadline - handoff * 60000), fmtTime(deadline), sent)));
+      }
+    }
     box.append(line(T.qCounts(members.filter((m) => m.status === "todo").length, members.filter((m) => m.status === "review").length, detached)));
     if (members.length) {
       const ol = el("ol", { class: "tb-q-list" });

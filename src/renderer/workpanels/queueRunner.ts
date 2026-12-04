@@ -6,6 +6,9 @@
 // 완료한 요청은 완료 상태가 돼 큐에서 떨어져 나간다. 앱을 다시 켜면 하던 요청을 한 번 다시 실행한다.
 // 보내기 전마다 담당 CLI 구독의 사용량을 자동 진행과 같은 계산(usage/usageForecast.ts)으로 본다. 다음 요청이
 // 한도를 넘길 것 같으면 보내지 않고 루트에 `queue.usageWait`를 남겨 기다리다가, 리셋되면 스스로 이어 간다.
+// 루트 `queue.timeLimit`이 있으면 보낸 시각부터 처리 시간을 잰다. 마감 몇 분 전에 작업자 터미널로 인계 지시를 한 번 넣고
+// (인계 메모를 보고에 남기고 failed로 끝내라), 마감이 지나면 세션을 끊고 `time-limit` 실패로 처리한다(그사이 done 보고면 완료).
+// `--retry-of`로 다시 넣은 요청에는 앞 시도의 보고(인계 메모)를 맥락에 붙인다.
 // 한계선은 루트 `queue.usageLimits`(5시간·주간, 없으면 95%)다. 루트 `queue.usageGuard: false`면 보지 않는다. 트리거는 요청을 계속 만들고, 기다리는 것은 소비뿐이다.
 // 결정은 workQueueRun.ts(순수)가 하고 여기는 부작용만 한다.
 import type { AgentProfile, WorkItem, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun, WorkRequester } from "@shared/types";
@@ -24,7 +27,7 @@ import { normalizeWorkAgent } from "../profile/generate";
 import type { ForecastProvider } from "../usage/usageForecast";
 import { assessQueueTask, costMark, costSinceMark, recordTaskSample, refreshUsage, workerProvider } from "../usage/usageForecastStore";
 import { withoutUsageWait } from "./workQueue";
-import { parseQueueReport, queueCompletion, queueFailure, queueStep, queueVerdict, withCompletion, withFailure, withoutCurrent } from "./workQueueRun";
+import { effectiveHandoffMinutes, parseQueueReport, queueCompletion, queueFailure, queueFailureOf, queueRunTimes, queueStep, queueVerdict, validTimeLimit, withCompletion, withFailure, withoutCurrent } from "./workQueueRun";
 
 /** 실패 보고 이벤트. 같은 내용이 루트 `queue.failures`에 먼저 남고, `queueDelivery.ts`가 그것을 의뢰한 쪽 세션(사람이면 앱 알림)에 전한다. */
 export interface QueueFailureEvent extends WorkQueueFailure { rootId: string }
@@ -34,6 +37,8 @@ const RETRY_MS = 5_000;
 /** 권한 대기 한도를 재는 주기. */
 const CHECK_MS = 15_000;
 const MAX_MEMO_CHARS = 16_000;
+/** 재시도 맥락에 붙이는 앞 시도 보고 길이. */
+const MAX_PREVIOUS_CHARS = 6_000;
 /** 곧 풀리는 보내기 오류. 요청을 실패로 돌리지 않고 잠시 뒤 다시 보낸다. */
 const RETRYABLE_SEND = new Set(["work-send-busy", "work-send-human-input", "work-send-save-failed", "work-send-session-changed"]);
 
@@ -134,6 +139,15 @@ export function queueWorkerContext(root: WorkItem, task: WorkItem): string {
   ];
   const memo = root.body.trim();
   if (memo) parts.push(`${t("workpanels:queue.worker.memo")}\n${memo.length > MAX_MEMO_CHARS ? `${memo.slice(0, MAX_MEMO_CHARS)}…` : memo}`);
+  // 다시 넣은 요청이면 앞 시도가 남긴 보고(시간 제한이면 인계 메모)나 실패 이유를 이어 받는다.
+  const previous = task.retryOf ? queueFailureOf(root, task.retryOf) : undefined;
+  const carried = previous?.report?.trim() || previous?.detail?.trim();
+  if (previous && carried) {
+    const text = carried.length > MAX_PREVIOUS_CHARS ? `${carried.slice(0, MAX_PREVIOUS_CHARS)}…` : carried;
+    parts.push(`${t("workpanels:queue.worker.previous", { attempt: previous.attempt, reason: t(`workpanels:queue.failReason.${previous.reason}`) })}\n${text}`);
+  }
+  const limit = root.queue?.timeLimit;
+  if (validTimeLimit(limit)) parts.push(t("workpanels:queue.worker.timeLimit", { minutes: limit.minutes, handoff: effectiveHandoffMinutes(limit) }));
   parts.push(t("workpanels:queue.worker.report", { id: task.id }));
   return parts.join("\n\n");
 }
@@ -192,6 +206,8 @@ export async function stepQueue(rootId: string, now = Date.now()): Promise<void>
       if (current && !sameRun(rootId, current)) return;
       return fail(rootId, step.taskId, step.reason);
     case "judge": return judge(rootId, current!, !!step.ended);
+    case "handoff": return handoff(rootId, current!);
+    case "timeout": return timeout(rootId, current!);
     case "rerun": return rerun(rootId, current!);
     case "send":
       if ((cooling.get(rootId) ?? 0) > Date.now() || queueBlockedReason(root)) return;
@@ -304,6 +320,49 @@ async function nudge(rootId: string, run: WorkQueueRun): Promise<void> {
   adopted.add(runKey(rootId, run));
   // 새 턴의 prompt 신호보다 먼저 다시 판정하지 않게 바로 진행 중으로 돌린다.
   if (find(run.taskId)?.status === "review") store.edit(run.taskId, { status: "in_progress" });
+}
+
+/**
+ * 처리 시간 마감이 다가왔다. 일하는 중인 작업자 터미널에 인계 지시를 한 번 넣는다(턴 도중이면 CLI가 받아 둔다).
+ * 사람이 그 터미널에 쓰는 중이면 잠시 뒤 다시 넣고, 그 밖의 이유로 못 넣으면 다시 넣지 않는다(마감은 그대로 지킨다).
+ */
+async function handoff(rootId: string, run: WorkQueueRun): Promise<void> {
+  const root = find(rootId)!;
+  const task = find(run.taskId)!;
+  const times = queueRunTimes(root.queue?.timeLimit, run.startedAt)!;
+  const session = lastSession(task);
+  let sent: { submittedAt: number } | undefined;
+  if (session) {
+    const text = t("workpanels:queue.handoff", {
+      id: task.id, minutes: root.queue!.timeLimit!.minutes, left: Math.max(1, Math.round((times.deadline - Date.now()) / 60_000)),
+      deadline: new Date(times.deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    });
+    try {
+      sent = await tauriApi.sendWorkFollowUp({ agentId: run.agentId, sessionId: session, text });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : String(error);
+      if (code === "work-send-human-input" || code === "work-send-busy") { if (sameRun(rootId, run)) coolDown(rootId); return; }
+      console.warn("work-queue: handoff not sent", code);
+    }
+  }
+  if (!sameRun(rootId, run)) return;
+  const at = sent?.submittedAt ?? Date.now();
+  useWorkItemStore.getState().setQueue(rootId, { ...find(rootId)!.queue!, current: { ...run, handoffAt: at, ...sent ? { sentAt: at } : {} } });
+  adopted.add(runKey(rootId, run));
+}
+
+/**
+ * 처리 시간 마감이 지났다. 세션을 끊고, 그때까지 남긴 보고가 done이면 완료, 아니면 `time-limit` 실패로 처리한다
+ * (인계 지시에 따라 남긴 보고가 있으면 실패 보고에 실어 의뢰한 쪽이 `--retry-of`로 이어 가게 한다).
+ */
+async function timeout(rootId: string, run: WorkQueueRun): Promise<void> {
+  await terminateAgentSession(run.agentId);
+  if (!sameRun(rootId, run)) return;
+  const report = await tauriApi.autoRunReport(run.taskId, run.startedAt).catch(() => null);
+  if (!sameRun(rootId, run)) return;
+  const parsed = parseQueueReport(report);
+  if (parsed?.result === "done") return complete(rootId, run.taskId, report);
+  return fail(rootId, run.taskId, "time-limit", parsed?.reason, report);
 }
 
 /**

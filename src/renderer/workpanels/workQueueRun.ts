@@ -2,7 +2,7 @@
 // 부작용(보내기·후속 지시·세션 끊기·저장)은 queueRunner.ts가 한다. 스토어를 import하지 않는다.
 // 판단자와 검토 대기가 없다. 작업자가 `office-task report`에 남긴 done/failed로 판정하고,
 // 실패해도 큐는 멈추지 않고 다음 요청으로 간다(needs_human 없음).
-import type { WorkItem, WorkQueue, WorkQueueCompletion, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun } from "@shared/types";
+import type { WorkItem, WorkQueue, WorkQueueCompletion, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun, WorkQueueTimeLimit } from "@shared/types";
 
 /** 루트에 남기는 실패 보고 수. */
 export const MAX_QUEUE_FAILURES = 20;
@@ -48,6 +48,8 @@ export interface QueueObservation { phase: "working" | "waiting" | "review" | "e
  * - release: 꺼진 큐의 끊긴 요청을 할 일로 되돌린다(다시 켜면 처음부터 한다).
  * - judge: 턴이 끝났거나(`ended`면 세션이 끝났다) 보고를 읽어 판정한다(`queueVerdict`).
  * - fail: 실패로 처리하고 다음으로 간다. `kill`이면 세션을 먼저 끊는다.
+ * - handoff: 처리 시간 마감이 다가왔다. 작업자 터미널에 인계 지시를 한 번 넣는다.
+ * - timeout: 처리 시간 마감이 지났다. 세션을 끊고, 남긴 보고가 done이면 완료, 아니면 `time-limit` 실패다.
  * - clear: 처리 중이던 요청이 사라졌거나 사람이 완료·할 일로 바꿨다. 현재 요청만 비운다.
  */
 export type QueueStep =
@@ -58,7 +60,29 @@ export type QueueStep =
   | { kind: "release"; taskId: string }
   | { kind: "judge"; taskId: string; ended?: boolean }
   | { kind: "fail"; taskId: string; reason: WorkQueueFailReason; kill?: boolean }
+  | { kind: "handoff"; taskId: string }
+  | { kind: "timeout"; taskId: string }
   | { kind: "clear"; taskId: string };
+
+/** 처리 시간 제한 범위(분)와 인계 지시 기본값. Rust `work_inbox`와 같다. */
+export const QUEUE_TIME_LIMIT_MIN = 5;
+export const QUEUE_TIME_LIMIT_MAX = 1440;
+export const DEFAULT_HANDOFF_MINUTES = 10;
+/** 인계 지시는 이만큼 남기기 전에는 넣지 않는다(마감 몇 분 전 값이 제한보다 크면 절반 지점에 넣는다). */
+export function effectiveHandoffMinutes(limit: WorkQueueTimeLimit): number {
+  const wanted = Number.isInteger(limit.handoffMinutes) && limit.handoffMinutes! >= 1 ? limit.handoffMinutes! : DEFAULT_HANDOFF_MINUTES;
+  return Math.max(1, Math.min(wanted, Math.floor(limit.minutes / 2)));
+}
+/** 쓸 수 있는 제한인가(손으로 고친 파일 값은 무시한다). */
+export function validTimeLimit(limit: WorkQueueTimeLimit | undefined): limit is WorkQueueTimeLimit {
+  return !!limit && Number.isInteger(limit.minutes) && limit.minutes >= QUEUE_TIME_LIMIT_MIN && limit.minutes <= QUEUE_TIME_LIMIT_MAX;
+}
+/** 보낸 시각에서 인계 지시 시각과 마감 시각. 제한이 없으면 undefined. */
+export function queueRunTimes(limit: WorkQueueTimeLimit | undefined, startedAt: number): { handoffAt: number; deadline: number } | undefined {
+  if (!validTimeLimit(limit)) return undefined;
+  const deadline = startedAt + limit.minutes * 60_000;
+  return { handoffAt: deadline - effectiveHandoffMinutes(limit) * 60_000, deadline };
+}
 
 export interface QueueStepInput {
   root: WorkItem;
@@ -89,6 +113,10 @@ export function queueStep({ root, items, observed, now, permissionWaitMs, adopte
     if (task.status === "todo") return { kind: "clear", taskId: task.id };
     // 세션이 끝났다. 끝나기 전에 보고를 남겼으면 그 보고로, 없으면 실패다.
     if (observed?.phase === "ended") return { kind: "judge", taskId: task.id, ended: true };
+    // 처리 시간 제한: 마감이 지나면 끊고, 다가오면 일하는 중인 작업자에게 인계 지시를 한 번 넣는다.
+    const times = queueRunTimes(queue.timeLimit, current.startedAt);
+    if (times && now >= times.deadline) return { kind: "timeout", taskId: task.id };
+    if (times && task.status === "in_progress" && current.handoffAt === undefined && now >= times.handoffAt) return { kind: "handoff", taskId: task.id };
     if (task.status === "in_progress") {
       if (observed?.phase === "waiting" && now - Math.max(observed.at, current.sentAt) >= permissionWaitMs) {
         return { kind: "fail", taskId: task.id, reason: "permission-timeout", kill: true };

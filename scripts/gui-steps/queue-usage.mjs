@@ -1,6 +1,6 @@
 // Work queue usage wait: the queue runner itself holds the next request because the Claude 5-hour window is at 96%
 // (card chip "usage wait" + resume time, the reason in the queue dialog), raising the 5-hour cut-off above 96% releases it,
-// and turning the usage guard off disables the cut-off fields.
+// turning the usage guard off disables the cut-off fields, and the time limit / handoff fields save and clamp.
 //   npm run gui:shot -- --scenario queue-usage --script scripts/gui-steps/queue-usage.mjs
 import assert from "node:assert/strict";
 
@@ -51,4 +51,27 @@ export default async ({ page, shot }) => {
   await page.waitForTimeout(300);
   assert.ok(await limits.nth(0).isDisabled(), "cut-offs disabled with the guard off");
   await shot("queue-usage-off");
+
+  // 처리 시간 제한: 비어 있으면 없음, 인계 칸은 제한이 있어야 켜진다.
+  const time = dialog.locator(".work-queue-time-limit input");
+  assert.equal(await time.nth(0).inputValue(), "");
+  assert.ok(await time.nth(1).isDisabled(), "handoff needs a limit");
+  await time.nth(0).fill("30");
+  await time.nth(0).press("Enter");
+  await page.waitForTimeout(200);
+  assert.equal(await time.nth(1).inputValue(), "10");
+  assert.ok(!(await time.nth(1).isDisabled()));
+  await time.nth(1).fill("45");
+  await time.nth(1).press("Enter");
+  await page.waitForTimeout(200);
+  assert.equal(await time.nth(1).inputValue(), "29", "handoff clamped below the limit");
+  assert.match(await dialog.locator(".work-queue").innerText(), /절반|halfway/);
+  await time.nth(1).fill("5");
+  await time.nth(1).press("Enter");
+  await page.waitForTimeout(200);
+  await shot("queue-time-limit");
+  await time.nth(0).fill("");
+  await time.nth(0).press("Enter");
+  await page.waitForTimeout(200);
+  assert.ok(await time.nth(1).isDisabled(), "limit cleared");
 };
