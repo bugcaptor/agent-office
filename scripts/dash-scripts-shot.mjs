@@ -111,6 +111,16 @@ assert.equal(await p.locator("#scripts").count(), 0);
 await p.locator("button.back").click();
 
 await p.locator(".card.clickable").filter({ hasText: "에이다" }).click();
+// 메시지 입력과 함께 머리 카드에 묶여 접힌다: 접힌 채로는 없고, 펼치면 사용량 줄 위에 끼워진다.
+await p.locator("#head").waitFor();
+assert.equal(await p.locator("#scripts").count(), 0);
+await p.locator("#head .head-fold").click();
+await p.locator("#scripts .btns button").first().waitFor();
+assert.equal(await p.locator("#msgform ~ #scripts").count(), 1);
+await p.locator("#head .head-fold").click();
+await p.locator("#scripts").waitFor({ state: "detached" });
+assert.equal(await p.locator("#msgform").count(), 0);
+await p.locator("#head .head-fold").click();
 await p.locator("#scripts .btns button").first().waitFor();
 // 켠 것만 단추로 보인다.
 assert.deepEqual(await p.locator("#scripts > .btns button").allTextContents(), ["▶ Pull", "▶ Push main"]);

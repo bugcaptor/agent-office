@@ -1038,17 +1038,19 @@ function renderAgent() {
 // 직접 입력·업무 보내기는 머리 카드와 함께 접힌다(펼쳤을 때만 그린다).
 function agentParts(c, back) {
   const msg = () => headOpen && renderMsgForm(c);
-  // 저장소 스크립트 칸(앱에서 켜 둔 것이 있을 때만).
-  const sc = window.Dash.scripts ? window.Dash.scripts.render(c) : null;
+  // 저장소 스크립트 칸(앱에서 켜 둔 것이 있을 때만). 메시지 입력과 함께 머리 카드에 묶여 접힌다.
+  // 셸 캐릭터는 접히는 입력칸이 없으니 늘 보인다.
+  const scAll = window.Dash.scripts ? window.Dash.scripts.render(c) : null;
+  const sc = headOpen ? scAll : null;
   if (c.office) return [back, renderHead(c), renderAsks(c), renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
   // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작·업무 보내기(그 머신 보드)를 그 머신에 넘긴다. 끊긴 머신이면 보기만.
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
     if (!online) return [back, renderHead(c), renderCost(c), renderLog(c.agentId)];
-    if (c.shellAssist) return [back, renderHead(c), renderAsks(c), sc, renderLog(c.agentId)];
+    if (c.shellAssist) return [back, renderHead(c), renderAsks(c), scAll, renderLog(c.agentId)];
     return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
   }
-  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), sc, window.Dash.shell.render(c)];
+  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), scAll, window.Dash.shell.render(c)];
   return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
 }
 
@@ -1175,7 +1177,7 @@ async function sendAsk(id, body) {
   }
 }
 // 캐릭터 머리 카드: 평소엔 프로필·이름·위치·상태만 보이고, 목표·업무·제어 단추와
-// 그 아래 직접 입력·업무 보내기 칸은 접어 둔다(펼치면 그 칸만 사용량 줄 위에 끼운다 — 로그는 그대로).
+// 그 아래 직접 입력·업무 보내기·저장소 스크립트 칸은 접어 둔다(펼치면 그 칸만 사용량 줄 위에 끼운다 — 로그는 그대로).
 // 펼침 여부는 이 브라우저에 저장해 캐릭터를 옮겨 다녀도 같게 둔다. `keep`은 접혀도 보이는 경고.
 const HEAD_OPEN_KEY = "agent-office-web-dash-head-open";
 let headOpen = load(HEAD_OPEN_KEY) === "1";
@@ -1186,9 +1188,11 @@ function toggleHead() {
   const head = document.getElementById("head");
   if (!c || !head) return;
   head.replaceWith(renderHead(c));
-  for (const id of ["msgform", "taskform"]) if (!c.office) { const old = document.getElementById(id); if (old) old.remove(); }
+  if (c.office || c.shellAssist) return;
+  const FOLD = ["msgform", "taskform", "scripts"];
+  for (const id of FOLD) { const old = document.getElementById(id); if (old) old.remove(); }
   const cost = document.getElementById("cost");
-  if (headOpen && !c.office && cost) for (const part of agentParts(c, null)) if (part && (part.id === "msgform" || part.id === "taskform")) cost.before(part);
+  if (headOpen && cost) for (const part of agentParts(c, null)) if (part && FOLD.includes(part.id)) cost.before(part);
 }
 function headCard(c, cls, who, keep, forms, ...rest) {
   const more = forms || rest.some(Boolean);
