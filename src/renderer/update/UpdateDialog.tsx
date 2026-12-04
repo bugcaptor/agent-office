@@ -73,7 +73,10 @@ export function UpdateDialog() {
           className="pixel-btn primary"
           onClick={() => {
             closeModal();
-            void getCurrentWindow().close();
+            // close()는 CloseRequested를 내서 quitGuard를 거친다(capability `core:window:allow-close` 필요).
+            getCurrentWindow()
+              .close()
+              .catch((e: unknown) => console.error("[update] quit failed:", e));
           }}
         >
           {t("quitNow")}
