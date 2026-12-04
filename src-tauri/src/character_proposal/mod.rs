@@ -5,6 +5,7 @@
 // 사람이 앱 카드·웹 상태판에서 diff·이미지를 보고 필드별로 골라 적용한다.
 // 결과는 세션에 주입하지 않고 `office-character status`로 조회한다.
 
+pub mod bundle;
 pub mod cli;
 pub mod store;
 pub mod watch;
@@ -15,6 +16,8 @@ use crate::types::{AgentProfile, CharacterImageKind, CharacterProposalFields, Co
 
 /// 저장소 루트 폴더 이름(`<app_data>/character-proposals`).
 pub const DIR: &str = "character-proposals";
+/// 머신 간 보내기·목록 조회용 CLI ↔ 앱 요청 폴더(`<app_data>/character-requests`).
+pub const REQUESTS_DIR: &str = "character-requests";
 /// 설정 키(`settings.json`). 없으면 켜짐.
 pub const SETTING_KEY: &str = "characterProposalEnabled";
 /// 기능이 꺼져 있을 때 CLI 오류 코드.

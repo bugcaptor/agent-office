@@ -182,8 +182,20 @@ describe("proposalModel", () => {
     const selfP = mkProposal({ id: "cp-self", proposerAgentId: "a1", kind: "self" });
     const newFromAgent = mkProposal({ id: "cp-new-1", proposerAgentId: "a1", kind: "new" });
     const newFromOffice = mkProposal({ id: "cp-new-2", proposerAgentId: undefined, kind: "new" });
+    const remoteImport = mkProposal({
+      id: "cp-remote",
+      proposerAgentId: "remote:m-pc:a1",
+      sourceMachine: "studio-pc",
+      kind: "new",
+    });
+    const remoteNoAgent = mkProposal({
+      id: "cp-remote-anon",
+      proposerAgentId: undefined,
+      sourceMachine: "studio-pc",
+      kind: "new",
+    });
     const appliedP = mkProposal({ id: "cp-done", proposerAgentId: "a1", status: "applied" });
-    const all = [selfP, newFromAgent, newFromOffice, appliedP];
+    const all = [selfP, newFromAgent, newFromOffice, remoteImport, remoteNoAgent, appliedP];
 
     expect(pendingProposalsForTab(all, "a1").map((p) => p.id)).toEqual(["cp-self", "cp-new-1"]);
     expect(pendingProposalsForTab(all, "office-agent").map((p) => p.id)).toEqual(["cp-new-2"]);

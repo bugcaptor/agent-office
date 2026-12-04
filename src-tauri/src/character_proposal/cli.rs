@@ -8,11 +8,14 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use serde_json::{json, Value};
 
+use super::bundle::export_bundle;
 use super::store::{normalize_hex_color, ProposalStore, SubmitProposal};
+use super::REQUESTS_DIR;
 use crate::persistence::profile_store::ProfileStore;
 use crate::types::{
     now_ms, AgentProfile, CharacterFieldDecision, CharacterImageKind, CharacterImageSource,
@@ -26,12 +29,20 @@ const USAGE: &str = "usage: office-character show [--json]
        office-character image --generate <portrait|sprite|minimi> [--prompt <text>] [--new] [--json]
        office-character status [--self|--new] [--all] [--json]
        office-character withdraw [--new] [--json]
+       office-character send <machine> [--self | <character>] [--note <text>] [--json]
+       office-character machines [--json]
 
 Proposes changes to your own character profile (`AGENT_OFFICE_AGENT_ID`) or hiring a new character (`--new`).
 You cannot inspect or edit other characters. A session without a character id can only propose `--new`.
 Nothing is applied immediately: a person previews the diff and images in the app or web dashboard,
 picks which fields to apply (and may edit values), and you check the outcome with `office-character status`.
 Only one pending proposal is kept per proposer and kind (`self` or `new`); a new `propose` supersedes the previous one.
+
+Cross-machine transfer:
+  `machines` lists linked machines. `send <machine> [--self | <character>]` exports the character's
+  portable profile (omitting local cwd/shell/startupCommand) plus custom images to that linked machine,
+  where it arrives as a new-character proposal for a person to review and create (clocked out).
+  If neither `--self` nor `<character>` is given, your own character (`AGENT_OFFICE_AGENT_ID`) is sent.
 
 Field options for `propose`:
   Identity:     --name <text>  --role <text>  --personality <text>
@@ -55,6 +66,9 @@ Images: run `propose` first, then `image --file <path> <kind>` (copied into app 
 const EXIT_FAIL: i32 = 1;
 const EXIT_USAGE: i32 = 2;
 const MAX_STDIN_JSON_BYTES: u64 = 128 * 1024;
+const REQ_PICKUP: Duration = Duration::from_secs(6);
+const REQ_ANSWER: Duration = Duration::from_secs(40);
+const REQ_POLL: Duration = Duration::from_millis(200);
 
 pub fn shim_path() -> PathBuf {
     crate::work_inbox_cli::office_shim_path("office-character")
@@ -131,7 +145,7 @@ pub fn run_with(
         let _ = write!(out, "{USAGE}");
         return 0;
     }
-    if !matches!(cmd, "show" | "propose" | "image" | "status" | "withdraw") {
+    if !matches!(cmd, "show" | "propose" | "image" | "status" | "withdraw" | "send" | "machines") {
         return usage(err, &format!("unknown command {cmd:?}"));
     }
     let Some(data) = env.app_data.as_deref() else {
@@ -150,6 +164,8 @@ pub fn run_with(
         "image" => cmd_image(rest, data, env, out, err, generator, now),
         "status" => cmd_status(rest, data, env.agent_id.as_deref(), out, err),
         "withdraw" => cmd_withdraw(rest, data, env.agent_id.as_deref(), out, err),
+        "send" => cmd_send(rest, data, env.agent_id.as_deref(), out, err),
+        "machines" => cmd_machines(rest, data, out, err),
         _ => EXIT_USAGE,
     }
 }
@@ -952,6 +968,210 @@ fn cmd_withdraw(
     }
 }
 
+fn load_character_by_spec(data: &Path, spec: &str) -> Result<AgentProfile, String> {
+    let needle = spec.trim();
+    if needle.is_empty() {
+        return Err("character-not-found: character name or id is empty".into());
+    }
+    let store = ProfileStore::new(data.join("profiles.json"));
+    let state = store.try_load().map_err(|e| format!("character-profile-load: {e}"))?;
+    // id 정확 일치 우선.
+    if let Some(exact) = state.agents.iter().find(|a| a.id == needle) {
+        return Ok(exact.clone());
+    }
+    let matches: Vec<AgentProfile> = state
+        .agents
+        .into_iter()
+        .filter(|a| a.name.trim().eq_ignore_ascii_case(needle) || a.id.eq_ignore_ascii_case(needle))
+        .collect();
+    match matches.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(format!("character-not-found: no local character matching {needle:?}")),
+        many => Err(format!(
+            "character-ambiguous: multiple characters match {needle:?} ({})",
+            many.iter().map(|a| format!("{} ({})", a.name, a.id)).collect::<Vec<_>>().join(", ")
+        )),
+    }
+}
+
+/// 앱의 `character-requests/`에 요청을 쓰고 `<id>.result.json` 응답을 기다린다.
+fn call_app(data: &Path, body: Value, pickup: Duration, answer: Duration) -> Result<Value, String> {
+    let dir = data.join(REQUESTS_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("io: {e}"))?;
+    let id = format!("cr-{}", uuid::Uuid::new_v4().simple());
+    let req = dir.join(format!("{id}.json"));
+    let result = dir.join(format!("{id}.result.json"));
+    crate::persistence::durable::write_atomic(&req, body.to_string().as_bytes())
+        .map_err(|e| format!("io: {e}"))?;
+
+    let take = |path: &Path| -> Option<Result<Value, String>> {
+        let bytes = std::fs::read(path).ok()?;
+        let _ = std::fs::remove_file(path);
+        Some(match serde_json::from_slice::<Value>(&bytes) {
+            Ok(v) => match v.get("error").and_then(Value::as_str) {
+                Some(e) => Err(e.to_string()),
+                None => Ok(v),
+            },
+            Err(e) => Err(e.to_string()),
+        })
+    };
+
+    let start = Instant::now();
+    let mut picked = false;
+    loop {
+        if let Some(r) = take(&result) {
+            return r;
+        }
+        picked |= !req.exists();
+        let limit = if picked { pickup + answer } else { pickup };
+        if start.elapsed() >= limit {
+            break;
+        }
+        std::thread::sleep(REQ_POLL);
+    }
+    let _ = std::fs::remove_file(&req);
+    if let Some(r) = take(&result) {
+        return r;
+    }
+    if picked {
+        Err("character-send-timeout: Agent Office did not answer in time".into())
+    } else {
+        Err("character-app-offline: Agent Office did not pick up the request (is the app running?)".into())
+    }
+}
+
+fn cmd_machines(args: &[String], data: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let mut json_mode = false;
+    for a in args {
+        match a.as_str() {
+            "--json" => json_mode = true,
+            other => return usage(err, &format!("unexpected argument {other:?} for machines")),
+        }
+    }
+    let v = match call_app(data, json!({ "op": "machines" }), REQ_PICKUP, REQ_ANSWER) {
+        Ok(v) => v,
+        Err(e) => return fail(err, &e),
+    };
+    if json_mode {
+        let _ = writeln!(out, "{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        return 0;
+    }
+    let linked = v["linked"].as_bool().unwrap_or(false);
+    let machines = v["machines"].as_array().cloned().unwrap_or_default();
+    if !linked {
+        let _ = writeln!(out, "Machine link is turned off in Settings.");
+        return 0;
+    }
+    for m in machines {
+        let name = m["machineName"].as_str().unwrap_or("");
+        let local = m["local"].as_bool().unwrap_or(false);
+        let online = m["online"].as_bool().unwrap_or(false);
+        if local {
+            let _ = writeln!(out, "{name} (this machine)");
+        } else if online {
+            let _ = writeln!(out, "{name}\tonline");
+        } else {
+            let _ = writeln!(out, "{name}\toffline");
+        }
+    }
+    0
+}
+
+fn cmd_send(
+    args: &[String],
+    data: &Path,
+    agent_id: Option<&str>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let mut json_mode = false;
+    let mut send_self = false;
+    let mut note: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--json" => json_mode = true,
+            "--self" => send_self = true,
+            "--note" => {
+                let Some(v) = it.next() else {
+                    return usage(err, "--note needs a value");
+                };
+                note = Some(v.clone());
+            }
+            f if f.starts_with("--") => return usage(err, &format!("unknown option {f} for send")),
+            other => positional.push(other.to_string()),
+        }
+    }
+    if positional.is_empty() || positional.len() > 2 {
+        return usage(err, "send takes <machine> and optional [--self | <character>]");
+    }
+    let machine = &positional[0];
+    let char_spec = positional.get(1);
+    if send_self && char_spec.is_some() {
+        return usage(err, "use either --self or <character>, not both");
+    }
+
+    let profile = if let Some(spec) = char_spec {
+        match load_character_by_spec(data, spec) {
+            Ok(p) => p,
+            Err(e) => return fail(err, &e),
+        }
+    } else if send_self || agent_id.map(str::trim).is_some_and(|s| !s.is_empty()) {
+        match load_self_profile(data, agent_id) {
+            Ok(p) => p,
+            Err(e) => return fail(err, &e),
+        }
+    } else {
+        return fail(
+            err,
+            "character-no-self: pass <character> name/id or run inside a character session",
+        );
+    };
+
+    let bundle = match export_bundle(data, &profile) {
+        Ok(b) => b,
+        Err(e) => return fail(err, &e),
+    };
+    let from_agent_name = lookup_proposer_name(data, agent_id).or_else(|| Some(profile.name.clone()));
+    let mut req = json!({
+        "op": "send",
+        "target": machine,
+        "bundle": bundle,
+        "sourceAgentId": profile.id,
+        "fromAgentName": from_agent_name,
+    });
+    if let Some(n) = note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        req["note"] = json!(n);
+    }
+
+    let res = match call_app(data, req, REQ_PICKUP, REQ_ANSWER) {
+        Ok(v) => v,
+        Err(e) => return fail(err, &e),
+    };
+
+    if json_mode {
+        let _ = writeln!(out, "{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+        return 0;
+    }
+    let proposal_id = res["proposalId"].as_str().unwrap_or("");
+    let to_machine = res["toMachine"].as_str().unwrap_or(machine);
+    let name = res["name"].as_str().unwrap_or(&profile.name);
+    let img_count = res["imageCount"].as_u64().unwrap_or(0);
+    let img_note = if img_count == 0 {
+        String::new()
+    } else if img_count == 1 {
+        ", 1 image".to_string()
+    } else {
+        format!(", {img_count} images")
+    };
+    let _ = writeln!(
+        out,
+        "sent {name} to {to_machine} as proposal {proposal_id} (new-character proposal{img_note}; review on {to_machine} to create clocked out)"
+    );
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1253,5 +1473,98 @@ mod tests {
 
         let (code, _, err) = call(&["withdraw", "--new"], &anon, "", &ok_gen, 1300);
         assert_eq!(code, 0, "{err}");
+    }
+
+    #[test]
+    fn send_and_machines_roundtrip_via_request_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().to_path_buf();
+        seed_profiles(&data);
+        std::fs::create_dir_all(data.join("portraits")).unwrap();
+        std::fs::write(data.join("portraits/agent-ada.png"), tiny_png(b"ada")).unwrap();
+
+        let env = Env { app_data: Some(data.clone()), agent_id: Some("agent-ada".into()), cwd: data.clone() };
+        let anon = Env { app_data: Some(data.clone()), agent_id: None, cwd: data.clone() };
+
+        // Usage & local validation errors (no app call needed).
+        assert_eq!(call(&["send"], &env, "", &ok_gen, 1000).0, EXIT_USAGE);
+        assert_eq!(call(&["send", "pc", "--self", "Ada"], &env, "", &ok_gen, 1000).0, EXIT_USAGE);
+        let (code, _, err) = call(&["send", "pc"], &anon, "", &ok_gen, 1000);
+        assert_eq!(code, EXIT_FAIL);
+        assert!(err.contains("character-no-self"), "{err}");
+        let (code, _, err) = call(&["send", "pc", "NoSuchChar"], &anon, "", &ok_gen, 1000);
+        assert_eq!(code, EXIT_FAIL);
+        assert!(err.contains("character-not-found"), "{err}");
+
+        // App-offline timeout cleans up the request file.
+        let offline_err = call_app(
+            &data,
+            json!({ "op": "machines" }),
+            Duration::from_millis(120),
+            Duration::from_millis(120),
+        )
+        .unwrap_err();
+        assert!(offline_err.contains("character-app-offline"), "{offline_err}");
+        assert_eq!(std::fs::read_dir(data.join(REQUESTS_DIR)).unwrap().count(), 0);
+
+        // Fake app thread answering 2 requests: `machines`, then `send`.
+        let app = {
+            let data = data.clone();
+            std::thread::spawn(move || {
+                let dir = data.join(REQUESTS_DIR);
+                let mut handled = 0;
+                for _ in 0..200 {
+                    std::thread::sleep(Duration::from_millis(15));
+                    let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+                    for e in entries.filter_map(Result::ok) {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        let Some(stem) = name.strip_suffix(".json").filter(|s| !s.ends_with(".result")) else {
+                            continue;
+                        };
+                        let body: Value = serde_json::from_slice(&std::fs::read(e.path()).unwrap()).unwrap();
+                        std::fs::remove_file(e.path()).unwrap();
+                        let answer = match body["op"].as_str() {
+                            Some("machines") => json!({
+                                "linked": true,
+                                "machines": [
+                                    { "machineId": "m-here", "machineName": "mac", "local": true, "online": true },
+                                    { "machineId": "m-pc", "machineName": "studio-pc", "local": false, "online": true },
+                                ]
+                            }),
+                            Some("send") => {
+                                assert_eq!(body["target"], "studio-pc");
+                                assert_eq!(body["sourceAgentId"], "agent-ada");
+                                assert_eq!(body["bundle"]["profile"]["name"], "Ada");
+                                assert!(body["bundle"]["portraitPngBase64"].is_string());
+                                // Local env fields must not leak in the bundle.
+                                assert!(body["bundle"]["profile"].get("cwd").is_none());
+                                json!({
+                                    "proposalId": "cp-remote1",
+                                    "name": "Ada",
+                                    "imageCount": 1,
+                                    "toMachine": "studio-pc",
+                                    "toMachineId": "m-pc",
+                                })
+                            }
+                            other => json!({ "error": format!("unexpected op {other:?}") }),
+                        };
+                        std::fs::write(dir.join(format!("{stem}.result.json")), answer.to_string()).unwrap();
+                        handled += 1;
+                        if handled >= 2 {
+                            return;
+                        }
+                    }
+                }
+            })
+        };
+
+        let (code, out, err) = call(&["machines"], &env, "", &ok_gen, 2000);
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("mac (this machine)") && out.contains("studio-pc\tonline"), "{out}");
+
+        let (code, out, err) = call(&["send", "studio-pc", "--self", "--note", "hi"], &env, "", &ok_gen, 2100);
+        app.join().unwrap();
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("sent Ada to studio-pc as proposal cp-remote1") && out.contains("1 image"), "{out}");
     }
 }

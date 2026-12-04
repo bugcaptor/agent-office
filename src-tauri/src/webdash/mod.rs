@@ -35,6 +35,7 @@ pub mod net;
 mod routes;
 mod files_routes;
 mod memo_routes;
+mod proposal_routes;
 mod script_routes;
 pub(crate) mod snapshot;
 mod work_progress;

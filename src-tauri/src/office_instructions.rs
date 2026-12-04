@@ -73,7 +73,7 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str("- A canned shell procedure for this repository (pull, push, …) that a person runs from the web dashboard and reads the output of → `office-script`. Only when the user asks; read `office-script guide` first.\n");
     }
     if g.character.is_some() {
-        out.push_str("- Inspect your own profile, propose edits to your own character, or propose hiring a new character (a person previews and applies it) → `office-character` (see `office-character --help`).\n");
+        out.push_str("- Inspect your own profile, propose edits to your own character, propose hiring a new character, or send a character to a linked machine (a person previews and applies it) → `office-character` (see `office-character --help`).\n");
     }
     if g.task.is_some() {
         out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later or schedule a run → `office-task add` (only `add` creates a task). Split work into a plan or change one → `office-task import` (read `office-task import --help` first).\n");

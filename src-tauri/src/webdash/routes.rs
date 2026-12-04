@@ -37,6 +37,7 @@ const SHELL_JS: &str = include_str!("../../web/shell.js");
 const SCRIPTS_JS: &str = include_str!("../../web/scripts.js");
 const FILES_JS: &str = include_str!("../../web/files.js");
 const MEMO_JS: &str = include_str!("../../web/memo.js");
+const PROPOSALS_JS: &str = include_str!("../../web/proposals.js");
 /// 토의 발언을 웹으로 보낼 때의 글자 상한.
 const BODY_CHARS: usize = 4000;
 /// 토의 속기록은 최근 발언만 보인다.
@@ -98,6 +99,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/office-agent/:op", post(office_agent_command))
         .merge(super::files_routes::routes())
         .merge(super::memo_routes::routes())
+        .merge(super::proposal_routes::routes())
         .merge(super::script_routes::routes())
         .merge(super::board::routes())
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), auth));
@@ -114,6 +116,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/scripts.js", get(scripts_js_asset))
         .route("/files.js", get(files_js_asset))
         .route("/memo.js", get(memo_js_asset))
+        .route("/proposals.js", get(proposals_js_asset))
         .route("/theme.js", get(theme_js_asset))
         .route("/boot.js", get(boot_js_asset))
         .route("/ca.crt", get(lan_ca))
@@ -451,6 +454,10 @@ async fn files_js_asset() -> Response {
 
 async fn memo_js_asset() -> Response {
     static_asset(MEMO_JS, "text/javascript; charset=utf-8")
+}
+
+async fn proposals_js_asset() -> Response {
+    static_asset(PROPOSALS_JS, "text/javascript; charset=utf-8")
 }
 
 async fn theme_js_asset() -> Response {

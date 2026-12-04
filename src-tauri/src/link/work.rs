@@ -384,6 +384,7 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
         link.client.set_command_handler(Arc::new(move |kind, data| {
             super::files::client_command(kind, data);
             super::peer::client_command(kind, data);
+            super::character::client_command(kind, data);
             crate::repo_memo::sync::client_command(&work.app_data, kind, data);
             if kind == CMD_BOARD {
                 work.write_board(data);

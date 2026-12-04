@@ -6,7 +6,7 @@
 | --- | --- |
 | [guide.md](guide.md) | 기본 사용 안내와 개발자 절(작업 규칙 정본·빌드·테스트) |
 | [work-and-cli.md](work-and-cli.md) | 업무 보드·자동 진행·예약·팀 토의·외부 CLI 제어(`ctl`) |
-| [remote-and-link.md](remote-and-link.md) | 웹 상태판·저장소 스크립트(`office-script`)·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`) |
+| [remote-and-link.md](remote-and-link.md) | 웹 상태판·저장소 스크립트(`office-script`)·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`)·캐릭터 제안·보내기(`office-character`) |
 | [macos-signing.md](macos-signing.md) | macOS 서명 원리, 인증서 관리, DMG 배포 절차 |
 | 이 파일 | 코드 지도 |
 
@@ -27,7 +27,7 @@
 
 | 영역 | 어디 |
 | --- | --- |
-| 앱 진입·서브커맨드 분기(`ctl`·`task`·`md`·`discuss`·`file`·`peer`·`help`·`memo`·`--observer-forward`·`--sessiond`)·부팅 배선 | `main.rs`, `lib.rs` |
+| 앱 진입·서브커맨드 분기(`ctl`·`task`·`md`·`discuss`·`file`·`peer`·`character`·`help`·`memo`·`--observer-forward`·`--sessiond`)·부팅 배선 | `main.rs`, `lib.rs` |
 | 앱 상태·공용 실행기·HTTP 봉투·레거시 정리 | `state.rs`, `proc_runner.rs`, `httpapi.rs`, `legacy_cleanup.rs`, `i18n.rs` |
 | PTY 세션·셸 래퍼·CLI별 훅 주입(Claude·Codex·agy·pi·kilo)·데이터 루트 | `session/` (`manager.rs`가 중심, `agy_hook.rs`·`agy_trust.rs`·`pi_extension.rs`·`kilo_plugin.rs`), `agent_paths.rs` |
 | 앱 종료 후 세션 존속(Unix fd 핸드오프) | `session/handoff_v1.rs`, `sessiond/` |
@@ -40,6 +40,7 @@
 | 영속화(설정·프로필·업무·메모·일기·어워드·역할·토의) | `persistence/` (예약 명세 파싱은 `work_inbox.rs`의 `normalize_schedule`) |
 | 업무 보내기·자동 진행·태스크 대화·일반 에이전트 | `work_send.rs`, `work_send/`, `auto_run.rs`, `task_chat.rs`, `office_agent.rs` |
 | 에이전트 CLI·공통 안내문·문서 뷰어 | `work_inbox_cli.rs`, `role_cli.rs`, `office_instructions.rs`, `office_help.rs`, `doc_view.rs`, `doc_view_cli.rs` |
+| 캐릭터 설정 제안·채용(`office-character`) | `character_proposal/` (`mod.rs`, `store.rs`, `cli.rs`, `watch.rs`, `bundle.rs`), `ipc/commands/character_proposal.rs`, 계약 픽스처 `src/shared/contract-fixtures/character-proposals-file.json` |
 | 플랜 마크다운(`# 루트`·`## 단계` 파싱·검사·보드와 맞추기·내보내기·템플릿, CLI·웹·앱 공용) | `plan_md.rs`(`parse`·`resolve`·`export`·`template`·`inbox_request`, 테스트 `plan_md/tests.rs`), CLI `work_inbox_cli.rs` `import`·`export`·`template`, 수신함 `plan-import:` 요청 `persistence/work_inbox.rs` `parse_plan_import`, IPC `plan_md_*`, 웹 `/api/tasks/plan-import`·`/:id/plan-md`·`/plan-template`(`webdash/board.rs` `PlanImport`·`PlanExport`), 렌더러 `workpanels/planMarkdown.ts`·`PlanMarkdownDialog.tsx`·저장소 `applyPlanChange`, 웹 `web/tasks.js` `renderPlanMdPanel` |
 | 외부 CLI 제어 `ctl`·플랜 위임·턴 관측 | `control/` (`client.rs`, `routes.rs`, `autorun.rs`, `discussion.rs`, `files.rs`, `turns.rs`) |
 | 작업 폴더·Git·마크다운·파일 색인·외부 앱·전원 | `workdir/`, `markdown.rs`, `file_index/`, `file_scan.rs`, `file_manager.rs`, `editor.rs`, `terminal.rs`, `shell_export.rs`, `run_recipes/`, `power.rs` |
@@ -56,6 +57,7 @@
 | 테마 4종·소리·단축키·레이아웃·전원 | `theme/`, `sound/`, `shortcuts/`, `layout/`, `power/`, `ui/` |
 | 터미널 탭·xterm·대화 보기 | `terminal/` (`TerminalHost.tsx`, `TerminalRegistry.ts`, `AgentTabStrip.tsx`), `chatView/` (`ChatView.tsx`, `chatViewModel.ts`, `chatViewStore.ts`, CLI 감싸기 태그 카드·주소 링크 `ChatTagParts.tsx`·`ChatLinkText.tsx`·`chatTags.ts`) |
 | 프로필·외형·책상 지정·출퇴근·라벨 | `profile/`, `portrait/`, `sprite/`, `desk/`, `agent/`, `labels/` |
+| 캐릭터 설정 제안(앱 승인 카드·배너·티커·웹 적용 브리지) | `characterProposal/` (`proposalStore.ts`, `proposalModel.ts`, `proposalImages.ts`, `CharacterProposalCard.tsx`, `CharacterProposalFieldEditor.tsx`, `CharacterProposalBanner.tsx`, `CharacterProposalTicker.tsx`, `startConfigureChat.ts`, `webDashProposalControl.ts`), 타입 `src/shared/types/characterProposal.ts`, 설정 `settings/SystemTab.tsx`(`characterProposalEnabled`), 시작 버튼 `profile/ProfileDialog.tsx`·`terminal/AgentTabStrip.tsx`, gui 확인 `scripts/gui-steps/character-proposal.mjs`(`--scenario character-proposal`) |
 | 업무 패널·자동 진행·예약·태스크 대화·일반 에이전트 | `workpanels/` (`workSchedule.ts`, `scheduleRunner.ts`, `autoRun.ts`, `autoRunControl.ts` 등), `officeAgent/officeAgentStore.ts` |
 | 앱 업무 상세의 읽기 보기·수정 전환 | `workpanels/WorkEditor.tsx`(`WorkView`, `viewing`·`onEdit`), 이 머신과 다른 머신의 편집 상태 `workpanels/WorkItemsPanel.tsx`·`workpanels/RemoteBoardView.tsx`(`editingId`) |
 | 작업 큐(큐 루트·요청·재시도 한도·켜짐/꺼짐) | 타입 `shared/types/workPanels.ts` `WorkQueue`·`WorkQueueUsageLimits`·`WorkQueueTimeLimit`·`WorkQueueCompletion`·`WorkRequester`·`InboxQueue`·`InboxQueueTimeLimit`, 순수 계산 `workpanels/workQueue.ts`(`guardQueue`·`queueAttempt`·`inboxRequester`·`withTimeLimit`), 실행 판단 `workpanels/workQueueRun.ts`(`queueStep`·`queueVerdict`·`parseQueueReport`·`queueMembers`·`queueCompletion`·`withCompletion`·`effectiveHandoffMinutes`·`queueRunTimes`·`queueFailureOf`), 실행기 `workpanels/queueRunner.ts`(`installQueueRunner`·완료 판정 처리 `complete`·실패 보고 이벤트 `onQueueFailure`·처리 시간 제한(`queueWorkerContext`·`handoff`·`timeout`, 상태 `WorkQueue.timeLimit`·`WorkQueueRun.handoffAt`)·사용량 대기 `usageHolds`(판정 `usage/usageForecastStore.ts` `assessQueueTask`·한계선 `usage/usageForecast.ts` `windowLimit`, 상태 `WorkQueue.usageGuard`·`usageLimits`·`usageWait`, 켜기·끄기·한계선 `workQueue.ts` `withUsageGuard`·`withUsageLimits`)), 실패·완료 보고 글·고르기·전달 표시 `workpanels/workQueueReport.ts`(완료 보고 `queueCompletionReport`·`queueCompletionNotice`·`undeliveredCompletions`·`withCompletionDelivered`), 화면 계산 `workpanels/workQueueView.ts`(`queueSummary`·`queueRequestResult`·`queueCreateBlocked`), 화면 `workpanels/WorkQueueSection.tsx`(상세 영역, `QueueTimeLimit` 포함)·`WorkItemsPanel.tsx`(`queueBlock`·칩), 웹 업무 탭 `src-tauri/web/tasks.js` `renderQueueSection`(보기 전용, 행 필드는 `webdash/board.rs` `board_view`), 실패·완료 보고 전달과 거절 알림 `workpanels/queueDelivery.ts`(`installQueueDelivery`) → Rust `peer::deliver_queue_report`(명령 `deliver_queue_report`, 머신 사이 `queue-report`), 저장소 `workItemStore.ts` `importInbox`·`noteQueueRejections`·`setQueue`·`reconcile`, 수신함 `persistence/work_inbox.rs` `QueueRequest`·`QueueUsageLimits`·`parse_usage_limit`·`QueueTimeLimit`·`parse_time_limit`·`parse_handoff_minutes`, CLI `work_inbox_cli.rs` `add_queued`·`set_time_limit`·`describe_queue_failure` |
@@ -75,14 +77,13 @@
 | --- | --- |
 | 웹 상태판 서버·설정·바인드·HTTPS(tailnet / LAN CA) | `webdash/` (`mod.rs`, `net.rs`, `tls.rs`, `lan_tls.rs`, `snapshot.rs` — 캐릭터 스냅숏·포그라운드/저장소(`repo`) 조회 캐시) |
 | 웹 상태판 접근 제어: 기기 등록(초대 → 앱 허용 → HttpOnly 기기 쿠키)·등급(보기·조작·전체)·기능별 허용·실패 차단, 접속 기록, tailnet 사용자 확인 | `webdash/access.rs`(`need` 경로별 등급·기능, `Access`, `Failures`), `webdash/audit.rs`, `webdash/tailnet_id.rs`, 검사 순서 `webdash/routes.rs` `gate`·`auth`·`/auth/pair`, IPC `web_dash_pair_*`·`web_dash_device_*`·`web_dash_audit`, 앱 화면 `settings/WebDashSection.tsx`·`webdash/WebDashPairCard.tsx`, 웹 `web/dash.js` `startPairing`·`renderLogin` |
-| 웹 상태판 API·대화 로그·Markdown 정화·사람 쪽 말의 CLI 감싸기 태그 조각(`<pasted_content>`·`<task-notification>` …)·파일 라우트·저장소 메모 라우트 | `webdash/routes.rs`, 업무 보드 읽기·조작 공용 함수와 `/api/tasks*` 라우트 `webdash/board.rs`(`list`·`run`·`BoardOp`), `webdash/files_routes.rs`, `webdash/memo_routes.rs`, `webdash/log.rs`, `webdash/markdown.rs`, `webdash/wrapped.rs`(웹 `dash.js` `tagParts`·`linkify`, 앱 대화 보기 `chatView/ChatTagParts.tsx`) |
+| 웹 상태판 API·대화 로그·Markdown 정화·사람 쪽 말의 CLI 감싸기 태그 조각(`<pasted_content>`·`<task-notification>` …)·파일·메모·캐릭터 제안 라우트 | `webdash/routes.rs`, 업무 보드 읽기·조작 공용 함수와 `/api/tasks*` 라우트 `webdash/board.rs`(`list`·`run`·`BoardOp`), `webdash/files_routes.rs`, `webdash/memo_routes.rs`, `webdash/proposal_routes.rs`(등급 검사 `webdash/access.rs` `proposal_apply_level`), `webdash/log.rs`, `webdash/markdown.rs`, `webdash/wrapped.rs`(웹 `dash.js` `tagParts`·`linkify`, 앱 대화 보기 `chatView/ChatTagParts.tsx`) |
 | 웹 업무 상세의 읽기 보기·수정 전환·Markdown 본문 | `src-tauri/web/tasks.js`(`renderTaskView`, `editing` 집합), `GET /api/tasks` 응답 전용 `bodyHtml`(본문이 있을 때 서버에서 그려 거른 HTML)은 `src-tauri/src/webdash/board.rs`의 `with_body_html`에서 붙임. 머신 간 사본과 `src/shared/contract-fixtures/link-board.json`은 같은 파일의 `board_view`를 따른다 |
-| 웹 상태판 정적 페이지(프런트, CSP가 인라인 스크립트를 막아 `theme.js`·`boot.js`로 뺌) | `src-tauri/web/` (`dash.html`, `dash.css`, `theme.js`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`, `boot.js`) |
-| 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `settings/WebDashSection.tsx` |
+| 웹 상태판 정적 페이지(프런트, CSP가 인라인 스크립트를 막아 `theme.js`·`boot.js`로 뺌) | `src-tauri/web/` (`dash.html`, `dash.css`, `theme.js`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`, `proposals.js`, `boot.js`) |
+| 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `src/renderer/characterProposal/webDashProposalControl.ts`, `settings/WebDashSection.tsx` |
 | 셸 캐릭터 백엔드(OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs` |
 | 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
-| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기),`dash-queue-shot.mjs`(업무 탭 작업 큐·트리거 표시),
- 앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐·트리거 화면)·`queue-usage.mjs`(`--scenario queue-usage`, 작업 큐 사용량 대기·처리 시간 제한)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
+| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-proposals-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기)·`dash-queue-shot.mjs`(업무 탭 작업 큐·트리거 표시), 앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐·트리거 화면)·`queue-usage.mjs`(`--scenario queue-usage`, 작업 큐 사용량 대기·처리 시간 제한)·`character-proposal.mjs`(`--scenario character-proposal`)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
 
 ### 저장소 스크립트
 
@@ -110,7 +111,8 @@
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
 | 저장소 공유 메모(`office-memo`): 저장·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |
 | 저장소 메모 화면: 화면 계약(목록·판 지문·판 확인 쓰기), 웹 라우트·시트, 앱 IPC·창 | `repo_memo/screen.rs`, 캐릭터 저장소 `webdash/snapshot.rs`(`character_repos`), `webdash/memo_routes.rs`, `src-tauri/web/memo.js`, `ipc/commands/repo_memo.rs`, 렌더러 `repoMemo/` (`RepoMemoDialog.tsx`, `repoMemoModel.ts`), 타입 `src/shared/types/repoMemo.ts` |
-| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `remote-board.mjs`(앱 업무 패널 원격 보드, `--scenario machines-work`), `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs` |
+| 머신 간 캐릭터 보내기(`office-character send`·`machines`) | 번들 `character_proposal/bundle.rs`(`PortableProfile`·`CharacterBundle`, 로컬 환경 필드 제외·PNG base64), 링크 `link/character.rs`(`character-import`·`character-send`·`character-send-res`, 호스트가 보낸 쪽 머신 id·이름 덮어씀), CLI `character_proposal/cli.rs`·요청 감시 `<app_data>/character-requests/` |
+| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`, `machines-work.mjs`, `machines-character.mjs`(`--scenario machines-character`), `remote-board.mjs`(앱 업무 패널 원격 보드, `--scenario machines-work`), `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs` |
 
 ### 팀 토의
 

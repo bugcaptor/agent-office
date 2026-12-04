@@ -37,6 +37,8 @@ pub fn install(link: &Arc<LinkState>, ctl: Arc<ControlContext>, dash: Arc<WebDas
     crate::repo_memo::sync::install_host(link, ctl.app_data_dir.clone());
     // 다른 머신 업무 보드(`board.rs`): 이 머신 보드 사본 올리기와 호스트가 시키는 보드 조작.
     super::board::install_client(link, ctl.clone(), dash.clone());
+    // 머신 간 캐릭터 내보내기·들여오기(`character.rs`): CLI 요청 감시.
+    super::character::spawn_request_watcher(ctl.app_data_dir.clone(), link.clone());
     {
         let (ctl, dash) = (ctl.clone(), dash.clone());
         link.client.set_request_handler(Arc::new(move |kind, data| {
@@ -46,6 +48,9 @@ pub fn install(link: &Arc<LinkState>, ctl: Arc<ControlContext>, dash: Arc<WebDas
                     return result;
                 }
                 if let Some(result) = super::peer::answer(&kind, &data).await {
+                    return result;
+                }
+                if let Some(result) = super::character::answer(&ctl.app_data_dir, &kind, &data).await {
                     return result;
                 }
                 if let Some(result) = super::work::answer(&work, &ctl, &dash, &kind, &data).await {

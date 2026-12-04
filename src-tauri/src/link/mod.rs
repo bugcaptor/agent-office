@@ -13,6 +13,7 @@
 // 클라이언트 `link-client.json`(토큰·고정 CA)과 `link-outbox.json`.
 pub mod address;
 pub mod board;
+pub mod character;
 pub mod client;
 mod client_tls;
 pub mod discuss;
@@ -181,6 +182,7 @@ impl LinkState {
                     files::host_event(device, kind, data);
                     if let Some(link) = this.upgrade() {
                         peer::host_event(&link, device, kind, data);
+                        character::host_event(&link, dir.as_deref(), device, kind, data);
                         crate::repo_memo::sync::host_event(&link, dir.as_deref(), device, kind, data);
                     }
                 }));

@@ -332,7 +332,9 @@ export interface WebDashControlRequest {
     | "discuss-start" | "discuss-answer"
     | "office-agent-open" | "office-agent-close"
     /** 머신 연동 클라이언트: 호스트가 보낸 업무를 받은 업무로 넣고 보낸다. */
-    | "link-work-receive";
+    | "link-work-receive"
+    /** 웹 상태판 캐릭터 설정 제안 적용·거절. */
+    | "proposal-apply" | "proposal-reject";
   agentId?: string;
   itemId?: string;
   targetId?: string;
@@ -367,6 +369,11 @@ export interface WebDashControlRequest {
   markdown?: string;
   force?: boolean;
   dryRun?: boolean;
+  /** proposal-apply / proposal-reject: 대상 제안 id와 필드·이미지 선택/수정값. */
+  proposalId?: string;
+  fieldSelections?: Record<string, boolean>;
+  editedValues?: Record<string, unknown>;
+  imageSelections?: Record<string, boolean>;
 }
 
 /** 웹 상태판에 넘기는 캐릭터 라벨(렌더러에만 있는 값). */

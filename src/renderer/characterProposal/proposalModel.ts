@@ -335,13 +335,13 @@ export function pendingProposals(proposals: readonly CharacterProposal[]): Chara
   return proposals.filter((p) => p.status === "pending");
 }
 
-/** 특정 탭(`agentId`)의 캐릭터 곁에 표시할 대기 제안을 고른다. */
+/** 특정 탭(`agentId`)의 캐릭터 곁에 표시할 대기 제안을 고른다(다른 머신에서 온 제안은 제외). */
 export function pendingProposalsForTab(
   proposals: readonly CharacterProposal[],
   agentId: string | null,
 ): CharacterProposal[] {
   if (!agentId) return [];
-  const pending = pendingProposals(proposals);
+  const pending = pendingProposals(proposals).filter((p) => !p.sourceMachine);
   if (agentId === "office-agent") {
     return pending.filter((p) => !p.proposerAgentId && p.kind === "new");
   }

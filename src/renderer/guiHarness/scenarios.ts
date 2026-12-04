@@ -417,6 +417,57 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       })),
     };
   },
+  /** 머신 연동 호스트: 연동된 머신(studio-pc)에서 보낸 캐릭터 번들이 새 캐릭터 제안으로 도착한 상태. */
+  "machines-character": (lang) => {
+    const b = base(lang);
+    const now = Date.now();
+    return {
+      ...b,
+      remote: linkRemoteFixture as RemoteOffice,
+      characterProposals: [
+        {
+          id: "cp-remote-import",
+          proposerAgentId: "remote:m-studio:agent-a",
+          proposerName: "Mina",
+          sourceMachine: "studio-pc",
+          kind: "new",
+          fields: {
+            name: "Mina",
+            role: "Build & Release Engineer",
+            archetype: "elf",
+            seed: "seed-mina-studio",
+            colors: { hair: "#4a90d9", shirt: "#2b4162" },
+            personalityPrompt: "Methodical, keeps CI green and release notes crisp.",
+            keyboardSound: "topre-hhkb",
+            portraitRequest: "Short blue hair, headset, warm smile",
+            spriteRequest: "Navy jacket with silver pin",
+          },
+          images: [
+            {
+              kind: "portrait",
+              source: "bundle",
+              state: "ready",
+              fileName: "cp-remote-import-portrait.png",
+              sourceName: "portrait.png",
+              updatedAt: now - 15_000,
+            },
+            {
+              kind: "sprite",
+              source: "bundle",
+              state: "ready",
+              fileName: "cp-remote-import-sprite.png",
+              sourceName: "sprite.png",
+              updatedAt: now - 15_000,
+            },
+          ],
+          note: "Exported from studio-pc via office-character send",
+          status: "pending",
+          createdAt: now - 20_000,
+          updatedAt: now - 15_000,
+        },
+      ],
+    };
+  },
   /** 캐릭터 설정 제안 승인 카드·새 캐릭터 채용·"캐릭터와 설정하기" 확인 시나리오. */
   "character-proposal": (lang) => {
     const b = base(lang);

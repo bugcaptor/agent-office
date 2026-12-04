@@ -596,3 +596,137 @@ async fn an_old_client_without_remote_boards_reads_as_needing_an_update() {
     assert_eq!(board::list(&view, &dev, false).await.unwrap_err(), board::ERR_UNSUPPORTED);
     assert_eq!(board::op(&view, &dev, json!({ "op": "delete", "id": "t-1" })).await.unwrap_err(), board::ERR_UNSUPPORTED);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn character_bundle_transfers_both_ways_over_link() {
+    use crate::character_proposal::bundle::{export_bundle, CHARACTER_BUNDLE_KIND};
+    use crate::character_proposal::store::ProposalStore;
+    use crate::types::{AgentProfile, CharacterProposalKind, CharacterProposalStatus};
+
+    const FAKE_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01";
+
+    let mut host = Host::new();
+    {
+        let link = host.state.clone();
+        let dir = host.dir.clone();
+        host.state.host.set_event_handler(Arc::new(move |device: &str, kind: &str, data: &serde_json::Value| {
+            character::host_event(&link, Some(&dir), device, kind, data);
+        }));
+    }
+    host.serve().await;
+
+    let cdir = temp("client-char");
+    let c = client(&cdir);
+    {
+        let cdir_req = cdir.clone();
+        c.client.set_request_handler(Arc::new(move |kind, data| {
+            let dir = cdir_req.clone();
+            Box::pin(async move {
+                if let Some(res) = character::answer(&dir, &kind, &data).await {
+                    return res;
+                }
+                Err("link-unsupported".into())
+            })
+        }));
+        c.client.set_command_handler(Arc::new(move |kind, data| {
+            character::client_command(kind, data);
+        }));
+    }
+    c.pair(&host.address(), &host.code()).await.unwrap();
+    tokio::spawn(c.client.clone().run());
+    until("connected", || client_state(&c).state == LinkClientState::Connected).await;
+    until("host sees device", || host.devices().iter().any(|d| d.connected)).await;
+
+    // 1) 호스트 → 클라이언트: 캐릭터 Ada + 초상화 PNG 보내기.
+    let ada = AgentProfile {
+        id: "ada-host".into(),
+        name: "Ada".into(),
+        role: "Architect".into(),
+        seed: "seed-ada".into(),
+        archetype: Some("elf".into()),
+        colors: None,
+        desk_index: 0,
+        assigned_desk_index: None,
+        cwd: Some("/host/only/path".into()),
+        shell: None,
+        startup_command: Some("claude".into()),
+        default_agent: None,
+        default_role_id: None,
+        shell_assist: None,
+        created_at: 1000,
+        portrait_request: Some("glasses".into()),
+        sprite_request: None,
+        minimi_request: None,
+        portrait_updated_at: Some(1000),
+        sprite_updated_at: None,
+        minimi_updated_at: None,
+        personality_prompt: Some("Direct".into()),
+        keyboard_sound: None,
+        clocked_out: None,
+        legacy_note: None,
+        legacy_appearance: None,
+    };
+    std::fs::create_dir_all(host.dir.join("portraits")).unwrap();
+    std::fs::write(host.dir.join("portraits/ada-host.png"), FAKE_PNG).unwrap();
+    let host_bundle = export_bundle(&host.dir, &ada).unwrap();
+    assert_eq!(host_bundle.kind, CHARACTER_BUNDLE_KIND);
+
+    let res = character::send_bundle_to_machine(
+        &host.state,
+        c.machine_id(),
+        &host_bundle,
+        Some(&ada.id),
+        Some(&ada.name),
+        Some("from host"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res["name"], "Ada");
+    assert_eq!(res["imageCount"], 1);
+
+    // 클라이언트 저장소에 새 캐릭터 제안(퇴근 생성 대기)으로 등록되고 로컬 환경 필드는 없다.
+    let c_store = ProposalStore::in_app_data(&cdir);
+    let c_list = c_store.list().unwrap();
+    assert_eq!(c_list.len(), 1);
+    assert_eq!(c_list[0].kind, CharacterProposalKind::New);
+    assert_eq!(c_list[0].status, CharacterProposalStatus::Pending);
+    assert_eq!(c_list[0].fields.name.as_deref(), Some("Ada"));
+    assert!(c_list[0].fields.cwd.is_none());
+    assert!(c_list[0].fields.startup_command.is_none());
+    assert_eq!(c_list[0].images.len(), 1);
+    let img_path = c_store.image_path(c_list[0].images[0].file_name.as_deref().unwrap()).unwrap();
+    assert_eq!(std::fs::read(img_path).unwrap(), FAKE_PNG);
+
+    // 2) 클라이언트 → 호스트: 캐릭터 Bob 보내기.
+    let bob = AgentProfile {
+        id: "bob-client".into(),
+        name: "Bob".into(),
+        role: "Tester".into(),
+        seed: "seed-bob".into(),
+        ..ada
+    };
+    let client_bundle = export_bundle(&cdir, &bob).unwrap();
+    let res2 = character::send_bundle_to_machine(
+        &c,
+        host.state.machine_id(),
+        &client_bundle,
+        Some(&bob.id),
+        Some(&bob.name),
+        Some("from client"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res2["name"], "Bob");
+    assert_eq!(res2["imageCount"], 0);
+
+    let h_store = ProposalStore::in_app_data(&host.dir);
+    let h_list = h_store.list().unwrap();
+    assert_eq!(h_list.len(), 1);
+    assert_eq!(h_list[0].kind, CharacterProposalKind::New);
+    assert_eq!(h_list[0].source_machine.as_deref(), Some("client-pc"));
+    assert_eq!(h_list[0].fields.name.as_deref(), Some("Bob"));
+
+    host.halt();
+    let _ = std::fs::remove_dir_all(&host.dir);
+    let _ = std::fs::remove_dir_all(&cdir);
+}

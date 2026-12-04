@@ -142,10 +142,26 @@ pub fn need(method: &Method, path: &str) -> Need {
             // 저장소 스크립트는 사람이 앱에서 켠 것만 돈다(웹에서 내용을 넣을 수 없다).
             // 실패 설명(LLM)도 같다. 캐릭터에게 맡기기(`handoff`)는 글을 넣는 일이라 전체 등급.
             ["scripts", _, op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
+            // 캐릭터 설정 제안 적용·거절: 기본은 조작 등급. 작업 설정 필드(cwd·startupCommand·shell)를
+            // 적용할 때만 핸들러에서 `proposal_apply_level`로 전체 등급을 추가로 요구한다.
+            ["proposals", _, op] if matches!(*op, "apply" | "reject") => Level::Control,
             _ => Level::Full,
         }
     };
     Need { level, feature }
+}
+
+/// 캐릭터 제안 적용 시 선택된 필드 키 목록에 따라 필요한 등급.
+/// 작업 설정 필드(`cwd`·`startupCommand`·`shell`)가 하나라도 선택되면 전체 등급(`Full`), 나머지는 조작 등급(`Control`).
+pub fn proposal_apply_level(selected_fields: &[String]) -> Level {
+    if selected_fields
+        .iter()
+        .any(|f| crate::character_proposal::WORK_SETTING_FIELDS.contains(&f.as_str()))
+    {
+        Level::Full
+    } else {
+        Level::Control
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -672,7 +688,28 @@ mod tests {
         assert_eq!(post("/asks/q1"), Need { level: Level::Full, feature: Some(Feature::Asks) });
         assert_eq!(post("/shell/a1/run"), Need { level: Level::Full, feature: Some(Feature::Shell) });
         assert_eq!(need(&Method::PUT, "/files/uploads/u1"), Need { level: Level::Full, feature: Some(Feature::Files) });
+        assert_eq!(get("/proposals").level, Level::View);
+        assert_eq!(get("/proposals/cp-1/image/portrait").level, Level::View);
+        assert_eq!(get("/proposals/cp-1/current-image/sprite").level, Level::View);
+        assert_eq!(post("/proposals/cp-1/apply").level, Level::Control);
+        assert_eq!(post("/proposals/cp-1/reject").level, Level::Control);
         assert_eq!(post("/something/new").level, Level::Full);
+    }
+
+    #[test]
+    fn proposal_apply_level_requires_full_only_for_work_setting_fields() {
+        assert_eq!(proposal_apply_level(&[]), Level::Control);
+        assert_eq!(
+            proposal_apply_level(&["name".into(), "role".into(), "defaultAgent".into(), "shellAssist".into()]),
+            Level::Control
+        );
+        for key in ["cwd", "startupCommand", "shell"] {
+            assert_eq!(
+                proposal_apply_level(&["role".into(), key.into()]),
+                Level::Full,
+                "{key} must require full level"
+            );
+        }
     }
 
     #[test]

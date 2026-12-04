@@ -34,7 +34,7 @@ const S = {
     others: (n) => `다른 캐릭터 ${n}`, close: "닫기", sideHide: "◀ 접기",
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
-    stalled: "응답 없음", shellChip: "셸 캐릭터", scriptFailed: "스크립트 실패",
+    stalled: "응답 없음", shellChip: "셸 캐릭터", scriptFailed: "스크립트 실패", proposalChip: (n) => (n > 1 ? `제안 ${n}` : "설정 제안"),
     sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
     machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
@@ -109,7 +109,7 @@ const S = {
     others: (n) => `Other characters ${n}`, close: "Close", sideHide: "◀ Hide",
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
-    stalled: "No response", shellChip: "Shell", scriptFailed: "Script failed",
+    stalled: "No response", shellChip: "Shell", scriptFailed: "Script failed", proposalChip: (n) => (n > 1 ? `${n} proposals` : "Proposal"),
     sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
     machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand these characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
@@ -572,6 +572,7 @@ function chips(c) {
     live && live.kind === "stalled" && el("span", { class: "chip stalled", text: S.stalled }),
     c.cli && c.session && c.session.state === "running" && el("span", { class: "chip cli working", text: S.cliRunning(CLI_NAMES[c.cli] || c.cli) }),
     c.shellAssist && el("span", { class: "chip cli", text: S.shellChip }),
+    c.proposals > 0 && el("span", { class: "chip proposal", text: S.proposalChip(c.proposals) }),
     c.scriptAlert && el("span", { class: "chip bad", title: c.scriptAlert.label, text: S.scriptFailed }));
 }
 
@@ -754,23 +755,24 @@ function groupSection(g, list, card, lead) {
 }
 function renderChars() {
   if (!chars) return [el("div", { class: "empty", text: "…" })];
+  const loose = window.Dash.proposals ? window.Dash.proposals.renderLoose() : null;
   // 저장소별: 일반 에이전트를 맨 위에 두고 저장소 구역들(`repoGroups`).
   if (groupBy === "repo") {
-    const out = [renderListBar(), renderOfficeCard()];
+    const out = [renderListBar(), loose, renderOfficeCard()];
     for (const g of repoGroups(sortedChars())) out.push(...groupSection(repoGroup(g), g.list, charCard));
-    return out;
+    return out.filter(Boolean);
   }
   // 머신 연동 호스트: 이 머신 캐릭터 뒤에 붙은 머신마다 구역을 둔다(`machines`, 이름 순).
   if (machines.length) {
     const mine = sortedChars().filter((c) => !c.remote);
-    const out = [renderListBar(), ...groupSection(machineGroup("local", hostLabel(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
+    const out = [renderListBar(), loose, ...groupSection(machineGroup("local", hostLabel(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
     for (const m of machines) {
       const list = sortedChars().filter((c) => c.remote && c.machine && c.machine.id === m.id);
       out.push(...groupSection(machineGroup(m.id, clientLabel(m.name), m.online, list), list, charCard));
     }
-    return out;
+    return out.filter(Boolean);
   }
-  return [renderListBar(), renderOfficeCard(), ...sortedChars().map(charCard)];
+  return [renderListBar(), loose, renderOfficeCard(), ...sortedChars().map(charCard)].filter(Boolean);
 }
 function renderListBar(extra) {
   const seg = (g, label) => el("button", { type: "button", "aria-pressed": String(groupBy === g), onclick: () => setGroupBy(g) }, label);
@@ -1042,7 +1044,8 @@ function agentParts(c, back) {
   // 셸 캐릭터는 접히는 입력칸이 없으니 늘 보인다.
   const scAll = window.Dash.scripts ? window.Dash.scripts.render(c) : null;
   const sc = headOpen ? scAll : null;
-  if (c.office) return [back, renderHead(c), renderAsks(c), renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
+  const prop = window.Dash.proposals ? window.Dash.proposals.render(c) : null;
+  if (c.office) return [back, renderHead(c), renderAsks(c), prop, renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
   // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작·업무 보내기(그 머신 보드)를 그 머신에 넘긴다. 끊긴 머신이면 보기만.
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
@@ -1050,8 +1053,8 @@ function agentParts(c, back) {
     if (c.shellAssist) return [back, renderHead(c), renderAsks(c), scAll, renderLog(c.agentId)];
     return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
   }
-  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), scAll, window.Dash.shell.render(c)];
-  return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
+  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), prop, scAll, window.Dash.shell.render(c)];
+  return [back, renderHead(c), renderAsks(c), prop, renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
 }
 
 // ── 권한 요청·선택지 ──
@@ -2065,6 +2068,7 @@ async function tick() {
     // 알림·제목 대기 수가 어느 탭에서든 맞도록 상태는 늘 받는다.
     changed = await refreshChars();
     if (view.tab === "chars" && window.Dash.memo) window.Dash.memo.tick();
+    if (view.tab === "chars" && window.Dash.proposals) await window.Dash.proposals.refresh().catch(() => false);
     if (view.tab === "chars" && syncPanes()) changed = true;
     if (view.tab === "chars" && view.agent && window.Dash.shell && (charOf(view.agent) || {}).shellAssist) {
       const agentId = view.agent;

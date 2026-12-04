@@ -315,6 +315,11 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       fireAndForget("office agent close", closeOfficeAgent());
       return {};
     }
+    case "proposal-apply":
+    case "proposal-reject": {
+      const { handleProposalControl } = await import("../characterProposal/webDashProposalControl");
+      return handleProposalControl(request);
+    }
     default:
       return { error: "unknown-op" };
   }

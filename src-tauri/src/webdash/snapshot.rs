@@ -173,6 +173,22 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
     let script_counts = crate::repo_scripts::enabled_counts(&ctl.app_data_dir);
     // 캐릭터마다 마지막 저장소 스크립트가 실패·시간 초과로 끝났으면 그 실행(웹 목록 경고).
     let script_alerts = crate::repo_scripts::runtime().alerts();
+    // 대기 중인 캐릭터 설정 제안 수(캐릭터별·일반 에이전트).
+    let pending_proposals = crate::character_proposal::store::ProposalStore::in_app_data(&ctl.app_data_dir)
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| p.status == crate::types::CharacterProposalStatus::Pending)
+        .collect::<Vec<_>>();
+    let mut proposal_counts: HashMap<String, usize> = HashMap::new();
+    let mut office_proposal_count: usize = 0;
+    for p in &pending_proposals {
+        if let Some(aid) = p.proposer_agent_id.as_deref() {
+            *proposal_counts.entry(aid.to_string()).or_default() += 1;
+        } else {
+            office_proposal_count += 1;
+        }
+    }
     let characters: Vec<Value> = profiles
         .agents
         .iter()
@@ -204,6 +220,7 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "repo": repos.get(&a.id).cloned().unwrap_or_else(|| repo_json(None, "", "")),
                 "scripts": repos.get(&a.id).and_then(|r| r["key"].as_str()).and_then(|k| script_counts.get(k)).copied().unwrap_or(0),
                 "scriptAlert": script_alerts.get(&a.id).map(|r| json!({ "id": r.id, "label": r.label, "status": r.status, "endedAt": r.ended_at })),
+                "proposals": proposal_counts.get(&a.id).copied().unwrap_or(0),
             })
         })
         .collect();
@@ -221,6 +238,7 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
             "label": dash.label(OFFICE_AGENT_ID),
             "opening": crate::office_agent::is_opening(),
             "error": crate::office_agent::last_error(),
+            "proposals": office_proposal_count,
         })
     };
     let output_at = live

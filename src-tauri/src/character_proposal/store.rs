@@ -44,6 +44,15 @@ pub struct SubmitProposal {
     pub note: Option<String>,
 }
 
+/// 제안 등록 시 함께 첨부할 PNG 이미지 한 장(머신 간 번들 들여오기 등).
+#[derive(Debug, Clone)]
+pub struct StagedImage {
+    pub kind: CharacterImageKind,
+    pub source: CharacterImageSource,
+    pub source_name: Option<String>,
+    pub png_bytes: Vec<u8>,
+}
+
 /// 제출 결과: 새로 등록된 제안과 `superseded`로 밀린 이전 대기 제안 id들.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubmitResult {
@@ -166,13 +175,24 @@ impl ProposalStore {
 
     /// 새 제안을 등록한다. 같은 슬롯의 기존 `pending` 제안은 `superseded`로 바뀐다.
     pub fn submit(&self, req: SubmitProposal, now: u64) -> Result<SubmitResult, String> {
+        self.submit_with_images(req, Vec::new(), now)
+    }
+
+    /// 새 제안과 첨부 PNG 이미지들을 함께 등록한다.
+    /// 이미지 검증을 먼저 수행해 잘못된 이미지가 있으면 제안을 저장하지 않는다.
+    pub fn submit_with_images(
+        &self,
+        req: SubmitProposal,
+        images: Vec<StagedImage>,
+        now: u64,
+    ) -> Result<SubmitResult, String> {
         let fields = normalize_and_validate_fields(&req.fields)?;
         match req.kind {
             CharacterProposalKind::SelfEdit => {
                 if req.proposer_agent_id.as_deref().unwrap_or("").trim().is_empty() {
                     return Err("character-no-self: self proposal requires a character id".into());
                 }
-                if fields.is_empty() {
+                if fields.is_empty() && images.is_empty() {
                     return Err("character-empty: propose at least one field to change".into());
                 }
             }
@@ -181,6 +201,9 @@ impl ProposalStore {
                     return Err("character-name-required: new character proposal requires --name".into());
                 }
             }
+        }
+        for img in &images {
+            validate_png(&img.png_bytes)?;
         }
         let note = normalize_note(req.note)?;
         let mut file = self.try_load()?;
@@ -208,6 +231,27 @@ impl ProposalStore {
         }
 
         let id = next_id(&file.proposals);
+        let mut attached = Vec::with_capacity(images.len());
+        let mut written_files = Vec::new();
+        for img in images {
+            let file_name = format!("{id}-{}.png", img.kind.as_str());
+            let dest = self.image_path(&file_name)?;
+            if let Err(e) = durable::write_atomic(&dest, &img.png_bytes) {
+                self.delete_image_files(&written_files);
+                return Err(format!("failed to write image: {e}"));
+            }
+            written_files.push(file_name.clone());
+            attached.push(CharacterProposalImage {
+                kind: img.kind,
+                source: img.source,
+                state: CharacterImageState::Ready,
+                file_name: Some(file_name),
+                source_name: img.source_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                prompt: None,
+                error: None,
+                updated_at: now,
+            });
+        }
         let proposal = CharacterProposal {
             id,
             proposer_agent_id: req.proposer_agent_id.filter(|s| !s.trim().is_empty()),
@@ -215,7 +259,7 @@ impl ProposalStore {
             source_machine: req.source_machine.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             kind: req.kind,
             fields,
-            images: Vec::new(),
+            images: attached,
             note,
             status: CharacterProposalStatus::Pending,
             field_results: None,
@@ -226,7 +270,10 @@ impl ProposalStore {
         };
         file.proposals.push(proposal.clone());
         prune_resolved(&mut file.proposals, &mut files_to_delete);
-        self.save_file(&file)?;
+        if let Err(e) = self.save_file(&file) {
+            self.delete_image_files(&written_files);
+            return Err(e);
+        }
         self.delete_image_files(&files_to_delete);
         Ok(SubmitResult { proposal, superseded_ids })
     }
