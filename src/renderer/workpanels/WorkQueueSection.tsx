@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { WorkItem, WorkQueue } from "@shared/types";
+import type { WorkItem, WorkQueue, WorkQueueUsageWait } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { formatLocalMinute } from "../shared/localDateTime";
@@ -10,7 +10,9 @@ import { workItemTitle } from "./workItemDraft";
 import { codeText } from "./sendErrorText";
 import { WorkCardMonitor } from "./WorkCardMonitor";
 import { QueueTriggerSection } from "./QueueTriggerSection";
-import { disabledQueue, enabledQueue, MAX_QUEUE_ATTEMPTS } from "./workQueue";
+import { disabledQueue, enabledQueue, MAX_QUEUE_ATTEMPTS, withUsageGuard } from "./workQueue";
+import { usageBlockText, useNow } from "./AutoRunUsage";
+import { USAGE_LIMIT_PERCENT } from "../usage/usageForecast";
 import { failReasonText, requesterName } from "./workQueueReport";
 import { queueBlockedReason } from "./queueRunner";
 import { canRemoveQueue, queueCreateBlocked, queueRequestResult, queueSummary, withRejectionsSeen } from "./workQueueView";
@@ -22,9 +24,34 @@ export function queueBlockedText(t: TFn, code: string): string {
   return code.startsWith("queue-") ? t(`queue.blocked.${code}`) : codeText(t, code);
 }
 
+/** 사용량 대기 문장(자동 진행 대기와 같은 문장, 단계는 "다음 요청"). `t`는 workpanels, `tActivity`는 activity. */
+export function queueUsageWaitText(t: TFn, tActivity: TFn, wait: WorkQueueUsageWait, now: number): string {
+  return usageBlockText(t, tActivity, wait, t("queue.usage.stage"), now);
+}
+
+/** 큐의 사용량 대기가 끝나 이어 갈 시각(시:분). */
+export function queueUsageUntil(wait: WorkQueueUsageWait): string {
+  return new Date(wait.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** 사용량 대기 켜기·끄기와 걸려 있는 대기의 이유. 남은 시간이 흐르게 다시 그린다. */
+function QueueUsage({ root, queue }: { root: WorkItem; queue: WorkQueue }) {
+  const { t } = useTranslation("workpanels");
+  const { t: tActivity } = useTranslation("activity");
+  const now = useNow(30_000);
+  const wait = queue.enabled && !queue.current ? queue.usageWait : undefined;
+  return <div className="work-queue-usage">
+    <label title={t("autoRun.usage.guardHint", { limit: USAGE_LIMIT_PERCENT })}>
+      <input type="checkbox" checked={queue.usageGuard !== false} onChange={(e) => persist(root.id, withUsageGuard(queue, e.target.checked))} />
+      {t("autoRun.usage.guard")}
+    </label>
+    {wait && <p className="work-send-hint" role="status">{queueUsageWaitText(t, tActivity, wait, now)}</p>}
+  </div>;
+}
+
 /**
  * 업무 상세 팝업의 작업 큐 영역.
- * - 큐 루트: 켜짐·대기·처리 중 상태, 보내지 못하는 이유, 대기 요청·최근 실패·재시도 한도 거절, 켜기·끄기·해제,
+ * - 큐 루트: 켜짐·대기·처리 중 상태, 보내지 못하는 이유, 사용량 대기(켜기·끄기와 이유), 대기 요청·최근 실패·재시도 한도 거절, 켜기·끄기·해제,
  *   트리거(`QueueTriggerSection`: 스크립트·주기·켜기·시험 실행·최근 실행).
  * - 큐 요청: 어느 큐·요청한 쪽·시도 횟수·결과(실패 이유, 작업자 보고).
  * - 그 밖: 큐로 만들 수 있는 업무면 만들기 단추.
@@ -64,9 +91,9 @@ function QueueRootControls({ root, queue }: { root: WorkItem; queue: WorkQueue }
   useAppStore((s) => s.appSettings.observerEnabled);
   useWorkSendStore((s) => s.busy);
   const summary = queueSummary(root, items);
-  const blocked = summary.state === "waiting" || (queue.enabled && summary.state === "idle") ? queueBlockedReason(root) : undefined;
+  const blocked = summary.state === "waiting" || summary.state === "usage" || (queue.enabled && summary.state === "idle") ? queueBlockedReason(root) : undefined;
   // 보낼 요청이 있는데 막혔으면 "막힘"으로 보인다(이유는 아래 줄).
-  const state = summary.state === "waiting" && blocked ? "blocked" : summary.state;
+  const state = (summary.state === "waiting" || summary.state === "usage") && blocked ? "blocked" : summary.state;
   const session = summary.current?.sessionIds[summary.current.sessionIds.length - 1];
   const failures = [...queue.failures ?? []].reverse();
   const rejections = [...queue.rejections ?? []].reverse();
@@ -80,6 +107,7 @@ function QueueRootControls({ root, queue }: { root: WorkItem; queue: WorkQueue }
       {!queue.enabled && queue.current && <> {t("queue.text.offRunning")}</>}</p>
     {session && summary.current && <WorkCardMonitor sessionId={session} assignee={queue.current?.agentId} status={summary.current.status} />}
     {blocked && <p className="work-send-hint" role="alert">{t("queue.blockedBy", { reason: queueBlockedText(t, blocked) })}</p>}
+    <QueueUsage root={root} queue={queue} />
     <p className="work-muted">{t("queue.counts", { pending: summary.pending, failed: summary.failed, detached: summary.detached })}</p>
     {summary.detached > 0 && <p className="work-muted">{t("queue.detachedHint")}</p>}
     {summary.members.length > 0 && <details className="work-queue-list" open>

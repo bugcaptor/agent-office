@@ -8,9 +8,10 @@ import { isDetachedRequest, queueMembers } from "./workQueueRun";
  * - off: 꺼짐(처리 중인 요청이 있으면 그것만 끝까지 판정한다).
  * - idle: 켜짐, 할 일 요청이 없어 다음 요청을 기다린다.
  * - waiting: 켜짐, 할 일 요청이 있는데 아직 보내지 못했다(막힘 이유는 `queueBlockedReason`).
+ * - usage: 켜짐, 할 일 요청이 있지만 담당 구독 사용량이 모자라 리셋을 기다린다(`queue.usageWait`).
  * - running: 요청 하나를 처리 중이다.
  */
-export type QueueDisplayState = "off" | "idle" | "waiting" | "running";
+export type QueueDisplayState = "off" | "idle" | "waiting" | "usage" | "running";
 
 export interface QueueSummary {
   state: QueueDisplayState;
@@ -33,7 +34,7 @@ export function queueSummary(root: WorkItem, items: readonly WorkItem[]): QueueS
   const members = queueMembers(root, items);
   const pending = members.filter((item) => item.status === "todo").length;
   const current = queue.current ? items.find((item) => item.id === queue.current!.taskId) : undefined;
-  const state: QueueDisplayState = queue.current ? "running" : !queue.enabled ? "off" : pending ? "waiting" : "idle";
+  const state: QueueDisplayState = queue.current ? "running" : !queue.enabled ? "off" : !pending ? "idle" : queue.usageWait ? "usage" : "waiting";
   return {
     state, members, pending, current,
     failed: members.filter((item) => item.status === "review").length,

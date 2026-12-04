@@ -78,7 +78,13 @@ export interface WorkQueue {
   failures?: WorkQueueFailure[];
   /** 완료한 요청(최근 것이 뒤, 최대 20개). 의뢰한 쪽에 보낼 완료 보고(작업자 보고 전문)이고, 보냈으면 `delivered`. */
   completions?: WorkQueueCompletion[];
+  /** false면 사용량이 모자라도 기다리지 않는다. 없으면 켜짐(자동 진행 `usageGuard`와 같다). 앱에서만 바꾼다. */
+  usageGuard?: boolean;
+  /** 사용량 대기: 다음 요청을 보내면 담당 CLI 구독 한도를 넘길 것 같아 기다리는 중이다(`queueRunner.ts`). */
+  usageWait?: WorkQueueUsageWait;
 }
+/** 작업 큐의 사용량 대기. 자동 진행 대기(`AutoRunUsageWait`)의 막는 창 필드와 같다. 판단자가 없어 `stage`는 늘 다음 요청이다. */
+export type WorkQueueUsageWait = Omit<AutoRunUsageWait, "stage" | "remote">;
 /** 큐가 처리 중인 요청 하나. */
 export interface WorkQueueRun {
   taskId: string;
@@ -92,6 +98,8 @@ export interface WorkQueueRun {
   nudged?: boolean;
   /** 앱 재시작 뒤 다시 실행한 시도다. 또 끊기면 실패로 처리한다. */
   rerun?: boolean;
+  /** 보낼 때 담당 캐릭터의 누적 비용 표시. 완료하면 차이를 사용량 예측 표본으로 남긴다. */
+  costMark?: { epoch: number; cost: number; at: number };
 }
 /**
  * 실패 판정 이유.

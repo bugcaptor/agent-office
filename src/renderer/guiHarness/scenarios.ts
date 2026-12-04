@@ -253,6 +253,24 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       },
     };
   },
+  /**
+   * 작업 큐 사용량 대기: Ada가 맡은 리뷰 큐(켜짐, 트리거가 넣은 요청 둘). 관찰이 켜져 있어 실행기가 실제로 돌고,
+   * Claude 5시간 창이 96%라 보내지 않고 리셋을 기다린다(실행기가 스스로 `usageWait`를 남긴다).
+   */
+  "queue-usage": (lang) => {
+    const w = SCENARIOS.workpanels(lang);
+    const now = Date.now();
+    const trig = { kind: "trigger" as const, label: "Nightly review" };
+    return {
+      ...w,
+      settings: { ...w.settings, settings: { ...w.settings.settings, observerEnabled: true } },
+      workItems: [
+        work("u1", "Nightly review", "todo", "p1", 0, { body: "Review yesterday's merged changes and leave findings as tasks.", queue: { enabled: true } }),
+        work("u2", "Review 2026-12-03 merges", "todo", undefined, 1, { queueRoot: "u1", requester: trig, attempt: 1, createdAt: now - 30 * 60_000 }),
+        work("u3", "Review 2026-12-04 merges", "todo", undefined, 2, { queueRoot: "u1", requester: trig, attempt: 1, createdAt: now - 5 * 60_000 }),
+      ],
+    };
+  },
   /** 업무 패널 + 팀원 다섯 명. 토의 열기 대화상자를 사회자 1 + 토론자 4로 꽉 채워 보는 장면. */
   discussions: (lang) => {
     const w = SCENARIOS.workpanels(lang);

@@ -83,7 +83,7 @@ const T = {
     scWhen: "실행 시각", scEvery: "간격", scUnits: { m: "분", h: "시간", d: "일" }, scDays: "요일", scTime: "시각",
     scAdd: "예약 추가", scChange: "규칙 바꾸기", scTurnOn: "켜기", scTurnOff: "끄기", scRemove: "예약 지우기", scSaveOn: "저장하고 켜기", scCancel: "취소",
     scChipOff: "예약 꺼짐", scChipRun: "예약 회차",
-    qChip: "큐", qState: { off: "꺼짐", idle: "켜짐 · 대기", waiting: "켜짐 · 보낼 차례", running: "처리 중" },
+    qChip: "큐", qState: { off: "꺼짐", idle: "켜짐 · 대기", waiting: "켜짐 · 보낼 차례", usage: "켜짐 · 사용량 대기", running: "처리 중" },
     qTitle: "작업 큐", qReqTitle: "작업 큐 요청", qCount: (n) => `요청 ${n}`, qFrom: (n) => `← ${n}`, qAttempt: (a, m) => `${a}/${m}번째 시도`,
     qTrigger: (n) => `트리거 · ${n}`, qtChip: "트리거", qtTitle: "트리거",
     qtState: { running: "도는 중", on: "켜짐", failing: "켜짐 · 실패 중", paused: "큐 꺼짐 · 멈춤", off: "꺼짐", offFailures: "꺼짐 · 잇단 실패", offChanged: "꺼짐 · 내용 바뀜" },
@@ -92,7 +92,8 @@ const T = {
     qtLastLine: (w, st, c, s, i) => `최근 실행 ${w} · ${st} · 만든 ${c} · 건너뜀 ${s}${i ? ` · 잘못된 줄 ${i}` : ""}`,
     qtExit: (c) => `종료 코드 ${c}`, qtAppOnly: "트리거 편집·켜기·시험 실행은 앱 큐 상세에서만 합니다.",
     qHuman: "사람", qResult: { queued: (n) => `대기 ${n}번째`, running: "처리 중", failed: "실패", done: "큐 완료", stray: "처리되지 않음" },
-    qText: { off: "꺼짐. 요청은 받아 두지만 처리하지 않습니다.", idle: "켜짐. 요청을 기다립니다.", waiting: "켜짐. 다음 요청을 보낼 차례입니다.", running: (t) => `"${t}" 처리 중` },
+    qText: { off: "꺼짐. 요청은 받아 두지만 처리하지 않습니다.", idle: "켜짐. 요청을 기다립니다.", waiting: "켜짐. 다음 요청을 보낼 차례입니다.", usage: "켜짐. 기다리는 요청이 있지만 담당 구독 사용량이 모자라 리셋을 기다립니다.", running: (t) => `"${t}" 처리 중` },
+    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "리셋되면 스스로 이어 감" : `${fmtTime(w.until)}에 다시 확인`}`, qUsageOff: "사용량 대기 꺼짐 (한도에 가까워도 기다리지 않음)", qUsageUntil: (time) => `${time}에 이어 감`,
     qCounts: (p, f, d) => `대기 ${p} · 실패 ${f} · 완료 ${d}`, qMembers: (n) => `큐에 붙은 요청 (${n})`, qFailures: (n) => `최근 실패 (${n})`,
     qRejections: (n, u) => `재시도 한도 거절 ${n}건${u ? ` (확인 안 함 ${u})` : ""}`, qQueue: "큐", qRequester: "요청한 쪽", qRetryOf: "앞 시도",
     qDelivered: "보고 전달됨", qUndelivered: "보고 전달 전", qAppOnly: "작업 큐 켜기·끄기·거절 확인은 앱에서만 할 수 있습니다. 여기서 본문·담당을 고치면 큐가 꺼집니다.",
@@ -205,7 +206,7 @@ const T = {
     scWhen: "When", scEvery: "Every", scUnits: { m: "min", h: "hr", d: "day" }, scDays: "Days", scTime: "Time",
     scAdd: "Add schedule", scChange: "Change rule", scTurnOn: "Turn on", scTurnOff: "Turn off", scRemove: "Remove", scSaveOn: "Save & turn on", scCancel: "Cancel",
     scChipOff: "Schedule off", scChipRun: "Scheduled run",
-    qChip: "Queue", qState: { off: "Off", idle: "On · idle", waiting: "On · next up", running: "Running" },
+    qChip: "Queue", qState: { off: "Off", idle: "On · idle", waiting: "On · next up", usage: "On · usage wait", running: "Running" },
     qTitle: "Work queue", qReqTitle: "Work queue request", qCount: (n) => `${n} req.`, qFrom: (n) => `← ${n}`, qAttempt: (a, m) => `try ${a} of ${m}`,
     qTrigger: (n) => `Trigger · ${n}`, qtChip: "Trigger", qtTitle: "Trigger",
     qtState: { running: "Running", on: "On", failing: "On · failing", paused: "Queue off · paused", off: "Off", offFailures: "Off · repeated failures", offChanged: "Off · changed" },
@@ -214,7 +215,8 @@ const T = {
     qtLastLine: (w, st, c, s, i) => `Last run ${w} · ${st} · ${c} created · ${s} skipped${i ? ` · ${i} bad line(s)` : ""}`,
     qtExit: (c) => `exit ${c}`, qtAppOnly: "Editing, turning on and test-running the trigger is done in the app's queue details.",
     qHuman: "a person", qResult: { queued: (n) => `#${n} in line`, running: "Running", failed: "Failed", done: "From queue", stray: "Not handled" },
-    qText: { off: "Off. Requests are kept but not handled.", idle: "On. Waiting for requests.", waiting: "On. The next request is about to be sent.", running: (t) => `Working on "${t}"` },
+    qText: { off: "Off. Requests are kept but not handled.", idle: "On. Waiting for requests.", waiting: "On. The next request is about to be sent.", usage: "On. Requests are waiting, but the assignee's subscription usage is running short, so the queue waits for the reset.", running: (t) => `Working on "${t}"` },
+    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "resumes by itself after the reset" : `checks again at ${fmtTime(w.until)}`}`, qUsageOff: "Usage guard off (does not wait near the limit)", qUsageUntil: (time) => `resumes at ${time}`,
     qCounts: (p, f, d) => `Waiting ${p} · Failed ${f} · Done ${d}`, qMembers: (n) => `Requests in the queue (${n})`, qFailures: (n) => `Recent failures (${n})`,
     qRejections: (n, u) => `${n} retry-limit rejection(s)${u ? ` (${u} unseen)` : ""}`, qQueue: "Queue", qRequester: "From", qRetryOf: "Previous try",
     qDelivered: "report delivered", qUndelivered: "report not yet delivered", qAppOnly: "Turning a work queue on or off and marking rejections seen is only done in the app. Editing the body or assignee here turns the queue off.",
@@ -485,7 +487,8 @@ function queueState(root, items) {
   const q = root.queue || {};
   if (q.current) return "running";
   if (!q.enabled) return "off";
-  return queueMembers(root, items).some((i) => i.status === "todo") ? "waiting" : "idle";
+  if (!queueMembers(root, items).some((i) => i.status === "todo")) return "idle";
+  return q.usageWait ? "usage" : "waiting";
 }
 function latestQueueFailure(root, taskId) {
   const f = (root && root.queue && root.queue.failures) || [];
@@ -832,7 +835,8 @@ function renderBoardList() {
     if (item.scheduledFrom) badges.append(el("span", { class: "tb-pill", text: T.scChipRun }));
     if (item.queue) {
       const qs = queueState(item, items);
-      badges.append(el("span", { class: "tb-pill queue" + (qs === "off" ? " off" : ""), text: `${T.qChip} · ${T.qState[qs]}` }));
+      badges.append(el("span", { class: "tb-pill queue" + (qs === "off" ? " off" : qs === "usage" ? " warn" : ""), text: `${T.qChip} · ${T.qState[qs]}` }));
+      if (qs === "usage") badges.append(el("span", { class: "tb-pill warn", text: T.qUsageUntil(fmtTime(item.queue.usageWait.until)) }));
       const n = queueMembers(item, items).length;
       if (n) badges.append(el("span", { class: "tb-pill", text: T.qCount(n) }));
       const ts = triggerState(item);
@@ -1310,8 +1314,10 @@ function renderQueueSection(item) {
     const rejections = q.rejections || [];
     const unseen = rejections.filter((r) => !r.seen).length;
     box.dataset.key = JSON.stringify([q, members.map((m) => [m.id, m.status]), detached, item.queueTrigger || null]);
-    box.append(el("h3", {}, T.qTitle + " ", el("span", { class: "tb-pill queue" + (state === "off" ? " off" : ""), text: T.qState[state] })));
+    box.append(el("h3", {}, T.qTitle + " ", el("span", { class: "tb-pill queue" + (state === "off" ? " off" : state === "usage" ? " warn" : ""), text: T.qState[state] })));
     box.append(line(state === "running" ? T.qText.running(titleOf(q.current.taskId)) : T.qText[state], "tb-q-state"));
+    if (state === "usage") box.append(line(T.qUsageWait(q.usageWait), "tb-hint warn"));
+    if (q.usageGuard === false) box.append(line(T.qUsageOff));
     box.append(line(T.qCounts(members.filter((m) => m.status === "todo").length, members.filter((m) => m.status === "review").length, detached)));
     if (members.length) {
       const ol = el("ol", { class: "tb-q-list" });

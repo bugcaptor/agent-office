@@ -606,7 +606,8 @@
       "idle": "On · idle",
       "waiting": "On · next up",
       "running": "Running",
-      "blocked": "On · blocked"
+      "blocked": "On · blocked",
+      "usage": "On · usage wait"
     },
     "text": {
       "off": "Off. Requests are kept but not handled until you turn it on.",
@@ -614,7 +615,8 @@
       "waiting": "On. The next request is about to be sent.",
       "running": "Working on \"{{title}}\"",
       "offRunning": "Only the running request is judged to the end; no new requests are sent.",
-      "blocked": "On. Requests are waiting but can't be sent right now."
+      "blocked": "On. Requests are waiting but can't be sent right now.",
+      "usage": "On. Requests are waiting, but the assignee's subscription usage is running short, so the queue waits for the reset."
     },
     "blockedBy": "Can't send right now: {{reason}}",
     "blocked": {
@@ -781,6 +783,10 @@
         "queue-trigger-no-folder": "The assignee has no working folder.",
         "queue-trigger-spawn-failed": "The script could not be started."
       }
+    },
+    "usage": {
+      "stage": "the next request",
+      "until": "resumes at {{time}}"
     }
   }
 }

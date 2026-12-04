@@ -16,7 +16,19 @@ export const QUEUE_GUARD_KEYS = ["body", "assigneeAgentId", "agent", "repo"] as 
 export function isQueueRoot(item: Pick<WorkItem, "queue"> | undefined): boolean { return !!item?.queue; }
 
 export function enabledQueue(queue: WorkQueue | undefined): WorkQueue { return { ...queue, enabled: true }; }
-export function disabledQueue(queue: WorkQueue): WorkQueue { return { ...queue, enabled: false }; }
+/** 끈 큐. 사용량 대기는 보낼 때만 뜻이 있으므로 함께 지운다(다시 켜면 보내기 전에 다시 판정한다). */
+export function disabledQueue(queue: WorkQueue): WorkQueue { return withoutUsageWait({ ...queue, enabled: false }); }
+/** 사용량 대기를 지운 큐. 없으면 그대로. */
+export function withoutUsageWait(queue: WorkQueue): WorkQueue {
+  if (!queue.usageWait) return queue;
+  const { usageWait: _wait, ...rest } = queue;
+  return rest;
+}
+/** 사용량 대기 켜기·끄기를 바꾼 큐. 켜짐이 기본이라 켜면 필드를 지우고, 끄면 걸려 있던 대기도 푼다. */
+export function withUsageGuard(queue: WorkQueue, on: boolean): WorkQueue {
+  const { usageGuard: _guard, ...rest } = queue;
+  return on ? rest : withoutUsageWait({ ...rest, usageGuard: false });
+}
 
 /** 켜진 큐 루트의 지킬 필드가 바뀌었으면 끈 루트를, 아니면 `next` 그대로. */
 export function guardQueue(before: WorkItem | undefined, next: WorkItem): WorkItem {

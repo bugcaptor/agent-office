@@ -153,6 +153,9 @@ describe("예측", () => {
     expect(codex.find((n) => n.provider === "codex")?.cost).toBeNull();
     expect(codex.find((n) => n.provider === "claude")?.cost).toBeCloseTo(0.1);
     expect(predictTaskNeeds(emptyModel(), "claude")[0].cost).toBeNull();
+    // 판단자 없는 실행(작업 큐)은 작업자 구독만, 판단자 몫 없이 본다.
+    expect(predictTaskNeeds(model, "claude", false).map((n) => [n.provider, n.cost])).toEqual([["claude", 5]]);
+    expect(predictTaskNeeds(model, "codex", false).map((n) => n.provider)).toEqual(["codex"]);
   });
   it("보고 뒤 쓴 비용을 더해 지금 사용률을 추정하고, 리셋이 지났으면 리셋 뒤 쓴 양만 센다", () => {
     const ledger = emptyLedger(T0);

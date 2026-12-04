@@ -263,9 +263,10 @@ function quantile(values: number[], q: number): number {
 
 /**
  * 태스크 하나를 새로 보낼 때 쓸 양. 작업자 구독에는 최근 태스크 비용을, Claude에는
- * 판단자 비용을 더한다(판단자는 늘 claude -p다).
+ * 판단자 비용을 더한다(판단자는 늘 claude -p다). `judgedRun`이 false면(작업 큐처럼 판단자가 없다)
+ * 작업자 구독만 본다.
  */
-export function predictTaskNeeds(model: ForecastModel, worker: ForecastProvider | null): UsageNeed[] {
+export function predictTaskNeeds(model: ForecastModel, worker: ForecastProvider | null, judgedRun = true): UsageNeed[] {
   const recent = model.tasks.slice(-RECENT_SAMPLES);
   const mine = worker ? recent.filter((s) => s.provider === worker) : [];
   const judged = recent.filter((s) => s.judgeCost > 0);
@@ -279,6 +280,7 @@ export function predictTaskNeeds(model: ForecastModel, worker: ForecastProvider 
       samples: mine.length,
     });
   }
+  if (!judgedRun) return [...needs.values()];
   const judge = judged.length >= MIN_SAMPLES ? quantile(judged.map((s) => s.judgeCost), QUANTILE) : null;
   const claude = needs.get("claude");
   if (claude) {

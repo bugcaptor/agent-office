@@ -4,8 +4,11 @@
 // "보고를 남겨라"를 한 번 보낸 뒤에도 없으면 실패다. 권한 대기가 한도를 넘기면 세션을 끊고 실패, 세션이 죽어도 실패다.
 // 실패해도 큐는 멈추지 않는다(needs_human 없음). 실패마다 루트 `queue.failures`에 남기고 `onQueueFailure`로 알린다.
 // 완료한 요청은 완료 상태가 돼 큐에서 떨어져 나간다. 앱을 다시 켜면 하던 요청을 한 번 다시 실행한다.
+// 보내기 전마다 담당 CLI 구독의 사용량을 자동 진행과 같은 계산(usage/usageForecast.ts)으로 본다. 다음 요청이
+// 한도를 넘길 것 같으면 보내지 않고 루트에 `queue.usageWait`를 남겨 기다리다가, 리셋되면 스스로 이어 간다.
+// 루트 `queue.usageGuard: false`면 보지 않는다. 트리거는 요청을 계속 만들고, 기다리는 것은 소비뿐이다.
 // 결정은 workQueueRun.ts(순수)가 하고 여기는 부작용만 한다.
-import type { WorkItem, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun, WorkRequester } from "@shared/types";
+import type { AgentProfile, WorkItem, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun, WorkRequester } from "@shared/types";
 import { t } from "../i18n";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
@@ -17,6 +20,10 @@ import { autoSendDisabledReason, planRunRunner, requestWorkSend, useWorkSendStor
 import { workItemTitle } from "./workItemDraft";
 import { effectiveLimit } from "./autoRunLimits";
 import { runRunners } from "./autoRun";
+import { normalizeWorkAgent } from "../profile/generate";
+import type { ForecastProvider } from "../usage/usageForecast";
+import { assessQueueTask, costMark, costSinceMark, recordTaskSample, refreshUsage, workerProvider } from "../usage/usageForecastStore";
+import { withoutUsageWait } from "./workQueue";
 import { parseQueueReport, queueCompletion, queueFailure, queueStep, queueVerdict, withCompletion, withFailure, withoutCurrent } from "./workQueueRun";
 
 /** 실패 보고 이벤트. 같은 내용이 루트 `queue.failures`에 먼저 남고, `queueDelivery.ts`가 그것을 의뢰한 쪽 세션(사람이면 앱 알림)에 전한다. */
@@ -40,6 +47,8 @@ export function onQueueFailure(listener: (event: QueueFailureEvent) => void): ()
 /** 이 앱 실행이 보낸 요청(`루트\n요청\n보낸 시각`). 여기 없는 `current`는 앱을 다시 켜기 전에 보낸 것이다. */
 const adopted = new Set<string>();
 const runKey = (rootId: string, run: Pick<WorkQueueRun, "taskId" | "startedAt">) => `${rootId}\n${run.taskId}\n${run.startedAt}`;
+/** 이 앱 실행에서 사용량 조회값을 처음 받아 봤다. */
+let usageTried = false;
 /** 잠시 뒤 다시 보낼 루트와 그 시각. */
 const cooling = new Map<string, number>();
 
@@ -71,6 +80,45 @@ export function queueBlockedReason(root: WorkItem): string | undefined {
   if (Object.values(useWorkSendStore.getState().busy).includes(agentId)) return "work-send-busy";
   if (!state.appSettings.observerEnabled) return "auto-run-observer-off";
   return undefined;
+}
+
+/** 요청을 맡을 CLI의 구독(사용량 창이 없는 CLI면 null). 보내기(`send`·workSendStore)와 같은 규칙이다. */
+export function queueWorker(root: WorkItem, task: WorkItem | undefined, profile: AgentProfile | undefined): ForecastProvider | null {
+  return workerProvider({ cli: normalizeWorkAgent(task?.agent ?? root.agent ?? profile?.defaultAgent ?? { cli: "claude" }).cli });
+}
+
+/**
+ * 보내기 전 사용량 판정. 보내면 안 되면 true다(루트에 `usageWait`를 남기거나 그대로 둔다).
+ * 기다리는 중이면 다시 볼 시각 전에는 새 조회값으로 풀렸는지만 보고, 시각이 지났으면 사용량을 새로 받아 다시 판정한다.
+ * 같은 대기를 계속 다시 쓰지 않는다(쓰면 업무 변화로 다시 깨어난다). `rerun`이면 앱 재시작으로 끊긴 그 요청을 다시 보내려는 것이다.
+ */
+async function usageHolds(rootId: string, taskId: string, now: number, rerun?: WorkQueueRun): Promise<boolean> {
+  const root = find(rootId);
+  if (!root?.queue) return true;
+  const wait = root.queue.usageWait;
+  if (root.queue.usageGuard === false) {
+    if (wait) useWorkItemStore.getState().setQueue(rootId, withoutUsageWait(root.queue));
+    return false;
+  }
+  // 앱을 켠 직후엔 사용량 조회값이 아직 없다. 처음 한 번은 받아 보고 판정한다(그래도 없으면 막지 않는다).
+  if (!useAppStore.getState().usage && !usageTried) { usageTried = true; await refreshUsage(); }
+  const worker = queueWorker(root, find(taskId), useAppStore.getState().agents[root.assigneeAgentId ?? ""]);
+  const fresh = !wait || now >= wait.until || wait.worker !== worker;
+  if (!fresh && assessQueueTask(worker, now)) return true;
+  if (wait && now >= wait.until) await refreshUsage();
+  const latest = find(rootId);
+  // 새로 받는 사이 꺼졌거나 다른 요청이 나갔으면 이번엔 보내지 않는다(다음 단계가 다시 본다).
+  if (!latest?.queue?.enabled || (rerun ? !sameRun(rootId, rerun) : latest.queue.current)) return true;
+  const block = assessQueueTask(worker, now);
+  if (!block) {
+    if (latest.queue.usageWait) useWorkItemStore.getState().setQueue(rootId, withoutUsageWait(latest.queue));
+    return false;
+  }
+  if (fresh) {
+    const { provider, kind, label, nowPercent, addPercent, limit, until, resetsAtMs } = block;
+    useWorkItemStore.getState().setQueue(rootId, { ...latest.queue, usageWait: { provider, kind, label, nowPercent, addPercent, limit, until, resetsAtMs, worker } });
+  }
+  return true;
 }
 
 function requesterText(requester: WorkRequester | undefined): string {
@@ -129,7 +177,11 @@ export async function stepQueue(rootId: string, now = Date.now()): Promise<void>
     adopted: !!current && adopted.has(runKey(rootId, current)),
   });
   switch (step.kind) {
-    case "idle": case "wait": return;
+    case "idle":
+      // 기다릴 요청이 없어졌으면 사용량 대기도 푼다.
+      if (root.queue.usageWait && !current) store.setQueue(rootId, withoutUsageWait(root.queue));
+      return;
+    case "wait": return;
     case "clear": store.setQueue(rootId, withoutCurrent(root.queue)); return;
     case "release":
       store.setQueue(rootId, withoutCurrent(root.queue));
@@ -143,6 +195,7 @@ export async function stepQueue(rootId: string, now = Date.now()): Promise<void>
     case "rerun": return rerun(rootId, current!);
     case "send":
       if ((cooling.get(rootId) ?? 0) > Date.now() || queueBlockedReason(root)) return;
+      if (await usageHolds(rootId, step.taskId, now)) return;
       return send(rootId, step.taskId, false);
   }
 }
@@ -160,6 +213,7 @@ async function rerun(rootId: string, run: WorkQueueRun): Promise<void> {
   const parsed = parseQueueReport(report);
   if (parsed?.result === "done") return complete(rootId, run.taskId, report);
   if (parsed) return fail(rootId, run.taskId, "reported-failed", parsed.reason, report);
+  if (await usageHolds(rootId, run.taskId, Date.now(), run)) return;
   return send(rootId, run.taskId, true);
 }
 
@@ -170,10 +224,11 @@ async function send(rootId: string, taskId: string, rerun: boolean): Promise<voi
   const agentId = root.assigneeAgentId!;
   const before = root.queue!;
   const startedAt = Date.now();
-  const run: WorkQueueRun = { taskId, agentId, startedAt, sentAt: startedAt, ...rerun ? { rerun: true } : {} };
+  const mark = costMark(agentId, startedAt);
+  const run: WorkQueueRun = { taskId, agentId, startedAt, sentAt: startedAt, costMark: { epoch: mark.epoch, cost: mark.cost, at: mark.at }, ...rerun ? { rerun: true } : {} };
   // 요청은 담당 없이 들어온다. 루트 담당이 루트의 CLI 설정(없으면 그 캐릭터 평소 설정)으로 처리한다.
   store.edit(taskId, { assigneeAgentId: agentId, ...root.agent && !task.agent ? { agent: root.agent } : {} });
-  store.setQueue(rootId, { ...before, current: run });
+  store.setQueue(rootId, { ...withoutUsageWait(before), current: run });
   adopted.add(runKey(rootId, run));
   const sessions = find(taskId)?.sessionIds.length ?? 0;
   await requestWorkSend(taskId, { auto: true, overHumanInput: true, unattended: true, appendBody: queueWorkerContext(root, find(taskId)!) });
@@ -213,8 +268,19 @@ function complete(rootId: string, taskId: string, report: string | null): void {
   const root = find(rootId);
   const task = find(taskId);
   if (!root?.queue) return;
+  recordQueueTaskUsage(root, task);
   store.setQueue(rootId, task ? withCompletion(root.queue, queueCompletion(task, Date.now(), report)) : withoutCurrent(root.queue));
   if (task) store.edit(taskId, { status: "done" });
+}
+
+/** 완료한 요청 하나의 작업자 비용과 소요 시간을 사용량 예측 표본으로 남긴다(판단자 없음). 재시작을 건넜으면 모른다. */
+function recordQueueTaskUsage(root: WorkItem, task: WorkItem | undefined): void {
+  const run = root.queue?.current;
+  if (!run?.costMark || !task) return;
+  const cost = costSinceMark(run.agentId, run.costMark);
+  if (cost === null) return;
+  const now = Date.now();
+  recordTaskSample({ provider: queueWorker(root, task, useAppStore.getState().agents[run.agentId]), cost, judgeCost: 0, durationMs: now - run.costMark.at, at: now });
 }
 
 /** "보고를 남겨라" 후속 지시를 같은 세션에 한 번 넣는다. */
@@ -265,7 +331,7 @@ export function installQueueRunner(): () => void {
   const offItems = useWorkItemStore.subscribe((state, previous) => { if (state.items !== previous.items || state.loaded !== previous.loaded) wake(); });
   const offMonitor = useWorkMonitorStore.subscribe(wake);
   const offApp = useAppStore.subscribe((state, previous) => {
-    if (state.agents !== previous.agents || state.appSettings !== previous.appSettings) wake();
+    if (state.agents !== previous.agents || state.appSettings !== previous.appSettings || state.usage !== previous.usage) wake();
   });
   const offSend = useWorkSendStore.subscribe((state, previous) => { if (state.busy !== previous.busy) wake(); });
   const timer = setInterval(wake, CHECK_MS);
@@ -274,4 +340,4 @@ export function installQueueRunner(): () => void {
 }
 
 /** 테스트용: 이 앱 실행이 보낸 기록을 지운다(앱을 다시 켠 것과 같다). */
-export function forgetQueueRunsForTest(): void { adopted.clear(); cooling.clear(); }
+export function forgetQueueRunsForTest(): void { adopted.clear(); cooling.clear(); usageTried = false; }

@@ -606,7 +606,8 @@
       "idle": "Active · en attente",
       "waiting": "Active · prochaine demande",
       "running": "En cours",
-      "blocked": "Active · bloquée"
+      "blocked": "Active · bloquée",
+      "usage": "Activée · attente d'usage"
     },
     "text": {
       "off": "Désactivée. Les demandes sont gardées mais pas traitées avant l’activation.",
@@ -614,7 +615,8 @@
       "waiting": "Active. La prochaine demande va partir.",
       "running": "Traitement de « {{title}} »",
       "offRunning": "Seule la demande en cours est jugée jusqu’au bout ; aucune nouvelle demande n’est envoyée.",
-      "blocked": "Active. Des demandes attendent mais ne peuvent pas partir pour l’instant."
+      "blocked": "Active. Des demandes attendent mais ne peuvent pas partir pour l’instant.",
+      "usage": "Activée. Des demandes attendent, mais l'usage de l'abonnement du responsable est presque épuisé : la file attend la réinitialisation."
     },
     "blockedBy": "Envoi impossible pour l’instant : {{reason}}",
     "blocked": {
@@ -781,6 +783,10 @@
         "queue-trigger-no-folder": "Le responsable n'a pas de dossier de travail.",
         "queue-trigger-spawn-failed": "Le script n'a pas pu démarrer."
       }
+    },
+    "usage": {
+      "stage": "la prochaine demande",
+      "until": "reprise à {{time}}"
     }
   }
 }

@@ -606,7 +606,8 @@
       "idle": "已开启 · 等待",
       "waiting": "已开启 · 即将发送",
       "running": "处理中",
-      "blocked": "已开启 · 受阻"
+      "blocked": "已开启 · 受阻",
+      "usage": "开启 · 用量等待"
     },
     "text": {
       "off": "已关闭。会先收下请求，但开启前不处理。",
@@ -614,7 +615,8 @@
       "waiting": "已开启。轮到发送下一个请求。",
       "running": "正在处理“{{title}}”",
       "offRunning": "只把正在处理的请求判定完，不再发送新请求。",
-      "blocked": "已开启。有请求在等待，但现在无法发送。"
+      "blocked": "已开启。有请求在等待，但现在无法发送。",
+      "usage": "开启。有请求在等待，但负责人的订阅用量不足，正在等待重置。"
     },
     "blockedBy": "现在无法发送的原因：{{reason}}",
     "blocked": {
@@ -781,6 +783,10 @@
         "queue-trigger-no-folder": "负责角色没有工作文件夹。",
         "queue-trigger-spawn-failed": "无法启动脚本。"
       }
+    },
+    "usage": {
+      "stage": "下一个请求",
+      "until": "{{time}} 继续"
     }
   }
 }

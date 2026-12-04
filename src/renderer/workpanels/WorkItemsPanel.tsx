@@ -26,7 +26,7 @@ import { planLayout } from "./workPlans";
 import { assigneeKey, MISSING_ASSIGNEE } from "./workItemFile";
 import { useWorkGroupStore } from "./panelLayoutStore";
 import { WorkScheduleSection } from "./WorkScheduleSection";
-import { requestResultText, WorkQueueSection } from "./WorkQueueSection";
+import { queueUsageUntil, queueUsageWaitText, requestResultText, WorkQueueSection } from "./WorkQueueSection";
 import { queueRequestResult, queueSummary } from "./workQueueView";
 import { MAX_QUEUE_ATTEMPTS } from "./workQueue";
 import { failReasonText, requesterName } from "./workQueueReport";
@@ -53,6 +53,7 @@ const RECEIVED_GROUP = "@received";
 
 export function WorkItemsPanel() {
   const { t } = useTranslation("workpanels");
+  const { t: tActivity } = useTranslation("activity");
   const { items, loaded, error, selectedId, add, edit, remove, select, reorder, load } = useWorkItemStore();
   const agents = useAppStore((s) => s.agents);
   const agentOrder = useAppStore((s) => s.agentOrder);
@@ -234,11 +235,13 @@ export function WorkItemsPanel() {
   // 큐 루트 칩: 큐 표시·상태·붙은 요청 수·확인하지 않은 재시도 한도 거절.
   const queueChips = (root: WorkItem) => {
     const summary = queueSummary(root, items);
-    const state = summary.state === "waiting" && queueBlockedReason(root) ? "blocked" : summary.state;
+    const state = (summary.state === "waiting" || summary.state === "usage") && queueBlockedReason(root) ? "blocked" : summary.state;
+    const usageWait = state === "usage" ? root.queue?.usageWait : undefined;
     const triggerView = triggers[root.id];
     const trigger = triggerView ? queueTriggerState(triggerView, !!root.queue?.enabled) : undefined;
     return <>
-      <small className={`work-queue-chip ${state}`}>{t("queue.chip")} · {t(`queue.state.${state}`)}</small>
+      <small className={`work-queue-chip ${state}`} title={usageWait ? queueUsageWaitText(t, tActivity, usageWait, Date.now()) : undefined}>{t("queue.chip")} · {t(`queue.state.${state}`)}</small>
+      {usageWait && <small className="work-queue-chip usage">{t("queue.usage.until", { time: queueUsageUntil(usageWait) })}</small>}
       {summary.members.length > 0 && <small>{t("queue.cardCount", { n: summary.members.length })}</small>}
       {summary.unseenRejections > 0 && <small className="work-queue-chip unseen">{t("queue.unseen", { n: summary.unseenRejections })}</small>}
       {trigger && <small className={`work-queue-chip ${queueTriggerChipClass(trigger)}`}>{t("queue.trigger.chip", { state: t(`queue.trigger.state.${trigger}`) })}</small>}

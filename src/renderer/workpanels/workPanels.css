@@ -177,12 +177,13 @@
 .work-link:disabled { color: var(--text-dim); cursor: default; text-decoration: none; }
 .work-queue-chip, .work-card small.work-queue-chip { color: var(--accent); font-weight: normal; }
 .work-queue-chip.off, .work-queue-chip.done, .work-queue-chip.stray, .work-card small.work-queue-chip.off, .work-card small.work-queue-chip.detached { color: var(--text-dim); }
-.work-queue-chip.blocked, .work-queue-chip.failed, .work-card small.work-queue-chip.failed, .work-card small.work-queue-chip.unseen { color: var(--accent-warn); }
+.work-queue-chip.blocked, .work-queue-chip.usage, .work-queue-chip.failed, .work-card small.work-queue-chip.failed, .work-card small.work-queue-chip.unseen { color: var(--accent-warn); }
 .work-queue-root .work-status-chip.work-queue-root-chip { color: var(--accent); }
 /* 큐 트리거 영역(QueueTriggerSection). */
 .work-queue-trigger { margin: 8px 0; padding: 6px 8px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .work-queue-trigger h4 { margin: 0 0 4px; font-size: inherit; }
 .work-queue-chip.running { color: var(--accent); }
+.work-queue-usage label { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
 .work-trigger-script, .work-trigger-tail { margin: 6px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .work-trigger-editor { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .work-trigger-editor textarea { min-height: 140px; font-family: monospace; font-size: 12px; resize: vertical; }

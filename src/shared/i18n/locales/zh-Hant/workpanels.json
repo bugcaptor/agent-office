@@ -606,7 +606,8 @@
       "idle": "已開啟 · 等待",
       "waiting": "已開啟 · 即將傳送",
       "running": "處理中",
-      "blocked": "已開啟 · 受阻"
+      "blocked": "已開啟 · 受阻",
+      "usage": "開啟 · 用量等待"
     },
     "text": {
       "off": "已關閉。會先收下請求，但開啟前不處理。",
@@ -614,7 +615,8 @@
       "waiting": "已開啟。輪到傳送下一個請求。",
       "running": "正在處理「{{title}}」",
       "offRunning": "只把正在處理的請求判定完，不再傳送新請求。",
-      "blocked": "已開啟。有請求在等待，但現在無法傳送。"
+      "blocked": "已開啟。有請求在等待，但現在無法傳送。",
+      "usage": "開啟。有請求在等待，但負責人的訂閱用量不足，正在等待重置。"
     },
     "blockedBy": "現在無法傳送的原因：{{reason}}",
     "blocked": {
@@ -781,6 +783,10 @@
         "queue-trigger-no-folder": "負責角色沒有工作資料夾。",
         "queue-trigger-spawn-failed": "無法啟動腳本。"
       }
+    },
+    "usage": {
+      "stage": "下一個請求",
+      "until": "{{time}} 繼續"
     }
   }
 }
