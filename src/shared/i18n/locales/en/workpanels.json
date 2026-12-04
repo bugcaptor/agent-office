@@ -140,6 +140,15 @@
   "titleHint": "Leave the title empty to use the beginning of the body.",
   "unsavedChanges": "Unsaved changes",
   "revertChanges": "Revert changes",
+  "cancelEdit": "Cancel editing",
+  "view": {
+    "edit": "Edit",
+    "noBody": "No description.",
+    "agent": "Agent CLI",
+    "worktree": "own worktree",
+    "maxFollowUps": "up to {{n}} follow-ups",
+    "permissionWait": "waits {{minutes}} min for approvals"
+  },
   "discardDraft": "Discard draft",
   "saveAndSend": "Save and send",
   "markDone": "Mark as done",

@@ -140,6 +140,15 @@
   "titleHint": "タイトルを空にすると本文の冒頭をタイトルとして表示します。",
   "unsavedChanges": "未保存の変更",
   "revertChanges": "変更を元に戻す",
+  "cancelEdit": "編集をキャンセル",
+  "view": {
+    "edit": "編集",
+    "noBody": "本文がありません。",
+    "agent": "実行 CLI",
+    "worktree": "専用ワークツリー",
+    "maxFollowUps": "フォローアップ最大 {{n}} 回",
+    "permissionWait": "承認・質問待ち {{minutes}} 分"
+  },
   "discardDraft": "下書きを破棄",
   "saveAndSend": "保存して送信",
   "markDone": "完了にする",

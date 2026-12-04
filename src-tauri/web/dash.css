@@ -421,6 +421,15 @@ main.tasks-wide { max-width: 1380px; }
 .tb-dep-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .tb-dep-item .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-dep-item button.b { padding: 2px 7px; font-size: 12px; }
+/* 기존 업무의 읽기 보기(수정을 눌러야 편집 폼이 열린다) */
+.tb-view-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 0 0 10px; font-size: 13px; }
+.tb-view-meta dt { color: var(--muted); }
+.tb-view-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.tb-view-meta dd.mono { font: 12px ui-monospace, Menlo, monospace; }
+.tb-view-body { padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; font-size: 14px; line-height: 1.55; max-height: 60vh; overflow: auto; }
+.tb-view-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tb-view-empty { font-style: italic; }
+.tb-view .btns { margin-top: 10px; }
 .tb-fold { margin-top: 10px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; }
 .tb-fold > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); list-style: none; }
 .tb-fold > summary::-webkit-details-marker { display: none; }

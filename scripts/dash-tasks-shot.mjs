@@ -176,7 +176,13 @@ await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor()
 assert.deepEqual(await groupNames(), ["에이다", "보리", "Bob · studio", "미배정"], "이 머신 보드: 이 머신 캐릭터 → 앱이 맡긴 다른 머신 캐릭터 → 미배정");
 await p.screenshot({ path: `${outDir}/host-board.png` });
 // 원격 배정 저장소 칸은 이 머신 보드에서만(읽기 전용 표시).
+// 기존 업무는 읽기 보기로 열린다: 저장소는 표의 한 줄, 본문은 Markdown. 수정을 눌러야 편집 폼이 열린다.
 await p.locator(".tb-card", { hasText: "호스트가 맡긴 업무" }).locator(".tb-card-btn").click();
+await p.locator("#tb-detail .tb-view").waitFor();
+assert.equal(await p.locator("#tb-detail .tb-form").count(), 0, "처음엔 편집 폼이 없다");
+assert.equal(await p.locator(".tb-view-meta dd.mono").textContent(), "acme/app · ⎇ feat/pay");
+await p.screenshot({ path: `${outDir}/task-view.png` });
+await p.locator("#tb-edit-btn").click();
 await p.locator(".tb-repo").waitFor();
 assert.equal(await p.locator(".tb-repo").textContent(), "acme/app · ⎇ feat/pay");
 
@@ -205,6 +211,7 @@ assert.equal(lastPost().path, "/api/tasks");
 assert.equal(lastPost().machine, ST);
 assert.equal(lastPost().body.assigneeAgentId, `${ST}:r2`);
 assert.equal(studio.open.find((t) => t.title === "원격 새 업무").assigneeAgentId, "r2", "그 머신에는 그 머신 id로");
+await p.locator("#tb-edit-btn").click();
 assert.equal(await p.locator("#tb-detail .tb-form select").first().inputValue(), `${ST}:r2`, "받은 사본의 담당은 원격 id로 보인다");
 assert.equal(await p.locator(".tb-repo").count(), 0, "다른 머신 보드에는 저장소 칸이 없다");
 
@@ -227,7 +234,7 @@ assert.ok(await p.getByRole("button", { name: "+ 새 업무" }).isDisabled());
 assert.equal(await p.locator(".tb-add").count(), 0);
 await p.locator(".tb-card", { hasText: "노트북에서 하던 일" }).locator(".tb-card-btn").click();
 await p.locator("#tb-detail[data-mode=item]").waitFor();
-assert.ok(await p.locator("#tb-detail .tb-form input[type=text]").first().isDisabled());
+assert.ok(await p.locator("#tb-edit-btn").isDisabled(), "끊긴 머신 업무는 수정을 열 수 없다");
 for (const b of await p.locator("#tb-sendact button").all()) assert.ok(await b.isDisabled(), await b.textContent());
 assert.ok(await p.locator("#tb-sched button").first().isDisabled());
 assert.equal((await p.locator("#tb-sendact .tb-hint.err").textContent()).trim(), "그 머신이 끊겨 보드를 읽기만 할 수 있습니다");

@@ -140,6 +140,15 @@
   "titleHint": "标题留空时，将正文开头作为标题显示。",
   "unsavedChanges": "未保存的更改",
   "revertChanges": "撤销更改",
+  "cancelEdit": "取消编辑",
+  "view": {
+    "edit": "编辑",
+    "noBody": "没有正文。",
+    "agent": "执行 CLI",
+    "worktree": "专用工作树",
+    "maxFollowUps": "最多跟进 {{n}} 次",
+    "permissionWait": "等待批准·提问 {{minutes}} 分钟"
+  },
   "discardDraft": "丢弃草稿",
   "saveAndSend": "保存并发送",
   "markDone": "标记为完成",

@@ -211,3 +211,22 @@
 .work-plain-fieldset { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
 .work-agent-group > summary .work-group-memo { flex: none; padding: 0 4px; line-height: 1.4; font-weight: normal; }
 .work-card small.work-card-assignee::before { content: "👤 "; }
+
+/* 기존 업무의 읽기 전용 보기: 이름·값 두 칸 표, Markdown 본문, 선행 작업 목록. 수정 버튼을 눌러야 편집기가 열린다. */
+.work-view { margin-top: 8px; }
+.work-view-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0 0 10px; }
+.work-view-meta dt { color: var(--text-dim); }
+.work-view-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.work-view-meta .work-plan-chip { color: var(--accent); }
+.work-view-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.work-detail-dialog .work-view-body { box-sizing: border-box; height: auto; border: 1px solid var(--border-dark); background: var(--bg-base); padding: 6px 10px; max-height: 45vh; overflow: auto; font-family: inherit; font-size: 13px; user-select: text; -webkit-user-select: text; }
+.work-view-body > :first-child { margin-top: 0; }
+.work-view-body > :last-child { margin-bottom: 0; }
+.work-view-empty { margin: 6px 0; font-style: italic; }
+.work-view-label { color: var(--text-dim); }
+.work-view-deps { margin-top: 10px; }
+.work-view-deps ul { list-style: none; padding: 0; margin: 4px 0; }
+.work-view-deps li { margin: 2px 0; }
+.work-view-deps .status-in_progress .work-status-chip { color: var(--accent); }
+.work-view-deps p { margin: 4px 0; }
+.work-dialog-actions .work-edit-btn { min-width: 6em; }

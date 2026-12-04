@@ -77,6 +77,9 @@ export function WorkItemsPanel() {
   // 닫기/다른 카드 선택은 초안을 보존한다. 저장과 취소에서만 지운다.
   const [edits, setEdits] = useState<Record<string, Partial<WorkItemDraft>>>({});
   const clearEdit = (id: string) => setEdits((current) => { const next = { ...current }; delete next[id]; return next; });
+  // 기존 업무는 읽기 전용으로 열고, 수정을 누른 업무만 편집기로 연다. 저장 안 한 초안이 있으면 바로 편집기다.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  useEffect(() => setEditingId(null), [selectedId]);
   const [deleting, setDeleting] = useState<WorkItem | null>(null);
   const [transferring, setTransferring] = useState(false);
   const [planImporting, setPlanImporting] = useState(false);
@@ -112,7 +115,7 @@ export function WorkItemsPanel() {
     const blockedReason = !hasWorkContent(value) ? undefined : item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" ? "work-send-queue-request"
       : scheduleTemplateOf(item, items) ? "work-send-schedule-template" : value.plan ? "work-send-plan-root" : waitingOn.length ? "work-send-blocked"
       : (assignee && remoteNames[assignee] ? remoteSendBlocked(value) : workSendDisabledReason(assignee ? agents[assignee] : undefined)) ?? (agentBusy && !sending ? "work-send-busy" : undefined);
-    const save = () => { edit(item.id, patch); clearEdit(item.id); void useWorkItemStore.getState().flush(); };
+    const save = () => { edit(item.id, patch); clearEdit(item.id); setEditingId(null); void useWorkItemStore.getState().flush(); };
     // 보내기에 성공하면 팝업을 닫아 열린 터미널을 보여준다. 실패·확인 취소는 오류를 볼 수 있게 열어 둔다.
     const send = async () => {
       if (dirty) save();
@@ -130,9 +133,9 @@ export function WorkItemsPanel() {
     };
     return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => select(null)}>
       {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} />}
-      <WorkEditor itemId={item.id} value={value} busy={sending} dirty={dirty}
+      <WorkEditor itemId={item.id} value={value} busy={sending} dirty={dirty} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
-        onSave={save} onDiscard={() => clearEdit(item.id)} />
+        onSave={save} onDiscard={() => { clearEdit(item.id); setEditingId(null); }} />
       {item.received && <p className="work-muted work-received-note">{t("received.hint")} {t("received.cwd", { cwd: item.received.cwd })}</p>}
       {item.lastError && <p role="alert">{sendErrorText(item.lastError)}</p>}
       <AutoRunSection root={item} />

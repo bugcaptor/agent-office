@@ -30,6 +30,8 @@ const T = {
     limitsTitle: "자동 진행 상세 설정", limitsHint: "비워 두면 루트 설정 또는 기본값(후속 지시 3회 · 대기 10분)을 따릅니다.",
     maxFollowUps: "최대 후속 지시 (0~99)", permWait: "승인·질문 대기 시간(분, 1~1440)", inheritPh: "상속/기본",
     add: "추가", save: "저장", revert: "되돌리기", discard: "초안 버리기", deleteBtn: "삭제",
+    edit: "수정", cancelEdit: "편집 취소", noBody: "본문이 없습니다.",
+    viewLimits: (f, w) => [f != null && `후속 지시 최대 ${f}회`, w != null && `승인·질문 대기 ${w}분`].filter(Boolean).join(" · "),
     markDone: "완료", send: "보내기", saveAndSend: "저장하고 보내기", sending: "보내는 중…", restartSend: "재시작하고 보내기",
     moveUp: "↑ 위로", moveDown: "↓ 아래로",
     // 자동 진행
@@ -146,6 +148,8 @@ const T = {
     limitsTitle: "Auto-run limits", limitsHint: "Leave blank to inherit from plan root or defaults (3 follow-ups · 10 min wait).",
     maxFollowUps: "Max follow-ups (0–99)", permWait: "Approval/question wait (min, 1–1440)", inheritPh: "Inherit/default",
     add: "Add", save: "Save", revert: "Revert", discard: "Discard draft", deleteBtn: "Delete",
+    edit: "Edit", cancelEdit: "Cancel editing", noBody: "No description.",
+    viewLimits: (f, w) => [f != null && `up to ${f} follow-ups`, w != null && `waits ${w} min for approvals`].filter(Boolean).join(" · "),
     markDone: "Done", send: "Send", saveAndSend: "Save & send", sending: "Sending…", restartSend: "Restart & send",
     moveUp: "↑ Up", moveDown: "↓ Down",
     arTitle: "Auto-run", arChip: { running: "Auto-running", paused: "Paused", finished: "Auto-run done", usageWait: "Usage wait" },
@@ -264,6 +268,8 @@ let createDraft = null;
 // 마크다운 플랜 화면(`{ board, text, force, checked, busy, editing }`). 보드마다 하나이고 업무를 고르면 닫는다.
 let planMd = null;
 const edits = new Map(); // itemId -> partial patch
+// 기존 업무는 읽기 보기로 열고, 수정을 누른 업무만 편집 폼으로 연다(저장 안 한 초안이 있으면 바로 편집 폼). 다른 업무를 고르면 비운다.
+const editing = new Set(); // itemId
 const schedEditors = new Map(); // itemId -> { open, draft }
 const usageGuardPicks = new Map(); // itemId -> boolean
 const needRestart = new Set(); // itemId
@@ -680,6 +686,7 @@ function startCreate(assigneeAgentId) {
   if (!WIDE.matches) window.scrollTo(0, 0);
 }
 function selectTask(id) {
+  if (id !== view.task) editing.clear();
   creating = false;
   planMd = null;
   view.task = id;
@@ -940,6 +947,44 @@ function refreshListOnly() {
   window.scrollTo(0, scrollY);
 }
 
+// ── 읽기 보기 ──
+// 기존 업무를 열면 먼저 보이는 화면: 담당·실행 설정을 두 칸 표로, 본문은 서버가 그린 Markdown(`bodyHtml`)으로, 선행 작업은 상태와 함께.
+function renderTaskView(item, onEdit) {
+  const items = allItems();
+  const cmap = charsMap();
+  const box = el("div", { class: "tb-view" });
+  const meta = el("dl", { class: "tb-view-meta" });
+  const row = (label, value, cls) => meta.append(el("dt", { text: label }), el("dd", { class: cls || null }, value));
+  const who = item.assigneeAgentId ? (cmap.get(item.assigneeAgentId) || {}).name || item.assigneeName || T.missingAgent : T.unassigned;
+  row(T.assignee, who);
+  if (item.agent && item.agent.cli) row(T.agentOverride, workAgentLabel(item.agent));
+  if (item.repo && item.repo.url) {
+    const r = item.repo;
+    row(T.repoField, [(item.repoRef && item.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · "), "mono");
+  }
+  if (item.maxFollowUps != null || item.permissionWaitMinutes != null) row(T.limitsTitle, T.viewLimits(item.maxFollowUps, item.permissionWaitMinutes));
+  box.append(meta);
+  const body = (item.body || "").trim();
+  box.append(body
+    ? el("div", { class: "tb-view-body" }, item.bodyHtml ? D.markdownBody(item.bodyHtml) : el("div", { class: "tb-view-plain", text: body }))
+    : el("div", { class: "tb-hint tb-view-empty", text: T.noBody }));
+  const deps = item.dependsOn || [];
+  if (deps.length) {
+    const ul = el("ul", { class: "tb-dep-list" });
+    for (const id of deps) {
+      const other = items.find((i) => i.id === id);
+      ul.append(el("li", { class: "tb-dep-item" },
+        other && el("span", { class: "tb-pill st-" + other.status, text: T.status[other.status] }),
+        el("span", { class: "grow" + (other && other.status === "done" ? " sub" : ""), text: other ? workItemTitle(other) : T.missingWork })));
+    }
+    box.append(el("div", { class: "tb-deps" }, el("label", { class: "f", text: T.dependsOn }), ul,
+      item.plan && el("div", { class: "tb-hint", text: T.planRootOn })));
+  }
+  box.append(el("div", { class: "btns" }, el("span", { class: "tb-spacer" }),
+    el("button", { class: "b", type: "button", id: "tb-edit-btn", disabled: readOnly() || busyOps.has("edit:" + item.id), text: "✎ " + T.edit, onclick: onEdit })));
+  return box;
+}
+
 // ── 편집기 공통 ──
 function renderEditorForm(opts) {
   const { itemId, value, creating: isNew, dirty, onChange, onSave, onDiscard } = opts;
@@ -1072,7 +1117,8 @@ function renderEditorForm(opts) {
 
   // 저장 / 되돌리기 줄
   const saveBtn = el("button", { class: "b primary", type: "submit", id: "tb-save-btn", disabled: !canSave, text: isNew ? T.add : T.save });
-  const discardBtn = el("button", { class: "b", type: "button", id: "tb-discard-btn", style: dirty ? "" : "visibility:hidden", text: isNew ? T.discard : T.revert, onclick: onDiscard });
+  // 기존 업무의 편집 취소는 초안을 버리고 읽기 보기로 돌아가므로 늘 보인다.
+  const discardBtn = el("button", { class: "b", type: "button", id: "tb-discard-btn", style: dirty || !isNew ? "" : "visibility:hidden", text: isNew ? T.discard : T.cancelEdit, onclick: onDiscard });
   form.append(el("div", { class: "btns" }, discardBtn, el("span", { class: "tb-spacer" }), saveBtn));
   return roLock(form);
 }
@@ -1082,7 +1128,7 @@ function updateSaveBar(itemId, value, dirty) {
   const sb = document.getElementById("tb-save-btn");
   if (sb) sb.disabled = !canSave;
   const db = document.getElementById("tb-discard-btn");
-  if (db) db.style.visibility = dirty ? "" : "hidden";
+  if (db) db.style.visibility = dirty || itemId ? "" : "hidden";
 }
 
 // ── 자동 진행 섹션 ──
@@ -1565,6 +1611,7 @@ function renderDetailPanel(item) {
   const patch = edits.get(item.id) || {};
   const value = { ...item, ...patch };
   const dirty = hasDraftChanges(item, patch);
+  const redraw = () => { const cur = document.getElementById("tb-detail"); if (cur) cur.replaceWith(renderDetailPanel(itemById(item.id) || item)); };
 
   const idBar = el("span", { class: "tb-idbar" },
     el("code", { text: item.id }),
@@ -1580,7 +1627,7 @@ function renderDetailPanel(item) {
       idBar,
       renderDetailHeadChips(item),
       WIDE.matches && el("button", { class: "b", type: "button", text: "×", onclick: () => { view.task = null; D.render(); } })),
-    renderEditorForm({
+    !editing.has(item.id) && !dirty ? renderTaskView(item, () => { editing.add(item.id); redraw(); }) : renderEditorForm({
       itemId: item.id,
       value,
       creating: false,
@@ -1602,6 +1649,7 @@ function renderDetailPanel(item) {
       onSave: async () => {
         try {
           await saveEdit(item.id);
+          editing.delete(item.id);
           refreshListOnly();
           const fresh = itemById(item.id);
           if (fresh) { const cur = document.getElementById("tb-detail"); if (cur) cur.replaceWith(renderDetailPanel(fresh)); }
@@ -1609,6 +1657,7 @@ function renderDetailPanel(item) {
       },
       onDiscard: () => {
         edits.delete(item.id);
+        editing.delete(item.id);
         const cur = document.getElementById("tb-detail");
         if (cur) cur.replaceWith(renderDetailPanel(item));
       },
@@ -1885,7 +1934,7 @@ function onTick(stateChanged, tasksChanged) {
 
 D.tasks = {
   get allDone() { return allDone; },
-  onSelect(id, fallbackBoard) { creating = false; planMd = null; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
+  onSelect(id, fallbackBoard) { if (id !== view.task) editing.clear(); creating = false; planMd = null; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
 
 
   render: renderTasks,

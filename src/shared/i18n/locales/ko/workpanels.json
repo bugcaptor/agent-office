@@ -140,6 +140,15 @@
   "titleHint": "제목을 비우면 본문 앞부분을 제목으로 표시합니다.",
   "unsavedChanges": "저장하지 않은 변경",
   "revertChanges": "변경 되돌리기",
+  "cancelEdit": "편집 취소",
+  "view": {
+    "edit": "수정",
+    "noBody": "본문이 없습니다.",
+    "agent": "실행 CLI",
+    "worktree": "전용 워크트리",
+    "maxFollowUps": "후속 지시 최대 {{n}}회",
+    "permissionWait": "승인·질문 대기 {{minutes}}분"
+  },
   "discardDraft": "초안 버리기",
   "saveAndSend": "저장 후 보내기",
   "markDone": "완료로 표시",

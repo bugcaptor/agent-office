@@ -21,6 +21,7 @@ export default async ({ page, shot }) => {
   // 미저장 변경이 있는 상세 팝업: 저장된 내용 기준 툴팁.
   await page.getByText("Tidy session log filters").first().click();
   await page.waitForTimeout(200);
+  await dialog.getByRole("button", { name: /^(수정|Edit)$/ }).click();
   await dialog.getByLabel(/본문|Body/).fill("unsaved draft");
   console.log(`  dirty tooltip: ${await dialog.locator(".work-dialog-run .work-chat-btn").getAttribute("title")}`);
   await dialog.locator(".work-dialog-run .work-chat-btn").click();

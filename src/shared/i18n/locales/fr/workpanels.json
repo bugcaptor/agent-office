@@ -140,6 +140,15 @@
   "titleHint": "Sans titre, le début du texte sert de titre.",
   "unsavedChanges": "Modifications non enregistrées",
   "revertChanges": "Annuler les modifications",
+  "cancelEdit": "Annuler l’édition",
+  "view": {
+    "edit": "Modifier",
+    "noBody": "Aucune description.",
+    "agent": "CLI d’exécution",
+    "worktree": "worktree dédié",
+    "maxFollowUps": "jusqu’à {{n}} relances",
+    "permissionWait": "attente d’approbation {{minutes}} min"
+  },
   "discardDraft": "Supprimer le brouillon",
   "saveAndSend": "Enregistrer et envoyer",
   "markDone": "Marquer comme terminé",

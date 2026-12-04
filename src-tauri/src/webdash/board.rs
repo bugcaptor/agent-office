@@ -122,13 +122,30 @@ fn reply(result: Result<Value, String>) -> Json<Value> {
 
 async fn tasks(State(ctx): Ctx, Query(q): Query<TasksQuery>) -> Json<Value> {
     let all_done = truthy(q.all_done.as_deref());
-    reply(match q.machine() {
-        Some(device) => match ctx.dash.link_remote() {
-            Some(remote) => crate::link::board::list(&remote, device, all_done).await,
-            None => Err(crate::link::board::ERR_UNKNOWN_DEVICE.into()),
-        },
-        None => list_here(&ctx, all_done, false),
-    })
+    reply(
+        match q.machine() {
+            Some(device) => match ctx.dash.link_remote() {
+                Some(remote) => crate::link::board::list(&remote, device, all_done).await,
+                None => Err(crate::link::board::ERR_UNKNOWN_DEVICE.into()),
+            },
+            None => list_here(&ctx, all_done, false),
+        }
+        .map(with_body_html),
+    )
+}
+
+/// 웹 업무 상세의 읽기 보기용으로 본문을 Markdown으로 그려 거른 HTML(`bodyHtml`)을 행마다 붙인다(본문이 있을 때만).
+/// 머신 사이 보드 사본·앱(`board_view`)에는 넣지 않고 웹 라우트에서만 붙인다.
+fn with_body_html(mut view: Value) -> Value {
+    for key in ["open", "done"] {
+        let Some(rows) = view.get_mut(key).and_then(Value::as_array_mut) else { continue };
+        for row in rows {
+            if let Some(html) = row["body"].as_str().filter(|b| !b.trim().is_empty()).map(super::markdown::render) {
+                row["bodyHtml"] = json!(html);
+            }
+        }
+    }
+    view
 }
 
 /// 이 머신이면 바로 하고, 다른 머신이면 그 머신에 넘긴다.
@@ -778,6 +795,15 @@ mod tests {
 
     /// 앱 업무 패널 원격 보드와 gui 하네스가 쓰는 `link_board_list` 응답 픽스처: 행은 `board_view`가 내는 모양
     /// 그대로이고, 머리 필드는 클라이언트 사본(`observerEnabled`·`sessionCostEnabled`·`rev`) + 호스트가 붙인 것이다.
+    #[test]
+    fn web_rows_get_rendered_body_html_only_when_there_is_a_body() {
+        let view = with_body_html(json!({ "open": [{ "id": "a", "body": "**굵게**\n\n<script>x</script>" }, { "id": "b", "body": "  " }], "done": [] }));
+        let html = view["open"][0]["bodyHtml"].as_str().unwrap();
+        assert!(html.contains("<strong>굵게</strong>"), "{html}");
+        assert!(!html.contains("<script>"), "{html}");
+        assert!(view["open"][1].get("bodyHtml").is_none());
+    }
+
     #[test]
     fn link_board_fixture_matches_board_view_rows() {
         let fixture: Value = serde_json::from_str(include_str!("../../../src/shared/contract-fixtures/link-board.json")).unwrap();

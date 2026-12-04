@@ -20,6 +20,7 @@ export default async ({ page, shot, harness }) => {
 
   // A second external update changes the graph while a local editor draft is open.
   await page.locator("#work-item-refresh-root .work-card-heading").click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(수정|Edit)$/ }).click();
   await page.getByLabel("제목", { exact: true }).fill("Local draft");
   const third = task("refresh-third", "Third external step", { order: 3, dependsOn: [second.id] });
   await harness.call("replaceWorkItems", [{ ...linked, body: "Latest external memo", dependsOn: [third.id] }, first, second, third]);

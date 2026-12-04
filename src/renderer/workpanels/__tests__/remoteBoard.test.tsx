@@ -103,6 +103,8 @@ describe("RemoteBoardView", () => {
     expect(screen.getByText("Bo")).toBeTruthy();
     fireEvent.click(screen.getByText("Search API: query endpoint"));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryAllByRole("textbox")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "수정" }));
     const title = within(dialog).getAllByRole("textbox")[0];
     fireEvent.change(title, { target: { value: "Renamed" } });
     await act(async () => { fireEvent.submit(title.closest("form")!); });

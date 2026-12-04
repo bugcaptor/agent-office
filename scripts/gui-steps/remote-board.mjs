@@ -29,6 +29,8 @@ export default async ({ page, shot }) => {
 
   // 고치기: 저장하면 그 머신에 edit를 보낸다.
   await page.locator(".work-card-heading strong", { hasText: "Search API: query endpoint" }).click();
+  await page.waitForSelector(".work-detail-dialog .work-view");
+  await page.getByRole("dialog").getByRole("button", { name: /^(수정|Edit)$/ }).click();
   await page.waitForSelector(".work-detail-dialog .work-editor");
   await page.locator(".work-detail-dialog .work-editor input").first().fill("Search API: query endpoint v2");
   await page.locator(".work-detail-dialog .work-editor button[type=submit]").click();
@@ -68,8 +70,8 @@ export default async ({ page, shot }) => {
   await page.waitForSelector(".work-board-band.ro");
   assert.ok(await page.locator(".work-panel .work-new-btn").isDisabled());
   await page.locator(".work-card-heading strong", { hasText: "Write release notes" }).click();
-  await page.waitForSelector(".work-detail-dialog .work-editor");
-  assert.ok(await page.locator(".work-detail-dialog .work-editor input").first().isDisabled());
+  await page.waitForSelector(".work-detail-dialog .work-view");
+  assert.ok(await page.locator(".work-detail-dialog .work-edit-btn").isDisabled(), "끊긴 머신 업무는 수정을 열 수 없다");
   assert.ok(await page.locator(".work-detail-dialog .work-send-btn").isDisabled());
   await shot("remote-board-offline");
   await close();

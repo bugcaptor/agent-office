@@ -11,6 +11,9 @@ export default async ({ page, shot }) => {
   assert.equal(await page.locator(".work-received-chip").count(), 1);
   await shot("machines-work-list");
   await page.locator(".work-card-heading strong", { hasText: "API: add search endpoint" }).click();
+  // 기존 업무는 읽기 보기로 열린다: 저장소는 한 줄로 보이고, 수정을 눌러야 입력 칸이 열린다.
+  assert.ok((await page.locator(".work-view-meta").textContent()).includes("github.com/acme/app"));
+  await page.getByRole("dialog").getByRole("button", { name: /^(수정|Edit)$/ }).click();
   await page.waitForSelector(".work-repo-fields");
   const url = page.locator(".work-repo-fields input").first();
   assert.equal(await url.inputValue(), "github.com/acme/app");

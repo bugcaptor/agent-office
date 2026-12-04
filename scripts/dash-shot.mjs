@@ -569,6 +569,9 @@ await p.locator("#tb-detail select").nth(2).selectOption("claude");
 await p.locator('#tb-detail input[list^="tb-models-"]').fill("claude-sonnet-4-6");
 await p.locator("#tb-save-btn").click();
 await p.locator(".tb-card", { hasText: "웹에서 만든 새 태스크" }).waitFor();
+// 만든 업무는 읽기 보기로 열린다. 수정을 눌러 편집 폼을 연다.
+await p.locator("#tb-detail .tb-view").waitFor();
+await p.locator("#tb-edit-btn").click();
 // 수정 중 폴링이 와도 작성 중인 초안이 덮어써지지 않는지 확인
 await p.locator('#tb-detail input[type="text"]').first().fill("수정 중인 제목");
 tasksRev++;

@@ -82,6 +82,9 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
   // 보드를 바꾸면 열린 팝업·초안을 닫는다(다른 머신 업무다).
   useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); }, [deviceId]);
   const clearEdit = (id: string) => setEdits((current) => { const next = { ...current }; delete next[id]; return next; });
+  // 기존 업무는 읽기 전용으로 열고, 수정을 누른 업무만 편집기로 연다(다시 열면 읽기 보기). 저장 안 한 초안이 있으면 바로 편집기다.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  useEffect(() => setEditingId(null), [selectedId]);
   const agents = board?.agents ?? [];
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name;
   const editorBoard: WorkEditorBoard = { items, agents: agents.map((a) => ({ id: a.id, name: a.name })), readOnly };
@@ -189,14 +192,14 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     const waitingOn = value.status === "done" ? [] : pendingPrerequisites(value, items);
     const blocked = readOnly ? REMOTE_BOARD_ERRORS.offline : !value.assigneeAgentId ? "work-send-agent-missing" : scheduleTemplateOf(item, items) ? "work-send-schedule-template"
       : value.plan ? "work-send-plan-root" : waitingOn.length ? "work-send-blocked" : undefined;
-    const save = () => run({ op: "edit", id: item.id, patch: editPatch(patch) }, () => clearEdit(item.id));
+    const save = () => run({ op: "edit", id: item.id, patch: editPatch(patch) }, () => { clearEdit(item.id); setEditingId(null); });
     const row = taskRow(item.id);
     const error = opError?.id === item.id ? opError.text : undefined;
     return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => setSelectedId(null)}>
       <p className="work-muted work-board-where">{t("board.where", { machine: name })}</p>
-      <WorkEditor itemId={item.id} value={value} busy={working} dirty={dirty} board={editorBoard}
+      <WorkEditor itemId={item.id} value={value} busy={working} dirty={dirty} board={editorBoard} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
-        onSave={() => void save()} onDiscard={() => clearEdit(item.id)} />
+        onSave={() => void save()} onDiscard={() => { clearEdit(item.id); setEditingId(null); }} />
       {row?.repo?.url && <p className="work-muted">{t("board.repoLine", { repo: row.repoRef?.name ?? row.repo.url })}</p>}
       {item.lastError && <p role="alert">{codeText(t, item.lastError)}</p>}
       <RemoteAutoRun root={item} items={items} disabled={readOnly || working} guard={guard} onGuard={setGuard} run={run} />

@@ -29,6 +29,8 @@ import { useWorkMonitorStore } from "../workMonitor";
 import { useTaskChatStore } from "../taskChatStore";
 const initial = useAppStore.getState();
 const initialWork = useWorkItemStore.getState();
+/** 기존 업무 팝업은 읽기 전용으로 열린다. 편집기를 쓰려면 수정을 누른다. */
+const editMode = () => fireEvent.click(screen.getByRole("button", { name: "수정" }));
 beforeEach(() => {
   useAppStore.setState(initial,true); useWorkItemStore.setState(initialWork,true);
   useSessionSummaryStore.setState({summaries:{},liveIds:[],error:false});
@@ -63,9 +65,13 @@ describe("업무 패널 UI", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByText("Review feature"));
     expect(screen.getByRole("dialog", { name: "Review feature" })).toBeTruthy();
+    expect(screen.queryByLabelText("본문")).toBeNull();
+    editMode();
     fireEvent.change(screen.getByLabelText("본문"),{target:{value:"Notes"}});
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
-    fireEvent.keyDown(screen.getByLabelText("본문"),{key:"Escape"}); expect(screen.queryByLabelText("본문")).toBeNull();
+    // 저장하면 읽기 보기로 돌아가 본문을 글로 보인다.
+    expect(screen.queryByLabelText("본문")).toBeNull(); expect(screen.getByText("Notes")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("dialog"),{key:"Escape"}); expect(screen.queryByRole("dialog")).toBeNull();
     act(() => useAppStore.setState({appSettings:{...initial.appSettings,workPanelsEnabled:false}}));
     expect(screen.queryByRole("complementary")).toBeNull();
     act(() => useAppStore.setState({appSettings:{...initial.appSettings,workPanelsEnabled:true}}));
@@ -82,6 +88,7 @@ it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미
   useWorkItemStore.setState({ loaded: true }); const id = useWorkItemStore.getState().add("Task")!;
   useWorkItemStore.getState().edit(id, { assigneeAgentId: "a" });
   render(<UIChrome />);
+  editMode();
   fireEvent.change(screen.getByLabelText("업무 에이전트 지정"), { target: { value: "pi" } });
   fireEvent.change(screen.getByLabelText("모델"), { target: { value: "custom/model" } });
   fireEvent.change(screen.getByLabelText("노력"), { target: { value: "high" } });
@@ -90,8 +97,8 @@ it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미
   expect(screen.queryByRole("button", { name: "보내기" })).toBeNull();
   expect(screen.getByRole("button", { name: "저장 후 보내기" }).hasAttribute("disabled")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
-  expect(screen.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
-  expect(screen.queryByRole("button", { name: "변경 되돌리기" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+  expect(screen.getByText("pi · custom/model · high")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "보내기" }));
   await waitFor(() => expect(screen.getByRole("alertdialog")).toBeTruthy());
   expect(screen.getByText("미제출 입력도 사라집니다.")).toBeTruthy();
@@ -148,6 +155,7 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
   store.add("Other"); store.select(id);
   await store.flush(); api.saveWorkItems.mockClear();
   render(<UIChrome />);
+  editMode();
   fireEvent.change(screen.getByLabelText("제목"), { target: { value: "Draft" } });
   fireEvent.change(screen.getByLabelText("본문"), { target: { value: "Draft body" } });
   fireEvent.change(screen.getByLabelText("담당 캐릭터"), { target: { value: "a" } });
@@ -166,9 +174,12 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
   fireEvent.click(screen.getAllByRole("button", { name: "패널 접기" })[0]);
   fireEvent.click(screen.getByRole("button", { name: "패널 펼치기" }));
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("Draft body");
-  fireEvent.click(screen.getByRole("button", { name: "변경 되돌리기" }));
+  fireEvent.click(screen.getByRole("button", { name: "편집 취소" }));
+  // 편집 취소는 초안을 버리고 팝업을 연 채 읽기 보기로 돌아간다.
   expect(screen.getByRole("dialog", { name: "Original" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "변경 되돌리기" })).toBeNull();
+  expect(screen.queryByLabelText("제목")).toBeNull();
+  expect(screen.getByText("본문이 없습니다.")).toBeTruthy();
+  editMode();
   expect((screen.getByLabelText("제목") as HTMLInputElement).value).toBe("Original");
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("");
   expect((screen.getByLabelText("담당 캐릭터") as HTMLSelectElement).value).toBe("");
@@ -182,10 +193,12 @@ it("본문으로 만든 제목은 수정 저장 후 갱신되며 편집 중 자�
   const store = useWorkItemStore.getState();
   const id = store.add("Explicit")!;
   render(<UIChrome />);
+  editMode();
   fireEvent.change(screen.getByLabelText("제목"), { target: { value: "" } });
   fireEvent.change(screen.getByLabelText("본문"), { target: { value: "First body" } });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   expect(screen.getByText("First body", { selector: "strong" }).classList.contains("work-title-derived")).toBe(true);
+  editMode();
   fireEvent.change(screen.getByLabelText("본문"), { target: { value: "Updated body" } });
   act(() => store.recordSend(id, { sessionId: "session" }));
   expect((screen.getByLabelText("상태") as HTMLSelectElement).value).toBe("in_progress");
@@ -219,6 +232,7 @@ it("편집기에서 선행 작업을 고르면 플랜으로 묶고 보내기를 
   const design = store.add("Design")!; const build = store.add("Build")!;
   store.edit(build, { assigneeAgentId: "a" }); store.select(build);
   render(<UIChrome />);
+  editMode();
   const add = screen.getByLabelText("선행 작업 추가…") as HTMLSelectElement;
   expect(within(add).queryByText("Build")).toBeNull();
   fireEvent.change(add, { target: { value: design } });
@@ -234,6 +248,9 @@ it("편집기에서 선행 작업을 고르면 플랜으로 묶고 보내기를 
   expect((screen.getByRole("button", { name: "보내기" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("button", { name: "보내기" }).getAttribute("aria-describedby")).toBe("work-send-hint");
   expect(screen.getByText("선행 작업을 모두 완료한 뒤 보내세요.")).toBeTruthy();
+  // 읽기 보기에도 선행 작업과 그 상태가 보인다.
+  expect(within(document.querySelector(".work-view-deps")!).getByText("Design")).toBeTruthy();
+  editMode();
   fireEvent.click(screen.getByRole("button", { name: "“Design” 선행 작업 빼기" }));
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   expect(useWorkItemStore.getState().items.find((i) => i.id === build)?.dependsOn).toBeUndefined();
@@ -277,6 +294,7 @@ it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, �
   // 기다리는 태스크가 없으면 표시를 보이지 않는다.
   expect(screen.queryByLabelText("플랜 루트 (플랜 메모 전용)")).toBeNull();
   act(() => useWorkItemStore.getState().select(root));
+  editMode();
   expect(screen.getByText("자동 진행은 기다리는 태스크를 마친 뒤 이 태스크도 마지막 단계로 실행합니다.")).toBeTruthy();
   fireEvent.click(screen.getByLabelText("플랜 루트 (플랜 메모 전용)"));
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
@@ -290,6 +308,7 @@ it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴
   useWorkItemStore.setState({ loaded: true });
   const id = useWorkItemStore.getState().add("Wrap up")!; useWorkItemStore.getState().select(id);
   render(<UIChrome />);
+  editMode();
   expect(screen.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "보내기" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("존재하는 담당 캐릭터를 선택하세요.")).toBeTruthy();
@@ -539,6 +558,7 @@ describe("태스크 대화 버튼", () => {
     expect(labels.indexOf("대화")).toBe(labels.indexOf("터미널") - 1);
     const chat = within(dialog).getByRole("button", { name: "대화" });
     expect(chat.getAttribute("title")).toContain("캐릭터 없는");
+    fireEvent.click(within(dialog).getByRole("button", { name: "수정" }));
     fireEvent.change(within(dialog).getByLabelText("본문"), { target: { value: "unsaved" } });
     expect(chat.getAttribute("title")).toContain("저장된 내용");
     await act(async () => { fireEvent.click(chat); });
@@ -554,6 +574,7 @@ describe("태스크 대화 버튼", () => {
     render(<UIChrome />);
     fireEvent.click(screen.getByText("Draft me"));
     let dialog = screen.getByRole("dialog", { name: "Draft me" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "수정" }));
     fireEvent.change(within(dialog).getByLabelText("제목"), { target: { value: "Draft title" } });
     fireEvent.change(within(dialog).getByLabelText("본문"), { target: { value: "draft body" } });
     await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "대화" })); });
@@ -567,7 +588,8 @@ describe("태스크 대화 버튼", () => {
     dialog = screen.getByRole("dialog", { name: "Draft me" });
     expect((within(dialog).getByLabelText("제목") as HTMLInputElement).value).toBe("Draft title");
     expect((within(dialog).getByLabelText("본문") as HTMLTextAreaElement).value).toBe("draft body");
-    expect(within(dialog).getByRole("button", { name: "변경 되돌리기" })).toBeTruthy();
+    // 저장 안 한 초안이 있으면 수정을 누르지 않아도 편집기로 열린다.
+    expect(within(dialog).getByRole("button", { name: "편집 취소" })).toBeTruthy();
   });
   it("막힘 사유(미지원 셸·상한)는 버튼 아래 문구로 보이고, 열기 실패는 팝업을 열어 둔 채 오류를 보인다", async () => {
     const store = useWorkItemStore.getState();
@@ -645,6 +667,7 @@ it("외부에서 추가한 플랜 단계가 재마운트 없이 보이고 편집
   render(<UIChrome />);
   await screen.findByText(root.title);
   fireEvent.click(screen.getByText(root.title));
+  editMode();
   fireEvent.change(screen.getByLabelText("제목"), { target: { value: "Unsaved local title" } });
   const step = { ...root, id: "external-step", title: "External step", plan: undefined, body: "", order: 1 };
   api.loadWorkItems.mockResolvedValueOnce([{ ...root, body: "New external memo", dependsOn: [step.id] }, step]);
