@@ -560,6 +560,7 @@
     },
     "nudge": "[Work queue] There is no report for this request. Write one now with office-task report {{id}}: status: done, or status: failed with a reason. If there is still no report, the request fails.",
     "requesterHuman": "a person",
+    "requesterTrigger": "Trigger · {{name}}",
     "report": {
       "header": "[Agent Office · work queue failure] Your request {{id}} \"{{title}}\" to the work queue \"{{queue}}\" failed (attempt {{attempt}} of {{max}}). The queue has moved on to the next request.",
       "reason": "Reason: {{reason}}",
@@ -658,6 +659,16 @@
       "report": "Worker's report",
       "noReport": "No report.",
       "hint": "The queue handles this request. Don't send it yourself."
+    },
+    "trigger": {
+      "notify": {
+        "failedTitle": "Work queue \"{{queue}}\": the trigger failed",
+        "failedBody": "Its run made no requests. {{detail}} It turns itself off after repeated failures.",
+        "disabledTitle": "Work queue \"{{queue}}\": the trigger was turned off",
+        "disabledBody": "It failed {{count}} times in a row, so it was turned off. {{detail}} Fix it and turn it on again in the queue's details.",
+        "timeout": "timed out",
+        "exit": "exit code {{code}}"
+      }
     }
   }
 }

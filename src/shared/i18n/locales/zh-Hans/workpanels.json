@@ -560,6 +560,7 @@
     },
     "nudge": "[工作队列] 这个请求还没有报告。现在用 office-task report {{id}} 写下 status: done,或 status: failed 和 reason。如果这次仍没有报告,就按失败处理。",
     "requesterHuman": "人",
+    "requesterTrigger": "触发器 · {{name}}",
     "report": {
       "header": "[Agent Office · 工作队列失败] 你放入工作队列“{{queue}}”的请求 {{id}}“{{title}}”失败了(第 {{attempt}}/{{max}} 次尝试)。队列已转到下一个请求。",
       "reason": "原因:{{reason}}",
@@ -658,6 +659,16 @@
       "report": "执行者报告",
       "noReport": "没有报告。",
       "hint": "此请求由队列处理。请不要手动发送。"
+    },
+    "trigger": {
+      "notify": {
+        "failedTitle": "工作队列“{{queue}}”：触发器运行失败",
+        "failedBody": "本次运行没有创建请求。{{detail}} 连续失败后会自动关闭。",
+        "disabledTitle": "工作队列“{{queue}}”：触发器已关闭",
+        "disabledBody": "连续失败 {{count}} 次，已自动关闭。{{detail}} 修复后请在队列详情中重新开启。",
+        "timeout": "超时",
+        "exit": "退出码 {{code}}"
+      }
     }
   }
 }

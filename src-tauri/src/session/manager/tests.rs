@@ -518,12 +518,15 @@
         );
         let inbox = scratch.join("app").join("work-inbox");
         let cache = scratch.join("app").join("doc-view");
+        // 큐 트리거 정의 폴더(`office-task trigger`)도 작업 보드 안내와 함께 열린다.
+        let triggers = scratch.join("app").join("queue-triggers");
         assert_eq!(
             env_value(&control, "AGENT_OFFICE_CODEX_WRITABLE_ROOTS").unwrap(),
             format!(
-                "sandbox_workspace_write.writable_roots=[\"/mine\",\"{}\",\"{}\"]",
+                "sandbox_workspace_write.writable_roots=[\"/mine\",\"{}\",\"{}\",\"{}\"]",
                 toml_path(&inbox),
-                toml_path(&cache)
+                toml_path(&cache),
+                toml_path(&triggers)
             )
         );
         assert_eq!(env_value(&control, "AGENT_OFFICE_OFFICE_PROMPT"), Some(appended.clone()));

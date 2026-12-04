@@ -69,6 +69,18 @@ describe("작업 큐 실패 보고 전달", () => {
     expect(queue().failures?.[0].delivered).toBe(true);
   });
 
+  it("큐 트리거가 만든 요청이면 사람이 넣은 요청처럼 앱 알림을 보낸다", async () => {
+    await boot([root({
+      failures: [failure({ requester: { kind: "trigger", label: "Docs site" } })],
+      completions: [completion({ requester: { kind: "trigger", label: "Docs site" } })],
+    })]);
+    await deliverQueueReports();
+    expect(api.deliverQueueReport).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith("작업 큐 \"Docs site\": 요청 실패", expect.any(String));
+    expect(notify).toHaveBeenCalledWith("작업 큐 \"Docs site\": 요청 완료", expect.any(String));
+    expect([queue().failures?.[0].delivered, queue().completions?.[0].delivered]).toEqual([true, true]);
+  });
+
   it("넣지 못하면 잠시 뒤 다시 넣고, 여러 번 실패하면 사람에게 알린다", async () => {
     api.deliverQueueReport.mockRejectedValue(new Error("link-device-offline"));
     await boot([root({ failures: [failure()] })]);

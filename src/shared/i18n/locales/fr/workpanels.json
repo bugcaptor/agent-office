@@ -560,6 +560,7 @@
     },
     "nudge": "[File de travail] Cette demande n'a pas de rapport. Écrivez-le maintenant avec office-task report {{id}} : status: done, ou status: failed avec reason. Sans rapport cette fois encore, la demande échoue.",
     "requesterHuman": "une personne",
+    "requesterTrigger": "Déclencheur · {{name}}",
     "report": {
       "header": "[Agent Office · échec de la file de travail] Votre demande {{id}} « {{title}} » dans la file de travail « {{queue}} » a échoué (essai {{attempt}} sur {{max}}). La file est passée à la demande suivante.",
       "reason": "Raison : {{reason}}",
@@ -658,6 +659,16 @@
       "report": "Rapport de l’exécutant",
       "noReport": "Aucun rapport.",
       "hint": "Cette demande est traitée par la file. Ne l’envoyez pas vous-même."
+    },
+    "trigger": {
+      "notify": {
+        "failedTitle": "File de travail « {{queue}} » : le déclencheur a échoué",
+        "failedBody": "Cette exécution n'a créé aucune demande. {{detail}} Il se désactive après des échecs répétés.",
+        "disabledTitle": "File de travail « {{queue}} » : le déclencheur a été désactivé",
+        "disabledBody": "Il a échoué {{count}} fois de suite, il a donc été désactivé. {{detail}} Corrigez-le puis réactivez-le dans le détail de la file.",
+        "timeout": "délai dépassé",
+        "exit": "code de sortie {{code}}"
+      }
     }
   }
 }

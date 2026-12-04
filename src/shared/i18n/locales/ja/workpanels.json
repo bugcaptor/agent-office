@@ -560,6 +560,7 @@
     },
     "nudge": "[作業キュー] この依頼の報告がありません。今すぐ office-task report {{id}} で status: done、または status: failed と reason を残してください。今回も報告がなければ失敗として扱います。",
     "requesterHuman": "人",
+    "requesterTrigger": "トリガー · {{name}}",
     "report": {
       "header": "[Agent Office · 作業キュー失敗] 作業キュー「{{queue}}」に入れた依頼 {{id}}「{{title}}」が失敗しました({{attempt}}/{{max}}回目の試行)。キューは次の依頼に進みました。",
       "reason": "理由: {{reason}}",
@@ -658,6 +659,16 @@
       "report": "作業者の報告",
       "noReport": "報告はありません。",
       "hint": "キューが処理するリクエストです。直接送らないでください。"
+    },
+    "trigger": {
+      "notify": {
+        "failedTitle": "作業キュー「{{queue}}」: トリガーが失敗しました",
+        "failedBody": "今回の実行ではリクエストを作りませんでした。{{detail}} 失敗が続くと自動でオフになります。",
+        "disabledTitle": "作業キュー「{{queue}}」: トリガーをオフにしました",
+        "disabledBody": "{{count}} 回続けて失敗したためオフにしました。{{detail}} 直してからキューの詳細で再びオンにしてください。",
+        "timeout": "タイムアウト",
+        "exit": "終了コード {{code}}"
+      }
     }
   }
 }

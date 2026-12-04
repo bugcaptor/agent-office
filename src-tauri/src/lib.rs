@@ -85,6 +85,7 @@ mod legacy_cleanup;
 mod office_help;
 pub mod repo_memo;
 pub mod repo_scripts;
+pub mod queue_trigger;
 pub mod character_proposal;
 mod office_instructions;
 pub mod plan_md;
@@ -884,6 +885,32 @@ pub fn run() {
                 );
             }
 
+            // 작업 큐 트리거: 켜진 트리거를 주기마다 돌려 큐 요청을 만든다. 실행 폴더는 큐 담당의 저장소 최상위
+            // (저장소가 아니면 작업 폴더). 바뀜·실패 알림은 렌더러 이벤트로 넘긴다(앱 알림은 렌더러가 띄운다).
+            {
+                let ctl = control_ctx.clone();
+                let (changed, alert) = (handle.clone(), handle.clone());
+                crate::queue_trigger::runner().init(
+                    &control_ctx.app_data_dir,
+                    crate::queue_trigger::run::Hooks {
+                        resolve: Box::new(move |agent| {
+                            let t = crate::repo_scripts::target_of(&ctl, agent)?;
+                            let folder = match t.root {
+                                Some(root) => std::path::PathBuf::from(root),
+                                None => crate::webdash::snapshot::agent_cwd(&ctl, agent).map(std::path::PathBuf::from).ok_or("unknown-agent")?,
+                            };
+                            Ok(crate::queue_trigger::run::Place { folder, shell: t.shell })
+                        }),
+                        changed: Box::new(move |root| {
+                            let _ = changed.emit(ipc::commands::EVENT_QUEUE_TRIGGERS_CHANGED, root);
+                        }),
+                        alert: Box::new(move |a| {
+                            let _ = alert.emit(ipc::commands::EVENT_QUEUE_TRIGGER_ALERT, a);
+                        }),
+                    },
+                );
+            }
+
             // 작업 중 잠자기 방지(#68): 웨이크락 소유자 + lease 만료 감시 태스크.
             // 렌더러가 set_keep_awake로 lease(180s)를 갱신하고, 이 태스크가 30초
             // 간격으로 tick해 렌더러가 크래시/행으로 통지를 멈추면 강제 해제한다.
@@ -1077,6 +1104,15 @@ pub fn run() {
             ipc::commands::repo_scripts_stop,
             ipc::commands::repo_scripts_explain,
             ipc::commands::repo_scripts_handoff,
+            ipc::commands::queue_triggers_list,
+            ipc::commands::queue_trigger_set,
+            ipc::commands::queue_trigger_delete,
+            ipc::commands::queue_trigger_set_enabled,
+            ipc::commands::queue_trigger_test,
+            ipc::commands::queue_trigger_run_now,
+            ipc::commands::queue_trigger_stop,
+            ipc::commands::queue_trigger_reset_seen,
+            ipc::commands::queue_trigger_runs,
             ipc::commands::link_configure,
             ipc::commands::link_start_pairing,
             ipc::commands::link_cancel_pairing,
@@ -1189,6 +1225,7 @@ pub fn run() {
                 let state = app.state::<AppState>();
                 state.run_recipes.stop_all(); // 레시피가 띄운 별도 프로세스 트리 정리
                 crate::repo_scripts::runtime().stop_all(); // 저장소 스크립트 실행 정리
+                crate::queue_trigger::runner().stop_all(); // 큐 트리거 실행 정리
                 state.work_send_runtime.stop_all();
                 state.manager.dispose_all(); // kill + settings cleanup(동기)
                 state.observer_server.shutdown();

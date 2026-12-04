@@ -133,7 +133,9 @@ export interface WorkQueueCompletion {
 /** 작업 큐 요청을 넣은 쪽. 캐릭터면 보드 id(이 머신은 캐릭터 id, 다른 머신은 `기기id:캐릭터id`)와 보낸 세션. */
 export type WorkRequester =
   | { kind: "agent"; agentId: string; sessionId?: string; /** 표시용 `캐릭터@머신`. */ label?: string }
-  | { kind: "human" };
+  | { kind: "human" }
+  /** 큐 트리거(Rust `queue_trigger`)가 만든 요청. `label`은 큐 이름. 보고는 사람 쪽(앱 알림)으로 간다. */
+  | { kind: "trigger"; label: string };
 export interface WorkQueueRejection {
   at: number;
   title: string;
@@ -377,6 +379,8 @@ export interface InboxQueue {
   requester?: string;
   requesterSession?: string;
   requesterLabel?: string;
+  /** `trigger`면 큐 트리거가 만든 요청(`requester` 없음, `requesterLabel`은 큐 이름). */
+  requesterKind?: "trigger";
   rejected?: "retry-limit";
 }
 /** `office-task import`가 쓴 플랜 가져오기. 렌더러가 지금 보드와 다시 맞춰 한 번에 적용한다. */

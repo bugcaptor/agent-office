@@ -560,6 +560,7 @@
     },
     "nudge": "[작업 큐] 이 요청의 보고가 없습니다. 지금 office-task report {{id}}로 status: done 또는 status: failed(와 reason)를 남기세요. 이번에도 보고가 없으면 실패로 처리합니다.",
     "requesterHuman": "사람",
+    "requesterTrigger": "트리거 · {{name}}",
     "report": {
       "header": "[Agent Office · 작업 큐 실패] 작업 큐 \"{{queue}}\"에 넣은 요청 {{id}} \"{{title}}\"이(가) 실패했습니다({{attempt}}/{{max}}번째 시도). 큐는 다음 요청으로 넘어갔습니다.",
       "reason": "이유: {{reason}}",
@@ -658,6 +659,16 @@
       "report": "작업자 보고",
       "noReport": "보고가 없습니다.",
       "hint": "큐가 처리하는 요청입니다. 직접 보내지 마세요."
+    },
+    "trigger": {
+      "notify": {
+        "failedTitle": "작업 큐 \"{{queue}}\": 트리거가 실패했습니다",
+        "failedBody": "이번 실행은 요청을 만들지 않았습니다. {{detail}} 실패가 이어지면 저절로 꺼집니다.",
+        "disabledTitle": "작업 큐 \"{{queue}}\": 트리거가 꺼졌습니다",
+        "disabledBody": "{{count}}번 잇달아 실패해 껐습니다. {{detail}} 고친 뒤 큐 상세에서 다시 켜세요.",
+        "timeout": "시간 초과",
+        "exit": "종료 코드 {{code}}"
+      }
     }
   }
 }

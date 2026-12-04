@@ -75,6 +75,7 @@ export function queueBlockedReason(root: WorkItem): string | undefined {
 
 function requesterText(requester: WorkRequester | undefined): string {
   if (requester?.kind === "agent") return requester.label ?? requester.agentId;
+  if (requester?.kind === "trigger") return t("workpanels:queue.requesterTrigger", { name: requester.label });
   return t("workpanels:queue.requesterHuman");
 }
 /** 요청 프롬프트 뒤에 붙이는 맥락: 큐 이름·의뢰한 쪽·상시 지시(루트 본문)·보고 방법. */

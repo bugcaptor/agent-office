@@ -35,6 +35,7 @@ describe("workQueue helpers", () => {
     expect(inboxRequester({ requester: "dev:a1", requesterSession: "s1", requesterLabel: "Ada@PC" })).toEqual({ kind: "agent", agentId: "dev:a1", sessionId: "s1", label: "Ada@PC" });
     expect(inboxRequester({ requester: " " })).toEqual({ kind: "human" });
     expect(inboxRequester({})).toEqual({ kind: "human" });
+    expect(inboxRequester({ requesterKind: "trigger", requesterLabel: "Docs" })).toEqual({ kind: "trigger", label: "Docs" });
   });
   it("시도 횟수는 보드의 앞 시도를 정본으로 잇고 다른 큐·큐 밖 업무는 잇지 않는다", () => {
     const items = [work("t1", { queueRoot: "q", attempt: 2 }), work("t2", { queueRoot: "other", attempt: 1 }), work("plain")];

@@ -25,8 +25,9 @@ export function guardQueue(before: WorkItem | undefined, next: WorkItem): WorkIt
   return { ...next, queue: disabledQueue(next.queue) };
 }
 
-/** 수신함 요청자(`requester` 보드 id, 없으면 사람)를 저장 형식으로. */
-export function inboxRequester(queue: Pick<InboxQueue, "requester" | "requesterSession" | "requesterLabel">): WorkRequester {
+/** 수신함 요청자(`requester` 보드 id, 없으면 사람, `requesterKind: trigger`면 큐 트리거)를 저장 형식으로. */
+export function inboxRequester(queue: Pick<InboxQueue, "requester" | "requesterSession" | "requesterLabel" | "requesterKind">): WorkRequester {
+  if (queue.requesterKind === "trigger") return { kind: "trigger", label: queue.requesterLabel?.trim() ?? "" };
   const agentId = queue.requester?.trim();
   if (!agentId) return { kind: "human" };
   return {

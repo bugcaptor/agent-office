@@ -117,11 +117,11 @@ pub struct Spec {
 
 /// 줄 모으기: ANSI 제어열을 지우고 `\r`만 온 줄은 덮어쓴다(진행 표시).
 #[derive(Default)]
-struct Output {
+pub(crate) struct Output {
     lines: VecDeque<String>,
     current: String,
-    total: u64,
-    dropped: u64,
+    pub(crate) total: u64,
+    pub(crate) dropped: u64,
     esc: Esc,
     cr: bool,
 }
@@ -137,7 +137,7 @@ enum Esc {
 }
 
 impl Output {
-    fn feed(&mut self, text: &str) {
+    pub(crate) fn feed(&mut self, text: &str) {
         for ch in text.chars() {
             match self.esc {
                 Esc::Start => {
@@ -197,13 +197,13 @@ impl Output {
         }
     }
 
-    fn finish(&mut self) {
+    pub(crate) fn finish(&mut self) {
         if !self.current.is_empty() {
             self.push_line();
         }
     }
 
-    fn text(&self, tail: Option<usize>) -> String {
+    pub(crate) fn text(&self, tail: Option<usize>) -> String {
         let mut all: Vec<&str> = self.lines.iter().map(String::as_str).collect();
         if !self.current.is_empty() {
             all.push(&self.current);
@@ -341,6 +341,46 @@ pub fn repo_state(root: &Path) -> Vec<String> {
     state
 }
 
+/// 사람이 없는 실행용 명령: `<셸> -lc <스크립트>`를 `root`에서, 입력 닫힘·출력 파이프·자격 증명/편집기/페이저 묻지 않음,
+/// 새 세션(유닉스, 그룹째 끊을 수 있게)·창 없음(윈도). 저장소 스크립트와 큐 트리거(`queue_trigger::run`)가 같이 쓴다.
+pub(crate) fn hidden_command(shell: Option<&str>, script: &str, root: &Path) -> Command {
+    let (program, args) = crate::run_recipes::runner::command_for_shell(shell, script);
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // 사람이 없는 실행이다: 자격 증명·편집기·페이저를 묻지 않게 한다.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .env("PAGER", "cat")
+        .env("GIT_EDITOR", "true")
+        .env("TERM", "dumb");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid는 fork 뒤 async-signal-safe하며 할당하지 않는다. 중지·시간 초과 때 그룹째 끝내고,
+        // 제어 터미널이 없어 ssh 등이 /dev/tty로 묻지 못한다.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 impl Runtime {
     /// 앱 시작 때 한 번: 기록 파일 자리와 끝남 알림을 건다. 남은 기록을 읽는다.
     pub fn init(&self, app_data: &Path, on_finish: FinishHook) {
@@ -421,40 +461,7 @@ impl Runtime {
         if live.iter().any(|r| same_root(&r.spec.root, &spec.root)) {
             return Err("repo-scripts-running".into());
         }
-        let (program, args) = crate::run_recipes::runner::command_for_shell(spec.shell.as_deref(), &spec.script);
-        let mut command = Command::new(program);
-        command
-            .args(args)
-            .current_dir(&spec.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // 사람이 없는 실행이다: 자격 증명·편집기·페이저를 묻지 않게 한다.
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_PAGER", "cat")
-            .env("PAGER", "cat")
-            .env("GIT_EDITOR", "true")
-            .env("TERM", "dumb");
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            // SAFETY: setsid는 fork 뒤 async-signal-safe하며 할당하지 않는다. 중지·시간 초과 때 그룹째 끝내고,
-            // 제어 터미널이 없어 ssh 등이 /dev/tty로 묻지 못한다.
-            unsafe {
-                command.pre_exec(|| {
-                    if libc::setsid() == -1 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                    Ok(())
-                });
-            }
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
+        let mut command = hidden_command(spec.shell.as_deref(), &spec.script, Path::new(&spec.root));
         let mut child = command.spawn().map_err(|e| format!("repo-scripts-spawn-failed: {e}"))?;
         let pid = child.id();
         let started_at = now_ms();

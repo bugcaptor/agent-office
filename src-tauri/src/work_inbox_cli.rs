@@ -2,7 +2,7 @@
 //! GUI·tokio 없이 수신함에 파일 하나를 원자적으로 쓰거나(`--list`) 저장된 업무 목록을
 //! 읽는다. control 서버와 토큰이 필요 없어 CLI 제어가 꺼져 있어도 동작한다.
 
-use crate::persistence::work_inbox::{forbidden_control, parse_after, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, STATUSES};
+use crate::persistence::work_inbox::{forbidden_control, parse_after, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, QUEUE_REQUESTER_TRIGGER, STATUSES};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -23,6 +23,7 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task template
        office-task discuss --moderator <name|id> --with <name|id>... [options] <topic> [context | -]
        office-task roles | role-add <name> --stance <stance> [options] | role-edit <role> [options] | role-delete <role>...
+       office-task trigger <queue root id> set|show|off|test [options]
 Only add creates a task; any other first word that is not a command is an error, so a mistyped command
 never creates one. add prints the new task id. Pass it to --after to make a later task wait for this one.
 edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
@@ -43,6 +44,8 @@ requester. The result always comes back to your session: the worker's report whe
 when it fails (show <id> shows a failure too); fix a failed one and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
 --queue takes no --to, --after, --plan, schedule or limits. A queue cannot be made or turned on from here,
 and changing a queue root's body or assignee here turns it off.
+trigger attaches a script to a work queue that the app runs on a schedule; its output becomes requests
+(office-task trigger --help).
 report leaves the auto-run report for a task; writing it again replaces it.
 import, export and template work with a whole plan as one Markdown document (office-task import --help).
 show --json prints the stored task as JSON, including its auto-run state.
@@ -102,6 +105,8 @@ pub struct TaskEnv {
     pub home: Option<(PathBuf, String)>,
     /// 이 머신 이름. None이면 필요할 때 읽는다(테스트는 값을 준다).
     pub machine_name: Option<String>,
+    /// 큐 트리거가 요청을 넣을 때 그 큐 이름(요청자 `트리거 · <이름>`). 앱 안에서만 채운다(`add_trigger_request`).
+    pub trigger_label: Option<String>,
 }
 impl TaskEnv {
     fn from_process() -> Self {
@@ -116,6 +121,7 @@ impl TaskEnv {
             apply_wait_ms: 15_000,
             home: None,
             machine_name: None,
+            trigger_label: None,
         }.with_home()
     }
     fn with_home(mut self) -> Self {
@@ -145,6 +151,7 @@ impl TaskEnv {
             apply_wait_ms: self.apply_wait_ms,
             home: self.home.clone(),
             machine_name: self.machine_name.clone(),
+            trigger_label: None,
         })
     }
     /// 이 세션이 호스트에서 받은 업무를 실행하는가(`link-received.json`).
@@ -198,7 +205,8 @@ pub fn run_with(
     let mut args = rest;
     take_board(&mut args);
     if command == "help" { let _ = out.write_all(USAGE.as_bytes()); return 0; }
-    let board_command = !matches!(command, "discuss" | "roles" | "role-add" | "role-edit" | "role-delete");
+    // 트리거는 이 머신에만 저장하고 이 머신 보드의 큐에만 붙는다.
+    let board_command = !matches!(command, "discuss" | "roles" | "role-add" | "role-edit" | "role-delete" | "trigger");
     let host = match choice {
         Some(true) => match env.host_board() {
             Some(host) => Some(host),
@@ -215,6 +223,10 @@ pub fn run_with(
     let wants_help = args.first().is_some_and(|a| matches!(a.as_str(), "-h" | "--help"));
     if wants_help && matches!(command, "import" | "export" | "template") { let _ = out.write_all(PLAN_HELP.as_bytes()); return 0; }
     if wants_help && board_command { let _ = out.write_all(USAGE.as_bytes()); return 0; }
+    if command == "trigger" {
+        let trigger = crate::queue_trigger::cli::Env { app_data: env.data_dir(), agent_id: env.agent_id.clone(), cwd: std::env::current_dir().ok() };
+        return crate::queue_trigger::cli::run(args, &trigger, stdin, out, err);
+    }
     match command {
         "add" => add(args, env, stdin, out, err, now),
         "list" => match args {
@@ -260,7 +272,7 @@ fn command_name(arg: &str) -> Option<&'static str> {
     COMMANDS.iter().copied().find(|c| *c == name).filter(|c| !legacy || *c != "add")
 }
 
-const COMMANDS: [&str; 16] = ["add", "list", "show", "edit", "done", "delete", "report", "import", "export", "template", "discuss", "roles", "role-add", "role-edit", "role-delete", "help"];
+const COMMANDS: [&str; 17] = ["add", "list", "show", "edit", "done", "delete", "report", "import", "export", "template", "discuss", "roles", "role-add", "role-edit", "role-delete", "trigger", "help"];
 /// 예전 만들기 옵션. 명령 없이 쓰면 `add`를 앞에 두라고 알린다.
 const ADD_FLAGS: [&str; 11] = ["--to", "--unassigned", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--queue", "--retry-of", "--"];
 
@@ -372,11 +384,13 @@ fn add_queued(root: &str, retry_of: Option<&str>, title: &str, body: &str, env: 
         if let Some(other) = prev_root.filter(|r| *r != root) { return fail(err, &format!("{prev} was a request to the queue {other}, not {root}")); }
         attempt = u32::try_from(prev_attempt.unwrap_or(1)).unwrap_or(u32::MAX).saturating_add(1);
     }
-    let requester = env.agent_id.as_deref().map(|id| id.split_whitespace().collect::<String>()).filter(|id| !id.is_empty());
+    let trigger = env.trigger_label.as_deref().map(|label| label.chars().filter(|c| !c.is_control()).collect::<String>());
+    let requester = env.agent_id.as_deref().map(|id| id.split_whitespace().collect::<String>()).filter(|id| !id.is_empty() && trigger.is_none());
     let mut request = QueueRequest {
         root: root.to_string(), retry_of: retry_of.map(String::from), attempt,
         requester_session: requester.as_ref().and(env.session_id.clone()).filter(|s| valid_task_id(s)),
-        requester_label: requester.as_ref().and_then(|_| env.requester_label()),
+        requester_label: trigger.clone().or_else(|| requester.as_ref().and_then(|_| env.requester_label())),
+        requester_kind: trigger.as_ref().map(|_| QUEUE_REQUESTER_TRIGGER.to_string()),
         requester, rejected: None,
     };
     let random = uuid::Uuid::new_v4().simple().to_string();
@@ -391,7 +405,7 @@ fn add_queued(root: &str, retry_of: Option<&str>, title: &str, body: &str, env: 
             retry_of.unwrap_or(root),
         ));
     }
-    if request.requester.is_none() { let _ = writeln!(err, "office-task: AGENT_OFFICE_AGENT_ID is not set; the request is recorded as a person's"); }
+    if request.requester.is_none() && request.requester_kind.is_none() { let _ = writeln!(err, "office-task: AGENT_OFFICE_AGENT_ID is not set; the request is recorded as a person's"); }
     let content = render(&id, title, body, None, &[], false, &RunLimitsPatch::default(), None, Some(&request));
     if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
     if let Err(code) = write_request(&board, &content, now, err) { return code; }
@@ -401,6 +415,22 @@ fn add_queued(root: &str, retry_of: Option<&str>, title: &str, body: &str, env: 
     if attempt > 1 { let _ = writeln!(err, "office-task: attempt {attempt} of {MAX_QUEUE_ATTEMPTS}"); }
     let _ = writeln!(out, "{id}");
     0
+}
+
+/// 큐 트리거(`queue_trigger::run`)가 만든 요청 하나를 `add --queue`와 같은 길(루트 확인·크기·제어 문자 검사·수신함 쓰기)로
+/// 넣는다. 요청자는 `트리거 · <label>`. 성공하면 새 업무 id, 아니면 CLI가 찍었을 오류 문구.
+pub(crate) fn add_trigger_request(app_data: &Path, root: &str, title: &str, body: &str, label: &str, now: chrono::DateTime<chrono::Utc>) -> Result<String, String> {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let body = body.replace("\r\n", "\n");
+    if title.is_empty() { return Err("title is empty".into()); }
+    if let Some(c) = forbidden_control(&title).or_else(|| forbidden_control(&body)) {
+        return Err(format!("title or body contains control character U+{:04X}", c as u32));
+    }
+    let env = TaskEnv { app_data: Some(app_data.to_path_buf()), trigger_label: Some(label.to_string()), ..TaskEnv::default() };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = add_queued(root, None, &title, body.trim_matches('\n'), &env, &mut out, &mut err, now);
+    let text = |b: Vec<u8>| String::from_utf8_lossy(&b).trim().to_string();
+    if code == 0 { Ok(text(out)) } else { Err(text(err).trim_start_matches("office-task: ").to_string()) }
 }
 
 /// `--after` 같은 id 목록 인자 하나를 `ids`에 더한다(쉼표·공백 구분, 중복 합침).
@@ -454,7 +484,7 @@ fn render(id: &str, title: &str, body: &str, assignee: Option<&str>, after: &[St
     let mut text = format!("---\nid: {id}\n");
     if let Some(q) = queue {
         text.push_str(&format!("queue: {}\nattempt: {}\n", q.root, q.attempt));
-        let fields = [("retry-of", &q.retry_of), ("requester", &q.requester), ("requester-session", &q.requester_session), ("requester-label", &q.requester_label), ("queue-rejected", &q.rejected)];
+        let fields = [("retry-of", &q.retry_of), ("requester", &q.requester), ("requester-session", &q.requester_session), ("requester-label", &q.requester_label), ("requester-kind", &q.requester_kind), ("queue-rejected", &q.rejected)];
         for (key, value) in fields { if let Some(value) = value { text.push_str(&format!("{key}: {value}\n")); } }
     }
     if let Some(assignee) = assignee { text.push_str(&format!("assignee: {assignee}\n")); }
@@ -1131,7 +1161,7 @@ mod tests {
         (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
     }
     fn env(dir: &Path, agent: Option<&str>) -> TaskEnv {
-        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0, home: None, machine_name: None }
+        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None }
     }
     fn written(dir: &Path) -> Vec<(String, Parsed)> {
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap()).filter(|e| e.path().is_file()).map(|e| e.file_name().into_string().unwrap()).collect();
@@ -1182,7 +1212,7 @@ mod tests {
     fn host_flag_and_received_sessions_use_the_host_board_copy() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path();
-        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         // 호스트 보드를 받기 전에는 --host가 실패하고 아무것도 쓰지 않는다.
         let (code, _, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!(code, 1);
@@ -1214,7 +1244,7 @@ mod tests {
         let (_, parsed) = written(&local_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
         assert_eq!(parsed.assignee.as_deref(), Some("a1"));
         // 다른 세션은 이 머신 보드.
-        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None } };
+        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None } };
         assert_eq!(call(&["report", "t-x", "status: done"], &other, "").0, 0);
         assert!(crate::auto_run::reports_dir(&local_inbox).join("t-x.md").exists());
     }
@@ -1246,7 +1276,7 @@ mod tests {
     #[test]
     fn inbox_falls_back_to_app_data_and_fails_without_either() {
         let dir = tempfile::tempdir().unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         assert_eq!(call(&["add", "Task"], &env, "").0, 0);
         assert_eq!(written(&dir.path().join("work-inbox")).len(), 1);
         let (code, _, err) = call(&["add", "Task"], &TaskEnv::default(), "");
@@ -1344,7 +1374,7 @@ mod tests {
             {"id":"w0","title":"Old","body":"","status":"done","order":0},
             {"id":"w3","title":"Ship","body":"","status":"review","order":0,"dependsOn":["w0"],"plan":true}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         assert_eq!(call(&["add", "Pending"], &env, "").0, 0);
         let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
@@ -1353,10 +1383,10 @@ mod tests {
         assert_eq!(call(&["list", "x"], &env, "").0, 2);
         let empty = tempfile::tempdir().unwrap();
         std::fs::write(empty.path().join("work-items.json"), r#"[{"id":"w1","title":"a\u001b]52;c;aGk=\u0007b\tc\u009b","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         assert_eq!(call(&["list"], &env, "").1, "w1  [todo]  @unassigned  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
         std::fs::remove_file(empty.path().join("work-items.json")).unwrap();
-        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None }, "").1, "(no tasks)\n");
+        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None }, "").1, "(no tasks)\n");
     }
 
     #[test]
@@ -1364,7 +1394,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"p1","name":"하나"},{"id":"p2","name":"둘"},{"id":"p3","name":"둘"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[{"id":"w1","title":"A","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         let (_, pending, _) = call(&["add", "Pending"], &env, "");
         // 아는 담당(id·유일한 이름)과 보드·수신함에 있는 선행은 조용하다. 기본 담당은 확인하지 않는다.
         for args in [vec!["add", "--to", "p2", "x"], vec!["add", "--to", " 하나 ", "x"], vec!["add", "--after", &format!("w1,{}", pending.trim()), "x"], vec!["add", "x"]] {
@@ -1393,7 +1423,7 @@ mod tests {
             {"id":"t-other","title":"Other","body":"","status":"done","order":0,"sessionIds":[],"queueRoot":"q-off","attempt":1,"createdAt":1,"updatedAt":1},
         ]);
         std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: Some("s-123".into()), apply_wait_ms: 0, home: Some((dir.path().into(), "a1".into())), machine_name: Some("ZBOOK".into()) };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: Some("s-123".into()), apply_wait_ms: 0, home: Some((dir.path().into(), "a1".into())), machine_name: Some("ZBOOK".into()), trigger_label: None };
         let inbox = dir.path().join("work-inbox");
         let (code, out, err) = call(&["add", "--queue", "q-root", "Update the CLI page", "Add --queue."], &env, "");
         assert_eq!((code, err.as_str()), (0, ""));
@@ -1402,7 +1432,7 @@ mod tests {
         assert_eq!(entries[0].assignee, None);
         assert_eq!(entries[0].queue, Some(QueueRequest {
             root: "q-root".into(), retry_of: None, attempt: 1, requester: Some("a1".into()), requester_session: Some("s-123".into()),
-            requester_label: Some("Ada@ZBOOK".into()), rejected: None,
+            requester_label: Some("Ada@ZBOOK".into()), requester_kind: None, rejected: None,
         }));
         std::fs::remove_dir_all(&inbox).unwrap();
         // 재시도는 앞 시도의 횟수를 잇는다. 꺼진 큐는 받되 알린다.
@@ -1454,6 +1484,25 @@ mod tests {
     }
 
     #[test]
+    fn trigger_requests_go_through_the_queue_checks_and_record_the_trigger_as_requester() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("work-items.json"), r#"[
+            {"id":"q-root","title":"Docs","body":"x","assigneeAgentId":"w1","status":"todo","order":0,"sessionIds":[],"queue":{"enabled":true},"createdAt":1,"updatedAt":1},
+            {"id":"t-plain","title":"Plain","body":"","status":"todo","order":1,"sessionIds":[],"createdAt":1,"updatedAt":1}
+        ]"#).unwrap();
+        let at = now();
+        let id = add_trigger_request(dir.path(), "q-root", "  Update   page ", "https://x/1\r\n", "Docs", at).unwrap();
+        let next = add_trigger_request(dir.path(), "q-root", "Second", "", "Docs", at + chrono::Duration::milliseconds(1)).unwrap();
+        let entries = scan(&dir.path().join("work-inbox"), std::time::SystemTime::now()).unwrap();
+        let ids: Vec<_> = entries.iter().map(|e| e.id.clone().unwrap()).collect();
+        assert_eq!(ids, [id, next], "written in output order");
+        assert_eq!((entries[0].title.as_str(), entries[0].body.as_str()), ("Update page", "https://x/1"));
+        let q = entries[0].queue.clone().unwrap();
+        assert_eq!((q.requester, q.requester_kind.as_deref(), q.requester_label.as_deref(), q.attempt), (None, Some("trigger"), Some("Docs"), 1));
+        assert!(add_trigger_request(dir.path(), "t-plain", "x", "", "Docs", at).unwrap_err().contains("is not a work queue"));
+        assert!(add_trigger_request(dir.path(), "q-root", "x\u{1b}", "", "Docs", at).unwrap_err().contains("control character"));
+    }
+    #[test]
     fn show_explains_a_failed_queue_request_and_how_to_retry() {
         let dir = tempfile::tempdir().unwrap();
         let items = serde_json::json!([
@@ -1467,7 +1516,7 @@ mod tests {
             {"id":"t-c","title":"C","body":"","status":"review","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":3,"createdAt":1,"updatedAt":1},
         ]);
         std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         // 가장 최근 실패 보고를 보이고, 여러 줄 이유는 한 줄로 편다.
         let (_, out, _) = call(&["show", "t-a"], &env, "");
         assert!(out.contains("failed: the worker reported failed") && out.contains("failure reason: no such page fix the link"), "{out}");
@@ -1487,7 +1536,7 @@ mod tests {
     fn import_checks_the_plan_and_writes_one_inbox_request() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"Builder"}]}"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         let inbox = dir.path().join("work-inbox");
         // 필수값이 없으면 줄 번호와 함께 모두 알리고 쓰지 않는다.
         let (code, _, err) = call(&["import", "-"], &env, "# \n\n## Step\n\n```step\nto: Nobody\n```\n");
@@ -1538,7 +1587,7 @@ mod tests {
             {"id":"w1","title":"A","body":"","status":"in_progress","order":0},
             {"id":"w0","title":"Old","body":"","status":"done","order":0}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         let (code, _, err) = call(&["done", "w1", "nope"], &env, "");
         assert_eq!(code, 1);
         assert!(err.contains("no such task: nope"));
@@ -1565,7 +1614,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"하나"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), items).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
         (dir, env)
     }
     fn requests(dir: &Path) -> Vec<Parsed> {

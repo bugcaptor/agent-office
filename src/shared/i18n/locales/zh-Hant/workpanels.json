@@ -560,6 +560,7 @@
     },
     "nudge": "[工作佇列] 這個請求還沒有報告。現在用 office-task report {{id}} 寫下 status: done,或 status: failed 和 reason。如果這次仍沒有報告,就視為失敗。",
     "requesterHuman": "人",
+    "requesterTrigger": "觸發器 · {{name}}",
     "report": {
       "header": "[Agent Office · 工作佇列失敗] 你放入工作佇列「{{queue}}」的請求 {{id}}「{{title}}」失敗了(第 {{attempt}}/{{max}} 次嘗試)。佇列已轉到下一個請求。",
       "reason": "原因:{{reason}}",
@@ -658,6 +659,16 @@
       "report": "執行者報告",
       "noReport": "沒有報告。",
       "hint": "此請求由佇列處理。請不要手動傳送。"
+    },
+    "trigger": {
+      "notify": {
+        "failedTitle": "工作佇列「{{queue}}」：觸發器執行失敗",
+        "failedBody": "本次執行沒有建立請求。{{detail}} 連續失敗後會自動關閉。",
+        "disabledTitle": "工作佇列「{{queue}}」：觸發器已關閉",
+        "disabledBody": "連續失敗 {{count}} 次，已自動關閉。{{detail}} 修正後請在佇列詳情中重新開啟。",
+        "timeout": "逾時",
+        "exit": "結束代碼 {{code}}"
+      }
     }
   }
 }

@@ -81,6 +81,15 @@ export const Commands = {
   repoScriptsStop: "repo_scripts_stop",
   repoScriptsExplain: "repo_scripts_explain",
   repoScriptsHandoff: "repo_scripts_handoff",
+  queueTriggersList: "queue_triggers_list",
+  queueTriggerSet: "queue_trigger_set",
+  queueTriggerDelete: "queue_trigger_delete",
+  queueTriggerSetEnabled: "queue_trigger_set_enabled",
+  queueTriggerTest: "queue_trigger_test",
+  queueTriggerRunNow: "queue_trigger_run_now",
+  queueTriggerStop: "queue_trigger_stop",
+  queueTriggerResetSeen: "queue_trigger_reset_seen",
+  queueTriggerRuns: "queue_trigger_runs",
   shellAssistGetConfig: "shell_assist_get_config",
   shellAssistSetConfig: "shell_assist_set_config",
   shellAssistListModels: "shell_assist_list_models",
@@ -314,4 +323,8 @@ export const Events = {
   fileReceived: "file-received",
   // 캐릭터 설정 변경·채용 제안 목록이 바뀌었다.
   characterProposalsChanged: "character-proposals-changed",
+  /** 큐 트리거 정의·실행 상태가 바뀌었다(payload: 큐 루트 id). */
+  queueTriggersChanged: "queue-triggers-changed",
+  /** 큐 트리거 실패(payload: `QueueTriggerAlert`). 렌더러가 앱 알림으로 띄운다. */
+  queueTriggerAlert: "queue-trigger-alert",
 } as const;

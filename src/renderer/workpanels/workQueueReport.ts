@@ -33,6 +33,7 @@ export function rejectionKey(rootId: string, rejection: Pick<WorkQueueRejection,
 /** 의뢰한 쪽 표시: 캐릭터면 `캐릭터@머신`(없으면 보드 id), 사람이면 "사람". */
 export function requesterName(requester: WorkRequester | undefined): string {
   if (requester?.kind === "agent") return requester.label ?? requester.agentId;
+  if (requester?.kind === "trigger") return wt("requesterTrigger", { name: requester.label });
   return wt("requesterHuman");
 }
 

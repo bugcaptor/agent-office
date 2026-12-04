@@ -42,6 +42,7 @@ import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
 import type { RepoScript, RepoScriptEdit, RepoScriptRun, RepoScriptStarted, RepoScriptsView } from './repoScripts';
+import type { QueueTriggerChange, QueueTriggerRun, QueueTriggerTest, QueueTriggerView } from './queueTriggers';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
 import type { DiaryEntry, WorkLogItem } from './diary';
@@ -367,6 +368,22 @@ export interface AgentOfficeApi {
   repoScriptsExplain(agentId: string, runId: string, provider?: string): Promise<RepoScriptRun>;
   /** 실패를 그 캐릭터에게 메시지로 맡긴다. */
   repoScriptsHandoff(agentId: string, runId: string): Promise<unknown>;
+  /** 이 머신의 작업 큐 트리거 전부. */
+  queueTriggersList(): Promise<QueueTriggerView[]>;
+  /** 만들거나 고친다(언제나 꺼진 채로 저장). */
+  queueTriggerSet(rootId: string, change: QueueTriggerChange): Promise<QueueTriggerView>;
+  queueTriggerDelete(rootId: string): Promise<void>;
+  /** 사람이 켜고 끈다(지금 내용·큐 담당에 묶인다). 앱에만 있다. */
+  queueTriggerSetEnabled(rootId: string, enabled: boolean): Promise<QueueTriggerView>;
+  /** 시험 실행: 끝날 때까지 기다린다. 요청을 만들지 않고 본 key도 그대로 둔다. 꺼져 있어도 된다. */
+  queueTriggerTest(rootId: string): Promise<QueueTriggerTest>;
+  /** 지금 한 번(켜져 있고 큐도 켜져 있어야 한다). 시작한 실행을 바로 돌려준다. */
+  queueTriggerRunNow(rootId: string): Promise<QueueTriggerRun>;
+  queueTriggerStop(rootId: string): Promise<void>;
+  /** 본 key를 모두 잊는다. */
+  queueTriggerResetSeen(rootId: string): Promise<QueueTriggerView>;
+  /** 최근 실행(오래된 것부터, 도는 것이 맨 뒤). */
+  queueTriggerRuns(rootId: string): Promise<QueueTriggerRun[]>;
   /** 셸 캐릭터 LLM 설정(`shell-assist.json`). */
   shellAssistGetConfig(): Promise<ShellAssistConfig>;
   /** 저장하고 다듬은 값을 돌려준다. */

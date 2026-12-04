@@ -121,6 +121,8 @@ pub fn normalize_schedule(spec: &str) -> Result<String, String> {
 pub const MAX_QUEUE_ATTEMPTS: u32 = 3;
 /// 작업 큐 거절 기록의 사유 코드(`queue-rejected:`). 재시도 한도 초과일 때만 남긴다.
 pub const QUEUE_REJECT_RETRY_LIMIT: &str = "retry-limit";
+/// 큐 트리거가 만든 요청의 요청자 종류(`requester-kind:`). 렌더러가 사람 쪽(앱 알림)으로 보고한다.
+pub const QUEUE_REQUESTER_TRIGGER: &str = "trigger";
 
 /// 작업 큐 요청(`office-task add --queue`). `rejected`가 있으면 하위 작업이 아니라 거절 기록이고,
 /// 앱은 업무를 만들지 않고 루트에 남겨 사람에게 알린다.
@@ -138,9 +140,13 @@ pub struct QueueRequest {
     /// 보낸 세션 id. 실패 보고를 그 세션에 넣는다.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requester_session: Option<String>,
-    /// 표시용 `캐릭터@머신`.
+    /// 표시용 `캐릭터@머신`(트리거면 큐 이름).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requester_label: Option<String>,
+    /// 요청자 종류. `trigger`(`QUEUE_REQUESTER_TRIGGER`)면 큐 트리거(`queue_trigger`)가 만든 요청이고 `requester`가 없다.
+    /// 없으면 `requester`로 캐릭터·사람을 가린다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester_kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rejected: Option<String>,
 }
@@ -366,6 +372,7 @@ pub fn parse(_name: &str, bytes: &[u8]) -> Result<Parsed, RejectReason> {
                     "requester" => queue_fields.requester = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
                     "requester-session" => queue_fields.requester_session = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
                     "requester-label" => queue_fields.requester_label = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
+                    "requester-kind" => queue_fields.requester_kind = Some(value.trim().to_string()),
                     "queue-rejected" => queue_fields.rejected = Some(value.trim().to_string()),
                     // 큐 루트 만들기·켜기는 사람이 앱에서만 한다.
                     "queue-root" | "queue-enabled" | "queue-on" => return Err(RejectReason::QueueAppOnly),
@@ -422,6 +429,12 @@ fn queue_request(root: String, mut fields: QueueRequest, attempt: Option<&str>, 
         None => 1,
         Some(value) => match value.parse::<u32>() { Ok(n) if n >= 1 => n, _ => return invalid("attempt needs a whole number from 1") },
     };
+    match fields.requester_kind.as_deref() {
+        None => {}
+        Some(QUEUE_REQUESTER_TRIGGER) if fields.requester.is_none() && fields.requester_session.is_none() => {}
+        Some(QUEUE_REQUESTER_TRIGGER) => return invalid("requester-kind: trigger takes no requester or requester-session"),
+        Some(_) => return invalid("requester-kind takes only trigger"),
+    }
     match fields.rejected.as_deref() {
         Some(QUEUE_REJECT_RETRY_LIMIT) | None => {}
         Some(_) => return invalid("queue-rejected takes only retry-limit"),
@@ -582,7 +595,11 @@ mod tests {
     #[test]
     fn parses_queue_requests_and_refuses_turning_queues_on() {
         let p = parse("x.md", b"---\nid: t-1\nqueue: q-root\nattempt: 2\nretry-of: t-0\nrequester: dev:a1\nrequester-session: s-1\nrequester-label: Ada@PC\n---\n# Update\n").unwrap();
-        assert_eq!(p.queue, Some(QueueRequest { root: "q-root".into(), retry_of: Some("t-0".into()), attempt: 2, requester: Some("dev:a1".into()), requester_session: Some("s-1".into()), requester_label: Some("Ada@PC".into()), rejected: None }));
+        assert_eq!(p.queue, Some(QueueRequest { root: "q-root".into(), retry_of: Some("t-0".into()), attempt: 2, requester: Some("dev:a1".into()), requester_session: Some("s-1".into()), requester_label: Some("Ada@PC".into()), requester_kind: None, rejected: None }));
+        let t = parse("x.md", b"---\nqueue: q-root\nrequester-kind: trigger\nrequester-label: Docs\n---\n# Page changed\n").unwrap().queue.unwrap();
+        assert_eq!((t.requester_kind.as_deref(), t.requester_label.as_deref(), t.requester), (Some(QUEUE_REQUESTER_TRIGGER), Some("Docs"), None));
+        assert!(matches!(parse("x.md", b"---\nqueue: q\nrequester-kind: robot\n---\n# x\n"), Err(RejectReason::InvalidQueue(_))));
+        assert!(matches!(parse("x.md", b"---\nqueue: q\nrequester-kind: trigger\nrequester: a1\n---\n# x\n"), Err(RejectReason::InvalidQueue(_))));
         assert_eq!(parse("x.md", b"---\nqueue: q\n---\n# x\n").unwrap().queue.map(|q| (q.attempt, q.requester)), Some((1, None)));
         assert_eq!(parse("x.md", b"---\nqueue: q\nattempt: 9\nqueue-rejected: retry-limit\n---\n# x\n").unwrap().queue.unwrap().rejected.as_deref(), Some("retry-limit"));
         for bad in [

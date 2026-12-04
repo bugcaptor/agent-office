@@ -540,6 +540,15 @@ impl SessionManager {
             }
             _ => None,
         };
+        // 큐 트리거 정의(`office-task trigger`): 작업 보드 안내를 실은 세션만. 켜짐·실행 상태 파일은 이 폴더 밖이라 열지 않는다.
+        let trigger_root = match self.app_data_dir.as_deref() {
+            Some(data) if office_enabled => {
+                let dir = crate::queue_trigger::defs_dir(data);
+                let _ = std::fs::create_dir_all(&dir);
+                Some(dir)
+            }
+            _ => None,
+        };
         // 캐릭터 설정 변경·채용 제안(`office-character`): 토의·태스크 대화를 뺀 세션에서 설정이 켜져 있을 때만.
         let character_on = !discussion
             && !task_chat
@@ -651,6 +660,8 @@ impl SessionManager {
         .chain(memo_roots.iter().map(|p| p.as_path()))
         // 저장소 스크립트 정의(`office-script`). 활성 표시 파일은 이 폴더 밖이라 열지 않는다.
         .chain(script_root.as_deref())
+        // 큐 트리거 정의(`office-task trigger`).
+        .chain(trigger_root.as_deref())
         // 캐릭터 설정 제안(`office-character`).
         .chain(character_root.as_deref())
         .filter(|_| !task_chat && !discussion)
