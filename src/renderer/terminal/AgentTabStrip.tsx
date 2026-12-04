@@ -696,6 +696,12 @@ export function AgentTabStrip() {
               },
             },
             {
+              // 저장소 스크립트: 이 캐릭터 작업 폴더 저장소의 미리 정한 셸 스크립트(편집·켜기·실행).
+              label: t("repoScripts:menuOpen"),
+              icon: "🔧",
+              onSelect: () => openModal({ kind: "repo-scripts", agentId: menu.agentId }),
+            },
+            {
               // 인앱 PTY(터미널 재시작/종료)와 구분되는 외부 OS 터미널 앱.
               label: t("menu.osTerminal"),
               icon: "⌨️",

@@ -169,6 +169,8 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
         .unwrap_or_default()
     };
     let work_items = ctl.work_panels.load_work_items().unwrap_or_default();
+    // 저장소마다 켜 둔 저장소 스크립트 수(웹 캐릭터 화면이 스크립트 칸을 보일지 정한다).
+    let script_counts = crate::repo_scripts::enabled_counts(&ctl.app_data_dir);
     let characters: Vec<Value> = profiles
         .agents
         .iter()
@@ -198,6 +200,7 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "atPrompt": probe.at_prompt,
                 "shellAssist": a.shell_assist == Some(true),
                 "repo": repos.get(&a.id).cloned().unwrap_or_else(|| repo_json(None, "", "")),
+                "scripts": repos.get(&a.id).and_then(|r| r["key"].as_str()).and_then(|k| script_counts.get(k)).copied().unwrap_or(0),
             })
         })
         .collect();

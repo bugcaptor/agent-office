@@ -4,7 +4,7 @@
 mod agent_file;
 mod commands;
 mod paths;
-mod runner;
+pub(crate) mod runner;
 mod user_store;
 
 pub(crate) use commands::*;

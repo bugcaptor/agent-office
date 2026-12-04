@@ -28,6 +28,7 @@ import { UpdateDialog } from "./update/UpdateDialog";
 import { AwardsDialog } from "./awards/AwardsDialog";
 import { FileArrivals, FilesDialog } from "./files/FilesDialog";
 import { RepoMemoDialog } from "./repoMemo/RepoMemoDialog";
+import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
 import { useAgentList, useLightsOff } from "./store/selectors";
@@ -221,6 +222,7 @@ function App() {
         {/* 머신 간 파일 보내기(하단 바 📁·탭 메뉴·원격 대화 창). */}
         <FilesDialog />
         <RepoMemoDialog />
+        <RepoScriptsDialog />
       </div>
     </div>
   );

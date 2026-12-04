@@ -34,6 +34,7 @@ const STYLE: &str = include_str!("../../web/dash.css");
 const APP_JS: &str = include_str!("../../web/dash.js");
 const TASKS_JS: &str = include_str!("../../web/tasks.js");
 const SHELL_JS: &str = include_str!("../../web/shell.js");
+const SCRIPTS_JS: &str = include_str!("../../web/scripts.js");
 const FILES_JS: &str = include_str!("../../web/files.js");
 const MEMO_JS: &str = include_str!("../../web/memo.js");
 /// 토의 발언을 웹으로 보낼 때의 글자 상한.
@@ -97,6 +98,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/office-agent/:op", post(office_agent_command))
         .merge(super::files_routes::routes())
         .merge(super::memo_routes::routes())
+        .merge(super::script_routes::routes())
         .merge(super::board::routes())
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), auth));
     let link = ctx.dash.link_host().map(|host| {
@@ -109,6 +111,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/dash.js", get(app_js_asset))
         .route("/tasks.js", get(tasks_js_asset))
         .route("/shell.js", get(shell_js_asset))
+        .route("/scripts.js", get(scripts_js_asset))
         .route("/files.js", get(files_js_asset))
         .route("/memo.js", get(memo_js_asset))
         .route("/theme.js", get(theme_js_asset))
@@ -436,6 +439,10 @@ async fn tasks_js_asset() -> Response {
 
 async fn shell_js_asset() -> Response {
     static_asset(SHELL_JS, "text/javascript; charset=utf-8")
+}
+
+async fn scripts_js_asset() -> Response {
+    static_asset(SCRIPTS_JS, "text/javascript; charset=utf-8")
 }
 
 async fn files_js_asset() -> Response {

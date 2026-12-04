@@ -91,7 +91,7 @@ fn validate(input: &RunRecipeStartInput) -> Result<PathBuf, String> {
     Ok(cwd)
 }
 
-fn command_for_shell(shell: Option<&str>, command: &str) -> (String, Vec<String>) {
+pub(crate) fn command_for_shell(shell: Option<&str>, command: &str) -> (String, Vec<String>) {
     #[cfg(windows)]
     {
         // 프로필과 같은 셸을 고르되 PTY용 interactive 인자는 쓰지 않는다.
@@ -279,7 +279,7 @@ fn wait_for_process_tree(pid: u32) {
 fn wait_for_process_tree(_pid: u32) {}
 
 #[cfg(unix)]
-fn terminate_pid(pid: u32) -> Result<(), String> {
+pub(crate) fn terminate_pid(pid: u32) -> Result<(), String> {
     signal_group(pid, libc::SIGTERM)?;
     for _ in 0..10 {
         std::thread::sleep(Duration::from_millis(25));
@@ -310,7 +310,7 @@ fn terminate_all(pids: impl Iterator<Item = u32>) {
 }
 
 #[cfg(windows)]
-fn terminate_pid(pid: u32) -> Result<(), String> {
+pub(crate) fn terminate_pid(pid: u32) -> Result<(), String> {
     let status = Command::new("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .stdin(Stdio::null())

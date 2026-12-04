@@ -139,6 +139,10 @@ async fn answer(ctl: &Arc<ControlContext>, dash: &Arc<WebDashState>, kind: &str,
         crate::webdash::answer_ask_local(ctl.clone(), dash.clone(), &id, answer)?;
         return Ok(json!({}));
     }
+    if kind == "scripts" {
+        // 저장소 스크립트(웹 상태판 `/api/scripts/:agent…`와 같은 일). 이 머신에서 켠 스크립트만 돈다.
+        return crate::webdash::scripts_answer(ctl.clone(), dash.clone(), data).await;
+    }
     let agent = agent_of(&data)?;
     // 앱 대화 보기(`view: "app"`)는 이미지 끄기와 무관한 수집기를 쓰고, 웹은 이 머신 웹 상태판 설정을 따른다.
     let app = data.get("view").and_then(Value::as_str) == Some("app");

@@ -52,6 +52,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
         return 1;
     };
     let f = features(data);
+    let script = crate::repo_scripts::cli::shim_path();
     let (task, md, file, peer, help, memo) = (
         crate::work_inbox_cli::shim_path(),
         crate::doc_view_cli::shim_path(),
@@ -72,6 +73,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
         help: Some(help.as_path()),
         memo: f.memo.then_some(memo.as_path()),
         memo_index: memo_index.as_deref(),
+        script: Some(script.as_path()),
     })
     .unwrap_or_default();
     let _ = writeln!(out, "{guide}\n");

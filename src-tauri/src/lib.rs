@@ -84,6 +84,7 @@ mod doc_view_cli;
 mod legacy_cleanup;
 mod office_help;
 pub mod repo_memo;
+pub mod repo_scripts;
 mod office_instructions;
 pub mod plan_md;
 
@@ -224,6 +225,7 @@ where
         Some("peer") => peer::cli::run,
         Some("help") => office_help::run,
         Some("memo") => repo_memo::cli::run,
+        Some("script") => repo_scripts::cli::run,
         Some("ctl") => control::client::run,
         _ => return None,
     };
@@ -479,6 +481,7 @@ pub fn run() {
                     (peer::cli::shim_path(), "peer"),
                     (office_help::shim_path(), "help"),
                     (repo_memo::cli::shim_path(), "memo"),
+                    (repo_scripts::cli::shim_path(), "script"),
                 ],
                 forwarder_executable_path(),
                 Duration::from_secs(5),
@@ -593,6 +596,7 @@ pub fn run() {
                     if settings.read().unwrap().repo_memo_enabled {
                         shims.push(crate::repo_memo::cli::shim_path());
                     }
+                    shims.push(crate::repo_scripts::cli::shim_path());
                     shims
                 })
             };
@@ -1029,6 +1033,14 @@ pub fn run() {
             ipc::commands::repo_memo_repo_of,
             ipc::commands::repo_memo_read,
             ipc::commands::repo_memo_write,
+            ipc::commands::repo_scripts_for_agent,
+            ipc::commands::repo_scripts_add,
+            ipc::commands::repo_scripts_edit,
+            ipc::commands::repo_scripts_delete,
+            ipc::commands::repo_scripts_reorder,
+            ipc::commands::repo_scripts_set_enabled,
+            ipc::commands::repo_scripts_run,
+            ipc::commands::repo_scripts_stop,
             ipc::commands::link_configure,
             ipc::commands::link_start_pairing,
             ipc::commands::link_cancel_pairing,
@@ -1137,6 +1149,7 @@ pub fn run() {
                 }
                 let state = app.state::<AppState>();
                 state.run_recipes.stop_all(); // 레시피가 띄운 별도 프로세스 트리 정리
+                crate::repo_scripts::runtime().stop_all(); // 저장소 스크립트 실행 정리
                 state.work_send_runtime.stop_all();
                 state.manager.dispose_all(); // kill + settings cleanup(동기)
                 state.observer_server.shutdown();

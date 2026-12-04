@@ -132,6 +132,7 @@
       "office-agent-queued": "🌐 웹: 일반 에이전트 대기열에 넣음 — {{detail}}",
       "other": "🌐 웹: {{op}}",
       "shell-run": "🌐 웹: {{name}} 셸에서 실행 — {{detail}}",
+      "script-run": "🌐 웹: {{name}} 저장소 스크립트 실행 — {{detail}}",
       "file-send": "🌐 웹: 파일 보냄 — {{detail}}",
       "file-cancel": "🌐 웹: 파일 보내기 취소 — {{detail}}",
       "file-resume": "🌐 웹: 파일 이어 보내기 — {{detail}}",

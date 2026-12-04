@@ -38,7 +38,7 @@ pub struct MemoEnv {
 }
 
 impl MemoEnv {
-    fn from_process() -> Self {
+    pub(crate) fn from_process() -> Self {
         let peer = crate::peer::cli::PeerEnv::from_process();
         Self { app_data: peer.app_data, agent_id: peer.agent_id, in_session: peer.in_session, cwd: std::env::current_dir().unwrap_or_default() }
     }

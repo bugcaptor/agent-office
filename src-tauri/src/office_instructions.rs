@@ -15,6 +15,8 @@ pub struct Guide<'a> {
     pub memo: Option<&'a Path>,
     /// 세션 시작 폴더의 저장소 메모 목차(`repo_memo::index_block`). `memo`가 켜졌을 때만 싣는다.
     pub memo_index: Option<&'a str>,
+    /// 저장소 스크립트(`office-script`). 안내문엔 한 줄만, 작성 규칙은 `office-script guide`.
+    pub script: Option<&'a Path>,
 }
 
 /// Windows의 명령은 `.cmd`라 cmd.exe가 인자를 첫 줄바꿈에서 자른다 — 여러 줄 글은 표준 입력으로 넘긴다.
@@ -25,12 +27,12 @@ pub const WINDOWS_MULTILINE: &str = " On Windows these commands are `.cmd` files
 /// "하고 싶은 일 → 명령" 목차와 꼭 지킬 규칙만 싣고, 옵션은 각 명령의 `--help`, 지금 켜진 기능·머신·캐릭터
 /// 상태는 `office-help`가 실행 시점에 보여 준다(세션을 띄운 뒤 바뀐 것도 거기서 보인다). 켜진 기능이 없으면 None.
 pub fn guide(g: &Guide) -> Option<String> {
-    if g.task.is_none() && g.md.is_none() && g.file.is_none() && g.peer.is_none() && g.memo.is_none() {
+    if g.task.is_none() && g.md.is_none() && g.file.is_none() && g.peer.is_none() && g.memo.is_none() && g.script.is_none() {
         return None;
     }
     let p = |path: &Path| path.display().to_string();
     let mut out = String::from("# Agent Office\nThis session runs inside Agent Office. Run these commands by their full paths:\n\n");
-    for (name, path) in [("office-task", g.task), ("office-peer", g.peer), ("office-memo", g.memo), ("office-file", g.file), ("office-md", g.md), ("office-help", g.help)] {
+    for (name, path) in [("office-task", g.task), ("office-peer", g.peer), ("office-memo", g.memo), ("office-script", g.script), ("office-file", g.file), ("office-md", g.md), ("office-help", g.help)] {
         if let Some(path) = path {
             out.push_str(&format!("- `{name}` = `{}`\n", p(path)));
         }
@@ -48,6 +50,9 @@ pub fn guide(g: &Guide) -> Option<String> {
     }
     if g.memo.is_some() {
         out.push_str("- Facts this git repository's code and history do not show (environment, conventions, pitfalls, current situation, handoff), shared with every machine and character in it → `office-memo`.\n");
+    }
+    if g.script.is_some() {
+        out.push_str("- A canned shell procedure for this repository (pull, push, …) that a person runs from the web dashboard and reads the output of → `office-script`. Only when the user asks; read `office-script guide` first.\n");
     }
     if g.task.is_some() {
         out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later or schedule a run → `office-task add` (only `add` creates a task). Split work into a plan or change one → `office-task import` (read `office-task import --help` first).\n");
@@ -314,6 +319,16 @@ mod tests {
         assert!(bare.contains("Repository memo rules") && !bare.contains("## Repository memo: "));
         // 기능이 꺼지면 목차가 있어도 싣지 않는다.
         assert_eq!(guide(&Guide { memo_index: Some(index), ..Guide::default() }), None);
+    }
+
+    #[test]
+    fn guide_names_repository_scripts_in_one_line_and_points_to_the_guide() {
+        let script = Path::new("/tmp/ao/bin/office-script");
+        let g = guide(&Guide { script: Some(script), ..Guide::default() }).unwrap();
+        assert!(g.contains("`office-script` = `/tmp/ao/bin/office-script`"));
+        assert_eq!(g.matches("office-script guide").count(), 1, "{g}");
+        // 작성 규칙 본문은 안내문에 싣지 않는다(`office-script guide`가 보여 준다).
+        assert!(!g.contains("set -eu") && !g.contains("--force"), "{g}");
     }
 
     #[test]

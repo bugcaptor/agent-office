@@ -80,7 +80,9 @@ export type ModalState =
   /** 토의 역할 목록 편집. */
   | { kind: "roles" }
   /** 저장소 공유 메모. `repo`가 없으면 창에서 저장소를 고른다. */
-  | { kind: "repo-memo"; repo?: RepoRef };
+  | { kind: "repo-memo"; repo?: RepoRef }
+  /** 저장소 스크립트: 그 캐릭터 작업 폴더 저장소의 스크립트 편집·켜기·실행. */
+  | { kind: "repo-scripts"; agentId: string };
 
 /**
  * 머리 위 작업 라벨의 에이전트별 소스 상태. 비영속(런타임 전용).

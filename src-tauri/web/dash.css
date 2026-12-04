@@ -584,3 +584,12 @@ body.memo-open { overflow: hidden; }
   .memo-sheet { border-left: 0; box-shadow: none; }
   .memo-item-b { padding-left: 4px; }
 }
+/* 저장소 스크립트 칸(scripts.js) */
+#scripts h3 .sub { font-weight: normal; }
+.sc-ask { margin-top: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.sc-ask.warn { border-color: var(--bad, #d55); }
+.sc-code { margin: 6px 0; padding: 6px 8px; background: var(--code); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Menlo, monospace; max-height: 30vh; overflow: auto; }
+.sc-runs { margin-top: 8px; }
+.sc-runs > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.sc-run { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+#scripts .sh-status { margin-top: 8px; }

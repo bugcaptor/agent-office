@@ -132,6 +132,7 @@
       "office-agent-queued": "🌐 网页：加入通用智能体的队列 — {{detail}}",
       "other": "🌐 网页:{{op}}",
       "shell-run": "🌐 网页:在 {{name}} 的 shell 中执行 — {{detail}}",
+      "script-run": "🌐 网页:为 {{name}} 运行仓库脚本 — {{detail}}",
       "file-send": "🌐 网页：已发送文件 — {{detail}}",
       "file-cancel": "🌐 网页：已取消文件发送 — {{detail}}",
       "file-resume": "🌐 网页：继续发送文件 — {{detail}}",

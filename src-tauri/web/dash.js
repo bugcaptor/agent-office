@@ -1025,7 +1025,7 @@ WIDE.addEventListener("change", () => { drawerOpen = false; if (document.getElem
 // 화면 골격(어떤 칸이 있는지). 바뀌면 칸을 갈아 끼우지 않고 화면을 통째로 다시 그린다.
 let agentShape = null;
 function shapeOf(c) {
-  return JSON.stringify([c.agentId, !!c.office, !!c.remote, !!(c.machine && c.machine.online), !!c.shellAssist]);
+  return JSON.stringify([c.agentId, !!c.office, !!c.remote, !!(c.machine && c.machine.online), !!c.shellAssist, c.scripts > 0]);
 }
 function renderAgent() {
   const back = el("button", { class: "back", text: S.back, onclick: () => { view.agent = null; render(); refreshNow(); } });
@@ -1037,16 +1037,18 @@ function renderAgent() {
 // 직접 입력·업무 보내기는 머리 카드와 함께 접힌다(펼쳤을 때만 그린다).
 function agentParts(c, back) {
   const msg = () => headOpen && renderMsgForm(c);
+  // 저장소 스크립트 칸(앱에서 켜 둔 것이 있을 때만).
+  const sc = window.Dash.scripts ? window.Dash.scripts.render(c) : null;
   if (c.office) return [back, renderHead(c), renderAsks(c), renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
   // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작·업무 보내기(그 머신 보드)를 그 머신에 넘긴다. 끊긴 머신이면 보기만.
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
     if (!online) return [back, renderHead(c), renderCost(c), renderLog(c.agentId)];
-    if (c.shellAssist) return [back, renderHead(c), renderAsks(c), renderLog(c.agentId)];
-    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
+    if (c.shellAssist) return [back, renderHead(c), renderAsks(c), sc, renderLog(c.agentId)];
+    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
   }
-  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), window.Dash.shell.render(c)];
-  return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
+  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), sc, window.Dash.shell.render(c)];
+  return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
 }
 
 // ── 권한 요청·선택지 ──
@@ -2059,12 +2061,14 @@ async function tick() {
       const agentId = view.agent;
       keepLogs(splitOn ? [...panes.keys()] : []);
       await window.Dash.shell.refresh(agentId).catch((e) => console.warn(e));
+      if (window.Dash.scripts) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
       if (view.agent === agentId) updateShellView(changed);
     } else if (view.tab === "chars" && view.agent) {
       const agentId = view.agent;
       keepLogs([agentId, ...(splitOn ? panes.keys() : [])]);
       const logMode = await refreshLog(agentId);
       if (agentId !== OFFICE) await refreshTasks(false, boardOfChar(charOf(agentId))).catch(() => false);
+      if (agentId !== OFFICE && window.Dash.scripts) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
       if (view.agent === agentId) { updateAgentView(changed, logMode); refreshSent(); }
     } else if (view.tab === "chars" && splitOn) {
       const ids = [...panes.keys()];

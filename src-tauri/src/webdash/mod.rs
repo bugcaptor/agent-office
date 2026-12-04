@@ -35,11 +35,13 @@ pub mod net;
 mod routes;
 mod files_routes;
 mod memo_routes;
+mod script_routes;
 pub(crate) mod snapshot;
 mod work_progress;
 mod wrapped;
 mod tailnet_id;
 pub(crate) mod tls;
+pub(crate) use script_routes::answer as scripts_answer;
 pub(crate) use board::{list as board_list, run as board_run, BoardOp, BOARD_OPS};
 pub(crate) use routes::{agent_op, answer_ask_local, foreground_cli, remote_image, AgentCommandBody, AskAnswer, REMOTE_OP_TIMEOUT};
 

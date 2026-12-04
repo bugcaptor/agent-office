@@ -13,6 +13,8 @@ import { Events } from "@shared/ipc";
 import { discussionCollectionMode, discussionSessionAgentId } from "@shared/types";
 import type {
   AgentOfficeApi,
+  RepoScript,
+  RepoScriptRun,
   AppSettings,
   MemoSheet,
   NotificationEvent,
@@ -248,6 +250,14 @@ function subscribe<T>(event: string, cb: (payload: T) => void): () => void {
 }
 
 const memo = (): MemoSheet => ({ ...memoFixture, content: "" });
+
+let scriptsState: RepoScript[] = [
+  { id: "s-1", label: "Pull", script: "set -eu\ngit pull --ff-only\ngit status -sb", note: "fast-forward only", by: "human", updatedAt: Date.now() - 86_400_000, enabled: true },
+  { id: "s-2", label: "Push main", script: "set -eu\ngit push origin main", by: "Ada@Studio", updatedAt: Date.now() - 60_000, enabled: false },
+];
+const scriptRuns: RepoScriptRun[] = [
+  { id: "r1", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-1", label: "Pull", script: "git pull --ff-only", origin: "web", startedAt: Date.now() - 300_000, endedAt: Date.now() - 297_000, exit: 0, status: "ok", output: "Updating 1a2b3c4..5d6e7f8\nFast-forward\n src/main.ts | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n## main...origin/main", lines: 5, dropped: 0 },
+];
 
 const impl: Partial<AgentOfficeApi> = {
   // ── 부팅 ──
@@ -595,6 +605,31 @@ const impl: Partial<AgentOfficeApi> = {
     memoState.context = { text: request.text, updatedAt: at, updatedBy: by, rev: rev() };
     return { id: "context", queued: false, online: true };
   },
+  // 저장소 스크립트: 켠 것 하나, 에이전트가 막 만든(꺼진) 것 하나, 끝난 실행 하나.
+  async repoScriptsForAgent(agentId) {
+    return { agentId, repo: { key: MEMO_REPO.key, name: MEMO_REPO.name, kind: "remote" }, root: "/Users/me/dev/app", scripts: scriptsState, runs: scriptRuns, timeoutSec: 600 };
+  },
+  async repoScriptsAdd(_agentId, label, script, note) {
+    const s = { id: `s-${scriptsState.length + 1}`, label, script, note, by: "human", updatedAt: Date.now(), enabled: false };
+    scriptsState.push(s);
+    return s;
+  },
+  async repoScriptsEdit(_key, id, change) {
+    const s = scriptsState.find((x) => x.id === id);
+    if (!s) throw new Error("repo-scripts-unknown");
+    Object.assign(s, change, { by: "human", updatedAt: Date.now(), enabled: false });
+    return s;
+  },
+  async repoScriptsDelete(_key, id) { scriptsState = scriptsState.filter((x) => x.id !== id); },
+  async repoScriptsReorder() {},
+  async repoScriptsSetEnabled(_key, id, enabled) { const s = scriptsState.find((x) => x.id === id); if (s) s.enabled = enabled; },
+  async repoScriptsRun(agentId, scriptId) {
+    const s = scriptsState.find((x) => x.id === scriptId)!;
+    const run = { id: `r${scriptRuns.length + 1}`, agentId, agentName: "Ada", repoKey: MEMO_REPO.key, root: "/Users/me/dev/app", scriptId, label: s.label, script: s.script, origin: "app" as const, startedAt: Date.now(), status: "running" as const, output: "== fetch", lines: 1, dropped: 0 };
+    scriptRuns.push(run);
+    return { run };
+  },
+  async repoScriptsStop() {},
   async linkTaskReport() {},
   async linkTaskStates() { return []; },
   async linkBoardList(deviceId) {

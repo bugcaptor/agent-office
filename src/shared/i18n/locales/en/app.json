@@ -132,6 +132,7 @@
       "office-agent-queued": "🌐 Web: queued for the general agent — {{detail}}",
       "other": "🌐 Web: {{op}}",
       "shell-run": "🌐 Web: ran in {{name}} shell — {{detail}}",
+      "script-run": "🌐 Web: ran a repository script for {{name}} — {{detail}}",
       "file-send": "🌐 Web: sent files — {{detail}}",
       "file-cancel": "🌐 Web: cancelled a file transfer — {{detail}}",
       "file-resume": "🌐 Web: resumed a file transfer — {{detail}}",

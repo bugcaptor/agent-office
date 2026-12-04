@@ -1,0 +1,141 @@
+/* src/renderer/repoScripts/repoScripts.css — 저장소 스크립트 창. */
+.repo-scripts-dialog {
+  width: min(780px, calc(100vw - 32px));
+  height: min(780px, calc(100vh - 64px));
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.repo-scripts-head,
+.repo-scripts-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--unit) * 2);
+}
+.repo-scripts-head h2 {
+  margin: 0;
+  white-space: nowrap;
+}
+.repo-scripts-grow {
+  flex: 1;
+  min-width: 0;
+}
+.repo-scripts-body {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.repo-scripts-meta,
+.repo-scripts-hint {
+  color: var(--text-dim);
+  font-size: 0.9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.repo-scripts-hint {
+  margin: 0;
+}
+.repo-scripts-notice {
+  margin: 0;
+  color: var(--ok, var(--text));
+}
+.repo-scripts-notice.error {
+  color: var(--danger, #e66);
+}
+.repo-scripts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.repo-scripts-item,
+.repo-scripts-run {
+  border: 2px solid var(--border-dark);
+  background: var(--bg-panel-hi);
+  padding: calc(var(--unit) * 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit);
+}
+.repo-scripts-item.on {
+  border-color: var(--accent);
+}
+.repo-scripts-note {
+  margin: 0;
+}
+.repo-scripts-code,
+.repo-scripts-out {
+  margin: 0;
+  padding: var(--unit) calc(var(--unit) * 2);
+  background: var(--bg-panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+  max-height: 40vh;
+  overflow: auto;
+}
+.repo-scripts-chip {
+  font-size: 0.85em;
+  padding: 0 var(--unit);
+  border: 1px solid var(--border-dark);
+}
+.repo-scripts-chip.on,
+.repo-scripts-chip.ok {
+  color: var(--ok, #4c4);
+  border-color: currentColor;
+}
+.repo-scripts-chip.off {
+  color: var(--text-dim);
+}
+.repo-scripts-chip.failed,
+.repo-scripts-chip.timeout {
+  color: var(--danger, #e66);
+  border-color: currentColor;
+}
+.repo-scripts-chip.running {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.repo-scripts-primary {
+  font-weight: bold;
+}
+.repo-scripts-armed {
+  color: var(--danger, #e66);
+}
+.repo-scripts-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--unit) * 2);
+  padding: var(--unit) calc(var(--unit) * 2);
+  border: 2px dashed var(--danger, #e66);
+}
+.repo-scripts-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit);
+}
+.repo-scripts-dialog input,
+.repo-scripts-dialog textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel-hi);
+  border: 2px solid var(--border-dark);
+  padding: var(--unit) calc(var(--unit) * 2);
+}
+.repo-scripts-editor textarea {
+  min-height: 140px;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+}
+.repo-scripts-sub {
+  margin: calc(var(--unit) * 2) 0 0;
+}
+.repo-scripts-details summary {
+  cursor: pointer;
+  color: var(--text-dim);
+}
