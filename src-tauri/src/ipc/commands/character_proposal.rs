@@ -60,12 +60,15 @@ pub async fn character_proposal_resolve(
     let (resolved, list) = tokio::task::spawn_blocking(move || {
         let store = ProposalStore::in_app_data(&app_data);
         let resolved = store.resolve(&id, status, field_results, created_agent_id, now_ms())?;
-        let list = store.list()?;
+        // 결과를 이미 기록했으면 목록 재조회 실패를 적용 실패로 돌리지 않는다.
+        let list = store.list().ok();
         Ok::<_, String>((resolved, list))
     })
     .await
     .map_err(|e| e.to_string())??;
-    let _ = app.emit(EVENT_PROPOSALS_CHANGED, &list);
+    if let Some(list) = list {
+        let _ = app.emit(EVENT_PROPOSALS_CHANGED, &list);
+    }
     Ok(resolved)
 }
 

@@ -10,19 +10,15 @@ import type {
 } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
-import { flushPersistence } from "../store/persist";
+import { applyPreparedProposal } from "./applyProposal";
 import { useCharacterProposalStore } from "./proposalStore";
 import {
-  buildFieldResults,
-  buildNewAgentProfile,
-  buildProfilePatch,
   buildRejectAllResults,
   proposedFieldKeys,
   type ProposalFieldKey,
 } from "./proposalModel";
 import {
   autoNormalizeProposalImage,
-  savePreparedProposalImage,
   type PreparedProposalImage,
 } from "./proposalImages";
 
@@ -120,56 +116,12 @@ export async function handleProposalControl(
     imagesToSave.push({ kind: img.kind, prepared: normalized });
   }
 
-  // 2) 기존 프로필 저장 경로로 반영.
-  let targetAgentId: string;
-  let createdAgentId: string | undefined;
-  if (proposal.kind === "self" && targetAgent) {
-    targetAgentId = targetAgent.id;
-    const patch = buildProfilePatch(
-      targetAgent,
-      proposal,
-      fieldSelections,
-      editedValues,
-    );
-    if (Object.keys(patch).length > 0) {
-      app.updateAgent(targetAgent.id, patch);
-    }
-  } else {
-    const created = buildNewAgentProfile(
-      proposal,
-      fieldSelections,
-      editedValues,
-      app.agentOrder.length,
-    );
-    targetAgentId = created.id;
-    createdAgentId = created.id;
-    // 새 캐릭터는 퇴근 상태(`clockedOut: true`)로 생성하며 세션을 시작하지 않는다.
-    app.addAgent(created, { startSession: false });
-  }
-
-  // 3) 선택된 이미지를 기존 업로드 저장 IPC로 기록.
-  for (const { kind, prepared } of imagesToSave) {
-    await savePreparedProposalImage(targetAgentId, kind, prepared);
-  }
-
-  // 4) 디스크 `profiles.json`에 즉시 반영.
-  await flushPersistence();
-
-  // 5) 제안 저장소에 필드별 결과 기록.
-  const fieldResults = buildFieldResults(
-    proposal,
+  const createdAgentId = await applyPreparedProposal(proposal, {
     fieldSelections,
     editedValues,
     imageSelections,
-    {},
-  );
-  await tauriApi.characterProposalResolve(
-    proposal.id,
-    "applied",
-    fieldResults,
-    createdAgentId,
-  );
-  await useCharacterProposalStore.getState().refresh();
+    imagesToSave,
+  });
   return {
     data: {
       id: proposal.id,

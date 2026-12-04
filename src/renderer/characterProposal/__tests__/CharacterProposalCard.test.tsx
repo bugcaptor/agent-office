@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentProfile, CharacterProposal } from "@shared/types";
+import type { AgentProfile, CharacterProposal, PersistedState } from "@shared/types";
 import { useAppStore } from "../../store/appStore";
 import { resetRoleStoreForTest } from "../../discussion/roleStore";
 import { useCharacterProposalStore } from "../proposalStore";
@@ -210,7 +210,7 @@ describe("CharacterProposalCard & Ticker", () => {
     );
   });
 
-  it("creates new character clocked out and records createdAgentId on resolve", async () => {
+  it("saves the new clocked-out character before storing its portrait", async () => {
     const proposal: CharacterProposal = {
       id: "cp-new-1",
       proposerAgentId: "p1",
@@ -221,7 +221,7 @@ describe("CharacterProposalCard & Ticker", () => {
         role: "Designer",
         startupCommand: "npm run dev",
       },
-      images: [],
+      images: [{ kind: "portrait", source: "file", state: "ready", updatedAt: 1000 }],
       status: "pending",
       createdAt: 1000,
       updatedAt: 1000,
@@ -230,14 +230,25 @@ describe("CharacterProposalCard & Ticker", () => {
       proposals: [proposal],
       activeProposalId: "cp-new-1",
     });
+    savePortraitMock.mockImplementationOnce(async (id: string) => {
+      const saved = saveStateMock.mock.lastCall?.[0] as PersistedState | undefined;
+      if (!saved?.agents.some((agent) => agent.id === id)) throw new Error("unknown agentId");
+    });
 
     render(<CharacterProposalCard />);
+    const crop = screen.getByRole<HTMLButtonElement>("button", { name: "크롭·투명화 편집" });
+    await waitFor(() => expect(crop.disabled).toBe(false));
+    fireEvent.click(crop);
+    fireEvent.click(screen.getByRole("button", { name: "mock-crop-save" }));
     fireEvent.click(screen.getByRole("button", { name: "선택 적용" }));
 
     await waitFor(() => expect(resolveMock).toHaveBeenCalledTimes(1));
 
     const createdId = resolveMock.mock.calls[0][3] as string;
     expect(createdId).toBeTruthy();
+    expect(savePortraitMock).toHaveBeenCalledWith(createdId, "QUJD");
+    const saved = saveStateMock.mock.lastCall?.[0] as PersistedState;
+    expect(saved.agents.find((agent) => agent.id === createdId)?.portraitUpdatedAt).toEqual(expect.any(Number));
     const created = useAppStore.getState().agents[createdId];
     expect(created.name).toBe("Luna");
     expect(created.role).toBe("Designer");

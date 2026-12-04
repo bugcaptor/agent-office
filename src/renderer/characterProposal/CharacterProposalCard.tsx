@@ -14,7 +14,6 @@ import type {
   CharacterProposalImage,
 } from "@shared/types";
 import { useAppStore } from "../store/appStore";
-import { flushPersistence } from "../store/persist";
 import { useRoleStore } from "../discussion/roleStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { agentThumb } from "../portrait/agentThumb";
@@ -22,10 +21,8 @@ import { PortraitEditor } from "../portrait/PortraitEditor";
 import { SpriteEditor } from "../sprite/SpriteEditor";
 import { useEscapeToClose } from "../shared/useEscapeToClose";
 import { useCharacterProposalStore } from "./proposalStore";
+import { applyPreparedProposal } from "./applyProposal";
 import {
-  buildFieldResults,
-  buildNewAgentProfile,
-  buildProfilePatch,
   buildRejectAllResults,
   currentFieldValue,
   initialEditedValues,
@@ -39,7 +36,6 @@ import {
 } from "./proposalModel";
 import {
   autoNormalizeProposalImage,
-  savePreparedProposalImage,
   type PreparedProposalImage,
 } from "./proposalImages";
 import {
@@ -91,12 +87,9 @@ function CharacterProposalCardBody({
   const { t } = useTranslation(["characterProposal", "profile"]);
 
   const agents = useAppStore((s) => s.agents);
-  const agentOrder = useAppStore((s) => s.agentOrder);
   const portraits = useAppStore((s) => s.portraits);
   const spritePreviews = useAppStore((s) => s.spritePreviews);
   const minimiPreviews = useAppStore((s) => s.minimiPreviews);
-  const updateAgent = useAppStore((s) => s.updateAgent);
-  const addAgent = useAppStore((s) => s.addAgent);
   const roles = useRoleStore((s) => s.roles);
 
   const [shells, setShells] = useState<AvailableShell[]>([]);
@@ -249,57 +242,17 @@ function CharacterProposalCardBody({
         imagesToSave.push({ kind: img.kind, prepared: normalized });
       }
 
-      // 2) 기존 프로필 저장 경로로 반영.
-      let targetAgentId: string;
-      let createdAgentId: string | undefined;
-      if (proposal.kind === "self" && targetAgent) {
-        targetAgentId = targetAgent.id;
-        const patch = buildProfilePatch(targetAgent, proposal, fieldSelections, editedValues);
-        if (Object.keys(patch).length > 0) {
-          updateAgent(targetAgent.id, patch);
-        }
-      } else {
-        const created = buildNewAgentProfile(
-          proposal,
-          fieldSelections,
-          editedValues,
-          agentOrder.length,
-        );
-        targetAgentId = created.id;
-        createdAgentId = created.id;
-        // 새 캐릭터는 퇴근 상태(`clockedOut: true`)로 생성, 세션 시작 안 함.
-        addAgent(created, { startSession: false });
-      }
-
-      // 3) 선택된 이미지를 기존 업로드 저장 IPC로 기록.
-      for (const { kind, prepared } of imagesToSave) {
-        await savePreparedProposalImage(targetAgentId, kind, prepared);
-      }
-
-      // 4) 디스크 `profiles.json`에 즉시 반영(캐릭터가 바로 `show`/`status`를 볼 수 있게).
-      await flushPersistence();
-
-      // 5) 제안 저장소에 필드별 결과 기록.
-      const imageEdited: Partial<Record<CharacterImageKind, boolean>> = {
-        portrait: Boolean(customImages.portrait),
-        sprite: Boolean(customImages.sprite),
-        minimi: Boolean(customImages.minimi),
-      };
-      const fieldResults = buildFieldResults(
-        proposal,
+      await applyPreparedProposal(proposal, {
         fieldSelections,
         editedValues,
         imageSelections,
-        imageEdited,
-      );
-      await tauriApi.characterProposalResolve(
-        proposal.id,
-        "applied",
-        fieldResults,
-        createdAgentId,
-      );
-      await useCharacterProposalStore.getState().refresh();
-      onClose();
+        imageEdited: {
+          portrait: Boolean(customImages.portrait),
+          sprite: Boolean(customImages.sprite),
+          minimi: Boolean(customImages.minimi),
+        },
+        imagesToSave,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

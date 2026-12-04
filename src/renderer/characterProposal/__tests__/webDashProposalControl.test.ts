@@ -9,17 +9,24 @@ const mockResolve = vi.fn();
 const mockList = vi.fn();
 const mockImage = vi.fn();
 const mockFlush = vi.fn();
+const mockSavePortrait = vi.fn();
 
 vi.mock("../../ipc/tauriApi", () => ({
   tauriApi: {
     characterProposalResolve: (...args: unknown[]) => mockResolve(...args),
     characterProposalsList: (...args: unknown[]) => mockList(...args),
     characterProposalImage: (...args: unknown[]) => mockImage(...args),
+    savePortrait: (...args: unknown[]) => mockSavePortrait(...args),
   },
 }));
 
 vi.mock("../../store/persist", () => ({
   flushPersistence: () => mockFlush(),
+}));
+
+vi.mock("../proposalImages", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../proposalImages")>(),
+  autoNormalizeProposalImage: async () => ({ base64: "QUJD", previewUrl: "data:image/png;base64,QUJD" }),
 }));
 
 function makeAgent(id: string): AgentProfile {
@@ -54,7 +61,14 @@ describe("handleProposalControl", () => {
     vi.clearAllMocks();
     mockFlush.mockResolvedValue(undefined);
     mockList.mockResolvedValue([]);
-    mockResolve.mockResolvedValue({});
+    mockImage.mockResolvedValue("data:image/png;base64,QUJD");
+    mockSavePortrait.mockResolvedValue(undefined);
+    mockResolve.mockImplementation(async (id, status, fieldResults, createdAgentId) => ({
+      ...useCharacterProposalStore.getState().proposals.find((p) => p.id === id),
+      status,
+      fieldResults,
+      createdAgentId,
+    }));
     const agent = makeAgent("a1");
     useAppStore.setState({
       agents: { a1: agent },
@@ -143,5 +157,44 @@ describe("handleProposalControl", () => {
       role: { decision: "rejected" },
       cwd: { decision: "rejected" },
     });
+  });
+
+  it("rolls back a new character after an image write fails and creates only one on concurrent retries", async () => {
+    const proposal = makeProposal({
+      kind: "new",
+      fields: { name: "루나" },
+      images: [{ kind: "portrait", source: "file", state: "ready", updatedAt: 1000 }],
+    });
+    useCharacterProposalStore.setState({ proposals: [proposal] });
+    let savedIds: string[] = [];
+    mockFlush.mockImplementation(async () => {
+      savedIds = [...useAppStore.getState().agentOrder];
+    });
+    mockSavePortrait.mockRejectedValueOnce(new Error("image write failed"));
+    mockSavePortrait.mockImplementation(async (id: string) => {
+      if (!savedIds.includes(id)) throw new Error("unknown agentId");
+    });
+    const request = {
+      requestId: "r4",
+      op: "proposal-apply" as const,
+      proposalId: proposal.id,
+      fieldSelections: { name: true },
+      imageSelections: { portrait: true },
+    };
+
+    await expect(handleProposalControl(request)).rejects.toThrow("image write failed");
+    expect(useAppStore.getState().agentOrder).toEqual(["a1"]);
+    expect(savedIds).toEqual(["a1"]);
+    expect(mockResolve).not.toHaveBeenCalled();
+    expect(useCharacterProposalStore.getState().proposals[0].status).toBe("pending");
+
+    const retried = handleProposalControl(request);
+    await expect(handleProposalControl({ ...request, requestId: "r5" })).rejects.toThrow("character-not-pending");
+    const result = await retried;
+    expect(result.error).toBeUndefined();
+    const { createdAgentId } = result.data as { createdAgentId: string };
+    expect(savedIds).toEqual(["a1", createdAgentId]);
+    expect(mockSavePortrait).toHaveBeenLastCalledWith(createdAgentId, "QUJD");
+    expect(useCharacterProposalStore.getState().proposals[0].status).toBe("applied");
   });
 });
