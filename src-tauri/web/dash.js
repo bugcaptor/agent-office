@@ -34,7 +34,7 @@ const S = {
     others: (n) => `다른 캐릭터 ${n}`, close: "닫기", sideHide: "◀ 접기",
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
-    stalled: "응답 없음", shellChip: "셸 캐릭터",
+    stalled: "응답 없음", shellChip: "셸 캐릭터", scriptFailed: "스크립트 실패",
     sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
     machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
@@ -109,7 +109,7 @@ const S = {
     others: (n) => `Other characters ${n}`, close: "Close", sideHide: "◀ Hide",
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
-    stalled: "No response", shellChip: "Shell",
+    stalled: "No response", shellChip: "Shell", scriptFailed: "Script failed",
     sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
     machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand these characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
@@ -571,7 +571,8 @@ function chips(c) {
     c.remote && c.machine && !c.machine.online ? el("span", { class: "chip off", text: S.machineOff }) : el("span", { class: "chip " + cls, text: label }),
     live && live.kind === "stalled" && el("span", { class: "chip stalled", text: S.stalled }),
     c.cli && c.session && c.session.state === "running" && el("span", { class: "chip cli working", text: S.cliRunning(CLI_NAMES[c.cli] || c.cli) }),
-    c.shellAssist && el("span", { class: "chip cli", text: S.shellChip }));
+    c.shellAssist && el("span", { class: "chip cli", text: S.shellChip }),
+    c.scriptAlert && el("span", { class: "chip bad", title: c.scriptAlert.label, text: S.scriptFailed }));
 }
 
 // 지금 진행 중인 Agent Office 업무와 플랜 진행도(서버 `work`). 누르면 업무 탭의 그 업무로 간다.
@@ -1952,6 +1953,7 @@ async function refreshChars() {
     machines = d.machines || []; hostName = d.host || "";
     changed = true;
     watchAttention();
+    if (window.Dash && window.Dash.scripts) window.Dash.scripts.alerts(chars || []);
   }
   const key = [...(chars || []), ...(officeData ? [officeChar()] : [])].filter((c) => (liveOf(c) || {}).kind === "stalled").map((c) => c.agentId).join(",");
   if (key !== stalledKey) { stalledKey = key; changed = true; }

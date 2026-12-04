@@ -139,3 +139,41 @@
   cursor: pointer;
   color: var(--text-dim);
 }
+.repo-scripts-minutes {
+  width: 5em;
+}
+.repo-scripts-warn {
+  margin: 0;
+  color: var(--warn, #d98a00);
+}
+.repo-scripts-failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit);
+  border-top: 1px dashed var(--border-dark);
+  padding-top: var(--unit);
+}
+.repo-scripts-state {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--warn, #d98a00);
+}
+.repo-scripts-expl {
+  white-space: pre-wrap;
+  padding: var(--unit) calc(var(--unit) * 2);
+  background: var(--bg-panel);
+}
+.repo-scripts-expl.pending,
+.repo-scripts-expl small {
+  color: var(--text-dim);
+}
+.repo-scripts-expl.failed {
+  color: var(--danger, #e66);
+}
+.repo-scripts-dialog select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel-hi);
+  border: 2px solid var(--border-dark);
+}

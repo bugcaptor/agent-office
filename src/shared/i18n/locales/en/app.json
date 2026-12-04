@@ -133,6 +133,7 @@
       "other": "🌐 Web: {{op}}",
       "shell-run": "🌐 Web: ran in {{name}} shell — {{detail}}",
       "script-run": "🌐 Web: ran a repository script for {{name}} — {{detail}}",
+      "script-failed": "⚠ Repository script failed for {{name}} — {{detail}}",
       "file-send": "🌐 Web: sent files — {{detail}}",
       "file-cancel": "🌐 Web: cancelled a file transfer — {{detail}}",
       "file-resume": "🌐 Web: resumed a file transfer — {{detail}}",

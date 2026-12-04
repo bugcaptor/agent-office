@@ -6,6 +6,9 @@
 // - `POST /api/scripts/:agent/run` `{scriptId, force?}`: 같은 클론에서 작업 중인 캐릭터가 있고 `force`가 아니면
 //   시작하지 않고 `{busy:[이름…]}`를 돌려준다(웹이 한 번 더 묻는다).
 // - `POST /api/scripts/:agent/stop` `{runId}`.
+// - `POST /api/scripts/:agent/explain` `{runId, provider?}`: 실패를 LLM으로 설명받는다(요약기 경로 — claude -p 등). 바로
+//   `pending`을 돌려주고 답은 실행 기록에 붙는다.
+// - `POST /api/scripts/:agent/handoff` `{runId}`: 실패를 그 캐릭터에게 메시지로 맡긴다(직접 입력과 같은 길, 전체 등급).
 // 다른 머신 캐릭터는 링크 물음 `scripts`로 그 머신에 넘긴다(`link::share`가 `request`로 받는다).
 use std::sync::Arc;
 
@@ -27,6 +30,8 @@ pub(super) fn routes() -> Router<Arc<Dash>> {
         .route("/scripts/:agent", get(view))
         .route("/scripts/:agent/run", post(run))
         .route("/scripts/:agent/stop", post(stop))
+        .route("/scripts/:agent/explain", post(explain))
+        .route("/scripts/:agent/handoff", post(handoff))
 }
 
 #[derive(Deserialize, Default)]
@@ -38,6 +43,8 @@ struct Body {
     force: bool,
     #[serde(default)]
     run_id: String,
+    #[serde(default)]
+    provider: Option<String>,
     rev: Option<String>,
 }
 
@@ -48,7 +55,7 @@ struct ViewQuery {
 
 async fn relay_or_local(ctx: &Dash, agent: &str, op: &str, body: Body) -> Json<Value> {
     let result = if let Some((remote, device, id)) = remote_of(ctx, agent) {
-        let ask = json!({ "agentId": id, "op": op, "scriptId": body.script_id, "force": body.force, "runId": body.run_id, "rev": body.rev });
+        let ask = json!({ "agentId": id, "op": op, "scriptId": body.script_id, "force": body.force, "runId": body.run_id, "provider": body.provider, "rev": body.rev });
         remote.request(&device, "scripts", ask).await
     } else {
         local(ctx, agent, op, body).await
@@ -71,7 +78,23 @@ async fn stop(State(ctx): Ctx, Path(agent): Path<String>, Json(b): Json<Body>) -
     relay_or_local(&ctx, &agent, "stop", b).await
 }
 
+async fn explain(State(ctx): Ctx, Path(agent): Path<String>, Json(b): Json<Body>) -> Json<Value> {
+    relay_or_local(&ctx, &agent, "explain", b).await
+}
+
+async fn handoff(State(ctx): Ctx, Path(agent): Path<String>, Json(b): Json<Body>) -> Json<Value> {
+    relay_or_local(&ctx, &agent, "handoff", b).await
+}
+
 async fn local(ctx: &Dash, agent: &str, op: &str, body: Body) -> Result<Value, String> {
+    if op == "handoff" {
+        let (ctl, agent_id, run_id) = (ctx.ctl.clone(), agent.to_string(), body.run_id.clone());
+        let run = tokio::task::spawn_blocking(move || crate::repo_scripts::finished_run(&ctl, &agent_id, &run_id)).await.map_err(|e| e.to_string())??;
+        let msg = super::routes::AgentCommandBody { text: Some(crate::repo_scripts::handoff_text(&run)), ..Default::default() };
+        let out = super::agent_op(ctx.ctl.clone(), ctx.dash.clone(), agent, "message", msg).await?;
+        crate::repo_scripts::mark_handed_off(&run.id);
+        return Ok(out);
+    }
     let (ctl, agent_id, op_name) = (ctx.ctl.clone(), agent.to_string(), op.to_string());
     let result = tokio::task::spawn_blocking(move || -> Result<Value, String> {
         match op_name.as_str() {
@@ -84,6 +107,7 @@ async fn local(ctx: &Dash, agent: &str, op: &str, body: Body) -> Result<Value, S
             }
             "run" => Ok(json!(crate::repo_scripts::start(&ctl, &agent_id, &body.script_id, body.force, "web")?)),
             "stop" => crate::repo_scripts::stop(&ctl, &agent_id, &body.run_id).map(|()| Value::Null),
+            "explain" => Ok(json!(crate::repo_scripts::explain(ctl, &agent_id, &body.run_id, body.provider.as_deref())?)),
             _ => Err("bad-request".into()),
         }
     })

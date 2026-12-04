@@ -10,7 +10,7 @@
   "labelPh": "이름(단추에 보임, 예: Pull)",
   "notePh": "누르기 전에 알아 둘 것(선택)",
   "scriptPh": "스크립트(여러 줄 가능)",
-  "editorHint": "저장소 최상위에서 로그인 셸로, 입력 없이 돕니다. {{minutes}}분이 넘으면 끊습니다. 첫 오류에서 멈추려면 set -eu로 시작하세요.",
+  "editorHint": "저장소 최상위에서 로그인 셸로, 입력 없이 돕니다. 제한 시간을 넘기면 끊습니다. 첫 오류에서 멈추려면 set -eu로 시작하세요.",
   "save": "저장",
   "cancel": "취소",
   "savedOff": "저장했습니다. 내용을 확인한 뒤 켜야 돌릴 수 있습니다.",
@@ -56,6 +56,35 @@
     "repo-scripts-no-folder": "작업 폴더가 없습니다",
     "repo-scripts-spawn-failed": "셸을 띄우지 못했습니다",
     "repo-scripts-unknown-run": "없는 실행입니다",
-    "unknown-agent": "캐릭터를 찾지 못했습니다"
-  }
+    "unknown-agent": "캐릭터를 찾지 못했습니다",
+    "repo-scripts-bad-timeout": "제한 시간은 1~60분입니다",
+    "repo-scripts-not-failed": "성공한 실행은 설명할 것이 없습니다",
+    "repo-scripts-bad-provider": "모르는 설명 provider입니다"
+  },
+  "timeoutLabel": "제한 시간(분, 1~60)",
+  "timeoutShort": "제한 {{minutes}}분",
+  "noErrexit": "⚠ 여러 줄인데 set -e가 없습니다. 중간 명령이 실패해도 다음 줄이 계속 돕니다. 의도한 게 아니면 set -eu로 시작하게 고치세요.",
+  "stateTitle": "남은 저장소 상태",
+  "state": {
+    "merge": "병합이 진행 중인 채로 남았습니다",
+    "rebase": "rebase가 진행 중인 채로 남았습니다",
+    "cherry-pick": "cherry-pick이 진행 중입니다",
+    "revert": "revert가 진행 중입니다",
+    "bisect": "bisect 중입니다",
+    "index-lock": ".git/index.lock이 남았습니다(다른 git 명령이 막힐 수 있음)",
+    "detached": "분리된 HEAD입니다",
+    "conflicts": "충돌 파일 {{n}}개",
+    "dirty": "바뀐 파일 {{n}}개",
+    "ahead": "upstream보다 {{n}}커밋 앞섬",
+    "behind": "upstream보다 {{n}}커밋 뒤처짐"
+  },
+  "explaining": "{{source}}에게 설명을 받는 중…",
+  "explainFailed": "{{source}} 설명 실패: {{error}}",
+  "provider": "설명할 곳",
+  "providerDefault": "기본(요약기 설정)",
+  "explain": "설명 받기",
+  "handoff": "캐릭터에게 맡기기",
+  "handoffAgain": "한 번 더 눌러 보내기",
+  "handedOff": "{{name}}에게 보냈습니다",
+  "handedOffAt": "{{at}}에 맡김"
 }

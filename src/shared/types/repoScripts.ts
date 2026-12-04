@@ -9,6 +9,8 @@ export interface RepoScript {
   label: string;
   script: string;
   note?: string;
+  /** 제한 시간(분, 1~60). 없으면 기본(10분). */
+  timeoutMin?: number;
   /** 만든·고친 이(`human` 또는 `캐릭터@머신`). */
   by: string;
   updatedAt: number;
@@ -35,7 +37,25 @@ export interface RepoScriptRun {
   output: string;
   lines: number;
   dropped: number;
+  timeoutSec: number;
+  /** 정상 종료가 아닐 때 본 저장소 상태(`merge`·`rebase`·`cherry-pick`·`revert`·`bisect`·`index-lock`·`detached`·`conflicts:N`·`dirty:N`·`ahead:N`·`behind:N`). */
+  repoState?: string[];
+  /** 사람이 부탁한 실패 설명. */
+  explanation?: RepoScriptExplanation;
+  /** 캐릭터에게 맡긴 시각. */
+  handedOffAt?: number;
 }
+
+export interface RepoScriptExplanation {
+  state: "pending" | "done" | "failed";
+  text?: string;
+  /** 답한 곳(`claude`·`codex`·`openrouter` …). */
+  source?: string;
+  error?: string;
+}
+
+/** 실패 설명에 고를 수 있는 곳(요약기 provider). 빈 문자열이면 요약기 설정을 따른다. */
+export const REPO_SCRIPT_EXPLAIN_PROVIDERS = ["", "claude", "codex", "gemini", "opencode", "agy", "openrouter"] as const;
 
 /** 캐릭터 하나의 저장소 스크립트 화면(Rust `View`). */
 export interface RepoScriptsView {
@@ -59,4 +79,6 @@ export interface RepoScriptEdit {
   label?: string;
   script?: string;
   note?: string;
+  /** 0이면 기본값으로. */
+  timeoutMin?: number;
 }

@@ -133,6 +133,7 @@
       "other": "🌐 網頁:{{op}}",
       "shell-run": "🌐 網頁:在 {{name}} 的 shell 中執行 — {{detail}}",
       "script-run": "🌐 網頁:為 {{name}} 執行儲存庫腳本 — {{detail}}",
+      "script-failed": "⚠ {{name}} 的儲存庫腳本失敗 — {{detail}}",
       "file-send": "🌐 網頁：已傳送檔案 — {{detail}}",
       "file-cancel": "🌐 網頁：已取消檔案傳送 — {{detail}}",
       "file-resume": "🌐 網頁：繼續傳送檔案 — {{detail}}",

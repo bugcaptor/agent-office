@@ -140,7 +140,8 @@ pub fn need(method: &Method, path: &str) -> Need {
             ["office-agent", op] if matches!(*op, "interrupt" | "ctrl-c" | "terminate" | "queue-cancel") => Level::Control,
             ["tasks", _, op] if matches!(*op, "done" | "delete" | "reorder") => Level::Control,
             // 저장소 스크립트는 사람이 앱에서 켠 것만 돈다(웹에서 내용을 넣을 수 없다).
-            ["scripts", _, op] if matches!(*op, "run" | "stop") => Level::Control,
+            // 실패 설명(LLM)도 같다. 캐릭터에게 맡기기(`handoff`)는 글을 넣는 일이라 전체 등급.
+            ["scripts", _, op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
             _ => Level::Full,
         }
     };

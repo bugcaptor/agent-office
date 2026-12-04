@@ -11,8 +11,8 @@ use serde_json::json;
 
 const USAGE: &str = "usage: office-script list [--json]
        office-script show <id> [--json]
-       office-script add --label <label> [--note <text>] <script...>|-
-       office-script edit <id> [--label <label>] [--note <text>] [<script...>|-]
+       office-script add --label <label> [--note <text>] [--timeout <minutes>] <script...>|-
+       office-script edit <id> [--label <label>] [--note <text>] [--timeout <minutes>] [<script...>|-]
        office-script delete <id>
        office-script guide
 Canned shell scripts for the git repository of the current folder, kept on this machine only. A person
@@ -33,7 +33,8 @@ or the app; it runs without an LLM and the person reads the output. Write one on
   Interactive startup files (.zshrc, .bashrc) are not read: do not rely on aliases or functions there.
 - No terminal and no input: stdin is closed, GIT_TERMINAL_PROMPT=0, GIT_EDITOR=true, PAGER=cat, TERM=dumb.
   Anything that asks a question fails or hangs until the time limit.
-- Time limit: 10 minutes, then it is killed. One script at a time per clone.
+- Time limit: 10 minutes unless you set `--timeout <minutes>` (1-60), then the whole process group is
+  killed. One script at a time per clone.
 - stdout and stderr are shown together, colours removed, last 1000 lines kept. Exit code 0 shows as OK,
   anything else as failed.
 
@@ -47,6 +48,11 @@ or the app; it runs without an LLM and the person reads the output. Write one on
   `git clean -fd`, `rm -rf`, branch deletion or history rewrite.
 - No servers, watchers or anything that does not end; no `sudo`; do not print secrets or tokens.
 - Use `--note` for what a person should know before pressing it (preconditions, side effects).
+
+## When it fails
+A failed or timed-out run shows the person the output and the repository state left behind (merge or
+rebase in progress, index.lock, conflicts, ahead/behind). They can ask an LLM to explain it, or hand it to
+a character as a message. So keep the output telling: name each step before it runs.
 
 ## After you add or change one
 It stays inactive until a person turns it on in the app (character tab menu › Repository scripts).
@@ -79,6 +85,7 @@ struct Opts {
     json: bool,
     label: Option<String>,
     note: Option<String>,
+    timeout: Option<u32>,
     positional: Vec<String>,
 }
 
@@ -91,6 +98,10 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--json" => o.json = true,
             "--label" => o.label = Some(value("--label")?),
             "--note" => o.note = Some(value("--note")?),
+            "--timeout" => {
+                let v = value("--timeout")?;
+                o.timeout = Some(v.parse().map_err(|_| format!("--timeout takes minutes (1-{}), not {v:?}", super::runtime::MAX_TIMEOUT_MIN))?);
+            }
             "--" => o.positional.extend(it.by_ref().cloned()),
             f if f.starts_with("--") => return Err(format!("unknown option {f}")),
             _ => o.positional.push(a.clone()),
@@ -193,7 +204,7 @@ pub fn run_with(args: &[String], env: &Env, stdin: &mut dyn Read, out: &mut dyn 
                 let _ = writeln!(out, "{}", json!(s));
                 return 0;
             }
-            let _ = writeln!(out, "{} {:?} — {}", s.script.id, s.script.label, state(s.enabled));
+            let _ = writeln!(out, "{} {:?} — {}, time limit {} min", s.script.id, s.script.label, state(s.enabled), s.script.timeout().as_secs() / 60);
             if !s.script.note.is_empty() {
                 let _ = writeln!(out, "note: {}", s.script.note);
             }
@@ -207,7 +218,7 @@ pub fn run_with(args: &[String], env: &Env, stdin: &mut dyn Read, out: &mut dyn 
                 Ok(None) => return usage(err, "add needs the script (or - for stdin)"),
                 Err(e) => return fail(err, &e),
             };
-            match super::add(data, &repo, &label, &script, o.note.as_deref().unwrap_or(""), &by) {
+            match super::add(data, &repo, &label, &script, o.note.as_deref().unwrap_or(""), o.timeout, &by) {
                 Ok(s) => {
                     let _ = writeln!(out, "added {} {:?} to {}: inactive until a person reviews it and turns it on in the app", s.id, s.label, repo.name);
                     0
@@ -221,10 +232,10 @@ pub fn run_with(args: &[String], env: &Env, stdin: &mut dyn Read, out: &mut dyn 
                 Ok(s) => s,
                 Err(e) => return fail(err, &e),
             };
-            if o.label.is_none() && o.note.is_none() && script.is_none() {
-                return usage(err, "edit needs --label, --note or a new script");
+            if o.label.is_none() && o.note.is_none() && o.timeout.is_none() && script.is_none() {
+                return usage(err, "edit needs --label, --note, --timeout or a new script");
             }
-            let change = super::Edit { label: o.label.clone(), script, note: o.note.clone() };
+            let change = super::Edit { label: o.label.clone(), script, note: o.note.clone(), timeout_min: o.timeout };
             match super::edit(data, &repo.key, id, &change, &by) {
                 Ok(s) => {
                     let _ = writeln!(out, "updated {} {:?}: inactive until a person turns it on again in the app", s.id, s.label);

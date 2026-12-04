@@ -171,6 +171,8 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
     let work_items = ctl.work_panels.load_work_items().unwrap_or_default();
     // 저장소마다 켜 둔 저장소 스크립트 수(웹 캐릭터 화면이 스크립트 칸을 보일지 정한다).
     let script_counts = crate::repo_scripts::enabled_counts(&ctl.app_data_dir);
+    // 캐릭터마다 마지막 저장소 스크립트가 실패·시간 초과로 끝났으면 그 실행(웹 목록 경고).
+    let script_alerts = crate::repo_scripts::runtime().alerts();
     let characters: Vec<Value> = profiles
         .agents
         .iter()
@@ -201,6 +203,7 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "shellAssist": a.shell_assist == Some(true),
                 "repo": repos.get(&a.id).cloned().unwrap_or_else(|| repo_json(None, "", "")),
                 "scripts": repos.get(&a.id).and_then(|r| r["key"].as_str()).and_then(|k| script_counts.get(k)).copied().unwrap_or(0),
+                "scriptAlert": script_alerts.get(&a.id).map(|r| json!({ "id": r.id, "label": r.label, "status": r.status, "endedAt": r.ended_at })),
             })
         })
         .collect();

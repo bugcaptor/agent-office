@@ -133,6 +133,7 @@
       "other": "🌐 Web : {{op}}",
       "shell-run": "🌐 Web : exécuté dans le shell de {{name}} — {{detail}}",
       "script-run": "🌐 Web : script du dépôt lancé pour {{name}} — {{detail}}",
+      "script-failed": "⚠ Échec du script du dépôt pour {{name}} — {{detail}}",
       "file-send": "🌐 Web : fichiers envoyés — {{detail}}",
       "file-cancel": "🌐 Web : envoi de fichiers annulé — {{detail}}",
       "file-resume": "🌐 Web : envoi de fichiers repris — {{detail}}",

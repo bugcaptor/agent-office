@@ -24,7 +24,7 @@ const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(as
 const now = Date.now();
 const repo = { key: "github.com/acme/app", name: "acme/app", kind: "remote" };
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/dev/app", clockedOut: false, repo, scripts: 2,
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/dev/app", clockedOut: false, repo, scripts: 2, scriptAlert: { id: "r1", label: "Push main", status: "failed", endedAt: now - 60000 },
     session: { sessionId: "s1", state: "running" }, turn: { phase: "working", at: now, since: now - 30000, agentId: "a" }, asks: [], cli: "claude", atPrompt: false, queue: { items: [] } },
   { agentId: "b", name: "보리", role: "문서", cwd: "/Users/me/notes", clockedOut: false, repo: { key: "", name: "", kind: "none" }, scripts: 0,
     session: null, turn: null, asks: [], cli: null, atPrompt: null, queue: { items: [] } },
@@ -37,7 +37,8 @@ const scripts = [
 ];
 let runs = [
   { id: "r1", agentId: "a", agentName: "에이다", repoKey: repo.key, root: "/Users/me/dev/app", scriptId: "s-2", label: "Push main", script: "git push", origin: "app",
-    startedAt: now - 900000, endedAt: now - 897000, exit: 1, status: "failed", output: Array.from({ length: 20 }, (_, i) => `remote: line ${i + 1}`).join("\n") + "\n! [rejected] main -> main (fetch first)", lines: 21, dropped: 0 },
+    startedAt: now - 900000, endedAt: now - 897000, exit: 1, status: "failed", output: Array.from({ length: 20 }, (_, i) => `remote: line ${i + 1}`).join("\n") + "\n! [rejected] main -> main (fetch first)", lines: 21, dropped: 0,
+    timeoutSec: 600, repoState: ["ahead:2", "behind:1", "index-lock"] },
   { id: "r2", agentId: "a", agentName: "에이다", repoKey: repo.key, root: "/Users/me/dev/app", scriptId: "s-1", label: "Pull", script: "git pull", origin: "web",
     startedAt: now - 300000, endedAt: now - 297000, exit: 0, status: "ok", output: "Updating 1a2b3c4..5d6e7f8\nFast-forward\n src/main.ts | 4 ++--\n## main...origin/main", lines: 4, dropped: 0 },
 ];
@@ -68,6 +69,14 @@ const server = createServer(async (req, res) => {
       runs = [...runs, run]; rev++;
       return send(res, { run });
     }
+    if (url.pathname === "/api/scripts/a/explain") {
+      runs = runs.map((r) => (r.id === parsed.runId ? { ...r, explanation: { state: "done", source: parsed.provider || "claude", text: "origin/main에 내 쪽에 없는 커밋이 있어 push가 거절됐습니다.\n다음: Pull을 누른 뒤 Push main을 다시 누르세요." } } : r)); rev++;
+      return send(res, runs.find((r) => r.id === parsed.runId));
+    }
+    if (url.pathname === "/api/scripts/a/handoff") {
+      runs = runs.map((r) => (r.id === parsed.runId ? { ...r, handedOffAt: Date.now() } : r)); rev++;
+      return send(res, { outcome: "sent" });
+    }
     if (url.pathname === "/api/scripts/a/stop") {
       runs = runs.map((r) => (r.status === "running" ? { ...r, status: "stopped", endedAt: Date.now() } : r)); rev++;
       return send(res, null);
@@ -87,6 +96,12 @@ const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 await mkdir(outDir, { recursive: true });
 await p.goto(base);
+
+// 실패한 스크립트는 캐릭터 목록에 경고 칩과 한 번만 뜨는 알림으로 보인다.
+await p.locator(".card.clickable").filter({ hasText: "에이다" }).locator(".chip.bad").waitFor();
+await p.locator("#toast").filter({ hasText: "Push main" }).waitFor();
+assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem("dash.scriptAlertsSeen"))), ["r1"]);
+await p.screenshot({ path: `${outDir}/scripts-alert.png` });
 
 // 켠 스크립트가 없는 캐릭터는 칸이 없다.
 await p.locator(".card.clickable").filter({ hasText: "보리" }).waitFor();
@@ -126,6 +141,18 @@ await p.locator("#scripts .sc-run").first().waitFor();
 assert.equal(await p.locator('#scripts .sc-run[data-id="r1"] .chip.bad').textContent(), "실패 1");
 assert.equal(await p.locator('#scripts .sc-run[data-id="r1"] details.sh-out').getAttribute("open"), null);
 await p.locator("#scripts").screenshot({ path: `${outDir}/scripts-runs.png` });
+// 실패 블록: 남은 저장소 상태, 설명 받기(provider 고름), 캐릭터에게 맡기기(두 번 눌러 보냄).
+const fail = p.locator('#scripts .sc-run[data-id="r1"] .sc-fail');
+assert.match(await fail.locator(".sc-state").textContent(), /2커밋 앞섬.*index\.lock/);
+await fail.locator("select").selectOption("codex");
+await fail.getByRole("button", { name: "💬 설명 받기" }).click();
+await p.locator('#scripts .sc-run[data-id="r1"] .sc-expl.done').waitFor();
+assert.match(await p.locator('#scripts .sc-run[data-id="r1"] .sc-expl').textContent(), /push가 거절.*codex/s);
+await p.locator('#scripts .sc-run[data-id="r1"]').getByRole("button", { name: "🤝 캐릭터에게 맡기기" }).click();
+await p.locator('#scripts .sc-run[data-id="r1"] .b.confirm').click();
+await p.locator('#scripts .sc-run[data-id="r1"] .sc-fail .note').waitFor();
+assert.deepEqual(posts.filter((x) => /explain|handoff/.test(x.path)).map((x) => [x.path.split("/").pop(), x.body.provider ?? null]), [["explain", "codex"], ["handoff", null]]);
+await p.locator('#scripts .sc-run[data-id="r1"]').screenshot({ path: `${outDir}/scripts-failure.png` });
 assert.deepEqual(errors, []);
 console.log("ok", outDir);
 await browser.close();

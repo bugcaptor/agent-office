@@ -10,7 +10,7 @@
   "labelPh": "Nom (texte du bouton, ex. Pull)",
   "notePh": "À savoir avant d'appuyer (facultatif)",
   "scriptPh": "Script (plusieurs lignes possibles)",
-  "editorHint": "S'exécute depuis le dossier racine du dépôt dans un shell de connexion, sans entrée. Arrêté après {{minutes}} min. Commencez par set -eu pour s'arrêter à la première erreur.",
+  "editorHint": "S'exécute depuis le dossier racine du dépôt dans un shell de connexion, sans entrée. Arrêté au délai. Commencez par set -eu pour s'arrêter à la première erreur.",
   "save": "Enregistrer",
   "cancel": "Annuler",
   "savedOff": "Enregistré. Relisez-le et activez-le avant de pouvoir le lancer.",
@@ -56,6 +56,35 @@
     "repo-scripts-no-folder": "Le dossier n'existe pas",
     "repo-scripts-spawn-failed": "Impossible de lancer le shell",
     "repo-scripts-unknown-run": "Exécution introuvable",
-    "unknown-agent": "Personnage introuvable"
-  }
+    "unknown-agent": "Personnage introuvable",
+    "repo-scripts-bad-timeout": "Le délai va de 1 à 60 minutes",
+    "repo-scripts-not-failed": "Rien à expliquer pour une exécution réussie",
+    "repo-scripts-bad-provider": "Fournisseur inconnu"
+  },
+  "timeoutLabel": "Délai (min, 1–60)",
+  "timeoutShort": "délai {{minutes}} min",
+  "noErrexit": "⚠ Plusieurs lignes sans set -e : les lignes suivantes continuent après un échec. Sauf intention, commencez par set -eu.",
+  "stateTitle": "État du dépôt laissé derrière",
+  "state": {
+    "merge": "Une fusion est restée en cours",
+    "rebase": "Un rebase est resté en cours",
+    "cherry-pick": "Un cherry-pick est en cours",
+    "revert": "Un revert est en cours",
+    "bisect": "Bisect en cours",
+    "index-lock": ".git/index.lock est resté (d'autres commandes git peuvent échouer)",
+    "detached": "HEAD détachée",
+    "conflicts": "{{n}} fichiers en conflit",
+    "dirty": "{{n}} fichiers modifiés",
+    "ahead": "{{n}} commits d'avance sur l'upstream",
+    "behind": "{{n}} commits de retard sur l'upstream"
+  },
+  "explaining": "Explication demandée à {{source}}…",
+  "explainFailed": "{{source}} n'a pas pu expliquer : {{error}}",
+  "provider": "Expliquer avec",
+  "providerDefault": "Par défaut (réglage du résumé)",
+  "explain": "Expliquer",
+  "handoff": "Confier au personnage",
+  "handoffAgain": "Appuyez encore pour envoyer",
+  "handedOff": "Envoyé à {{name}}",
+  "handedOffAt": "confié {{at}}"
 }

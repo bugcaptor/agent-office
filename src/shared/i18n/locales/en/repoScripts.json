@@ -10,7 +10,7 @@
   "labelPh": "Name (button text, e.g. Pull)",
   "notePh": "What to know before pressing it (optional)",
   "scriptPh": "Script (multiple lines allowed)",
-  "editorHint": "Runs from the repository's top folder in a login shell, with no input. Stopped after {{minutes}} min. Start with set -eu to stop at the first error.",
+  "editorHint": "Runs from the repository's top folder in a login shell, with no input. Stopped at the time limit. Start with set -eu to stop at the first error.",
   "save": "Save",
   "cancel": "Cancel",
   "savedOff": "Saved. Review it and turn it on before it can run.",
@@ -56,6 +56,35 @@
     "repo-scripts-no-folder": "The folder does not exist",
     "repo-scripts-spawn-failed": "Couldn't start the shell",
     "repo-scripts-unknown-run": "No such run",
-    "unknown-agent": "Character not found"
-  }
+    "unknown-agent": "Character not found",
+    "repo-scripts-bad-timeout": "The time limit is 1–60 minutes",
+    "repo-scripts-not-failed": "Nothing to explain for a successful run",
+    "repo-scripts-bad-provider": "Unknown provider"
+  },
+  "timeoutLabel": "Time limit (min, 1–60)",
+  "timeoutShort": "limit {{minutes}} min",
+  "noErrexit": "⚠ Several lines but no set -e: later lines keep running after a failing command. Unless that's intended, start it with set -eu.",
+  "stateTitle": "Repository state left behind",
+  "state": {
+    "merge": "A merge was left in progress",
+    "rebase": "A rebase was left in progress",
+    "cherry-pick": "A cherry-pick is in progress",
+    "revert": "A revert is in progress",
+    "bisect": "Bisecting",
+    "index-lock": ".git/index.lock was left behind (other git commands may fail)",
+    "detached": "Detached HEAD",
+    "conflicts": "{{n}} conflicted files",
+    "dirty": "{{n}} changed files",
+    "ahead": "{{n}} commits ahead of upstream",
+    "behind": "{{n}} commits behind upstream"
+  },
+  "explaining": "Asking {{source}} to explain…",
+  "explainFailed": "{{source}} couldn't explain: {{error}}",
+  "provider": "Explain with",
+  "providerDefault": "Default (summarizer setting)",
+  "explain": "Explain",
+  "handoff": "Hand to character",
+  "handoffAgain": "Press again to send",
+  "handedOff": "Sent to {{name}}",
+  "handedOffAt": "handed over {{at}}"
 }

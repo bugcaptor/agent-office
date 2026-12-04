@@ -253,10 +253,11 @@ const memo = (): MemoSheet => ({ ...memoFixture, content: "" });
 
 let scriptsState: RepoScript[] = [
   { id: "s-1", label: "Pull", script: "set -eu\ngit pull --ff-only\ngit status -sb", note: "fast-forward only", by: "human", updatedAt: Date.now() - 86_400_000, enabled: true },
-  { id: "s-2", label: "Push main", script: "set -eu\ngit push origin main", by: "Ada@Studio", updatedAt: Date.now() - 60_000, enabled: false },
+  { id: "s-2", label: "Push main", script: "git push origin main", by: "Ada@Studio", updatedAt: Date.now() - 60_000, enabled: false },
 ];
 const scriptRuns: RepoScriptRun[] = [
-  { id: "r1", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-1", label: "Pull", script: "git pull --ff-only", origin: "web", startedAt: Date.now() - 300_000, endedAt: Date.now() - 297_000, exit: 0, status: "ok", output: "Updating 1a2b3c4..5d6e7f8\nFast-forward\n src/main.ts | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n## main...origin/main", lines: 5, dropped: 0 },
+  { id: "r1", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-1", label: "Pull", script: "git pull --ff-only", origin: "web", startedAt: Date.now() - 300_000, endedAt: Date.now() - 297_000, exit: 0, status: "ok", output: "Updating 1a2b3c4..5d6e7f8\nFast-forward\n src/main.ts | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n## main...origin/main", lines: 5, dropped: 0, timeoutSec: 600 },
+  { id: "r2", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-2", label: "Push main", script: "git push origin main", origin: "web", startedAt: Date.now() - 120_000, endedAt: Date.now() - 118_000, exit: 1, status: "failed", output: "To github.com:acme/app.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'github.com:acme/app.git'", lines: 3, dropped: 0, timeoutSec: 600, repoState: ["ahead:2", "behind:1", "index-lock"] },
 ];
 
 const impl: Partial<AgentOfficeApi> = {
@@ -609,8 +610,8 @@ const impl: Partial<AgentOfficeApi> = {
   async repoScriptsForAgent(agentId) {
     return { agentId, repo: { key: MEMO_REPO.key, name: MEMO_REPO.name, kind: "remote" }, root: "/Users/me/dev/app", scripts: scriptsState, runs: scriptRuns, timeoutSec: 600 };
   },
-  async repoScriptsAdd(_agentId, label, script, note) {
-    const s = { id: `s-${scriptsState.length + 1}`, label, script, note, by: "human", updatedAt: Date.now(), enabled: false };
+  async repoScriptsAdd(_agentId, label, script, note, timeoutMin) {
+    const s = { id: `s-${scriptsState.length + 1}`, label, script, note, timeoutMin, by: "human", updatedAt: Date.now(), enabled: false };
     scriptsState.push(s);
     return s;
   },
@@ -625,11 +626,17 @@ const impl: Partial<AgentOfficeApi> = {
   async repoScriptsSetEnabled(_key, id, enabled) { const s = scriptsState.find((x) => x.id === id); if (s) s.enabled = enabled; },
   async repoScriptsRun(agentId, scriptId) {
     const s = scriptsState.find((x) => x.id === scriptId)!;
-    const run = { id: `r${scriptRuns.length + 1}`, agentId, agentName: "Ada", repoKey: MEMO_REPO.key, root: "/Users/me/dev/app", scriptId, label: s.label, script: s.script, origin: "app" as const, startedAt: Date.now(), status: "running" as const, output: "== fetch", lines: 1, dropped: 0 };
+    const run = { id: `r${scriptRuns.length + 1}`, agentId, agentName: "Ada", repoKey: MEMO_REPO.key, root: "/Users/me/dev/app", scriptId, label: s.label, script: s.script, origin: "app" as const, startedAt: Date.now(), status: "running" as const, output: "== fetch", lines: 1, dropped: 0, timeoutSec: 600 };
     scriptRuns.push(run);
     return { run };
   },
   async repoScriptsStop() {},
+  async repoScriptsExplain(_agentId, runId, provider) {
+    const r = scriptRuns.find((x) => x.id === runId)!;
+    r.explanation = { state: "done", source: provider || "claude", text: "The push was rejected because origin/main has commits you do not have (fetch first).\nNext: run Pull, then press Push main again. If it conflicts, hand it to the character." };
+    return r;
+  },
+  async repoScriptsHandoff(_agentId, runId) { const r = scriptRuns.find((x) => x.id === runId); if (r) r.handedOffAt = Date.now(); return { outcome: "sent" }; },
   async linkTaskReport() {},
   async linkTaskStates() { return []; },
   async linkBoardList(deviceId) {

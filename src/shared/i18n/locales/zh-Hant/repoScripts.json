@@ -10,7 +10,7 @@
   "labelPh": "名稱(顯示在按鈕上,例如 Pull)",
   "notePh": "按下前需要知道的事(選填)",
   "scriptPh": "腳本(可多行)",
-  "editorHint": "在儲存庫最上層資料夾中以登入 shell 執行,沒有輸入。超過 {{minutes}} 分鐘會被終止。想在第一個錯誤處停止,請以 set -eu 開頭。",
+  "editorHint": "在儲存庫最上層資料夾中以登入 shell 執行,沒有輸入。超過時間限制會被終止。想在第一個錯誤處停止,請以 set -eu 開頭。",
   "save": "儲存",
   "cancel": "取消",
   "savedOff": "已儲存。檢查內容並開啟後才能執行。",
@@ -56,6 +56,35 @@
     "repo-scripts-no-folder": "工作資料夾不存在",
     "repo-scripts-spawn-failed": "無法啟動 shell",
     "repo-scripts-unknown-run": "沒有這次執行",
-    "unknown-agent": "找不到角色"
-  }
+    "unknown-agent": "找不到角色",
+    "repo-scripts-bad-timeout": "時間限制為 1–60 分鐘",
+    "repo-scripts-not-failed": "成功的執行無需解釋",
+    "repo-scripts-bad-provider": "未知的提供者"
+  },
+  "timeoutLabel": "時間限制(分鐘,1–60)",
+  "timeoutShort": "限時 {{minutes}} 分鐘",
+  "noErrexit": "⚠ 有多行但沒有 set -e:中間命令失敗後後面的行仍會繼續執行。如非有意,請以 set -eu 開頭。",
+  "stateTitle": "儲存庫遺留狀態",
+  "state": {
+    "merge": "合併仍在進行中",
+    "rebase": "rebase 仍在進行中",
+    "cherry-pick": "cherry-pick 進行中",
+    "revert": "revert 進行中",
+    "bisect": "正在 bisect",
+    "index-lock": "遺留了 .git/index.lock(其他 git 命令可能失敗)",
+    "detached": "HEAD 處於分離狀態",
+    "conflicts": "{{n}} 個衝突檔案",
+    "dirty": "{{n}} 個已變更檔案",
+    "ahead": "領先 upstream {{n}} 個提交",
+    "behind": "落後 upstream {{n}} 個提交"
+  },
+  "explaining": "正在請 {{source}} 解釋…",
+  "explainFailed": "{{source}} 解釋失敗:{{error}}",
+  "provider": "解釋來源",
+  "providerDefault": "預設(摘要設定)",
+  "explain": "取得解釋",
+  "handoff": "交給角色",
+  "handoffAgain": "再按一次送出",
+  "handedOff": "已送給 {{name}}",
+  "handedOffAt": "{{at}} 已交給角色"
 }

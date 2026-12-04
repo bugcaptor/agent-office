@@ -41,7 +41,7 @@ import type { UpdateInfo, UpdateDownloadProgress } from './appUpdate';
 import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './shellAssist';
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
-import type { RepoScript, RepoScriptEdit, RepoScriptStarted, RepoScriptsView } from './repoScripts';
+import type { RepoScript, RepoScriptEdit, RepoScriptRun, RepoScriptStarted, RepoScriptsView } from './repoScripts';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
 import type { DiaryEntry, WorkLogItem } from './diary';
@@ -348,7 +348,7 @@ export interface AgentOfficeApi {
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */
   repoScriptsForAgent(agentId: string): Promise<RepoScriptsView>;
   /** 그 캐릭터 저장소에 새 스크립트(비활성으로 시작). */
-  repoScriptsAdd(agentId: string, label: string, script: string, note: string): Promise<RepoScript>;
+  repoScriptsAdd(agentId: string, label: string, script: string, note: string, timeoutMin?: number): Promise<RepoScript>;
   /** 고친다(바뀌면 다시 비활성). */
   repoScriptsEdit(key: string, id: string, change: RepoScriptEdit): Promise<RepoScript>;
   repoScriptsDelete(key: string, id: string): Promise<void>;
@@ -358,6 +358,10 @@ export interface AgentOfficeApi {
   /** 실행. 같은 클론에서 작업 중인 캐릭터가 있고 `force`가 아니면 시작하지 않고 `busy`를 돌려준다. */
   repoScriptsRun(agentId: string, scriptId: string, force: boolean): Promise<RepoScriptStarted>;
   repoScriptsStop(agentId: string, runId: string): Promise<void>;
+  /** 실패를 LLM으로 설명받는다(`provider`가 비면 요약기 설정). 바로 `pending`인 실행을 돌려준다. */
+  repoScriptsExplain(agentId: string, runId: string, provider?: string): Promise<RepoScriptRun>;
+  /** 실패를 그 캐릭터에게 메시지로 맡긴다. */
+  repoScriptsHandoff(agentId: string, runId: string): Promise<unknown>;
   /** 셸 캐릭터 LLM 설정(`shell-assist.json`). */
   shellAssistGetConfig(): Promise<ShellAssistConfig>;
   /** 저장하고 다듬은 값을 돌려준다. */

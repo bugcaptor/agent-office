@@ -5,7 +5,8 @@
 (() => {
 const D = window.Dash;
 if (!D) return;
-const { el, toast, api, copyText, L } = D;
+const { el, toast, api, copyText, confirmBtn, L } = D;
+const PROVIDERS = ["", "claude", "codex", "gemini", "opencode", "agy", "openrouter"];
 
 const T = {
   ko: {
@@ -15,7 +16,12 @@ const T = {
     runs: "최근 실행", noRuns: "아직 실행한 스크립트가 없습니다.", output: (n) => `출력 ${n}줄`, dropped: (n) => `앞 ${n}줄 버림`,
     status: { ok: "성공", failed: "실패", stopped: "중지됨", timeout: "시간 초과", running: "실행 중" }, failedCode: (c) => `실패 ${c}`,
     copyOut: "출력 복사", viewOnly: "보기 등급 기기라 실행할 수 없습니다.", note: "메모",
-    err: { "repo-scripts-running": "이 폴더에서 다른 스크립트가 도는 중입니다", "repo-scripts-disabled": "앱에서 꺼진 스크립트입니다", "repo-scripts-unknown": "없는 스크립트입니다", "repo-scripts-no-repo": "git 저장소가 아닙니다", "repo-scripts-unknown-run": "없는 실행입니다" },
+    failedToast: (n, l) => `⚠ ${n}: 저장소 스크립트 '${l}' 실패`, timeoutToast: (n, l) => `⚠ ${n}: 저장소 스크립트 '${l}' 시간 초과`,
+    stateTitle: "남은 저장소 상태",
+    state: { merge: "병합이 진행 중인 채로 남았습니다", rebase: "rebase가 진행 중인 채로 남았습니다", "cherry-pick": "cherry-pick이 진행 중입니다", revert: "revert가 진행 중입니다", bisect: "bisect 중입니다", "index-lock": ".git/index.lock이 남았습니다(다른 git 명령이 막힐 수 있음)", detached: "분리된 HEAD입니다", conflicts: (n) => `충돌 파일 ${n}개`, dirty: (n) => `바뀐 파일 ${n}개`, ahead: (n) => `upstream보다 ${n}커밋 앞섬`, behind: (n) => `upstream보다 ${n}커밋 뒤처짐` },
+    explain: "💬 설명 받기", explaining: (s) => `${s}에게 설명을 받는 중…`, explainFailed: (s, e) => `${s} 설명 실패: ${e}`, providerDefault: "기본(요약기 설정)",
+    handoff: "🤝 캐릭터에게 맡기기", handedOff: (n) => `${n}에게 보냈습니다`, handedOffAt: (t) => `${t}에 맡김`,
+    err: { "repo-scripts-running": "이 폴더에서 다른 스크립트가 도는 중입니다", "repo-scripts-disabled": "앱에서 꺼진 스크립트입니다", "repo-scripts-unknown": "없는 스크립트입니다", "repo-scripts-no-repo": "git 저장소가 아닙니다", "repo-scripts-unknown-run": "없는 실행입니다", "repo-scripts-not-failed": "성공한 실행은 설명할 것이 없습니다", "repo-scripts-bad-provider": "모르는 설명 provider입니다" },
   },
   en: {
     title: "Repository scripts", help: "Only scripts turned on in the app show here. Pressing one shows what it runs and asks again.",
@@ -24,7 +30,12 @@ const T = {
     runs: "Recent runs", noRuns: "No scripts have run yet.", output: (n) => `${n} lines of output`, dropped: (n) => `${n} earlier lines dropped`,
     status: { ok: "OK", failed: "Failed", stopped: "Stopped", timeout: "Timed out", running: "Running" }, failedCode: (c) => `Failed ${c}`,
     copyOut: "Copy output", viewOnly: "This device is view-only and can't run scripts.", note: "Note",
-    err: { "repo-scripts-running": "Another script is running in this folder", "repo-scripts-disabled": "This script is turned off in the app", "repo-scripts-unknown": "No such script", "repo-scripts-no-repo": "Not a git repository", "repo-scripts-unknown-run": "No such run" },
+    failedToast: (n, l) => `⚠ ${n}: repository script '${l}' failed`, timeoutToast: (n, l) => `⚠ ${n}: repository script '${l}' timed out`,
+    stateTitle: "Repository state left behind",
+    state: { merge: "A merge was left in progress", rebase: "A rebase was left in progress", "cherry-pick": "A cherry-pick is in progress", revert: "A revert is in progress", bisect: "Bisecting", "index-lock": ".git/index.lock was left behind (other git commands may fail)", detached: "Detached HEAD", conflicts: (n) => `${n} conflicted files`, dirty: (n) => `${n} changed files`, ahead: (n) => `${n} commits ahead of upstream`, behind: (n) => `${n} commits behind upstream` },
+    explain: "💬 Explain", explaining: (s) => `Asking ${s} to explain…`, explainFailed: (s, e) => `${s} couldn't explain: ${e}`, providerDefault: "Default (summarizer setting)",
+    handoff: "🤝 Hand to character", handedOff: (n) => `Sent to ${n}`, handedOffAt: (t) => `handed over ${t}`,
+    err: { "repo-scripts-running": "Another script is running in this folder", "repo-scripts-disabled": "This script is turned off in the app", "repo-scripts-unknown": "No such script", "repo-scripts-no-repo": "Not a git repository", "repo-scripts-unknown-run": "No such run", "repo-scripts-not-failed": "Nothing to explain for a successful run", "repo-scripts-bad-provider": "Unknown provider" },
   },
 }[L];
 
@@ -36,7 +47,7 @@ function errOf(e) {
 const states = new Map();
 function stateOf(agentId) {
   let s = states.get(agentId);
-  if (!s) { s = { data: null, rev: null, ask: null, busy: null, sending: false, open: new Map(), runsOpen: null }; states.set(agentId, s); }
+  if (!s) { s = { data: null, rev: null, ask: null, busy: null, sending: false, open: new Map(), runsOpen: null, provider: "" }; states.set(agentId, s); }
   return s;
 }
 function fmtDur(ms) {
@@ -46,6 +57,11 @@ function fmtDur(ms) {
 function canRun() {
   const a = D.access && D.access();
   return !a || a.level !== "view";
+}
+/** 캐릭터에게 글을 넣는 일(맡기기)은 전체 등급만. */
+function canHand() {
+  const a = D.access && D.access();
+  return !a || !a.level || a.level === "full";
 }
 const path = (c, tail = "") => `/scripts/${encodeURIComponent(c.agentId)}${tail}`;
 
@@ -100,6 +116,34 @@ function chip(r) {
   const text = r.status === "failed" && r.exit != null ? T.failedCode(r.exit) : T.status[r.status] || r.status;
   return el("span", { class: "chip " + cls, text });
 }
+function stateText(code) {
+  const [k, n] = code.split(":");
+  const v = T.state[k];
+  return typeof v === "function" ? v(n) : v || code;
+}
+async function post(c, op, body, done) {
+  const s = stateOf(c.agentId);
+  try { await api(path(c, "/" + op), { method: "POST", body }); if (done) toast(done); s.rev = null; await refresh(c.agentId).catch(() => {}); }
+  catch (e) { toast(errOf(e)); }
+}
+/** 정상 종료가 아닌 실행: 남은 저장소 상태, LLM 설명, 캐릭터에게 맡기기. 고치지는 않는다. */
+function renderFailure(c, r) {
+  if (r.status === "ok" || r.status === "running") return null;
+  const s = stateOf(c.agentId);
+  const x = r.explanation;
+  const pick = el("select", { class: "sc-provider", "aria-label": T.explain, onchange: (e) => { s.provider = e.target.value; } },
+    ...PROVIDERS.map((p) => el("option", { value: p, text: p || T.providerDefault, selected: p === s.provider })));
+  return el("div", { class: "sc-fail" },
+    r.repoState && r.repoState.length ? el("ul", { class: "sc-state", "aria-label": T.stateTitle }, ...r.repoState.map((code) => el("li", { text: "⚠ " + stateText(code) }))) : null,
+    x && el("div", { class: "sc-expl " + x.state },
+      x.state === "pending" ? T.explaining(x.source) : x.state === "failed" ? T.explainFailed(x.source, x.error || "") : x.text,
+      x.state === "done" ? el("span", { class: "sub", text: " · " + x.source }) : null),
+    canRun() && el("div", { class: "btns" },
+      pick,
+      el("button", { class: "b", disabled: x && x.state === "pending", text: T.explain, onclick: () => post(c, "explain", { runId: r.id, provider: s.provider || null }) }),
+      canHand() && confirmBtn(T.handoff, () => post(c, "handoff", { runId: r.id }, T.handedOff(c.name)), "b")),
+    r.handedOffAt ? el("div", { class: "note", text: T.handedOffAt(D.fmtTime(r.handedOffAt)) }) : null);
+}
 function renderRun(c, r) {
   const s = stateOf(c.agentId);
   if (r.status === "running") {
@@ -126,6 +170,7 @@ function renderRun(c, r) {
       chip(r)),
     el("div", { class: "sub", text: [D.fmtTime(r.startedAt), r.endedAt ? fmtDur(r.endedAt - r.startedAt) : null, r.agentName].filter(Boolean).join(" · ") }),
     out,
+    renderFailure(c, r),
     r.output && el("div", { class: "content-actions" }, el("button", { class: "b", type: "button", text: T.copyOut, onclick: () => copyText(r.output) })));
 }
 
@@ -158,6 +203,21 @@ async function refresh(agentId) {
   if (D.view.agent === agentId) update(c);
   return true;
 }
+// 실패·시간 초과 알림: 실행마다 한 번만(이 기기에서 본 id는 기억한다), 끝난 지 한 시간 안의 것만.
+const SEEN_KEY = "dash.scriptAlertsSeen";
+function alerts(chars) {
+  let seen;
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); } catch { seen = []; }
+  const fresh = chars.filter((c) => c.scriptAlert && !seen.includes(c.scriptAlert.id) && D.nowMs() - (c.scriptAlert.endedAt || 0) < 3600_000);
+  if (!fresh.length) return;
+  for (const c of fresh) {
+    const a = c.scriptAlert;
+    toast((a.status === "timeout" ? T.timeoutToast : T.failedToast)(c.name, a.label));
+    seen.push(a.id);
+    stateOf(c.agentId).rev = null;
+  }
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-50))); } catch {}
+}
 function update(c) {
   const box = document.getElementById("scripts");
   const next = render(c);
@@ -167,5 +227,5 @@ setInterval(() => {
   const now = document.querySelector("#scripts .sc-now");
   if (now) now.textContent = T.running(now.dataset.label, fmtDur(D.nowMs() - Number(now.dataset.since)));
 }, 1000);
-D.scripts = { render, refresh, update };
+D.scripts = { render, refresh, update, alerts };
 })();

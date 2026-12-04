@@ -849,6 +849,23 @@ pub fn run() {
                 tauri::async_runtime::block_on(web_dash.reconcile(control_ctx.clone(), web_dash.clone()));
             }
             crate::webdash::WebDashState::spawn_watch(web_dash.clone(), control_ctx.clone());
+            // 저장소 스크립트: 지난 실행 기록을 읽고, 실패·시간 초과로 끝나면 앱 알림을 띄운다.
+            {
+                let dash = web_dash.clone();
+                crate::repo_scripts::runtime().init(
+                    &control_ctx.app_data_dir,
+                    Box::new(move |run| {
+                        if run.is_alert() {
+                            dash.activity(serde_json::json!({
+                                "op": "script-failed",
+                                "agentId": run.agent_id,
+                                "name": run.agent_name,
+                                "detail": run.label,
+                            }));
+                        }
+                    }),
+                );
+            }
 
             // 작업 중 잠자기 방지(#68): 웨이크락 소유자 + lease 만료 감시 태스크.
             // 렌더러가 set_keep_awake로 lease(180s)를 갱신하고, 이 태스크가 30초
@@ -1041,6 +1058,8 @@ pub fn run() {
             ipc::commands::repo_scripts_set_enabled,
             ipc::commands::repo_scripts_run,
             ipc::commands::repo_scripts_stop,
+            ipc::commands::repo_scripts_explain,
+            ipc::commands::repo_scripts_handoff,
             ipc::commands::link_configure,
             ipc::commands::link_start_pairing,
             ipc::commands::link_cancel_pairing,

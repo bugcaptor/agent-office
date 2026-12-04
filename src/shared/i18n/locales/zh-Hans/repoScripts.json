@@ -10,7 +10,7 @@
   "labelPh": "名称(显示在按钮上,例如 Pull)",
   "notePh": "按下前需要知道的事(可选)",
   "scriptPh": "脚本(可多行)",
-  "editorHint": "在仓库顶层文件夹中用登录 shell 运行,没有输入。超过 {{minutes}} 分钟会被终止。想在第一个错误处停止,请以 set -eu 开头。",
+  "editorHint": "在仓库顶层文件夹中用登录 shell 运行,没有输入。超过时间限制会被终止。想在第一个错误处停止,请以 set -eu 开头。",
   "save": "保存",
   "cancel": "取消",
   "savedOff": "已保存。检查内容并开启后才能运行。",
@@ -56,6 +56,35 @@
     "repo-scripts-no-folder": "工作文件夹不存在",
     "repo-scripts-spawn-failed": "无法启动 shell",
     "repo-scripts-unknown-run": "没有这次运行",
-    "unknown-agent": "找不到角色"
-  }
+    "unknown-agent": "找不到角色",
+    "repo-scripts-bad-timeout": "时间限制为 1–60 分钟",
+    "repo-scripts-not-failed": "成功的运行无需解释",
+    "repo-scripts-bad-provider": "未知的提供方"
+  },
+  "timeoutLabel": "时间限制(分钟,1–60)",
+  "timeoutShort": "限时 {{minutes}} 分钟",
+  "noErrexit": "⚠ 有多行但没有 set -e:中间命令失败后后面的行仍会继续运行。如非有意,请以 set -eu 开头。",
+  "stateTitle": "仓库遗留状态",
+  "state": {
+    "merge": "合并仍在进行中",
+    "rebase": "rebase 仍在进行中",
+    "cherry-pick": "cherry-pick 进行中",
+    "revert": "revert 进行中",
+    "bisect": "正在 bisect",
+    "index-lock": "遗留了 .git/index.lock(其他 git 命令可能失败)",
+    "detached": "HEAD 处于分离状态",
+    "conflicts": "{{n}} 个冲突文件",
+    "dirty": "{{n}} 个已更改文件",
+    "ahead": "领先 upstream {{n}} 个提交",
+    "behind": "落后 upstream {{n}} 个提交"
+  },
+  "explaining": "正在请 {{source}} 解释…",
+  "explainFailed": "{{source}} 解释失败:{{error}}",
+  "provider": "解释来源",
+  "providerDefault": "默认(摘要设置)",
+  "explain": "获取解释",
+  "handoff": "交给角色",
+  "handoffAgain": "再按一次发送",
+  "handedOff": "已发送给 {{name}}",
+  "handedOffAt": "{{at}} 已交给角色"
 }

@@ -79,6 +79,8 @@ export const Commands = {
   repoScriptsSetEnabled: "repo_scripts_set_enabled",
   repoScriptsRun: "repo_scripts_run",
   repoScriptsStop: "repo_scripts_stop",
+  repoScriptsExplain: "repo_scripts_explain",
+  repoScriptsHandoff: "repo_scripts_handoff",
   shellAssistGetConfig: "shell_assist_get_config",
   shellAssistSetConfig: "shell_assist_set_config",
   shellAssistListModels: "shell_assist_list_models",

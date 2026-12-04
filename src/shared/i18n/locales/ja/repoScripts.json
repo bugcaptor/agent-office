@@ -10,7 +10,7 @@
   "labelPh": "名前(ボタンに表示、例: Pull)",
   "notePh": "押す前に知っておくこと(任意)",
   "scriptPh": "スクリプト(複数行可)",
-  "editorHint": "リポジトリの最上位フォルダーで、ログインシェルにより入力なしで実行します。{{minutes}} 分を超えると止めます。最初のエラーで止めるには set -eu で始めてください。",
+  "editorHint": "リポジトリの最上位フォルダーで、ログインシェルにより入力なしで実行します。制限時間を超えると止めます。最初のエラーで止めるには set -eu で始めてください。",
   "save": "保存",
   "cancel": "キャンセル",
   "savedOff": "保存しました。内容を確認してオンにすると実行できます。",
@@ -56,6 +56,35 @@
     "repo-scripts-no-folder": "作業フォルダーがありません",
     "repo-scripts-spawn-failed": "シェルを起動できませんでした",
     "repo-scripts-unknown-run": "実行が見つかりません",
-    "unknown-agent": "キャラクターが見つかりません"
-  }
+    "unknown-agent": "キャラクターが見つかりません",
+    "repo-scripts-bad-timeout": "制限時間は 1〜60 分です",
+    "repo-scripts-not-failed": "成功した実行には説明するものがありません",
+    "repo-scripts-bad-provider": "不明なプロバイダーです"
+  },
+  "timeoutLabel": "制限時間(分、1〜60)",
+  "timeoutShort": "制限 {{minutes}} 分",
+  "noErrexit": "⚠ 複数行なのに set -e がありません。途中のコマンドが失敗しても次の行が実行されます。意図していなければ set -eu で始めてください。",
+  "stateTitle": "残ったリポジトリの状態",
+  "state": {
+    "merge": "マージが進行中のまま残っています",
+    "rebase": "rebase が進行中のまま残っています",
+    "cherry-pick": "cherry-pick が進行中です",
+    "revert": "revert が進行中です",
+    "bisect": "bisect 中です",
+    "index-lock": ".git/index.lock が残っています(他の git コマンドが失敗する可能性)",
+    "detached": "HEAD が切り離されています",
+    "conflicts": "競合ファイル {{n}} 個",
+    "dirty": "変更されたファイル {{n}} 個",
+    "ahead": "upstream より {{n}} コミット先行",
+    "behind": "upstream より {{n}} コミット遅れ"
+  },
+  "explaining": "{{source}} に説明を依頼中…",
+  "explainFailed": "{{source}} の説明に失敗: {{error}}",
+  "provider": "説明に使うもの",
+  "providerDefault": "既定(要約の設定)",
+  "explain": "説明を受ける",
+  "handoff": "キャラクターに任せる",
+  "handoffAgain": "もう一度押して送信",
+  "handedOff": "{{name}} に送りました",
+  "handedOffAt": "{{at}} に依頼"
 }

@@ -589,6 +589,12 @@ body.memo-open { overflow: hidden; }
 .sc-ask { margin-top: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
 .sc-ask.warn { border-color: var(--bad, #d55); }
 .sc-code { margin: 6px 0; padding: 6px 8px; background: var(--code); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Menlo, monospace; max-height: 30vh; overflow: auto; }
+.sc-fail { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line, rgba(127,127,127,.35)); display: flex; flex-direction: column; gap: 6px; }
+.sc-state { margin: 0; padding: 0; list-style: none; color: var(--warn); font-size: 13px; }
+.sc-expl { white-space: pre-wrap; padding: 6px 8px; background: var(--code); border-radius: 8px; font-size: 13px; }
+.sc-expl.pending { color: var(--dim, inherit); opacity: .8; }
+.sc-expl.failed { color: var(--bad); }
+.sc-provider { width: auto; max-width: 100%; font: inherit; padding: 4px 6px; border-radius: 8px; }
 .sc-runs { margin-top: 8px; }
 .sc-runs > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sc-run { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }

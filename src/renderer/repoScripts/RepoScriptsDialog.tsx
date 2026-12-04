@@ -6,14 +6,15 @@
 // 열려 있는 동안 2초마다 새로 받아 실행 중 출력 꼬리와 끝난 결과를 보인다.
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { RepoScript, RepoScriptRun, RepoScriptsView } from "@shared/types";
+import { REPO_SCRIPT_EXPLAIN_PROVIDERS, type RepoScript, type RepoScriptRun, type RepoScriptsView } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
+import { lacksErrexit, repoStatePart } from "./repoScriptsModel";
 import "./repoScripts.css";
 
 const POLL_MS = 2000;
 
-type Draft = { id: string | null; label: string; note: string; script: string };
+type Draft = { id: string | null; label: string; note: string; script: string; timeoutMin: string };
 
 function errCode(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
@@ -54,6 +55,7 @@ export function RepoScriptsDialog() {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ scriptId: string; names: string[] } | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [provider, setProvider] = useState<string>("");
   const agentRef = useRef<string | null>(null);
   agentRef.current = agentId;
 
@@ -120,10 +122,11 @@ export function RepoScriptsDialog() {
 
   const save = async () => {
     if (!draft) return;
+    const minutes = Number(draft.timeoutMin) || 0;
     const done = await act(
       () => draft.id
-        ? tauriApi.repoScriptsEdit(key, draft.id, { label: draft.label, script: draft.script, note: draft.note })
-        : tauriApi.repoScriptsAdd(agentId, draft.label, draft.script, draft.note),
+        ? tauriApi.repoScriptsEdit(key, draft.id, { label: draft.label, script: draft.script, note: draft.note, timeoutMin: minutes })
+        : tauriApi.repoScriptsAdd(agentId, draft.label, draft.script, draft.note, minutes || undefined),
       t("savedOff"),
     );
     if (done) setDraft(null);
@@ -160,7 +163,12 @@ export function RepoScriptsDialog() {
       <input aria-label={t("labelPh")} placeholder={t("labelPh")} maxLength={60} value={d.label} onChange={(e) => setDraft({ ...d, label: e.target.value })} />
       <input aria-label={t("notePh")} placeholder={t("notePh")} maxLength={500} value={d.note} onChange={(e) => setDraft({ ...d, note: e.target.value })} />
       <textarea aria-label={t("scriptPh")} placeholder={t("scriptPh")} spellCheck={false} value={d.script} onChange={(e) => setDraft({ ...d, script: e.target.value })} />
-      <p className="repo-scripts-hint">{t("editorHint", { minutes: Math.round((view?.timeoutSec ?? 600) / 60) })}</p>
+      <label className="repo-scripts-row repo-scripts-meta">
+        {t("timeoutLabel")}
+        <input type="number" min={1} max={60} className="repo-scripts-minutes" aria-label={t("timeoutLabel")}
+          placeholder={String(Math.round((view?.timeoutSec ?? 600) / 60))} value={d.timeoutMin} onChange={(e) => setDraft({ ...d, timeoutMin: e.target.value })} />
+      </label>
+      <p className="repo-scripts-hint">{t("editorHint")}</p>
       <div className="repo-scripts-row">
         <button type="button" className="pixel-btn repo-scripts-primary" disabled={busy || !d.label.trim() || !d.script.trim()} onClick={() => void save()}>{t("save")}</button>
         <button type="button" className="pixel-btn" onClick={() => setDraft(null)}>{t("cancel")}</button>
@@ -175,9 +183,10 @@ export function RepoScriptsDialog() {
         <div className="repo-scripts-row">
           <strong className="repo-scripts-label">{s.label}</strong>
           <span className={`repo-scripts-chip ${s.enabled ? "on" : "off"}`}>{s.enabled ? t("on") : t("off")}</span>
-          <span className="repo-scripts-meta">{t("by", { by: s.by === "human" ? t("human") : s.by, at: fmtAt(s.updatedAt) })}</span>
+          <span className="repo-scripts-meta">{t("by", { by: s.by === "human" ? t("human") : s.by, at: fmtAt(s.updatedAt) })} · {t("timeoutShort", { minutes: s.timeoutMin ?? Math.round((view?.timeoutSec ?? 600) / 60) })}</span>
         </div>
         {s.note && <p className="repo-scripts-note">{s.note}</p>}
+        {!s.enabled && lacksErrexit(s.script) && <p className="repo-scripts-warn">{t("noErrexit")}</p>}
         <pre className="repo-scripts-code">{s.script}</pre>
         <div className="repo-scripts-row">
           <button type="button" className="pixel-btn repo-scripts-primary" disabled={busy || !s.enabled || !!running} title={!s.enabled ? t("runOffHint") : undefined}
@@ -185,7 +194,7 @@ export function RepoScriptsDialog() {
           {s.enabled
             ? <button type="button" className="pixel-btn" disabled={busy} onClick={() => void act(() => tauriApi.repoScriptsSetEnabled(key, s.id, false))}>{t("disable")}</button>
             : <ConfirmButton label={t("enable")} again={t("enableAgain")} disabled={busy} onConfirm={() => void act(() => tauriApi.repoScriptsSetEnabled(key, s.id, true), t("enabled"))} />}
-          <button type="button" className="pixel-btn" disabled={busy || !!draft} onClick={() => setDraft({ id: s.id, label: s.label, note: s.note ?? "", script: s.script })}>{t("edit")}</button>
+          <button type="button" className="pixel-btn" disabled={busy || !!draft} onClick={() => setDraft({ id: s.id, label: s.label, note: s.note ?? "", script: s.script, timeoutMin: s.timeoutMin ? String(s.timeoutMin) : "" })}>{t("edit")}</button>
           <ConfirmButton label={t("delete")} again={t("deleteAgain")} disabled={busy} onConfirm={() => void act(() => tauriApi.repoScriptsDelete(key, s.id))} />
           <span className="repo-scripts-grow" />
           <button type="button" className="pixel-btn" aria-label={t("up")} disabled={busy || index === 0} onClick={() => move(index, -1)}>↑</button>
@@ -204,6 +213,43 @@ export function RepoScriptsDialog() {
 
   const statusText = (r: RepoScriptRun) =>
     r.status === "failed" && r.exit != null ? t("status.failedCode", { code: r.exit }) : t(`status.${r.status}`);
+
+  const stateText = (code: string) => {
+    const { key: k, n } = repoStatePart(code);
+    return t(`state.${k}`, { n, defaultValue: code });
+  };
+
+  /** 정상 종료가 아닌 실행: 남은 저장소 상태, LLM 설명, 캐릭터에게 맡기기. */
+  const failure = (r: RepoScriptRun) => {
+    if (r.status === "running" || r.status === "ok") return null;
+    const x = r.explanation;
+    return (
+      <div className="repo-scripts-failure">
+        {r.repoState?.length ? (
+          <ul className="repo-scripts-state" aria-label={t("stateTitle")}>
+            {r.repoState.map((code) => <li key={code}>⚠ {stateText(code)}</li>)}
+          </ul>
+        ) : null}
+        {x && (
+          <div className={`repo-scripts-expl ${x.state}`}>
+            {x.state === "pending" && t("explaining", { source: x.source })}
+            {x.state === "done" && <><span className="repo-scripts-expl-text">{x.text}</span><small> · {x.source}</small></>}
+            {x.state === "failed" && t("explainFailed", { source: x.source, error: x.error })}
+          </div>
+        )}
+        <div className="repo-scripts-row">
+          <select aria-label={t("provider")} value={provider} onChange={(e) => setProvider(e.target.value)}>
+            {REPO_SCRIPT_EXPLAIN_PROVIDERS.map((p) => <option key={p} value={p}>{p ? p : t("providerDefault")}</option>)}
+          </select>
+          <button type="button" className="pixel-btn" disabled={busy || x?.state === "pending"}
+            onClick={() => void act(() => tauriApi.repoScriptsExplain(agentId, r.id, provider || undefined))}>💬 {t("explain")}</button>
+          <ConfirmButton label={`🤝 ${t("handoff")}`} again={t("handoffAgain")} disabled={busy}
+            onConfirm={() => void act(() => tauriApi.repoScriptsHandoff(agentId, r.id), t("handedOff", { name: agentName ?? "" }))} />
+          {r.handedOffAt && <span className="repo-scripts-meta">{t("handedOffAt", { at: fmtAt(r.handedOffAt) })}</span>}
+        </div>
+      </div>
+    );
+  };
 
   const runCard = (r: RepoScriptRun) => (
     <li key={r.id} className={`repo-scripts-run ${r.status}`}>
@@ -224,6 +270,7 @@ export function RepoScriptsDialog() {
             <pre className="repo-scripts-out">{r.output}</pre>
           </details>
         )}
+      {failure(r)}
     </li>
   );
 
@@ -246,7 +293,7 @@ export function RepoScriptsDialog() {
               {view.scripts.length === 0 && !draft && <p className="repo-scripts-hint">{t("empty")}</p>}
               <ul className="repo-scripts-list">{view.scripts.map(scriptCard)}</ul>
               {draft && draft.id === null ? editor(draft) : (
-                <button type="button" className="pixel-btn" disabled={busy || !!draft} onClick={() => setDraft({ id: null, label: "", note: "", script: "" })}>{t("add")}</button>
+                <button type="button" className="pixel-btn" disabled={busy || !!draft} onClick={() => setDraft({ id: null, label: "", note: "", script: "", timeoutMin: "" })}>{t("add")}</button>
               )}
               <h3 className="repo-scripts-sub">{t("runs")}</h3>
               {view.runs.length === 0 && <p className="repo-scripts-hint">{t("noRuns")}</p>}
