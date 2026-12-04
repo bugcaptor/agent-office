@@ -42,7 +42,8 @@ function toRequest(entry: InboxEntry, profiles: Pick<AgentProfile, "id" | "name"
     dependsOn: edit.after, addDependsOn: edit.addAfter, removeDependsOn: edit.removeAfter, plan: edit.plan,
     maxFollowUps: edit.maxFollowUps, permissionWaitMinutes: edit.permissionWaitMinutes,
     scheduleRule: edit.schedule === undefined ? undefined : parseScheduleSpec(edit.schedule) ?? (edit.schedule.trim() === "none" ? null : undefined),
-  } };
+  }, ...edit.queueRoot !== undefined || edit.queueOff || edit.queueUsageGuard !== undefined
+    ? { queue: { root: edit.queueRoot, off: edit.queueOff || undefined, usageGuard: edit.queueUsageGuard } } : {} };
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -80,6 +81,7 @@ async function receive(epoch: number): Promise<void> {
       maxFollowUps: entry.maxFollowUps ?? undefined, permissionWaitMinutes: entry.permissionWaitMinutes ?? undefined,
       scheduleRule: entry.schedule ? parseScheduleSpec(entry.schedule) ?? undefined : undefined,
       queue: entry.queue,
+      ...entry.makeQueue ? { makeQueue: { usageGuard: entry.queueUsageGuard } } : {},
     })));
     const noted = queueRejects.length
       ? useWorkItemStore.getState().noteQueueRejections(queueRejects.map((entry) => ({ root: entry.queue!.root, title: entry.title, queue: entry.queue! })))
@@ -118,6 +120,7 @@ async function receive(epoch: number): Promise<void> {
       if (!result) return;
       if (result.unknown.length) { rejections.push({ fileName: entry.fileName, reason: "unknown-task", detail: result.unknown.join(", ") }); return; }
       if (result.empty) { rejections.push({ fileName: entry.fileName, reason: "empty-task", detail: entry.edit!.id }); return; }
+      if (result.queueBlocked) { rejections.push({ fileName: entry.fileName, reason: "queue-blocked", detail: `${entry.edit!.id}: ${result.queueBlocked}` }); return; }
       ack.push(entry.fileName);
       const edit = entry.edit;
       if (!edit) return;

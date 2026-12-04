@@ -7,7 +7,8 @@ import { explainDependsOn, normalizeDependsOn, type DroppedDependency } from "./
 import type { ImportedWorkItem } from "./workItemFile";
 import { mergeWorkItems, sameWorkValue } from "./workItemSync";
 import { disabledSchedule, disableTouchedSchedules, RUN_CONTENT_KEYS } from "./workSchedule";
-import { disabledQueue, guardQueue, inboxRequester, isQueueRoot, MAX_QUEUE_ATTEMPTS, queueAttempt, withRejection } from "./workQueue";
+import { disabledQueue, guardQueue, inboxRequester, isQueueRoot, MAX_QUEUE_ATTEMPTS, queueAttempt, withRejection, withUsageGuard } from "./workQueue";
+import { canRemoveQueue, queueCreateBlocked } from "./workQueueView";
 
 export const WORK_STATUS_ORDER: WorkStatus[] = ["review", "in_progress", "todo", "done"];
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -15,7 +16,13 @@ let saving: Promise<void> | undefined;
 let loading: Promise<void> | undefined;
 let refreshing: Promise<boolean> | undefined;
 let revision = 0;
-export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & { scheduleRule?: WorkScheduleRule; queue?: InboxQueue };
+export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & {
+  scheduleRule?: WorkScheduleRule; queue?: InboxQueue;
+  /** 꺼진 작업 큐 루트로 만든다(`office-task add --make-queue`). `usageGuard`가 없으면 기본(켜짐). */
+  makeQueue?: { usageGuard?: boolean };
+};
+/** 수신함이 바꾸는 큐 설정. 만들기(`root: true`, 꺼진 채로)·해제(`root: false`)·끄기·사용량 대기. 켜기는 없다(앱에서만). */
+export type InboxQueuePatch = { root?: boolean; off?: boolean; usageGuard?: boolean };
 /**
  * 수신함 업무 하나의 처리 결과.
  * - added: 새로 넣음. `dropped`는 버린 선행 작업.
@@ -35,12 +42,16 @@ export type QueueRejectionNote = { root: string; title: string; queue: InboxQueu
 export type InboxRequest =
   | { kind: "done"; ids: string[] }
   | { kind: "delete"; ids: string[] }
-  | { kind: "edit"; id: string; patch: Partial<Pick<WorkItem, "title" | "body" | "status" | "plan">> & { assigneeAgentId?: string | null; maxFollowUps?: number | null; permissionWaitMinutes?: number | null; dependsOn?: string[]; addDependsOn?: string[]; removeDependsOn?: string[]; scheduleRule?: WorkScheduleRule | null } };
+  | { kind: "edit"; id: string; patch: Partial<Pick<WorkItem, "title" | "body" | "status" | "plan">> & { assigneeAgentId?: string | null; maxFollowUps?: number | null; permissionWaitMinutes?: number | null; dependsOn?: string[]; addDependsOn?: string[]; removeDependsOn?: string[]; scheduleRule?: WorkScheduleRule | null }; queue?: InboxQueuePatch };
 /**
  * 변경 요청 하나의 결과. `unknown`이 있거나 `empty`면 반영하지 않았다.
  * `dropped`는 수정에서 요청했지만 버린 선행 작업이다.
  */
-export interface InboxRequestResult { unknown: string[]; empty?: boolean; dropped: DroppedDependency[] }
+export interface InboxRequestResult {
+  unknown: string[]; empty?: boolean; dropped: DroppedDependency[];
+  /** 큐 설정을 반영하지 못한 이유(`queueCreateBlocked` 코드, `not-queue`, `queue-busy`). 이때 수정 전체를 반영하지 않는다. */
+  queueBlocked?: string;
+}
 interface WorkItemState {
   items: WorkItem[];
   /** 외부 변경 병합과 저장 충돌 검사에 쓰는 마지막 디스크 스냅샷. */
@@ -207,8 +218,13 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
         return { kind: "added", dropped: [] };
       }
       // 수신함(에이전트·스크립트)이 만든 예약은 꺼진 채로 둔다. 사람이 켜야 실행된다.
-      const { scheduleRule, queue: _queue, ...fields } = entry;
-      const item: WorkItem = { ...fields, ...scheduleRule ? { schedule: { rule: scheduleRule, enabled: false } } : {}, status: "todo", order: order++, sessionIds: [], createdAt: at, updatedAt: at };
+      // 수신함이 만든 큐 루트도 꺼진 채로 둔다. 사람이 앱에서 켜야 돈다.
+      const { scheduleRule, queue: _queue, makeQueue, ...fields } = entry;
+      const item: WorkItem = {
+        ...fields, ...scheduleRule ? { schedule: { rule: scheduleRule, enabled: false } } : {},
+        ...makeQueue ? { queue: withUsageGuard({ enabled: false }, makeQueue.usageGuard ?? true) } : {},
+        status: "todo", order: order++, sessionIds: [], createdAt: at, updatedAt: at,
+      };
       byId.set(item.id, item);
       added.push(item);
       return { kind: "added", dropped: [] };
@@ -319,6 +335,10 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
         // 이미 걸려 있던 선행이 아니라 이번에 요청한 것만 알린다.
         const requested = new Set([...patch.dependsOn ?? [], ...patch.addDependsOn ?? []]);
         dropped = explained.dropped.filter((d) => requested.has(d.id));
+      }
+      if (request.queue) {
+        const blocked = applyQueuePatch(item, next, request.queue, items);
+        if (blocked) return { unknown, dropped: [], queueBlocked: blocked };
       }
       // 밖에서 큐 루트의 상시 지시·담당을 바꾸면 큐를 끈다. 사람이 다시 켜야 돈다.
       items = items.map((i) => i.id === item.id ? closeRunOfDone(guardQueue(item, next), at) : i);
@@ -502,6 +522,32 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     if (get().dirty && get().error === null) await get().flush();
   },
 }));
+
+/**
+ * 수신함 큐 설정을 `next`(수정 반영본)에 적용한다. 끄기 → 만들기·해제 → 사용량 대기 순이다. 켜는 길은 없다.
+ * 반영할 수 없으면 이유 코드를 돌려주고 `next`는 버려진다.
+ */
+function applyQueuePatch(item: WorkItem, next: WorkItem, patch: InboxQueuePatch, items: readonly WorkItem[]): string | undefined {
+  if (patch.off) {
+    if (!next.queue) return "not-queue";
+    next.queue = disabledQueue(next.queue);
+  }
+  if (patch.root === true) {
+    if (item.queue) return "already-queue";
+    const blocked = queueCreateBlocked({ ...next, queue: undefined }, items);
+    if (blocked) return blocked;
+    next.queue = { enabled: false };
+  } else if (patch.root === false) {
+    if (!next.queue) return "not-queue";
+    if (!canRemoveQueue(next, items)) return "queue-busy";
+    delete next.queue;
+  }
+  if (patch.usageGuard !== undefined) {
+    if (!next.queue) return "not-queue";
+    next.queue = withUsageGuard(next.queue, patch.usageGuard);
+  }
+  return undefined;
+}
 
 /** 폴링과 충돌 재시도 모두 같은 3-way 병합을 쓴다. 시작 시의 running→paused 복원은 하지 않는다. */
 function reconcile(remote: WorkItem[]): void {

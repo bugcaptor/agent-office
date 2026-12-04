@@ -344,7 +344,7 @@ export interface AutoRunJudgeResult { decision: "next" | "followup" | "stop"; me
 
 /** 로컬 수신함 파일. key는 파일 이름과 원본 바이트의 해시 앞 16자. */
 /** 수신함 파일을 `rejected/`로 옮길 의미 오류. `reason`은 `.error` 첫 줄의 사유 코드. */
-export interface InboxRejection { fileName: string; reason: "duplicate-id" | "unknown-task" | "empty-task" | "plan-invalid" | "not-queue-root" | "retry-limit"; detail?: string }
+export interface InboxRejection { fileName: string; reason: "duplicate-id" | "unknown-task" | "empty-task" | "plan-invalid" | "not-queue-root" | "retry-limit" | "queue-blocked"; detail?: string }
 /** 업무는 만들었지만 입력 일부를 버리거나 바꾼 경우. `work-inbox/warnings.log`에 한 줄로 남는다. */
 export interface InboxWarning {
   fileName: string;
@@ -378,6 +378,10 @@ export interface InboxEntry {
   planImport?: InboxPlanImport;
   /** 작업 큐 요청(`office-task add --queue`). `rejected`면 업무가 아니라 재시도 한도 거절 기록이다. */
   queue?: InboxQueue;
+  /** 꺼진 작업 큐 루트로 만든다(`office-task add --make-queue`). */
+  makeQueue?: boolean;
+  /** 새 큐 루트의 사용량 대기. 없으면 기본(켜짐). */
+  queueUsageGuard?: boolean;
 }
 /** Rust `QueueRequest`. `requester`가 없으면 사람이 넣었다. */
 export interface InboxQueue {
@@ -436,4 +440,10 @@ export interface InboxEdit {
   plan?: boolean;
   /** 예약 명세. `none`이면 예약을 지운다. 바꾼 예약은 꺼진다. */
   schedule?: string;
+  /** true면 꺼진 작업 큐 루트로 만들고, false면 큐를 해제한다. */
+  queueRoot?: boolean;
+  /** 큐를 끈다. 켜기는 앱에서만 한다. */
+  queueOff?: boolean;
+  /** 큐의 사용량 대기 켜기·끄기. */
+  queueUsageGuard?: boolean;
 }

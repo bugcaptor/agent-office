@@ -9,12 +9,14 @@ use std::path::{Path, PathBuf};
 const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task add [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
        office-task add --queue <queue root id> [--retry-of <id>] <title> [body | -]
+       office-task add --make-queue [--to <name|id> | --unassigned] [--usage-guard on|off] <title> [body | -]
        office-task list [--all]
        office-task show <id> [--json]
        office-task edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
                    [--status todo|in_progress|review|done] [--plan | --no-plan]
                    [--after <id>... | --no-after | --add-after <id>... --remove-after <id>...]
                    [--at <when> | --every <rule> | --no-schedule]
+                   [--make-queue | --remove-queue] [--queue-off] [--usage-guard on|off]
        office-task done <id>...
        office-task delete <id>...
        office-task report <id> [text | -]
@@ -38,12 +40,16 @@ set the auto-run limits. A task inherits unspecified limits from the running pla
 task a recurring template that is copied and run each time: 30m, 2h or 1d (interval), daily@HH:MM, or
 mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan with auto-run.
 Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
---queue <id> adds a request to a work queue: a queue root that a person made and turned on in the app. Its
-character runs the requests one by one in arrival order, each in a fresh session, and records you as the
-requester. The result always comes back to your session: the worker's report when it is done, the reason
+--make-queue makes a work queue root: its body is the standing instruction and its character (--to) runs
+the requests. On add it makes a new one; on edit it turns an existing task into one (not a done, plan,
+scheduled or received task). A queue you make or change starts turned off; only a person turns it on in the
+app. You can make, configure and turn off queues: edit the body, assignee (--to) and --usage-guard (wait for
+the subscription limit window, on by default), --queue-off, and --remove-queue (turned off, no requests).
+--queue <id> adds a request to a work queue: its character runs the requests one by one in arrival order,
+each in a fresh session, and records you as the requester. The result always comes back to your session: the worker's report when it is done, the reason
 when it fails (show <id> shows a failure too); fix a failed one and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
---queue takes no --to, --after, --plan, schedule or limits. A queue cannot be made or turned on from here,
-and changing a queue root's body or assignee here turns it off.
+--queue takes no --to, --after, --plan, schedule or limits. Changing a turned-on queue root's body or
+assignee here turns it off; tell the user it waits for them to turn it on again.
 trigger attaches a script to a work queue that the app runs on a schedule; its output becomes requests
 (office-task trigger --help).
 report leaves the auto-run report for a task; writing it again replaces it.
@@ -284,10 +290,13 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     let mut limits = RunLimitsPatch::default();
     let mut schedule: Option<String> = None;
     let (mut queue, mut retry_of): (Option<String>, Option<String>) = (None, None);
+    let (mut make_queue, mut usage_guard): (bool, Option<bool>) = (false, None);
     let mut positional = vec![];
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--make-queue" if positional.is_empty() => make_queue = true,
+            "--usage-guard" if positional.is_empty() => match parse_on_off(iter.next(), err) { Ok(on) => usage_guard = Some(on), Err(code) => return code },
             "--queue" | "--retry-of" if positional.is_empty() => {
                 let slot = if arg == "--queue" { &mut queue } else { &mut retry_of };
                 match iter.next() {
@@ -318,6 +327,10 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     // 플랜 루트는 단계를 먼저 만들고 그 단계를 기다리게 만든다. 기다릴 것이 없으면 플랜이 아니다.
     if plan && after.is_empty() { return usage_error(err, "--plan needs --after: create the step tasks first, then the plan root that waits on them"); }
     if retry_of.is_some() && queue.is_none() { return usage_error(err, "--retry-of needs --queue: retries are counted only for work queue requests"); }
+    if usage_guard.is_some() && !make_queue { return usage_error(err, "--usage-guard on add needs --make-queue (use office-task edit <queue id> --usage-guard for a queue that exists)"); }
+    if make_queue && (queue.is_some() || !after.is_empty() || plan || schedule.is_some()) {
+        return usage_error(err, "--make-queue takes no --queue, --after, --plan, --at or --every: a queue root is a standing instruction that its requests run under");
+    }
     if queue.is_some() && (!matches!(assignee, Assignee::Default) || !after.is_empty() || plan || schedule.is_some() || limits != RunLimitsPatch::default()) {
         return usage_error(err, "--queue takes no --to, --unassigned, --after, --plan, --at, --every or auto-run limits: the queue's character runs requests in arrival order");
     }
@@ -348,7 +361,12 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     warn_unknown_references(env, assignee.as_deref().filter(|_| explicit), &after, err);
     let random = uuid::Uuid::new_v4().simple().to_string();
     let id = format!("t-{}", &random[..8]);
-    let content = render(&id, &title, body.trim_matches('\n'), assignee.as_deref(), &after, plan, &limits, schedule.as_deref(), None);
+    let mut content = render(&id, &title, body.trim_matches('\n'), assignee.as_deref(), &after, plan, &limits, schedule.as_deref(), None);
+    if make_queue {
+        let mut head = String::from("queue-root: true\n");
+        if let Some(on) = usage_guard { head.push_str(&format!("queue-usage-guard: {on}\n")); }
+        content.insert_str(content.find('\n').map_or(0, |n| n + 1), &head);
+    }
     if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
     let Some(inbox) = env.inbox() else { return fail(err, "AGENT_OFFICE_WORK_INBOX and AGENT_OFFICE_APP_DATA are not set"); };
     let name = format!("{}-{}.md", now.format("%Y%m%dT%H%M%S%3fZ"), &random[8..16]);
@@ -356,6 +374,10 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
         // 다음 명령의 `--after "$(…)"`에 그대로 쓰도록 id만 출력한다.
         Ok(_) => {
             if schedule.is_some() { let _ = writeln!(err, "office-task: the schedule starts turned off; a person must turn it on in the app"); }
+            if make_queue {
+                if assignee.is_none() { let _ = writeln!(err, "office-task: the queue has no character yet; set one with office-task edit {id} --to <name|id>"); }
+                let _ = writeln!(err, "office-task: the queue starts turned off; a person must turn it on in the app (add a trigger with office-task trigger {id} set)");
+            }
             let _ = writeln!(out, "{id}");
             0
         }
@@ -370,7 +392,7 @@ fn add_queued(root: &str, retry_of: Option<&str>, title: &str, body: &str, env: 
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let Some(root_item) = board.item(root) else { return fail(err, &format!("no such task: {root} (see office-task list)")) };
     let Some(queue) = root_item.get("queue").filter(|q| q.is_object()) else {
-        return fail(err, &format!("{root} is not a work queue; a person makes a queue root in the app (see office-task show {root})"));
+        return fail(err, &format!("{root} is not a work queue (see office-task show {root}); make one with office-task edit {root} --make-queue or office-task add --make-queue"));
     };
     let mut attempt = 1;
     if let Some(prev) = retry_of {
@@ -673,9 +695,15 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     let mut schedule: Option<String> = None;
     let (mut after, mut no_after) = (vec![], false);
     let (mut add, mut remove) = (vec![], vec![]);
+    let (mut queue_root, mut queue_off, mut usage_guard): (Option<bool>, bool, Option<bool>) = (None, false, None);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let result = match arg.as_str() {
+            "--make-queue" | "--remove-queue" if queue_root.is_some_and(|q| q != (arg == "--make-queue")) => Err(usage_error(err, "--make-queue cannot be combined with --remove-queue")),
+            "--make-queue" => { queue_root = Some(true); Ok(()) }
+            "--remove-queue" => { queue_root = Some(false); Ok(()) }
+            "--queue-off" => { queue_off = true; Ok(()) }
+            "--usage-guard" => parse_on_off(iter.next(), err).map(|on| usage_guard = Some(on)),
             "--title" => match iter.next() {
                 Some(value) => { title = Some(value.split_whitespace().collect::<Vec<_>>().join(" ")); Ok(()) }
                 None => Err(usage_error(err, "--title requires a value")),
@@ -707,8 +735,10 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
             "--no-schedule" => { schedule = Some("none".into()); Ok(()) }
             "--add-after" => push_ids(&mut add, iter.next(), "--add-after", err),
             "--remove-after" => push_ids(&mut remove, iter.next(), "--remove-after", err),
-            "--queue" | "--retry-of" | "--queue-root" | "--enable-queue" | "--queue-on" =>
-                Err(usage_error(err, &format!("{arg}: a task cannot be moved into or out of a work queue, and a queue is made and turned on only in the app; add a new request with office-task add --queue"))),
+            "--enable-queue" | "--queue-on" | "--queue-enabled" =>
+                Err(usage_error(err, &format!("{arg}: only a person turns a work queue on, in the app; make and configure it here, then tell the user it waits for them"))),
+            "--queue" | "--retry-of" | "--queue-root" =>
+                Err(usage_error(err, &format!("{arg}: a task cannot be moved into or out of a queue's requests; add a new request with office-task add --queue, or make the task a queue root with --make-queue"))),
             other => Err(usage_error(err, &format!("unknown argument for edit: {other:?}"))),
         };
         if let Err(code) = result { return code; }
@@ -719,15 +749,21 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     if after.is_some() && !(add.is_empty() && remove.is_empty()) {
         return usage_error(err, "--after/--no-after replace all prerequisites; do not combine them with --add-after/--remove-after");
     }
-    if title.is_none() && body.is_none() && assignee.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty() {
+    if title.is_none() && body.is_none() && assignee.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty()
+        && queue_root.is_none() && !queue_off && usage_guard.is_none() {
         return usage_error(err, "edit needs at least one change");
     }
+    if queue_root == Some(true) && (queue_off || plan == Some(true) || schedule.as_deref().is_some_and(|s| s != "none") || after.as_ref().is_some_and(|a| !a.is_empty()) || !add.is_empty()) {
+        return usage_error(err, "--make-queue takes no --queue-off, --plan, --at, --every, --after or --add-after: a new queue starts turned off and a queue root has no prerequisites");
+    }
+    if queue_root == Some(false) && usage_guard.is_some() { return usage_error(err, "--usage-guard cannot be combined with --remove-queue"); }
     if let Some(c) = title.as_deref().and_then(forbidden_control).or_else(|| body.as_deref().and_then(forbidden_control)) {
         return fail(err, &format!("title or body contains control character U+{:04X}; only tab and newline are allowed", c as u32));
     }
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     if !board.unknown(std::slice::from_ref(id)).is_empty() { return fail(err, &format!("no such task: {id} (see office-task list)")); }
     if let Some(item) = board.item(id) {
+        if let Err(message) = check_queue_edit(&board, id, item, queue_root, queue_off, usage_guard.is_some()) { return fail(err, &message); }
         let field = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
         let next_title = title.clone().unwrap_or_else(|| field("title"));
         let next_body = body.clone().unwrap_or_else(|| field("body"));
@@ -736,6 +772,13 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     // 켜진 예약의 실행 내용을 바꾸면 앱이 예약을 끈다. 사람이 다시 켜야 하므로 미리 알린다.
     let changes_run = title.is_some() || body.is_some() || assignee.is_some() || plan.is_some() || limits != RunLimitsPatch::default()
         || schedule.as_deref().is_some_and(|s| s != "none") || after.is_some() || !add.is_empty() || !remove.is_empty();
+    let queue_on = board.item(id).is_some_and(|item| item.pointer("/queue/enabled").and_then(|v| v.as_bool()) == Some(true));
+    if queue_off && queue_on {
+        let _ = writeln!(err, "office-task: the queue will be turned off; a request it is running now is still judged, and a person turns it on again in the app");
+    } else if queue_on && (body.is_some() || assignee.is_some()) {
+        let _ = writeln!(err, "office-task: changing a turned-on queue's body or assignee turns it off; a person must turn it on again in the app");
+    }
+    if queue_root == Some(true) { let _ = writeln!(err, "office-task: the queue starts turned off; a person must turn it on in the app"); }
     if changes_run && board.item(id).is_some_and(|item| item.pointer("/schedule/enabled").and_then(|v| v.as_bool()) == Some(true)) {
         let _ = writeln!(err, "office-task: this task's schedule will be turned off; a person must turn it on again in the app");
     } else if schedule.as_deref().is_some_and(|s| s != "none") {
@@ -754,6 +797,9 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     if let Some(after) = &after { text.push_str(&format!("after: {}\n", after.join(", "))); }
     if !add.is_empty() { text.push_str(&format!("add-after: {}\n", add.join(", "))); }
     if !remove.is_empty() { text.push_str(&format!("remove-after: {}\n", remove.join(", "))); }
+    if let Some(on) = queue_root { text.push_str(&format!("queue-root: {on}\n")); }
+    if queue_off { text.push_str("queue-enabled: false\n"); }
+    if let Some(on) = usage_guard { text.push_str(&format!("queue-usage-guard: {on}\n")); }
     if body.is_some() { text.push_str("body: replace\n"); }
     text.push_str("---\n");
     if let Some(body) = body.as_deref().filter(|b| !b.is_empty()) { text.push_str(body); text.push('\n'); }
@@ -761,6 +807,45 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
         Ok(()) => { let _ = writeln!(out, "{id}"); 0 }
         Err(code) => code,
     }
+}
+
+/// `--usage-guard on|off` 값.
+fn parse_on_off(value: Option<&String>, err: &mut dyn Write) -> Result<bool, i32> {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("on" | "true" | "yes") => Ok(true),
+        Some("off" | "false" | "no") => Ok(false),
+        _ => Err(usage_error(err, "--usage-guard takes on or off")),
+    }
+}
+
+/// 큐 만들기·해제·끄기·설정을 보드의 업무에 할 수 있는지. 앱(`queueCreateBlocked`·`canRemoveQueue`)과 같은 규칙이다.
+/// 앱도 반영할 때 다시 검사한다. 끄기(`queue_off`)·사용량 대기는 큐가 있어야 한다(만들기와 함께면 된다).
+fn check_queue_edit(board: &Board, id: &str, item: &serde_json::Value, queue_root: Option<bool>, queue_off: bool, usage_guard: bool) -> Result<(), String> {
+    let is_queue = item.get("queue").is_some_and(|q| q.is_object());
+    let has = |key: &str| item.get(key).is_some_and(|v| !v.is_null() && v != &serde_json::Value::Bool(false));
+    match queue_root {
+        Some(true) if is_queue => return Err(format!("{id} is already a work queue")),
+        Some(true) => {
+            let why = if item.get("status").and_then(|v| v.as_str()) == Some("done") { Some("it is done") }
+                else if has("queueRoot") { Some("it is a request in a queue") }
+                else if has("received") { Some("it was received from another machine") }
+                else if has("schedule") || has("scheduledFrom") { Some("it has a schedule") }
+                else if has("plan") || item.get("dependsOn").and_then(|v| v.as_array()).is_some_and(|a| !a.is_empty()) || !board.dependents(id).is_empty() { Some("it is part of a plan") }
+                else if item.get("autoRun").is_some_and(|r| r.is_object() && r.get("state").and_then(|s| s.as_str()) != Some("finished")) { Some("it has an unfinished auto-run") }
+                else { None };
+            if let Some(why) = why { return Err(format!("{id} cannot become a work queue: {why}")); }
+        }
+        Some(false) if !is_queue => return Err(format!("{id} is not a work queue")),
+        Some(false) => {
+            if !queue_off && item.pointer("/queue/enabled").and_then(|v| v.as_bool()) == Some(true) { return Err(format!("{id} is turned on; add --queue-off to turn it off and remove it")); }
+            if item.pointer("/queue/current").is_some_and(|c| !c.is_null()) { return Err(format!("{id} is still running a request; wait until it is judged")); }
+            let members = board.items.iter().filter(|i| i.get("queueRoot").and_then(|v| v.as_str()) == Some(id) && i.get("status").and_then(|v| v.as_str()) != Some("done")).count();
+            if members > 0 { return Err(format!("{id} still has {members} request(s); finish or delete them first")); }
+        }
+        None if (queue_off || usage_guard) && !is_queue => return Err(format!("{id} is not a work queue; make it one with --make-queue")),
+        None => {}
+    }
+    Ok(())
 }
 
 /// 보드 업무를 타입으로. 읽지 못하는 항목은 건너뛴다(앱이 쓴 파일이라 보통 없다).
@@ -1454,8 +1539,8 @@ mod tests {
             (vec!["add", "--queue", "q-root", "--to", "Ada", "x"], 2, "--queue takes no"),
             (vec!["add", "--queue", "q-root", "--after", "t-plain", "x"], 2, "--queue takes no"),
             (vec!["add", "--queue", "bad/id", "x"], 2, "invalid task id"),
-            (vec!["edit", "t-plain", "--queue", "q-root"], 2, "only in the app"),
-            (vec!["edit", "q-off", "--enable-queue"], 2, "only in the app"),
+            (vec!["edit", "t-plain", "--queue", "q-root"], 2, "cannot be moved into or out of a queue's requests"),
+            (vec!["edit", "q-off", "--enable-queue"], 2, "only a person turns a work queue on"),
         ] {
             let (got, _, err) = call(&args, &env, "");
             assert!(got == code && err.contains(needle), "{args:?}: {err}");
@@ -1622,6 +1707,60 @@ mod tests {
     }
 
     #[test]
+    fn agents_make_configure_turn_off_and_remove_queues_but_never_turn_them_on() {
+        let (dir, env) = board(r#"[
+            {"id":"w1","title":"Docs","body":"Keep docs current","status":"todo","order":0},
+            {"id":"w2","title":"Done","body":"","status":"done","order":0},
+            {"id":"w3","title":"Step","body":"","status":"todo","order":1,"dependsOn":["w1"]},
+            {"id":"q-on","title":"Q","body":"x","status":"todo","order":2,"queue":{"enabled":true}},
+            {"id":"q-off","title":"Q2","body":"x","status":"todo","order":3,"queue":{"enabled":false}},
+            {"id":"q-busy","title":"Q3","body":"x","status":"todo","order":4,"queue":{"enabled":false}},
+            {"id":"r1","title":"Req","body":"","status":"todo","order":5,"queueRoot":"q-busy","attempt":1}
+        ]"#);
+        let clear = || { let _ = std::fs::remove_dir_all(dir.path().join("work-inbox")); };
+        // 새 큐: 꺼진 채로, 담당·사용량 대기를 함께 정한다.
+        let (code, out, err) = call(&["add", "--make-queue", "--to", "하나", "--usage-guard", "off", "Site", "Keep the site current"], &env, "");
+        assert_eq!(code, 0, "{err}");
+        assert!(err.contains("starts turned off") && err.contains("office-task trigger"), "{err}");
+        let p = requests(dir.path()).remove(0);
+        assert_eq!((p.make_queue, p.queue_usage_guard, p.assignee.as_deref(), p.id.as_deref()), (true, Some(false), Some("하나"), Some(out.trim())));
+        clear();
+        for bad in [vec!["add", "--make-queue", "--after", "w1", "x"], vec!["add", "--make-queue", "--plan", "x"], vec!["add", "--make-queue", "--every", "1d", "x"],
+                    vec!["add", "--make-queue", "--queue", "q-off", "x"], vec!["add", "--usage-guard", "on", "x"], vec!["add", "--make-queue", "--usage-guard", "maybe", "x"]] {
+            assert_eq!(call(&bad, &env, "").0, 2, "{bad:?}");
+        }
+        // 기존 업무를 큐로: 앱과 같은 규칙으로 막는다.
+        assert_eq!(call(&["edit", "w1", "--make-queue", "--usage-guard", "on"], &env, "").0, 1, "w1 is waited on by w3: part of a plan");
+        assert!(call(&["edit", "w2", "--make-queue"], &env, "").2.contains("it is done"));
+        assert!(call(&["edit", "w3", "--make-queue"], &env, "").2.contains("part of a plan"));
+        assert!(call(&["edit", "q-off", "--make-queue"], &env, "").2.contains("already a work queue"));
+        assert!(call(&["edit", "w3", "--queue-off"], &env, "").2.contains("not a work queue"));
+        assert!(!dir.path().join("work-inbox").exists());
+        // 설정·끄기·해제.
+        let (code, _, err) = call(&["edit", "q-on", "--body", "new", "--usage-guard", "off"], &env, "");
+        assert!(code == 0 && err.contains("turns it off"), "{err}");
+        let e = requests(dir.path()).remove(0).edit.unwrap();
+        assert_eq!((e.queue_usage_guard, e.body.as_deref()), (Some(false), Some("new")));
+        clear();
+        assert!(call(&["edit", "q-on", "--remove-queue"], &env, "").2.contains("--queue-off"));
+        let (code, _, err) = call(&["edit", "q-on", "--queue-off", "--remove-queue"], &env, "");
+        assert!(code == 0 && err.contains("turned off"), "{err}");
+        let e = requests(dir.path()).remove(0).edit.unwrap();
+        assert_eq!((e.queue_off, e.queue_root), (true, Some(false)));
+        clear();
+        assert!(call(&["edit", "q-busy", "--remove-queue"], &env, "").2.contains("1 request(s)"));
+        assert_eq!(call(&["edit", "q-off", "--remove-queue"], &env, "").0, 0);
+        clear();
+        // 켜기는 없다.
+        for on in ["--enable-queue", "--queue-on", "--queue-enabled"] {
+            let (code, _, err) = call(&["edit", "q-off", on], &env, "");
+            assert!(code == 2 && err.contains("only a person turns a work queue on"), "{err}");
+        }
+        assert_eq!(call(&["edit", "q-off", "--make-queue", "--remove-queue"], &env, "").0, 2);
+        assert!(!dir.path().join("work-inbox").exists());
+    }
+
+    #[test]
     fn schedules_start_off_and_show_their_state() {
         let dir = tempfile::tempdir().unwrap();
         let inbox = env(dir.path(), Some("a"));
@@ -1702,6 +1841,7 @@ mod tests {
         assert_eq!(edit, crate::persistence::work_inbox::Edit {
             id: "w1".into(), title: Some("New title".into()), body: Some("# heading\n  kept".into()), assignee: Some("하나".into()),
             after: None, add_after: vec!["w3".into()], remove_after: vec!["w0".into()], status: Some("review".into()), plan: None, limits: Default::default(), schedule: None,
+            queue_root: None, queue_off: false, queue_usage_guard: None,
         });
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
         assert_eq!(call(&["edit", "w1", "--unassigned", "--no-after"], &env, "").0, 0);

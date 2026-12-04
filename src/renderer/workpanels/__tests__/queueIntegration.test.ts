@@ -187,6 +187,45 @@ describe("작업 큐 통합", () => {
     expect(api.sendWorkItem).not.toHaveBeenCalled();
   });
 
+  it("에이전트는 수신함으로 큐를 만들고(꺼진 채로) 사용량 대기를 정하고 끄고 해제하지만, 켜는 것은 사람만 한다", async () => {
+    const plain = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({ id, title: id, body: `${id} body`, status: "todo", order: 1, sessionIds: [], createdAt: 1, updatedAt: 1, ...extra });
+    await boot([plain("w1"), plain("w2", { dependsOn: ["w1"] }), plain("done", { status: "done" })]);
+    // add --make-queue: 꺼진 큐 루트로 생긴다. 요청을 넣어도 사람이 켜기 전에는 보내지 않는다.
+    expect(importInbox({ id: "q", title: "Docs site", body: "Keep it current", assigneeAgentId: "w", makeQueue: { usageGuard: false } })).toEqual([{ kind: "added", dropped: [] }]);
+    expect(get("q")?.queue).toEqual({ enabled: false, usageGuard: false });
+    importInbox(request("t-a", "ada"));
+    await settled();
+    expect(api.sendWorkItem).not.toHaveBeenCalled();
+    // edit --make-queue: 앱과 같은 규칙으로 막는다(플랜·완료). 막히면 수정 전체를 버린다.
+    const apply = (id: string, queue: { root?: boolean; off?: boolean; usageGuard?: boolean }, patch = {}) =>
+      useWorkItemStore.getState().applyInbox([{ kind: "edit", id, patch, queue }])[0];
+    expect(apply("w1", { root: true }, { title: "renamed" })).toMatchObject({ queueBlocked: "plan" });
+    expect(get("w1")).toMatchObject({ title: "w1" });
+    expect(get("w1")?.queue).toBeUndefined();
+    expect(apply("done", { root: true }).queueBlocked).toBe("done");
+    expect(apply("w2", { usageGuard: true }).queueBlocked).toBe("not-queue");
+    expect(apply("q", { root: true }).queueBlocked).toBe("already-queue");
+    // 사용량 대기 켜기(기본이라 필드를 지운다).
+    expect(apply("q", { usageGuard: true }).queueBlocked).toBeUndefined();
+    expect(get("q")?.queue).toEqual({ enabled: false });
+    // 사람이 켜면 돈다. 에이전트가 끄면 멈춘다.
+    useWorkItemStore.getState().setQueue("q", enabledQueue(get("q")!.queue));
+    finish("t-a", await sentTo("t-a"), "status: done");
+    await vi.waitFor(() => expect(get("t-a")?.status).toBe("done"));
+    expect(apply("q", { off: true }).queueBlocked).toBeUndefined();
+    expect(get("q")?.queue?.enabled).toBe(false);
+    // 붙은 요청이 남아 있으면 해제하지 못하고, 비면 일반 업무로 되돌린다.
+    importInbox(request("t-b", "ada"));
+    expect(apply("q", { root: false }).queueBlocked).toBe("queue-busy");
+    useWorkItemStore.getState().applyInbox([{ kind: "delete", ids: ["t-b"] }]);
+    expect(apply("q", { root: false }).queueBlocked).toBeUndefined();
+    expect(get("q")?.queue).toBeUndefined();
+    // 일반 업무를 큐로(꺼진 채로).
+    useWorkItemStore.getState().applyInbox([{ kind: "edit", id: "w2", patch: { removeDependsOn: ["w1"] } }]);
+    expect(apply("w2", { root: true, usageGuard: false }).queueBlocked).toBeUndefined();
+    expect(get("w2")?.queue).toEqual({ enabled: false, usageGuard: false });
+  });
+
   it("앱을 다시 켜면 켜진 큐가 하던 요청을 먼저 한 번 다시 실행하고, 이어서 기다리던 요청을 순서대로 처리한다", async () => {
     const started = Date.now() - 60_000;
     await boot([
