@@ -18,7 +18,7 @@ import { useWorkItemStore } from "../workItemStore";
 import { settleWorkSends, useWorkSendStore } from "../workSendStore";
 import { observeWorkSession, useWorkMonitorStore } from "../workMonitor";
 import { forgetQueueRunsForTest, installQueueRunner, isQueueStepping, stepQueue } from "../queueRunner";
-import { disabledQueue, withUsageGuard } from "../workQueue";
+import { disabledQueue, withUsageGuard, withUsageLimits } from "../workQueue";
 import { queueSummary } from "../workQueueView";
 import { emptyModel, windowKey, WAKE_GRACE_MS, type ForecastModel } from "../../usage/usageForecast";
 import { resetUsageForecast, usageForecastModel } from "../../usage/usageForecastStore";
@@ -43,6 +43,11 @@ function usage(percent: number, resetsAtMs: number, fetchedAtMs = Date.now()): U
     codex: null, opencode: null, openrouter: null,
     claudeLive: { ...never, tokenSource: null, via: null }, codexLive: never, opencodeLive: never, openrouterLive: never, antigravity: null, antigravityLive: never,
   };
+}
+/** 5시간 창에 주간 창(학습값 없음)을 더한 조회값. */
+function withWeekly(snapshot: UsageSnapshot, percent: number, resetsAtMs: number): UsageSnapshot {
+  const claude = snapshot.claude!;
+  return { ...snapshot, claude: { ...claude, windows: [...claude.windows, { kind: "weekly", label: null, usedPercent: percent, resetsAtMs, windowMinutes: 7 * 24 * 60, isActive: null }] } };
 }
 /** 1달러 = 2%p, 최근 태스크 10달러(판단자 비용 5달러는 큐에 넣지 않는다). 다음 요청은 +20%p로 본다. */
 function learned(): ForecastModel {
@@ -158,6 +163,44 @@ describe("작업 큐의 사용량 대기", () => {
     expect(get("q").queue?.usageWait).toBeUndefined();
     // 다시 켜면 필드를 지운다(기본이 켜짐).
     expect(withUsageGuard(get("q").queue!, true).usageGuard).toBeUndefined();
+  });
+
+  it("5시간 한계선을 낮추면 그 선에서 기다리고, 한계선을 올리면 대기를 풀고 보낸다", async () => {
+    // 60% + 다음 요청 20%p = 80%: 기본(95)이면 보내지만 한계선 70이면 기다린다.
+    useAppStore.setState({ usage: usage(60, Date.now() + HOUR) });
+    await boot([queueRoot({ queue: { enabled: true, usageLimits: { session: 70 } } }), request("r1", 10)]);
+    await waiting();
+    expect(get("q").queue?.usageWait).toMatchObject({ kind: "session", limit: 70 });
+    expect(api.sendWorkItem).not.toHaveBeenCalled();
+    useWorkItemStore.getState().setQueue("q", withUsageLimits(get("q").queue!, { session: 90 }));
+    await sentTo("r1");
+    expect(get("q").queue?.usageLimits).toEqual({ session: 90 });
+    expect(get("q").queue?.usageWait).toBeUndefined();
+  });
+
+  it("주간 한계선은 주간 창에 적용하고 5시간 창에는 적용하지 않는다", async () => {
+    const week = Date.now() + 3 * 24 * HOUR;
+    useAppStore.setState({ usage: withWeekly(usage(10, Date.now() + HOUR), 75, week) });
+    await boot([queueRoot({ queue: { enabled: true, usageLimits: { weekly: 70 } } }), request("r1", 10)]);
+    await waiting();
+    // 주간 창은 학습값이 없어 이미 한계선에 닿았는지만 본다.
+    expect(get("q").queue?.usageWait).toMatchObject({ kind: "weekly", limit: 70, addPercent: null, resetsAtMs: week });
+    off(); await settled();
+
+    // 같은 사용량이라도 주간 한계선이 기본(95)이면 보낸다.
+    useAppStore.setState({ usage: withWeekly(usage(10, Date.now() + HOUR), 75, week) });
+    await boot([queueRoot({ queue: { enabled: true, usageLimits: { session: 50 } } }), request("r2", 10)]);
+    await sentTo("r2");
+  });
+
+  it("한계선은 50–100 정수로 자르고, 95·비움은 기본이라 필드를 지운다", () => {
+    const q = { enabled: true };
+    expect(withUsageLimits(q, { session: 30, weekly: 120 }).usageLimits).toEqual({ session: 50, weekly: 100 });
+    expect(withUsageLimits(q, { weekly: 69.6 }).usageLimits).toEqual({ weekly: 70 });
+    expect(withUsageLimits({ ...q, usageLimits: { session: 80, weekly: 70 } }, { session: 95 }).usageLimits).toEqual({ weekly: 70 });
+    expect(withUsageLimits({ ...q, usageLimits: { weekly: 70 } }, { weekly: null })).toEqual(q);
+    const same = { ...q, usageLimits: { session: 80 } };
+    expect(withUsageLimits(same, { session: 80 })).toBe(same);
   });
 
   it("큐를 끄거나 기다릴 요청이 없어지면 대기를 지운다", async () => {

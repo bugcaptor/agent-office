@@ -6,7 +6,7 @@
 // 완료한 요청은 완료 상태가 돼 큐에서 떨어져 나간다. 앱을 다시 켜면 하던 요청을 한 번 다시 실행한다.
 // 보내기 전마다 담당 CLI 구독의 사용량을 자동 진행과 같은 계산(usage/usageForecast.ts)으로 본다. 다음 요청이
 // 한도를 넘길 것 같으면 보내지 않고 루트에 `queue.usageWait`를 남겨 기다리다가, 리셋되면 스스로 이어 간다.
-// 루트 `queue.usageGuard: false`면 보지 않는다. 트리거는 요청을 계속 만들고, 기다리는 것은 소비뿐이다.
+// 한계선은 루트 `queue.usageLimits`(5시간·주간, 없으면 95%)다. 루트 `queue.usageGuard: false`면 보지 않는다. 트리거는 요청을 계속 만들고, 기다리는 것은 소비뿐이다.
 // 결정은 workQueueRun.ts(순수)가 하고 여기는 부작용만 한다.
 import type { AgentProfile, WorkItem, WorkQueueFailReason, WorkQueueFailure, WorkQueueRun, WorkRequester } from "@shared/types";
 import { t } from "../i18n";
@@ -104,12 +104,12 @@ async function usageHolds(rootId: string, taskId: string, now: number, rerun?: W
   if (!useAppStore.getState().usage && !usageTried) { usageTried = true; await refreshUsage(); }
   const worker = queueWorker(root, find(taskId), useAppStore.getState().agents[root.assigneeAgentId ?? ""]);
   const fresh = !wait || now >= wait.until || wait.worker !== worker;
-  if (!fresh && assessQueueTask(worker, now)) return true;
+  if (!fresh && assessQueueTask(worker, now, root.queue.usageLimits)) return true;
   if (wait && now >= wait.until) await refreshUsage();
   const latest = find(rootId);
   // 새로 받는 사이 꺼졌거나 다른 요청이 나갔으면 이번엔 보내지 않는다(다음 단계가 다시 본다).
   if (!latest?.queue?.enabled || (rerun ? !sameRun(rootId, rerun) : latest.queue.current)) return true;
-  const block = assessQueueTask(worker, now);
+  const block = assessQueueTask(worker, now, latest.queue.usageLimits);
   if (!block) {
     if (latest.queue.usageWait) useWorkItemStore.getState().setQueue(rootId, withoutUsageWait(latest.queue));
     return false;

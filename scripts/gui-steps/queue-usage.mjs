@@ -1,5 +1,6 @@
 // Work queue usage wait: the queue runner itself holds the next request because the Claude 5-hour window is at 96%
-// (card chip "usage wait" + resume time, the reason in the queue dialog), then turning the usage guard off releases it.
+// (card chip "usage wait" + resume time, the reason in the queue dialog), raising the 5-hour cut-off above 96% releases it,
+// and turning the usage guard off disables the cut-off fields.
 //   npm run gui:shot -- --scenario queue-usage --script scripts/gui-steps/queue-usage.mjs
 import assert from "node:assert/strict";
 
@@ -25,12 +26,29 @@ export default async ({ page, shot }) => {
   assert.match(text, /리셋되면 스스로 이어 갑니다|continues by itself/);
   const guard = usage.getByRole("checkbox");
   assert.ok(await guard.isChecked(), "usage guard on by default");
+  const limits = usage.locator(".work-queue-usage-limits input");
+  assert.equal(await limits.count(), 2, "5-hour and weekly cut-offs");
+  assert.deepEqual(await limits.evaluateAll((els) => els.map((e) => e.value)), ["95", "95"]);
   await shot("queue-usage-root");
 
-  // 끄면 대기를 풀고 다음 요청을 보낸다(가짜 백엔드라 보내기 자체는 실패로 끝날 수 있다).
-  await guard.uncheck();
+  // 5시간 한계선을 99로 올리면 96%는 넘지 않으므로 대기를 풀고 다음 요청을 보낸다(가짜 백엔드라 보내기 자체는 실패로 끝날 수 있다).
+  await limits.nth(0).fill("99");
+  await limits.nth(0).press("Enter");
   await page.waitForTimeout(500);
+  assert.equal(await limits.nth(0).inputValue(), "99");
   assert.equal(await usage.locator(".work-send-hint").count(), 0, "wait cleared");
   assert.doesNotMatch(await dialog.locator(".work-queue h3").innerText(), /사용량 대기|usage wait/);
+  await shot("queue-usage-limit");
+
+  // 범위 밖 값은 50–100으로 자른다.
+  await limits.nth(1).fill("20");
+  await limits.nth(1).press("Enter");
+  await page.waitForTimeout(200);
+  assert.equal(await limits.nth(1).inputValue(), "50");
+
+  // 사용량 대기를 끄면 한계선 칸도 꺼진다.
+  await guard.uncheck();
+  await page.waitForTimeout(300);
+  assert.ok(await limits.nth(0).isDisabled(), "cut-offs disabled with the guard off");
   await shot("queue-usage-off");
 };

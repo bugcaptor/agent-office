@@ -93,7 +93,7 @@ const T = {
     qtExit: (c) => `종료 코드 ${c}`, qtAppOnly: "트리거 편집·켜기·시험 실행은 앱 큐 상세에서만 합니다.",
     qHuman: "사람", qResult: { queued: (n) => `대기 ${n}번째`, running: "처리 중", failed: "실패", done: "큐 완료", stray: "처리되지 않음" },
     qText: { off: "꺼짐. 요청은 받아 두지만 처리하지 않습니다.", idle: "켜짐. 요청을 기다립니다.", waiting: "켜짐. 다음 요청을 보낼 차례입니다.", usage: "켜짐. 기다리는 요청이 있지만 담당 구독 사용량이 모자라 리셋을 기다립니다.", running: (t) => `"${t}" 처리 중` },
-    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "리셋되면 스스로 이어 감" : `${fmtTime(w.until)}에 다시 확인`}`, qUsageOff: "사용량 대기 꺼짐 (한도에 가까워도 기다리지 않음)", qUsageUntil: (time) => `${time}에 이어 감`,
+    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "리셋되면 스스로 이어 감" : `${fmtTime(w.until)}에 다시 확인`}`, qUsageOff: "사용량 대기 꺼짐 (한도에 가까워도 기다리지 않음)", qUsageLimits: (h, w) => `사용량 대기 한계선 · 5시간 ${h}% · 주간 ${w}%`, qUsageUntil: (time) => `${time}에 이어 감`,
     qCounts: (p, f, d) => `대기 ${p} · 실패 ${f} · 완료 ${d}`, qMembers: (n) => `큐에 붙은 요청 (${n})`, qFailures: (n) => `최근 실패 (${n})`,
     qRejections: (n, u) => `재시도 한도 거절 ${n}건${u ? ` (확인 안 함 ${u})` : ""}`, qQueue: "큐", qRequester: "요청한 쪽", qRetryOf: "앞 시도",
     qDelivered: "보고 전달됨", qUndelivered: "보고 전달 전", qAppOnly: "작업 큐 켜기·끄기·거절 확인은 앱에서만 할 수 있습니다. 여기서 본문·담당을 고치면 큐가 꺼집니다.",
@@ -216,7 +216,7 @@ const T = {
     qtExit: (c) => `exit ${c}`, qtAppOnly: "Editing, turning on and test-running the trigger is done in the app's queue details.",
     qHuman: "a person", qResult: { queued: (n) => `#${n} in line`, running: "Running", failed: "Failed", done: "From queue", stray: "Not handled" },
     qText: { off: "Off. Requests are kept but not handled.", idle: "On. Waiting for requests.", waiting: "On. The next request is about to be sent.", usage: "On. Requests are waiting, but the assignee's subscription usage is running short, so the queue waits for the reset.", running: (t) => `Working on "${t}"` },
-    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "resumes by itself after the reset" : `checks again at ${fmtTime(w.until)}`}`, qUsageOff: "Usage guard off (does not wait near the limit)", qUsageUntil: (time) => `resumes at ${time}`,
+    qUsageWait: (w) => `${T.arUsageWaitDetail(w)} · ${w.resetsAtMs ? "resumes by itself after the reset" : `checks again at ${fmtTime(w.until)}`}`, qUsageOff: "Usage guard off (does not wait near the limit)", qUsageLimits: (h, w) => `Usage guard stops at · 5-hour ${h}% · weekly ${w}%`, qUsageUntil: (time) => `resumes at ${time}`,
     qCounts: (p, f, d) => `Waiting ${p} · Failed ${f} · Done ${d}`, qMembers: (n) => `Requests in the queue (${n})`, qFailures: (n) => `Recent failures (${n})`,
     qRejections: (n, u) => `${n} retry-limit rejection(s)${u ? ` (${u} unseen)` : ""}`, qQueue: "Queue", qRequester: "From", qRetryOf: "Previous try",
     qDelivered: "report delivered", qUndelivered: "report not yet delivered", qAppOnly: "Turning a work queue on or off and marking rejections seen is only done in the app. Editing the body or assignee here turns the queue off.",
@@ -1318,6 +1318,7 @@ function renderQueueSection(item) {
     box.append(line(state === "running" ? T.qText.running(titleOf(q.current.taskId)) : T.qText[state], "tb-q-state"));
     if (state === "usage") box.append(line(T.qUsageWait(q.usageWait), "tb-hint warn"));
     if (q.usageGuard === false) box.append(line(T.qUsageOff));
+    else box.append(line(T.qUsageLimits((q.usageLimits && q.usageLimits.session) || 95, (q.usageLimits && q.usageLimits.weekly) || 95)));
     box.append(line(T.qCounts(members.filter((m) => m.status === "todo").length, members.filter((m) => m.status === "review").length, detached)));
     if (members.length) {
       const ol = el("ol", { class: "tb-q-list" });

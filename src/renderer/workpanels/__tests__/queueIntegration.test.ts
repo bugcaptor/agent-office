@@ -191,13 +191,13 @@ describe("작업 큐 통합", () => {
     const plain = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({ id, title: id, body: `${id} body`, status: "todo", order: 1, sessionIds: [], createdAt: 1, updatedAt: 1, ...extra });
     await boot([plain("w1"), plain("w2", { dependsOn: ["w1"] }), plain("done", { status: "done" })]);
     // add --make-queue: 꺼진 큐 루트로 생긴다. 요청을 넣어도 사람이 켜기 전에는 보내지 않는다.
-    expect(importInbox({ id: "q", title: "Docs site", body: "Keep it current", assigneeAgentId: "w", makeQueue: { usageGuard: false } })).toEqual([{ kind: "added", dropped: [] }]);
-    expect(get("q")?.queue).toEqual({ enabled: false, usageGuard: false });
+    expect(importInbox({ id: "q", title: "Docs site", body: "Keep it current", assigneeAgentId: "w", makeQueue: { usageGuard: false, usageLimits: { weekly: 70 } } })).toEqual([{ kind: "added", dropped: [] }]);
+    expect(get("q")?.queue).toEqual({ enabled: false, usageGuard: false, usageLimits: { weekly: 70 } });
     importInbox(request("t-a", "ada"));
     await settled();
     expect(api.sendWorkItem).not.toHaveBeenCalled();
     // edit --make-queue: 앱과 같은 규칙으로 막는다(플랜·완료). 막히면 수정 전체를 버린다.
-    const apply = (id: string, queue: { root?: boolean; off?: boolean; usageGuard?: boolean }, patch = {}) =>
+    const apply = (id: string, queue: { root?: boolean; off?: boolean; usageGuard?: boolean; usageLimits?: { session?: number; weekly?: number } }, patch = {}) =>
       useWorkItemStore.getState().applyInbox([{ kind: "edit", id, patch, queue }])[0];
     expect(apply("w1", { root: true }, { title: "renamed" })).toMatchObject({ queueBlocked: "plan" });
     expect(get("w1")).toMatchObject({ title: "w1" });
@@ -205,8 +205,11 @@ describe("작업 큐 통합", () => {
     expect(apply("done", { root: true }).queueBlocked).toBe("done");
     expect(apply("w2", { usageGuard: true }).queueBlocked).toBe("not-queue");
     expect(apply("q", { root: true }).queueBlocked).toBe("already-queue");
-    // 사용량 대기 켜기(기본이라 필드를 지운다).
-    expect(apply("q", { usageGuard: true }).queueBlocked).toBeUndefined();
+    expect(apply("w2", { usageLimits: { session: 80 } }).queueBlocked).toBe("not-queue");
+    // 사용량 대기 켜기(기본이라 필드를 지운다). 한계선은 준 키만 바꾸고 95는 기본으로 되돌린다.
+    expect(apply("q", { usageGuard: true, usageLimits: { session: 80, weekly: 95 } }).queueBlocked).toBeUndefined();
+    expect(get("q")?.queue).toEqual({ enabled: false, usageLimits: { session: 80 } });
+    expect(apply("q", { usageLimits: { session: 95 } }).queueBlocked).toBeUndefined();
     expect(get("q")?.queue).toEqual({ enabled: false });
     // 사람이 켜면 돈다. 에이전트가 끄면 멈춘다.
     useWorkItemStore.getState().setQueue("q", enabledQueue(get("q")!.queue));

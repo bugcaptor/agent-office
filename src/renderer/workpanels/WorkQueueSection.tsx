@@ -10,9 +10,9 @@ import { workItemTitle } from "./workItemDraft";
 import { codeText } from "./sendErrorText";
 import { WorkCardMonitor } from "./WorkCardMonitor";
 import { QueueTriggerSection } from "./QueueTriggerSection";
-import { disabledQueue, enabledQueue, MAX_QUEUE_ATTEMPTS, withUsageGuard } from "./workQueue";
+import { disabledQueue, enabledQueue, MAX_QUEUE_ATTEMPTS, withUsageGuard, withUsageLimits } from "./workQueue";
 import { usageBlockText, useNow } from "./AutoRunUsage";
-import { USAGE_LIMIT_PERCENT } from "../usage/usageForecast";
+import { USAGE_LIMIT_MAX, USAGE_LIMIT_MIN, USAGE_LIMIT_PERCENT } from "../usage/usageForecast";
 import { failReasonText, requesterName } from "./workQueueReport";
 import { queueBlockedReason } from "./queueRunner";
 import { canRemoveQueue, queueCreateBlocked, queueRequestResult, queueSummary, withRejectionsSeen } from "./workQueueView";
@@ -34,17 +34,48 @@ export function queueUsageUntil(wait: WorkQueueUsageWait): string {
   return new Date(wait.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** 사용량 대기 켜기·끄기와 걸려 있는 대기의 이유. 남은 시간이 흐르게 다시 그린다. */
+/**
+ * 한계선 칸 하나(%). 입력 중에는 저장하지 않고, 칸을 벗어나거나 Enter를 누르면 50–100으로 잘라 저장한다.
+ * 비우면 기본(95)으로 돌아간다.
+ */
+function UsageLimitInput({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (value: number | null) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const text = draft.trim();
+    if (text === String(value)) return;
+    onCommit(text === "" ? null : Number(text));
+    setDraft(String(value));
+  };
+  return <label>
+    {label}
+    <input type="number" min={USAGE_LIMIT_MIN} max={USAGE_LIMIT_MAX} step={1} value={draft} disabled={disabled} aria-label={label}
+      onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />%
+  </label>;
+}
+
+/** 사용량 대기 켜기·끄기, 5시간·주간 한계선과 걸려 있는 대기의 이유. 남은 시간이 흐르게 다시 그린다. */
 function QueueUsage({ root, queue }: { root: WorkItem; queue: WorkQueue }) {
   const { t } = useTranslation("workpanels");
   const { t: tActivity } = useTranslation("activity");
   const now = useNow(30_000);
   const wait = queue.enabled && !queue.current ? queue.usageWait : undefined;
+  const guard = queue.usageGuard !== false;
+  const limits = queue.usageLimits;
+  const setLimit = (key: "session" | "weekly") => (value: number | null) => {
+    const latest = useWorkItemStore.getState().items.find((i) => i.id === root.id)?.queue ?? queue;
+    persist(root.id, withUsageLimits(latest, { [key]: value }));
+  };
   return <div className="work-queue-usage">
-    <label title={t("autoRun.usage.guardHint", { limit: USAGE_LIMIT_PERCENT })}>
-      <input type="checkbox" checked={queue.usageGuard !== false} onChange={(e) => persist(root.id, withUsageGuard(queue, e.target.checked))} />
+    <label title={t("queue.usage.guardHint")}>
+      <input type="checkbox" checked={guard} onChange={(e) => persist(root.id, withUsageGuard(queue, e.target.checked))} />
       {t("autoRun.usage.guard")}
     </label>
+    <div className="work-queue-usage-limits" title={t("queue.usage.limitsHint", { min: USAGE_LIMIT_MIN, max: USAGE_LIMIT_MAX, base: USAGE_LIMIT_PERCENT })}>
+      <span>{t("queue.usage.limits")}</span>
+      <UsageLimitInput label={t("queue.usage.session")} value={limits?.session ?? USAGE_LIMIT_PERCENT} disabled={!guard} onCommit={setLimit("session")} />
+      <UsageLimitInput label={t("queue.usage.weekly")} value={limits?.weekly ?? USAGE_LIMIT_PERCENT} disabled={!guard} onCommit={setLimit("weekly")} />
+    </div>
     {wait && <p className="work-send-hint" role="status">{queueUsageWaitText(t, tActivity, wait, now)}</p>}
   </div>;
 }

@@ -786,7 +786,12 @@
     },
     "usage": {
       "stage": "the next request",
-      "until": "resumes at {{time}}"
+      "until": "resumes at {{time}}",
+      "guardHint": "Before each request, predicts from actual token usage how much of each limit window the next request will use. If it looks set to cross the cut-off below, the queue waits for that window to reset and then resumes on its own.",
+      "limits": "Stop at",
+      "session": "5-hour",
+      "weekly": "Weekly",
+      "limitsHint": "Waits when usage plus the next request would cross this percentage. 5-hour also covers per-model 5-hour windows; weekly also covers per-model weekly and monthly windows. {{min}}–{{max}}%, default {{base}}%. Leave empty for the default."
     }
   }
 }

@@ -42,8 +42,8 @@ function toRequest(entry: InboxEntry, profiles: Pick<AgentProfile, "id" | "name"
     dependsOn: edit.after, addDependsOn: edit.addAfter, removeDependsOn: edit.removeAfter, plan: edit.plan,
     maxFollowUps: edit.maxFollowUps, permissionWaitMinutes: edit.permissionWaitMinutes,
     scheduleRule: edit.schedule === undefined ? undefined : parseScheduleSpec(edit.schedule) ?? (edit.schedule.trim() === "none" ? null : undefined),
-  }, ...edit.queueRoot !== undefined || edit.queueOff || edit.queueUsageGuard !== undefined
-    ? { queue: { root: edit.queueRoot, off: edit.queueOff || undefined, usageGuard: edit.queueUsageGuard } } : {} };
+  }, ...edit.queueRoot !== undefined || edit.queueOff || edit.queueUsageGuard !== undefined || edit.queueUsageLimits
+    ? { queue: { root: edit.queueRoot, off: edit.queueOff || undefined, usageGuard: edit.queueUsageGuard, usageLimits: edit.queueUsageLimits } } : {} };
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -81,7 +81,7 @@ async function receive(epoch: number): Promise<void> {
       maxFollowUps: entry.maxFollowUps ?? undefined, permissionWaitMinutes: entry.permissionWaitMinutes ?? undefined,
       scheduleRule: entry.schedule ? parseScheduleSpec(entry.schedule) ?? undefined : undefined,
       queue: entry.queue,
-      ...entry.makeQueue ? { makeQueue: { usageGuard: entry.queueUsageGuard } } : {},
+      ...entry.makeQueue ? { makeQueue: { usageGuard: entry.queueUsageGuard, usageLimits: entry.queueUsageLimits } } : {},
     })));
     const noted = queueRejects.length
       ? useWorkItemStore.getState().noteQueueRejections(queueRejects.map((entry) => ({ root: entry.queue!.root, title: entry.title, queue: entry.queue! })))

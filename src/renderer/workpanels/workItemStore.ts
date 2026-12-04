@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { nanoid } from "nanoid";
-import type { AutoRun, InboxQueue, PlanChange, WorkItem, WorkQueue, WorkSchedule, WorkScheduleRule, WorkStatus } from "@shared/types";
+import type { AutoRun, InboxQueue, PlanChange, WorkItem, WorkQueue, WorkQueueUsageLimits, WorkSchedule, WorkScheduleRule, WorkStatus } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { hasWorkContent, type WorkItemDraft } from "./workItemDraft";
 import { explainDependsOn, normalizeDependsOn, type DroppedDependency } from "./workDependencies";
 import type { ImportedWorkItem } from "./workItemFile";
 import { mergeWorkItems, sameWorkValue } from "./workItemSync";
 import { disabledSchedule, disableTouchedSchedules, RUN_CONTENT_KEYS } from "./workSchedule";
-import { disabledQueue, guardQueue, inboxRequester, isQueueRoot, MAX_QUEUE_ATTEMPTS, queueAttempt, withRejection, withUsageGuard } from "./workQueue";
+import { disabledQueue, guardQueue, inboxRequester, isQueueRoot, MAX_QUEUE_ATTEMPTS, queueAttempt, withRejection, withUsageGuard, withUsageLimits } from "./workQueue";
 import { canRemoveQueue, queueCreateBlocked } from "./workQueueView";
 
 export const WORK_STATUS_ORDER: WorkStatus[] = ["review", "in_progress", "todo", "done"];
@@ -19,10 +19,10 @@ let revision = 0;
 export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & {
   scheduleRule?: WorkScheduleRule; queue?: InboxQueue;
   /** 꺼진 작업 큐 루트로 만든다(`office-task add --make-queue`). `usageGuard`가 없으면 기본(켜짐). */
-  makeQueue?: { usageGuard?: boolean };
+  makeQueue?: { usageGuard?: boolean; usageLimits?: WorkQueueUsageLimits };
 };
 /** 수신함이 바꾸는 큐 설정. 만들기(`root: true`, 꺼진 채로)·해제(`root: false`)·끄기·사용량 대기. 켜기는 없다(앱에서만). */
-export type InboxQueuePatch = { root?: boolean; off?: boolean; usageGuard?: boolean };
+export type InboxQueuePatch = { root?: boolean; off?: boolean; usageGuard?: boolean; usageLimits?: WorkQueueUsageLimits };
 /**
  * 수신함 업무 하나의 처리 결과.
  * - added: 새로 넣음. `dropped`는 버린 선행 작업.
@@ -222,7 +222,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
       const { scheduleRule, queue: _queue, makeQueue, ...fields } = entry;
       const item: WorkItem = {
         ...fields, ...scheduleRule ? { schedule: { rule: scheduleRule, enabled: false } } : {},
-        ...makeQueue ? { queue: withUsageGuard({ enabled: false }, makeQueue.usageGuard ?? true) } : {},
+        ...makeQueue ? { queue: withUsageLimits(withUsageGuard({ enabled: false }, makeQueue.usageGuard ?? true), makeQueue.usageLimits ?? {}) } : {},
         status: "todo", order: order++, sessionIds: [], createdAt: at, updatedAt: at,
       };
       byId.set(item.id, item);
@@ -524,7 +524,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
 }));
 
 /**
- * 수신함 큐 설정을 `next`(수정 반영본)에 적용한다. 끄기 → 만들기·해제 → 사용량 대기 순이다. 켜는 길은 없다.
+ * 수신함 큐 설정을 `next`(수정 반영본)에 적용한다. 끄기 → 만들기·해제 → 사용량 대기·한계선 순이다. 켜는 길은 없다.
  * 반영할 수 없으면 이유 코드를 돌려주고 `next`는 버려진다.
  */
 function applyQueuePatch(item: WorkItem, next: WorkItem, patch: InboxQueuePatch, items: readonly WorkItem[]): string | undefined {
@@ -545,6 +545,10 @@ function applyQueuePatch(item: WorkItem, next: WorkItem, patch: InboxQueuePatch,
   if (patch.usageGuard !== undefined) {
     if (!next.queue) return "not-queue";
     next.queue = withUsageGuard(next.queue, patch.usageGuard);
+  }
+  if (patch.usageLimits) {
+    if (!next.queue) return "not-queue";
+    next.queue = withUsageLimits(next.queue, patch.usageLimits);
   }
   return undefined;
 }

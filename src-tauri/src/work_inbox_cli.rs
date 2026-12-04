@@ -2,14 +2,15 @@
 //! GUI·tokio 없이 수신함에 파일 하나를 원자적으로 쓰거나(`--list`) 저장된 업무 목록을
 //! 읽는다. control 서버와 토큰이 필요 없어 CLI 제어가 꺼져 있어도 동작한다.
 
-use crate::persistence::work_inbox::{forbidden_control, parse_after, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, QUEUE_REQUESTER_TRIGGER, STATUSES};
+use crate::persistence::work_inbox::{forbidden_control, parse_after, parse_usage_limit, QueueUsageLimits, USAGE_LIMIT_DEFAULT, USAGE_LIMIT_MAX, USAGE_LIMIT_MIN, schedule_at, schedule_every, valid_task_id, QueueRequest, RunLimitsPatch, MAX_BYTES, MAX_QUEUE_ATTEMPTS, QUEUE_REJECT_RETRY_LIMIT, QUEUE_REQUESTER_TRIGGER, STATUSES};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task add [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
        office-task add --queue <queue root id> [--retry-of <id>] <title> [body | -]
-       office-task add --make-queue [--to <name|id> | --unassigned] [--usage-guard on|off] <title> [body | -]
+       office-task add --make-queue [--to <name|id> | --unassigned] [--usage-guard on|off]
+                   [--usage-limit-5h <50-100>] [--usage-limit-week <50-100>] <title> [body | -]
        office-task list [--all]
        office-task show <id> [--json]
        office-task edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
@@ -17,6 +18,7 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
                    [--after <id>... | --no-after | --add-after <id>... --remove-after <id>...]
                    [--at <when> | --every <rule> | --no-schedule]
                    [--make-queue | --remove-queue] [--queue-off] [--usage-guard on|off]
+                   [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>]
        office-task done <id>...
        office-task delete <id>...
        office-task report <id> [text | -]
@@ -44,6 +46,9 @@ Schedules made here start turned off; a person turns them on in the app. Changin
 the requests. On add it makes a new one; on edit it turns an existing task into one (not a done, plan,
 scheduled or received task). A queue you make starts turned off; only a person turns it on in the app. You can make, configure and turn off queues: edit the body, assignee (--to) and --usage-guard (wait for
 the subscription limit window, on by default), --queue-off, and --remove-queue (turned off, no requests).
+--usage-limit-5h and --usage-limit-week set where the usage guard stops: when the window's usage plus the
+next request would cross that percentage, the queue waits for the reset (default 95; 5h also covers
+per-model 5-hour windows, week also per-model weekly and monthly ones).
 --queue <id> adds a request to a work queue: its character runs the requests one by one in arrival order,
 each in a fresh session, and records you as the requester. The result always comes back to your session: the worker's report when it is done, the reason
 when it fails (show <id> shows a failure too); fix a failed one and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
@@ -290,12 +295,14 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     let mut schedule: Option<String> = None;
     let (mut queue, mut retry_of): (Option<String>, Option<String>) = (None, None);
     let (mut make_queue, mut usage_guard): (bool, Option<bool>) = (false, None);
+    let mut usage_limits: Option<QueueUsageLimits> = None;
     let mut positional = vec![];
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--make-queue" if positional.is_empty() => make_queue = true,
             "--usage-guard" if positional.is_empty() => match parse_on_off(iter.next(), err) { Ok(on) => usage_guard = Some(on), Err(code) => return code },
+            "--usage-limit-5h" | "--usage-limit-week" if positional.is_empty() => if let Err(code) = set_usage_limit(&mut usage_limits, arg, iter.next(), err) { return code; },
             "--queue" | "--retry-of" if positional.is_empty() => {
                 let slot = if arg == "--queue" { &mut queue } else { &mut retry_of };
                 match iter.next() {
@@ -327,6 +334,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if plan && after.is_empty() { return usage_error(err, "--plan needs --after: create the step tasks first, then the plan root that waits on them"); }
     if retry_of.is_some() && queue.is_none() { return usage_error(err, "--retry-of needs --queue: retries are counted only for work queue requests"); }
     if usage_guard.is_some() && !make_queue { return usage_error(err, "--usage-guard on add needs --make-queue (use office-task edit <queue id> --usage-guard for a queue that exists)"); }
+    if usage_limits.is_some() && !make_queue { return usage_error(err, "--usage-limit-5h/--usage-limit-week on add need --make-queue (use office-task edit <queue id> for a queue that exists)"); }
     if make_queue && (queue.is_some() || !after.is_empty() || plan || schedule.is_some()) {
         return usage_error(err, "--make-queue takes no --queue, --after, --plan, --at or --every: a queue root is a standing instruction that its requests run under");
     }
@@ -364,6 +372,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if make_queue {
         let mut head = String::from("queue-root: true\n");
         if let Some(on) = usage_guard { head.push_str(&format!("queue-usage-guard: {on}\n")); }
+        write_usage_limits(&mut head, usage_limits);
         content.insert_str(content.find('\n').map_or(0, |n| n + 1), &head);
     }
     if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
@@ -695,6 +704,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     let (mut after, mut no_after) = (vec![], false);
     let (mut add, mut remove) = (vec![], vec![]);
     let (mut queue_root, mut queue_off, mut usage_guard): (Option<bool>, bool, Option<bool>) = (None, false, None);
+    let mut usage_limits: Option<QueueUsageLimits> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let result = match arg.as_str() {
@@ -703,6 +713,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
             "--remove-queue" => { queue_root = Some(false); Ok(()) }
             "--queue-off" => { queue_off = true; Ok(()) }
             "--usage-guard" => parse_on_off(iter.next(), err).map(|on| usage_guard = Some(on)),
+            "--usage-limit-5h" | "--usage-limit-week" => set_usage_limit(&mut usage_limits, arg, iter.next(), err),
             "--title" => match iter.next() {
                 Some(value) => { title = Some(value.split_whitespace().collect::<Vec<_>>().join(" ")); Ok(()) }
                 None => Err(usage_error(err, "--title requires a value")),
@@ -749,20 +760,20 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
         return usage_error(err, "--after/--no-after replace all prerequisites; do not combine them with --add-after/--remove-after");
     }
     if title.is_none() && body.is_none() && assignee.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty()
-        && queue_root.is_none() && !queue_off && usage_guard.is_none() {
+        && queue_root.is_none() && !queue_off && usage_guard.is_none() && usage_limits.is_none() {
         return usage_error(err, "edit needs at least one change");
     }
     if queue_root == Some(true) && (queue_off || plan == Some(true) || schedule.as_deref().is_some_and(|s| s != "none") || after.as_ref().is_some_and(|a| !a.is_empty()) || !add.is_empty()) {
         return usage_error(err, "--make-queue takes no --queue-off, --plan, --at, --every, --after or --add-after: a new queue starts turned off and a queue root has no prerequisites");
     }
-    if queue_root == Some(false) && usage_guard.is_some() { return usage_error(err, "--usage-guard cannot be combined with --remove-queue"); }
+    if queue_root == Some(false) && (usage_guard.is_some() || usage_limits.is_some()) { return usage_error(err, "--usage-guard and --usage-limit-5h/--usage-limit-week cannot be combined with --remove-queue"); }
     if let Some(c) = title.as_deref().and_then(forbidden_control).or_else(|| body.as_deref().and_then(forbidden_control)) {
         return fail(err, &format!("title or body contains control character U+{:04X}; only tab and newline are allowed", c as u32));
     }
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     if !board.unknown(std::slice::from_ref(id)).is_empty() { return fail(err, &format!("no such task: {id} (see office-task list)")); }
     if let Some(item) = board.item(id) {
-        if let Err(message) = check_queue_edit(&board, id, item, queue_root, queue_off, usage_guard.is_some()) { return fail(err, &message); }
+        if let Err(message) = check_queue_edit(&board, id, item, queue_root, queue_off, usage_guard.is_some() || usage_limits.is_some()) { return fail(err, &message); }
         let field = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
         let next_title = title.clone().unwrap_or_else(|| field("title"));
         let next_body = body.clone().unwrap_or_else(|| field("body"));
@@ -799,6 +810,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     if let Some(on) = queue_root { text.push_str(&format!("queue-root: {on}\n")); }
     if queue_off { text.push_str("queue-enabled: false\n"); }
     if let Some(on) = usage_guard { text.push_str(&format!("queue-usage-guard: {on}\n")); }
+    write_usage_limits(&mut text, usage_limits);
     if body.is_some() { text.push_str("body: replace\n"); }
     text.push_str("---\n");
     if let Some(body) = body.as_deref().filter(|b| !b.is_empty()) { text.push_str(body); text.push('\n'); }
@@ -806,6 +818,22 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
         Ok(()) => { let _ = writeln!(out, "{id}"); 0 }
         Err(code) => code,
     }
+}
+
+/// `--usage-limit-5h|--usage-limit-week <50-100|default>` 하나를 모은다.
+fn set_usage_limit(limits: &mut Option<QueueUsageLimits>, arg: &str, value: Option<&String>, err: &mut dyn Write) -> Result<(), i32> {
+    let Some(limit) = value.and_then(|v| parse_usage_limit(v)) else {
+        return Err(usage_error(err, &format!("{arg} takes a whole percentage from {USAGE_LIMIT_MIN} to {USAGE_LIMIT_MAX}, or default ({USAGE_LIMIT_DEFAULT})")));
+    };
+    let limits = limits.get_or_insert_with(Default::default);
+    if arg == "--usage-limit-5h" { limits.session = Some(limit); } else { limits.weekly = Some(limit); }
+    Ok(())
+}
+/// 한계선을 수신함 머리 줄로.
+fn write_usage_limits(text: &mut String, limits: Option<QueueUsageLimits>) {
+    let Some(limits) = limits else { return };
+    if let Some(v) = limits.session { text.push_str(&format!("queue-usage-limit-5h: {v}\n")); }
+    if let Some(v) = limits.weekly { text.push_str(&format!("queue-usage-limit-week: {v}\n")); }
 }
 
 /// `--usage-guard on|off` 값.
@@ -1760,6 +1788,31 @@ mod tests {
     }
 
     #[test]
+    fn agents_set_queue_usage_limits_for_the_5h_and_weekly_windows() {
+        let (dir, env) = board(r#"[
+            {"id":"w1","title":"Plain","body":"x","status":"todo","order":0},
+            {"id":"q-on","title":"Q","body":"x","status":"todo","order":1,"queue":{"enabled":true}}
+        ]"#);
+        let clear = || { let _ = std::fs::remove_dir_all(dir.path().join("work-inbox")); };
+        assert_eq!(call(&["add", "--make-queue", "--usage-limit-5h", "80", "--usage-limit-week", "70%", "Site"], &env, "").0, 0);
+        let p = requests(dir.path()).remove(0);
+        assert_eq!((p.make_queue, p.queue_usage_limits), (true, Some(QueueUsageLimits { session: Some(80), weekly: Some(70) })));
+        clear();
+        // 한계선만 바꾸면 켜진 큐는 그대로 켜져 있다(끈다는 안내가 없다).
+        let (code, _, err) = call(&["edit", "q-on", "--usage-limit-week", "default"], &env, "");
+        assert!(code == 0 && !err.contains("turn"), "{err}");
+        let e = requests(dir.path()).remove(0).edit.unwrap();
+        assert_eq!(e.queue_usage_limits, Some(QueueUsageLimits { session: None, weekly: Some(USAGE_LIMIT_DEFAULT) }));
+        clear();
+        for bad in [vec!["add", "--usage-limit-5h", "80", "x"], vec!["add", "--make-queue", "--usage-limit-5h", "49", "x"], vec!["add", "--make-queue", "--usage-limit-week", "101", "x"],
+                    vec!["add", "--make-queue", "--usage-limit-5h", "8.5", "x"], vec!["edit", "q-on", "--usage-limit-5h"], vec!["edit", "q-on", "--remove-queue", "--queue-off", "--usage-limit-5h", "80"]] {
+            assert_eq!(call(&bad, &env, "").0, 2, "{bad:?}");
+        }
+        assert!(call(&["edit", "w1", "--usage-limit-5h", "80"], &env, "").2.contains("not a work queue"));
+        assert!(!dir.path().join("work-inbox").exists());
+    }
+
+    #[test]
     fn schedules_start_off_and_show_their_state() {
         let dir = tempfile::tempdir().unwrap();
         let inbox = env(dir.path(), Some("a"));
@@ -1840,7 +1893,7 @@ mod tests {
         assert_eq!(edit, crate::persistence::work_inbox::Edit {
             id: "w1".into(), title: Some("New title".into()), body: Some("# heading\n  kept".into()), assignee: Some("하나".into()),
             after: None, add_after: vec!["w3".into()], remove_after: vec!["w0".into()], status: Some("review".into()), plan: None, limits: Default::default(), schedule: None,
-            queue_root: None, queue_off: false, queue_usage_guard: None,
+            queue_root: None, queue_off: false, queue_usage_guard: None, queue_usage_limits: None,
         });
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
         assert_eq!(call(&["edit", "w1", "--unassigned", "--no-after"], &env, "").0, 0);

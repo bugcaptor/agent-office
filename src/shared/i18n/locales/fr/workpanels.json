@@ -786,7 +786,12 @@
     },
     "usage": {
       "stage": "la prochaine demande",
-      "until": "reprise à {{time}}"
+      "until": "reprise à {{time}}",
+      "guardHint": "Avant chaque demande, estime à partir de l'usage réel en jetons la part de chaque fenêtre de limite que prendra la demande suivante. S'il semble qu'elle dépassera le seuil ci-dessous, la file attend la réinitialisation de cette fenêtre puis reprend seule.",
+      "limits": "Arrêter à",
+      "session": "5 heures",
+      "weekly": "Hebdo",
+      "limitsHint": "Attend si l'usage plus la demande suivante dépasserait ce pourcentage. 5 heures couvre aussi les fenêtres de 5 heures par modèle ; hebdo couvre aussi les fenêtres hebdomadaires par modèle et mensuelles. {{min}}–{{max}} %, par défaut {{base}} %. Laissez vide pour la valeur par défaut."
     }
   }
 }

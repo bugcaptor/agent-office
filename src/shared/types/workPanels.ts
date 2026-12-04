@@ -80,9 +80,16 @@ export interface WorkQueue {
   completions?: WorkQueueCompletion[];
   /** false면 사용량이 모자라도 기다리지 않는다. 없으면 켜짐(자동 진행 `usageGuard`와 같다). 앱과 `office-task edit --usage-guard`가 바꾸고, 바꿔도 큐는 켜진 채다. */
   usageGuard?: boolean;
+  /**
+   * 사용량 대기의 한계선(%, 50–100). 다음 요청까지 더해 이 사용률을 넘길 것 같으면 기다린다. `session`은 5시간 창
+   * (모델별 5시간 포함), `weekly`는 주간 창(모델별 주간·월간 포함)이다. 없는 쪽은 95. 앱과 `office-task edit --usage-limit-5h|--usage-limit-week`가 바꾼다.
+   */
+  usageLimits?: WorkQueueUsageLimits;
   /** 사용량 대기: 다음 요청을 보내면 담당 CLI 구독 한도를 넘길 것 같아 기다리는 중이다(`queueRunner.ts`). */
   usageWait?: WorkQueueUsageWait;
 }
+/** 작업 큐 사용량 대기의 창 종류별 한계선(%). */
+export interface WorkQueueUsageLimits { session?: number; weekly?: number }
 /** 작업 큐의 사용량 대기. 자동 진행 대기(`AutoRunUsageWait`)의 막는 창 필드와 같다. 판단자가 없어 `stage`는 늘 다음 요청이다. */
 export type WorkQueueUsageWait = Omit<AutoRunUsageWait, "stage" | "remote">;
 /** 큐가 처리 중인 요청 하나. */
@@ -382,6 +389,8 @@ export interface InboxEntry {
   makeQueue?: boolean;
   /** 새 큐 루트의 사용량 대기. 없으면 기본(켜짐). */
   queueUsageGuard?: boolean;
+  /** 새 큐 루트의 사용량 대기 한계선(%). 95는 기본. */
+  queueUsageLimits?: WorkQueueUsageLimits;
 }
 /** Rust `QueueRequest`. `requester`가 없으면 사람이 넣었다. */
 export interface InboxQueue {
@@ -446,4 +455,6 @@ export interface InboxEdit {
   queueOff?: boolean;
   /** 큐의 사용량 대기 켜기·끄기. */
   queueUsageGuard?: boolean;
+  /** 큐의 사용량 대기 한계선(%). 있는 키만 바꾸고, 95는 기본으로 되돌린다. */
+  queueUsageLimits?: WorkQueueUsageLimits;
 }

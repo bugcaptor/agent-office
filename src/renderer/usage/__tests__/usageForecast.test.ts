@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProviderUsage, UsageSnapshot, UsageWindow } from "@shared/types";
 import {
   addCost, assessUsage, costSince, emptyLedger, emptyModel, learnFromUsage, nowcastPercent, parseModel,
-  predictTaskNeeds, providerOfTokens, tokensCost, USAGE_LIMIT_PERCENT, WAKE_GRACE_MS, windowKey, windowRatio,
+  predictTaskNeeds, providerOfTokens, tokensCost, USAGE_LIMIT_PERCENT, WAKE_GRACE_MS, windowKey, windowLimit, windowRatio,
   type Anchor, type ForecastModel, type TaskSample,
 } from "../usageForecast";
 
@@ -181,6 +181,20 @@ describe("보내도 되는가", () => {
     // 주간도 94% + 2%p로 넘친다. 주간 리셋까지 기다려야 둘 다 풀린다.
     expect(block).toMatchObject({ kind: "weekly", until: now + 3 * 24 * HOUR + WAKE_GRACE_MS, limit: USAGE_LIMIT_PERCENT });
     expect(block!.addPercent).toBeCloseTo(2);
+  });
+  it("창 종류별 한계선: 5시간은 5시간·모델별 5시간, 주간은 주간·모델별 주간·월간에 적용한다", () => {
+    const limits = { session: 70, weekly: 60 };
+    expect(["session", "session_model", "weekly", "weekly_model", "monthly", "unknown"].map((k) => windowLimit(k as UsageWindow["kind"], limits)))
+      .toEqual([70, 70, 60, 60, 60, USAGE_LIMIT_PERCENT]);
+    expect(windowLimit("weekly", { session: 70 })).toBe(USAGE_LIMIT_PERCENT);
+    expect(windowLimit("weekly", 80)).toBe(80);
+    const model = modelWith({ [SESSION]: 2, [WEEKLY]: 0.2 }, tasks);
+    const now = T0;
+    const snap = snapshot(provider(now, [win("session", 40, now + 4 * HOUR), win("weekly", 59, now + 3 * 24 * HOUR)]));
+    // 기본(95)이면 통과. 주간 59% + 2%p는 60을 넘기므로 주간 한계선 60에서 막는다. 5시간 40% + 20%p는 70 안이다.
+    expect(assessUsage(predictTaskNeeds(model, "claude"), snap, model, ledger(), now)).toBeNull();
+    expect(assessUsage(predictTaskNeeds(model, "claude"), snap, model, ledger(), now, limits)).toMatchObject({ kind: "weekly", limit: 60 });
+    expect(assessUsage(predictTaskNeeds(model, "claude"), snap, model, ledger(), now, { session: 55 })).toMatchObject({ kind: "session", limit: 55 });
   });
   it("태스크 도중 리셋되는 창에는 리셋 전 몫만 더한다", () => {
     const model = modelWith({ [SESSION]: 2 }, tasks);

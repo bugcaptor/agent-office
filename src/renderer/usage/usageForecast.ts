@@ -32,6 +32,26 @@ export const FORECAST_PROVIDERS: readonly ForecastProvider[] = ["claude", "codex
 
 /** 이 사용률(%)을 넘길 것 같으면 보내지 않고 리셋을 기다린다. */
 export const USAGE_LIMIT_PERCENT = 95;
+/** 사람이 정할 수 있는 한계선 범위(%). */
+export const USAGE_LIMIT_MIN = 50;
+export const USAGE_LIMIT_MAX = 100;
+/**
+ * 창 종류별 한계선(%). `session`은 5시간 창(모델별 5시간 포함), `weekly`는 주간 창(모델별 주간·월간 포함)이다.
+ * 없는 쪽은 `USAGE_LIMIT_PERCENT`. 종류를 모르는 창도 기본값을 쓴다.
+ */
+export interface UsageLimits { session?: number; weekly?: number }
+/** 창 하나에 적용할 한계선. */
+export function windowLimit(kind: UsageWindowKind, limits: number | UsageLimits | undefined): number {
+  if (typeof limits === "number") return limits;
+  if (kind === "session" || kind === "session_model") return limits?.session ?? USAGE_LIMIT_PERCENT;
+  if (kind === "weekly" || kind === "weekly_model" || kind === "monthly") return limits?.weekly ?? USAGE_LIMIT_PERCENT;
+  return USAGE_LIMIT_PERCENT;
+}
+/** 사람이 넣은 한계선을 범위 안 정수로. 숫자가 아니면 undefined. */
+export function clampUsageLimit(value: number): number | undefined {
+  if (!Number.isFinite(value)) return undefined;
+  return Math.min(USAGE_LIMIT_MAX, Math.max(USAGE_LIMIT_MIN, Math.round(value)));
+}
 /** 창이 이만큼(%) 이하로 비어 있으면 예측이 커도 기다리지 않는다. 리셋해도 나아지지 않는다. */
 const FRESH_PERCENT = 5;
 /** 비율 학습값의 반감기. 요금제·모델이 바뀌면 며칠 안에 새 값을 따라간다. */
@@ -348,7 +368,7 @@ export function assessUsage(
   model: ForecastModel,
   ledger: CostLedger,
   now: number,
-  limit = USAGE_LIMIT_PERCENT,
+  limits: number | UsageLimits = USAGE_LIMIT_PERCENT,
 ): UsageBlock | null {
   let worst: UsageBlock | null = null;
   for (const need of needs) {
@@ -361,6 +381,7 @@ export function assessUsage(
       const nowPercent = nowcastPercent(w, usage, ratio, ledger, need.provider, now);
       const resetsAtMs = w.resetsAtMs !== null && w.resetsAtMs > now ? w.resetsAtMs : null;
       const addPercent = ratio !== null && need.cost !== null ? ratio * need.cost : null;
+      const limit = windowLimit(w.kind, limits);
       // 태스크 도중 리셋되면 리셋 전까지의 몫만 이 창에 든다.
       const share = addPercent === null ? 0
         : resetsAtMs !== null && need.durationMs ? addPercent * Math.min(1, Math.max(0, (resetsAtMs - now) / need.durationMs))

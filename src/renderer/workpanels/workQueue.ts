@@ -1,6 +1,7 @@
 // 작업 큐의 순수 계산: 큐 루트 판정, 켜기·끄기, 밖에서 바뀐 루트 끄기, 수신함 요청 해석.
 // 실행(감시·보내기·판정)은 여기 두지 않는다. 스토어를 import하지 않는다.
-import type { InboxQueue, WorkItem, WorkQueue, WorkQueueRejection, WorkRequester } from "@shared/types";
+import type { InboxQueue, WorkItem, WorkQueue, WorkQueueRejection, WorkQueueUsageLimits, WorkRequester } from "@shared/types";
+import { clampUsageLimit, USAGE_LIMIT_PERCENT } from "../usage/usageForecast";
 import { sameWorkValue } from "./workItemSync";
 
 /** 요청 하나의 시도 횟수 상한. Rust `MAX_QUEUE_ATTEMPTS`와 같다. 넘긴 재시도는 받지 않고 사람에게 알린다. */
@@ -28,6 +29,23 @@ export function withoutUsageWait(queue: WorkQueue): WorkQueue {
 export function withUsageGuard(queue: WorkQueue, on: boolean): WorkQueue {
   const { usageGuard: _guard, ...rest } = queue;
   return on ? rest : withoutUsageWait({ ...rest, usageGuard: false });
+}
+
+/**
+ * 사용량 대기 한계선을 바꾼 큐. `patch`의 키만 바꾸고(`null`이면 기본으로), 범위 밖 값은 50–100으로 자른다.
+ * 기본(95)과 같으면 필드를 지운다. 바뀌었으면 걸려 있던 대기를 풀어 다음 단계가 새 한계선으로 다시 판정한다.
+ */
+export function withUsageLimits(queue: WorkQueue, patch: { session?: number | null; weekly?: number | null }): WorkQueue {
+  const limits: WorkQueueUsageLimits = { ...queue.usageLimits };
+  for (const key of ["session", "weekly"] as const) {
+    if (!(key in patch)) continue;
+    const value = patch[key] == null ? undefined : clampUsageLimit(patch[key]!);
+    if (value === undefined || value === USAGE_LIMIT_PERCENT) delete limits[key];
+    else limits[key] = value;
+  }
+  const { usageLimits: before, ...rest } = queue;
+  if (before?.session === limits.session && before?.weekly === limits.weekly) return queue;
+  return withoutUsageWait(Object.keys(limits).length ? { ...rest, usageLimits: limits } : rest);
 }
 
 /** 켜진 큐 루트의 지킬 필드가 바뀌었으면 끈 루트를, 아니면 `next` 그대로. */

@@ -13,7 +13,7 @@ import {
   addCost, assessUsage, emptyLedger, emptyModel, FORECAST_PROVIDERS, judgeNeeds, learnFromUsage, parseModel,
   predictFollowupNeeds, predictTaskNeeds, providerOfTokens, pushSample, tokensCost, usageOutlook,
   type Anchor, type CostLedger, type ForecastModel, type ForecastProvider, type TaskSample, type TurnSample,
-  type UsageBlock, type UsageOutlook,
+  type UsageBlock, type UsageLimits, type UsageOutlook,
 } from "./usageForecast";
 
 const STORAGE_KEY = "agent-office.usageForecast";
@@ -84,11 +84,11 @@ export function assessFollowup(worker: ForecastProvider | null, now = Date.now()
 }
 /**
  * 작업 큐 요청 하나를 새 세션으로 보내도 되는가. 판단자가 없으므로 담당 CLI 구독만 태스크 표본으로 본다.
- * 사용량 창이 없는 CLI면 막지 않는다.
+ * 사용량 창이 없는 CLI면 막지 않는다. `limits`는 큐의 5시간·주간 한계선(없으면 기본).
  */
-export function assessQueueTask(worker: ForecastProvider | null, now = Date.now()): UsageBlock | null {
+export function assessQueueTask(worker: ForecastProvider | null, now = Date.now(), limits?: UsageLimits): UsageBlock | null {
   if (!worker) return null;
-  return assessUsage(predictTaskNeeds(model, worker, false), snapshot(), model, ledger, now);
+  return assessUsage(predictTaskNeeds(model, worker, false), snapshot(), model, ledger, now, limits);
 }
 /**
  * 토의 차례 한 턴을 넣어도 되는가. 후속 지시 한 턴의 표본으로 예측하되, 판단자가 없으므로
