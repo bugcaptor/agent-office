@@ -21,6 +21,7 @@
 import { useAppStore } from "../store/appStore";
 import { AgentTabStrip } from "./AgentTabStrip";
 import { TerminalSummaryBar } from "./TerminalSummaryBar";
+import { CharacterProposalBanner } from "../characterProposal/CharacterProposalBanner";
 import { TerminalHost } from "./TerminalHost";
 import { PostItWidget } from "../memo/PostItWidget";
 import { UsageFloat } from "../usage/UsageFloat";
@@ -54,6 +55,7 @@ export function TerminalOverlay() {
         {/* 활성 탭 요약 바(이슈 #44 T1). 탭 스트립과 호스트 사이에 상시 마운트
             — 표시는 오버레이 display 토글이 담당하므로 불변식과 무관하다. */}
         <TerminalSummaryBar />
+        <CharacterProposalBanner />
         <TerminalHost />
         {/* 포스트잇 메모(이슈 #79). 패널 우상단 absolute — 위 형제들과 달리
             조건부 렌더여도 무해하다(keep-alive 불변식은 AgentTabStrip/

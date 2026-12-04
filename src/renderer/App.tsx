@@ -29,6 +29,7 @@ import { AwardsDialog } from "./awards/AwardsDialog";
 import { FileArrivals, FilesDialog } from "./files/FilesDialog";
 import { RepoMemoDialog } from "./repoMemo/RepoMemoDialog";
 import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
+import { CharacterProposalCard } from "./characterProposal/CharacterProposalCard";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
 import { useAgentList, useLightsOff } from "./store/selectors";
@@ -223,6 +224,7 @@ function App() {
         <FilesDialog />
         <RepoMemoDialog />
         <RepoScriptsDialog />
+        <CharacterProposalCard />
       </div>
     </div>
   );

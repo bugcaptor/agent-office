@@ -1,0 +1,102 @@
+{
+  "kind": {
+    "self": "プロフィール変更",
+    "new": "新キャラクター"
+  },
+  "ticker": {
+    "ariaLabel": "キャラクター設定の提案",
+    "titleSelf": "{{name}} · プロフィール変更提案",
+    "titleNew": "{{name}} · 新キャラクター提案",
+    "fieldCount": "項目 {{count}}件",
+    "imageCount": "画像 {{count}}枚",
+    "review": "確認・適用"
+  },
+  "card": {
+    "dialogAria": "キャラクター提案の確認",
+    "titleSelf": "{{name}} のプロフィール変更提案",
+    "titleNew": "新キャラクター提案 · {{name}}",
+    "newFallbackName": "新キャラクター",
+    "fromMachine": "{{machine}} から受信",
+    "proposedBy": "提案者: {{name}}",
+    "selectAll": "すべて選択",
+    "selectedCount": "{{selected}}/{{total}} 選択中",
+    "newClockedOutHint": "適用すると退勤状態で作成されます。出勤させるまでセッションと起動コマンドは実行されません。"
+  },
+  "sections": {
+    "identity": "アイデンティティ",
+    "appearance": "外見",
+    "imagePrompts": "画像プロンプト",
+    "workSettings": "作業設定",
+    "images": "画像"
+  },
+  "fields": {
+    "name": "名前",
+    "role": "役割",
+    "personalityPrompt": "性格プロンプト",
+    "archetype": "アーキタイプ",
+    "colors": "キーカラー",
+    "seed": "シード",
+    "keyboardSound": "キーボード音",
+    "portraitRequest": "ポートレート追加プロンプト",
+    "spriteRequest": "スプライト追加プロンプト",
+    "minimiRequest": "ミニミ追加プロンプト",
+    "cwd": "作業フォルダ",
+    "startupCommand": "起動コマンド",
+    "shell": "シェル",
+    "defaultAgent": "デフォルトエージェント",
+    "defaultRoleId": "議論の既定役割",
+    "shellAssist": "シェルキャラクター"
+  },
+  "diff": {
+    "current": "現在",
+    "proposed": "提案"
+  },
+  "value": {
+    "empty": "(なし)",
+    "clear": "(クリア)",
+    "on": "オン",
+    "off": "オフ"
+  },
+  "badges": {
+    "edited": "編集済み"
+  },
+  "actions": {
+    "apply": "選択を適用",
+    "applying": "適用中…",
+    "reject": "却下",
+    "close": "閉じる",
+    "edit": "編集",
+    "doneEdit": "完了",
+    "revert": "元に戻す",
+    "clearField": "クリア"
+  },
+  "images": {
+    "kind": {
+      "portrait": "ポートレート",
+      "sprite": "スプライト",
+      "minimi": "ミニミ"
+    },
+    "state": {
+      "ready": "準備完了",
+      "generating": "生成中…",
+      "failed": "生成失敗"
+    },
+    "sourceFile": "添付ファイル: {{name}}",
+    "sourceCodex": "Codex 生成",
+    "sourceBundle": "別マシンからのバンドル",
+    "generatingHint": "Codex で画像を生成しています。完了するとプレビューが表示されます。",
+    "failedFallback": "画像の生成に失敗しました。",
+    "cropEdit": "トリミング・透過編集"
+  },
+  "errors": {
+    "targetMissing": "対象のキャラクターが見つかりません。",
+    "imageMissing": "添付画像を読み込めませんでした。",
+    "nameRequired": "新キャラクターの名前は空にできません。"
+  },
+  "starter": {
+    "button": "キャラクターと設定する",
+    "buttonHint": "このキャラクターのセッションに設定相談の開始メッセージを送ります",
+    "noSessionHint": "キャラクターのセッションが実行中のときだけ使用できます",
+    "message": "{{name}}さん、これから一緒にキャラクター設定（名前・役割・性格・外見・画像・作業設定など）を決めましょう。まず `office-character show` で現在のプロフィールを確認し、相談しながら `office-character propose` で提案してください。"
+  }
+}

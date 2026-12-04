@@ -74,6 +74,11 @@ import type {
   RunRecipeUserInput,
 } from './run';
 import type { RepositoryAuditItem } from './repositoryAudit';
+import type {
+  CharacterImageKind,
+  CharacterProposal,
+  CharacterProposalFieldResult,
+} from './characterProposal';
 
 /**
  * Renderer-facing API surface (frozen). Implemented by
@@ -602,4 +607,15 @@ export interface AgentOfficeApi {
     mode: GitDiffMode,
     commit?: string,
   ): Promise<void>;
+  /** 캐릭터 설정 변경·채용 제안 목록(대기 중 먼저, 최근 갱신 순). */
+  characterProposalsList(): Promise<CharacterProposal[]>;
+  /** 제안에 첨부된 스테이징 이미지(`data:image/png;base64,...`). 없으면 null. */
+  characterProposalImage(proposalId: string, kind: CharacterImageKind): Promise<string | null>;
+  /** 제안 적용·거절 결과를 기록하고 갱신된 제안을 돌려준다(`office-character status` 조회용). */
+  characterProposalResolve(
+    id: string,
+    status: 'applied' | 'rejected',
+    fieldResults: Record<string, CharacterProposalFieldResult>,
+    createdAgentId?: string,
+  ): Promise<CharacterProposal>;
 }

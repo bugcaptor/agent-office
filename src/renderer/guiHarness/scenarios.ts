@@ -9,6 +9,7 @@ import type {
   AdoptedSessionInfo,
   AgentProfile,
   AwardsFile,
+  CharacterProposal,
   Discussion,
   DiscussionsFile,
   FileTarget,
@@ -48,6 +49,8 @@ export interface Scenario {
   fileTransfers?: FileTransfer[];
   /** 업무별 작업자 보고(`office-task report`, 없으면 보고 없음). */
   workReports?: Record<string, string>;
+  /** 캐릭터 설정 변경·채용 제안(`office-character`, 없으면 빈 목록). */
+  characterProposals?: CharacterProposal[];
 }
 
 const HOST = { machineId: "m-host", machineName: "Studio" };
@@ -370,6 +373,96 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       notifications: ["f16", "f17"].map((agentId, i) => ({
         id: `fn${i}`, sessionId: `fs${16 + i}`, agentId, source: "hook" as const, message: "needs input", dedupKey: `hook:fs${16 + i}`, at: now - 60_000 + i,
       })),
+    };
+  },
+  /** 캐릭터 설정 제안 승인 카드·새 캐릭터 채용·"캐릭터와 설정하기" 확인 시나리오. */
+  "character-proposal": (lang) => {
+    const b = base(lang);
+    const now = Date.now();
+    return {
+      ...b,
+      state: {
+        ...b.state,
+        agents: AGENTS.map((a, i) =>
+          i === 0
+            ? {
+                ...a,
+                archetype: "human",
+                startupCommand: "echo hello",
+                personalityPrompt: "Calm and direct.",
+              }
+            : a,
+        ),
+      },
+      adopted: [
+        { agentId: "p1", sessionId: "s1", cols: 100, rows: 30 },
+        { agentId: "p2", sessionId: "s2", cols: 100, rows: 30 },
+      ],
+      characterProposals: [
+        {
+          id: "cp-demo-self",
+          proposerAgentId: "p1",
+          proposerName: "Ada",
+          kind: "self",
+          fields: {
+            role: "Rust architect",
+            archetype: "elf",
+            colors: { hair: "#3366aa", shirt: "#224466" },
+            personalityPrompt: "Concise, curious, and fond of clean abstractions.",
+            startupCommand: null,
+            cwd: "/tmp/gui-harness/rust-app",
+          },
+          images: [
+            {
+              kind: "portrait",
+              source: "codex",
+              state: "ready",
+              fileName: "cp-demo-self-portrait.png",
+              prompt: "Bust-up portrait of Ada with blue hair and glasses",
+              updatedAt: now - 30_000,
+            },
+            {
+              kind: "sprite",
+              source: "codex",
+              state: "generating",
+              prompt: "16x16 elf sprite in blue cloak",
+              updatedAt: now - 10_000,
+            },
+          ],
+          note: "Adjusted role, colors, and portrait after our chat.",
+          status: "pending",
+          createdAt: now - 60_000,
+          updatedAt: now - 10_000,
+        },
+        {
+          id: "cp-demo-new",
+          proposerAgentId: "p1",
+          proposerName: "Ada",
+          kind: "new",
+          fields: {
+            name: "Luna",
+            role: "Design reviewer",
+            archetype: "android",
+            colors: { hair: "#b084f5", shirt: "#2d3561" },
+            cwd: "/tmp/gui-harness/design",
+            startupCommand: "npm run storybook",
+          },
+          images: [
+            {
+              kind: "sprite",
+              source: "file",
+              state: "ready",
+              fileName: "cp-demo-new-sprite.png",
+              sourceName: "luna-sprite.png",
+              updatedAt: now - 20_000,
+            },
+          ],
+          note: "Hiring a dedicated UI & pixel-art reviewer.",
+          status: "pending",
+          createdAt: now - 40_000,
+          updatedAt: now - 20_000,
+        },
+      ],
     };
   },
   /** 세션 둘이 돌고 하나는 입력을 기다리는 상태. */

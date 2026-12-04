@@ -13,6 +13,8 @@ import { Events } from "@shared/ipc";
 import { discussionCollectionMode, discussionSessionAgentId } from "@shared/types";
 import type {
   AgentOfficeApi,
+  CharacterProposal,
+  CharacterProposalFieldResult,
   RepoScript,
   RepoScriptRun,
   AppSettings,
@@ -158,6 +160,35 @@ const params = new URLSearchParams(location.search);
 const scenario = loadScenario(String(harness.scenario), params.get("lang") ?? "ko");
 let settings: AppSettings = scenario.settings.settings;
 let state = scenario.state;
+let proposals: CharacterProposal[] = structuredClone(scenario.characterProposals ?? []);
+const proposalResolves: {
+  id: string;
+  status: "applied" | "rejected";
+  fieldResults: Record<string, CharacterProposalFieldResult>;
+  createdAgentId?: string;
+}[] = [];
+const sentChatMessages: { agentId: string; text: string; now?: boolean }[] = [];
+const PROPOSAL_PORTRAIT_IMG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320"><rect width="240" height="320" fill="#1e2a4a"/><circle cx="120" cy="115" r="56" fill="#f5d0b5"/><path d="M64 110 Q120 40 176 110 L176 80 Q120 25 64 80 Z" fill="#3366aa"/><circle cx="100" cy="115" r="7" fill="#1e2a4a"/><circle cx="140" cy="115" r="7" fill="#1e2a4a"/><path d="M104 142 Q120 155 136 142" stroke="#994444" stroke-width="4" fill="none"/><rect x="65" y="185" width="110" height="135" fill="#224466"/></svg>',
+  );
+const PROPOSAL_SPRITE_IMG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#000000" fill-opacity="0"/><rect x="18" y="8" width="28" height="20" fill="#b084f5"/><rect x="20" y="18" width="24" height="14" fill="#f5d0b5"/><rect x="24" y="22" width="4" height="4" fill="#222"/><rect x="36" y="22" width="4" height="4" fill="#222"/><rect x="16" y="34" width="32" height="20" fill="#2d3561"/></svg>',
+  );
+(window as unknown as { __guiProposals: unknown }).__guiProposals = {
+  get list() {
+    return structuredClone(proposals);
+  },
+  resolves: proposalResolves,
+  sentChatMessages,
+  setList(next: CharacterProposal[]) {
+    proposals = structuredClone(next);
+    emitTauriEvent(Events.characterProposalsChanged, structuredClone(proposals));
+  },
+};
 let workItems = scenario.workItems;
 let roles: RolesFile | null = null;
 let discussions: Discussion[] = structuredClone(scenario.discussions);
@@ -692,6 +723,7 @@ const impl: Partial<AgentOfficeApi> = {
     chatAsks = chatAsks.filter((a) => a.id !== askId);
   },
   async chatViewSend(agentId, text, now) {
+    sentChatMessages.push({ agentId, text, now });
     // 가짜 터미널은 늘 작업 중이다 — "queue:"로 시작하면 대기열에 쌓는 길을 흉내 낸다.
     if (!now && text.startsWith("queue:")) {
       chatQueue.push({ id: `q${chatQueue.length + 1}`, text, at: Date.now() });
@@ -710,6 +742,37 @@ const impl: Partial<AgentOfficeApi> = {
   },
   async chatViewRemoteOp(agentId, op) {
     remoteOps.push({ agentId, op });
+  },
+  async characterProposalsList() {
+    return structuredClone(proposals);
+  },
+  async characterProposalImage(proposalId, kind) {
+    const p = proposals.find((x) => x.id === proposalId);
+    const img = p?.images.find((i) => i.kind === kind);
+    if (!img || img.state !== "ready") return null;
+    return kind === "portrait" ? PROPOSAL_PORTRAIT_IMG : PROPOSAL_SPRITE_IMG;
+  },
+  async characterProposalResolve(id, status, fieldResults, createdAgentId) {
+    const idx = proposals.findIndex((p) => p.id === id);
+    if (idx < 0) throw new Error("character-not-found");
+    const now = Date.now();
+    const resolved: CharacterProposal = {
+      ...proposals[idx],
+      status,
+      fieldResults: structuredClone(fieldResults),
+      ...(createdAgentId ? { createdAgentId } : {}),
+      updatedAt: now,
+      resolvedAt: now,
+    };
+    proposals[idx] = resolved;
+    proposalResolves.push({
+      id,
+      status,
+      fieldResults: structuredClone(fieldResults),
+      createdAgentId,
+    });
+    emitTauriEvent(Events.characterProposalsChanged, structuredClone(proposals));
+    return structuredClone(resolved);
   },
 };
 

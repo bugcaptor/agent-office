@@ -1,0 +1,102 @@
+{
+  "kind": {
+    "self": "프로필 변경",
+    "new": "새 캐릭터"
+  },
+  "ticker": {
+    "ariaLabel": "캐릭터 설정 제안",
+    "titleSelf": "{{name}} · 프로필 변경 제안",
+    "titleNew": "{{name}} · 새 캐릭터 제안",
+    "fieldCount": "필드 {{count}}개",
+    "imageCount": "이미지 {{count}}장",
+    "review": "검토·적용"
+  },
+  "card": {
+    "dialogAria": "캐릭터 설정 제안 검토",
+    "titleSelf": "{{name}} 프로필 변경 제안",
+    "titleNew": "새 캐릭터 제안 · {{name}}",
+    "newFallbackName": "새 캐릭터",
+    "fromMachine": "{{machine}}에서 보냄",
+    "proposedBy": "제안자: {{name}}",
+    "selectAll": "전체 선택",
+    "selectedCount": "{{selected}}/{{total}} 선택됨",
+    "newClockedOutHint": "적용하면 퇴근 상태로 만들어집니다. 출근시킬 때까지 세션과 시작 명령은 실행되지 않습니다."
+  },
+  "sections": {
+    "identity": "정체성",
+    "appearance": "외형",
+    "imagePrompts": "이미지 프롬프트",
+    "workSettings": "작업 설정",
+    "images": "이미지"
+  },
+  "fields": {
+    "name": "이름",
+    "role": "역할",
+    "personalityPrompt": "성격 프롬프트",
+    "archetype": "아키타입",
+    "colors": "키 컬러",
+    "seed": "시드",
+    "keyboardSound": "키보드 소리",
+    "portraitRequest": "초상화 추가 프롬프트",
+    "spriteRequest": "스프라이트 추가 프롬프트",
+    "minimiRequest": "미니미 추가 프롬프트",
+    "cwd": "시작 폴더",
+    "startupCommand": "시작 명령어",
+    "shell": "셸",
+    "defaultAgent": "기본 에이전트",
+    "defaultRoleId": "토의 기본 역할",
+    "shellAssist": "셸 캐릭터"
+  },
+  "diff": {
+    "current": "현재",
+    "proposed": "제안"
+  },
+  "value": {
+    "empty": "(없음)",
+    "clear": "(비우기)",
+    "on": "켜짐",
+    "off": "꺼짐"
+  },
+  "badges": {
+    "edited": "수정됨"
+  },
+  "actions": {
+    "apply": "선택 적용",
+    "applying": "적용 중…",
+    "reject": "거절",
+    "close": "닫기",
+    "edit": "고치기",
+    "doneEdit": "완료",
+    "revert": "되돌리기",
+    "clearField": "비우기"
+  },
+  "images": {
+    "kind": {
+      "portrait": "초상화",
+      "sprite": "스프라이트",
+      "minimi": "미니미"
+    },
+    "state": {
+      "ready": "준비됨",
+      "generating": "생성 중…",
+      "failed": "생성 실패"
+    },
+    "sourceFile": "첨부 파일: {{name}}",
+    "sourceCodex": "Codex 생성",
+    "sourceBundle": "다른 머신 번들",
+    "generatingHint": "Codex로 이미지를 생성하는 중입니다. 완료되면 미리보기가 표시됩니다.",
+    "failedFallback": "이미지 생성에 실패했습니다.",
+    "cropEdit": "크롭·투명화 편집"
+  },
+  "errors": {
+    "targetMissing": "대상 캐릭터를 찾을 수 없습니다.",
+    "imageMissing": "첨부 이미지 파일을 읽을 수 없습니다.",
+    "nameRequired": "새 캐릭터의 이름은 비워 둘 수 없습니다."
+  },
+  "starter": {
+    "button": "캐릭터와 설정하기",
+    "buttonHint": "이 캐릭터 세션에 설정 대화 시작 메시지를 보냅니다",
+    "noSessionHint": "캐릭터 세션이 실행 중일 때만 사용할 수 있습니다",
+    "message": "{{name}}님, 지금부터 같이 캐릭터 설정(이름·역할·성격·외형·이미지·작업 설정 등)을 정해 봅시다. 먼저 `office-character show`로 현재 프로필을 확인하고, 어떤 부분을 어떻게 바꾸고 싶은지 이야기한 뒤 `office-character propose`로 제안해 주세요."
+  }
+}

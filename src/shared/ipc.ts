@@ -262,6 +262,10 @@ export const Commands = {
   // 이미 끝났거나 없는 opId는 조용한 no-op(fire-and-forget으로 부른다).
   workdirGitCancel: "workdir_git_cancel",
   workdirDifftool: "workdir_difftool",
+  // 캐릭터 설정 변경·채용 제안(`office-character`).
+  characterProposalsList: "character_proposals_list",
+  characterProposalImage: "character_proposal_image",
+  characterProposalResolve: "character_proposal_resolve",
 } as const;
 
 /**
@@ -308,4 +312,6 @@ export const Events = {
   // 파일 보내기 기록이 바뀌었다 / 이 머신이 파일을 다 받았다.
   fileTransfers: "file-transfers",
   fileReceived: "file-received",
+  // 캐릭터 설정 변경·채용 제안 목록이 바뀌었다.
+  characterProposalsChanged: "character-proposals-changed",
 } as const;

@@ -1,0 +1,102 @@
+{
+  "kind": {
+    "self": "资料更新",
+    "new": "新角色"
+  },
+  "ticker": {
+    "ariaLabel": "角色设置建议",
+    "titleSelf": "{{name}} · 资料更新建议",
+    "titleNew": "{{name}} · 新角色建议",
+    "fieldCount": "{{count}} 个字段",
+    "imageCount": "{{count}} 张图片",
+    "review": "查看并应用"
+  },
+  "card": {
+    "dialogAria": "审核角色建议",
+    "titleSelf": "{{name}} 的资料更新建议",
+    "titleNew": "新角色建议 · {{name}}",
+    "newFallbackName": "新角色",
+    "fromMachine": "来自 {{machine}}",
+    "proposedBy": "提议者：{{name}}",
+    "selectAll": "全选",
+    "selectedCount": "已选 {{selected}}/{{total}}",
+    "newClockedOutHint": "应用后将以已下班状态创建。上班前不会启动会话或运行启动命令。"
+  },
+  "sections": {
+    "identity": "身份",
+    "appearance": "外观",
+    "imagePrompts": "图片提示词",
+    "workSettings": "工作设置",
+    "images": "图片"
+  },
+  "fields": {
+    "name": "名称",
+    "role": "角色",
+    "personalityPrompt": "性格提示词",
+    "archetype": "原型",
+    "colors": "主色调",
+    "seed": "种子",
+    "keyboardSound": "键盘音效",
+    "portraitRequest": "头像附加提示词",
+    "spriteRequest": "精灵图附加提示词",
+    "minimiRequest": "迷你分身附加提示词",
+    "cwd": "工作目录",
+    "startupCommand": "启动命令",
+    "shell": "Shell",
+    "defaultAgent": "默认代理",
+    "defaultRoleId": "默认讨论角色",
+    "shellAssist": "Shell 角色"
+  },
+  "diff": {
+    "current": "当前",
+    "proposed": "建议"
+  },
+  "value": {
+    "empty": "(无)",
+    "clear": "(清空)",
+    "on": "开启",
+    "off": "关闭"
+  },
+  "badges": {
+    "edited": "已修改"
+  },
+  "actions": {
+    "apply": "应用所选",
+    "applying": "应用中…",
+    "reject": "拒绝",
+    "close": "关闭",
+    "edit": "修改",
+    "doneEdit": "完成",
+    "revert": "还原",
+    "clearField": "清空"
+  },
+  "images": {
+    "kind": {
+      "portrait": "头像",
+      "sprite": "精灵图",
+      "minimi": "迷你分身"
+    },
+    "state": {
+      "ready": "就绪",
+      "generating": "生成中…",
+      "failed": "生成失败"
+    },
+    "sourceFile": "附件文件：{{name}}",
+    "sourceCodex": "Codex 生成",
+    "sourceBundle": "来自其他机器",
+    "generatingHint": "正在使用 Codex 生成图片，完成后将显示预览。",
+    "failedFallback": "图片生成失败。",
+    "cropEdit": "裁剪与透明化编辑"
+  },
+  "errors": {
+    "targetMissing": "找不到目标角色。",
+    "imageMissing": "无法读取附件图片。",
+    "nameRequired": "创建新角色时名称不能为空。"
+  },
+  "starter": {
+    "button": "与角色一起设置",
+    "buttonHint": "向该角色的会话发送设置对话开始消息",
+    "noSessionHint": "仅在角色会话运行时可用",
+    "message": "{{name}}，我们一起来配置你的角色资料吧（名称、角色、性格、外观、图片或工作设置）。请先运行 `office-character show` 查看当前资料，讨论后再用 `office-character propose` 提交建议。"
+  }
+}

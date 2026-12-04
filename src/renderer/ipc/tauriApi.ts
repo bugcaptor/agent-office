@@ -658,6 +658,23 @@ export const tauriApi: AgentOfficeApi = {
     return wrapListen<AppSettings>(Events.appSettingsChanged, cb);
   },
 
+  async characterProposalsList() {
+    return await invoke(Commands.characterProposalsList);
+  },
+
+  async characterProposalImage(proposalId, kind) {
+    return await invoke(Commands.characterProposalImage, { proposalId, kind });
+  },
+
+  async characterProposalResolve(id, status, fieldResults, createdAgentId) {
+    return await invoke(Commands.characterProposalResolve, {
+      id,
+      status,
+      fieldResults,
+      createdAgentId: createdAgentId ?? null,
+    });
+  },
+
 };
 
 

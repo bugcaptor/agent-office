@@ -29,11 +29,14 @@ export function PortraitEditor({
   agentId,
   onClose,
   initialImage,
+  onApply,
 }: {
   agentId: string;
   onClose: () => void;
   /** Codex 생성 결과 등 프리로드할 data URL. 지정 시 업로드 없이 시작. */
   initialImage?: string;
+  /** 지정 시 백엔드에 바로 저장하지 않고 크롭 결과(PNG base64 + data URL)를 호출자에 넘긴다. */
+  onApply?: (result: { base64: string; previewUrl: string }) => void | Promise<void>;
 }) {
   const { t } = useTranslation("profile");
   const setPortrait = useAppStore((s) => s.setPortrait);
@@ -180,9 +183,14 @@ export function PortraitEditor({
     setError(null);
     try {
       const base64 = renderOutputPng(img, view, retro);
-      await tauriApi.savePortrait(agentId, base64);
-      setPortrait(agentId, pngBase64ToDataUrl(base64));
-      updateAgent(agentId, { portraitUpdatedAt: Date.now() });
+      const previewUrl = pngBase64ToDataUrl(base64);
+      if (onApply) {
+        await onApply({ base64, previewUrl });
+      } else {
+        await tauriApi.savePortrait(agentId, base64);
+        setPortrait(agentId, previewUrl);
+        updateAgent(agentId, { portraitUpdatedAt: Date.now() });
+      }
       onClose();
     } catch (err) {
       console.warn("PortraitEditor: savePortrait failed", err);

@@ -1,0 +1,102 @@
+{
+  "kind": {
+    "self": "Profile update",
+    "new": "New character"
+  },
+  "ticker": {
+    "ariaLabel": "Character configuration proposals",
+    "titleSelf": "{{name}} · Profile update",
+    "titleNew": "{{name}} · New character",
+    "fieldCount": "{{count}} fields",
+    "imageCount": "{{count}} images",
+    "review": "Review & apply"
+  },
+  "card": {
+    "dialogAria": "Review character proposal",
+    "titleSelf": "Profile proposal for {{name}}",
+    "titleNew": "New character · {{name}}",
+    "newFallbackName": "New character",
+    "fromMachine": "From {{machine}}",
+    "proposedBy": "Proposed by {{name}}",
+    "selectAll": "Select all",
+    "selectedCount": "{{selected}}/{{total}} selected",
+    "newClockedOutHint": "Applying creates this character clocked out. No session or startup command runs until you clock them in."
+  },
+  "sections": {
+    "identity": "Identity",
+    "appearance": "Appearance",
+    "imagePrompts": "Image prompts",
+    "workSettings": "Work settings",
+    "images": "Images"
+  },
+  "fields": {
+    "name": "Name",
+    "role": "Role",
+    "personalityPrompt": "Personality prompt",
+    "archetype": "Archetype",
+    "colors": "Key colors",
+    "seed": "Seed",
+    "keyboardSound": "Keyboard sound",
+    "portraitRequest": "Portrait prompt",
+    "spriteRequest": "Sprite prompt",
+    "minimiRequest": "Minimi prompt",
+    "cwd": "Working folder",
+    "startupCommand": "Startup command",
+    "shell": "Shell",
+    "defaultAgent": "Default agent",
+    "defaultRoleId": "Default discussion role",
+    "shellAssist": "Shell character"
+  },
+  "diff": {
+    "current": "Current",
+    "proposed": "Proposed"
+  },
+  "value": {
+    "empty": "(none)",
+    "clear": "(clear)",
+    "on": "On",
+    "off": "Off"
+  },
+  "badges": {
+    "edited": "Edited"
+  },
+  "actions": {
+    "apply": "Apply selected",
+    "applying": "Applying…",
+    "reject": "Reject",
+    "close": "Close",
+    "edit": "Edit",
+    "doneEdit": "Done",
+    "revert": "Revert",
+    "clearField": "Clear"
+  },
+  "images": {
+    "kind": {
+      "portrait": "Portrait",
+      "sprite": "Sprite",
+      "minimi": "Minimi"
+    },
+    "state": {
+      "ready": "Ready",
+      "generating": "Generating…",
+      "failed": "Failed"
+    },
+    "sourceFile": "File: {{name}}",
+    "sourceCodex": "Codex generated",
+    "sourceBundle": "From another machine",
+    "generatingHint": "Generating image with Codex. Preview will appear when ready.",
+    "failedFallback": "Image generation failed.",
+    "cropEdit": "Crop / transparency"
+  },
+  "errors": {
+    "targetMissing": "Target character could not be found.",
+    "imageMissing": "Could not load the attached image.",
+    "nameRequired": "A name is required to create a new character."
+  },
+  "starter": {
+    "button": "Configure with character",
+    "buttonHint": "Send a starter message to configure this character together in its session",
+    "noSessionHint": "Available only while this character's session is running",
+    "message": "Hi {{name}}, let's configure your character profile together (name, role, personality, appearance, images, or work settings). Start by running `office-character show` to inspect your current profile, discuss what you'd like to adjust, and submit changes with `office-character propose`."
+  }
+}

@@ -56,6 +56,7 @@ export function SpriteEditor({
   onClose,
   initialImage,
   target = "sprite",
+  onApply,
 }: {
   agentId: string;
   onClose: () => void;
@@ -63,6 +64,12 @@ export function SpriteEditor({
   initialImage?: string;
   /** 기본 "sprite". "minimi"면 단일 프레임으로 저장한다. */
   target?: SpriteEditorTarget;
+  /** 지정 시 백엔드에 바로 저장하지 않고 크롭·투명화 결과(PNG base64 + preview + 캔버스)를 호출자에 넘긴다. */
+  onApply?: (result: {
+    base64: string;
+    previewUrl: string;
+    canvas: SpriteCanvas;
+  }) => void | Promise<void>;
 }) {
   const { t } = useTranslation("profile");
   const setSpritePreview = useAppStore((s) => s.setSpritePreview);
@@ -305,7 +312,11 @@ export function SpriteEditor({
         setError(t("sprite.tooLarge"));
         return;
       }
-      if (target === "minimi") {
+      if (onApply) {
+        const previewUrl =
+          target === "minimi" ? minimiPreviewUrl(output) : sheetPreviewUrl(output);
+        await onApply({ base64, previewUrl, canvas: output });
+      } else if (target === "minimi") {
         await tauriApi.saveMinimi(agentId, base64);
         setMinimiOverride(agentId, output);
         setMinimiPreview(agentId, minimiPreviewUrl(output));

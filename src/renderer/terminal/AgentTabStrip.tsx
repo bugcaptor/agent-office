@@ -44,6 +44,10 @@ import { officeAgentTitle, requestCloseOfficeAgent, useOfficeAgentStore } from "
 import { useRoleStore } from "../discussion/roleStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { showAgentFloor } from "../link/localFloors";
+import {
+  canStartConfigureChat,
+  startConfigureWithCharacter,
+} from "../characterProposal/startConfigureChat";
 import type { TerminalViewMode } from "./terminalViewMode";
 import type { ClaudeResumeEntry } from "@shared/types";
 
@@ -193,6 +197,9 @@ export function AgentTabStrip() {
   const openWorkdirPalette = useWorkdirStore((s) => s.openPalette);
   const openRunPalette = useRunStore((s) => s.openPalette);
   const runRecipesEnabled = useAppStore((s) => s.appSettings.runRecipesEnabled);
+  const characterProposalEnabled = useAppStore(
+    (s) => s.appSettings.characterProposalEnabled,
+  );
   // 이슈 #56: 캐릭터 일기 열람/생성 오버레이를 연다.
   const openDiary = useDiaryStore((s) => s.openDiary);
   const openSessionLogs = useSessionLogStore((s) => s.open);
@@ -795,6 +802,37 @@ export function AgentTabStrip() {
               onSelect: () =>
                 openModal({ kind: "profile-edit", agentId: menu.agentId }),
             },
+            ...(characterProposalEnabled
+              ? [
+                  {
+                    label: t("characterProposal:starter.button"),
+                    icon: "💬",
+                    disabled: !canStartConfigureChat(
+                      agents[menu.agentId],
+                      sessions[menu.agentId],
+                    ),
+                    onSelect: () => {
+                      const targetId = menu.agentId;
+                      const targetName =
+                        agents[targetId]?.name ?? characterFallback;
+                      void startConfigureWithCharacter(targetId, targetName).then(
+                        (res) => {
+                          if (res.ok) {
+                            showAgentFloor(targetId);
+                            openTerminal(targetId);
+                          } else {
+                            setFolderError(
+                              t(`chatView.err.${res.code}`, {
+                                defaultValue: res.code,
+                              }),
+                            );
+                          }
+                        },
+                      );
+                    },
+                  },
+                ]
+              : []),
             {
               label: t("menu.clockOut"),
               icon: "🏠",

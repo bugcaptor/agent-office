@@ -392,6 +392,17 @@ pub fn run() {
                     .name("doc-view-gc".into())
                     .spawn(move || doc_view::gc(&data_dir));
             }
+            // `office-character` CLI가 디스크에 쓴 제안·이미지 생성 상태를 1초마다 감시해 렌더러에 알린다.
+            {
+                let handle = handle.clone();
+                character_proposal::watch::spawn_watcher(
+                    data_dir.clone(),
+                    Duration::from_secs(1),
+                    move |list| {
+                        let _ = handle.emit(ipc::commands::EVENT_PROPOSALS_CHANGED, &list);
+                    },
+                );
+            }
             // `office-md`가 남긴 열기 요청을 1초마다 받아 기본 브라우저로 연다. CLI가
             // 샌드박스 안이라 직접 못 여는 경우를 앱이 대신한다(업무 패널 설정과 무관).
             {
@@ -1132,6 +1143,9 @@ pub fn run() {
             ipc::commands::load_usage_snapshot,
             ipc::commands::repository_audit_list,
             ipc::commands::repository_audit_push,
+            ipc::commands::character_proposals_list,
+            ipc::commands::character_proposal_image,
+            ipc::commands::character_proposal_resolve,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build tauri app")

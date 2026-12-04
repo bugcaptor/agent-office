@@ -47,6 +47,7 @@ import { installWebDashControl } from "./webdash/webDashControl";
 import { installWebDash } from "./webdash/webDashStore";
 import { installLink } from "./link/linkStore";
 import { installFiles } from "./files/filesStore";
+import { installCharacterProposals } from "./characterProposal/proposalStore";
 import { installRemoteFloors } from "./link/remoteFloors";
 import { installLocalFloors } from "./link/localFloors";
 import { installRemoteImages } from "./link/remoteImages";
@@ -195,6 +196,8 @@ export async function bootApp(): Promise<() => void> {
   const offLink = installLink();
   // 머신 간 파일 보내기: 기록·받은 알림.
   const offFiles = installFiles();
+  // 캐릭터 설정 변경·채용 제안: CLI·외부 변경 구독 + 초기 로드.
+  const offCharacterProposals = installCharacterProposals();
   // 머신 연동 호스트: 붙은 머신들의 캐릭터(오피스 머신별 층).
   const offRemoteFloors = installRemoteFloors();
   // 이 머신 층 나누기: 씬 하나에 다 들어가지 않으면 1층·2층…으로 나눈다.
@@ -272,6 +275,7 @@ export async function bootApp(): Promise<() => void> {
     offWebDash();
     offLink();
     offFiles();
+    offCharacterProposals();
     offRemoteFloors();
     offLocalFloors();
     offRemoteImages();

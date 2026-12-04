@@ -52,6 +52,8 @@ mod repo_memo;
 mod repo_scripts;
 // 앱 업데이트 확인·설치 파일 받기.
 mod app_update;
+// 캐릭터 설정 변경·채용 제안.
+mod character_proposal;
 
 // Re-imported here (in addition to each domain file's own scoped `use`s)
 // purely so `commands/tests.rs`'s `use super::*;` keeps resolving the bare
@@ -83,6 +85,7 @@ pub(crate) use shell_assist::*;
 pub(crate) use repo_memo::*;
 pub(crate) use repo_scripts::*;
 pub(crate) use app_update::*;
+pub(crate) use character_proposal::*;
 
 #[cfg(test)]
 mod tests;

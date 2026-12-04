@@ -16,6 +16,7 @@ import { useAppStore } from "../store/appStore";
 import { WorkItemsPanel } from "../workpanels/WorkItemsPanel";
 import { SessionHistoryPanel } from "../workpanels/SessionHistoryPanel";
 import { NotificationTicker } from "../notification/NotificationTicker";
+import { CharacterProposalTicker } from "../characterProposal/CharacterProposalTicker";
 import { SessionTimePanel } from "../timeline/SessionTimePanel";
 import { BottomBar } from "./BottomBar";
 import { ProfileLoadBanner } from "./ProfileLoadBanner";
@@ -31,6 +32,7 @@ export function UIChrome() {
       {enabled && <><WorkItemsPanel /><SessionHistoryPanel /></>}
       <div className="ticker-column">
         <SessionTimePanel />
+        <CharacterProposalTicker />
         <NotificationTicker />
       </div>
       <WebDashIndicator />

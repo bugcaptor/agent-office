@@ -11,10 +11,15 @@
 // 저장(onSave): 초안을 정규화해 `addAgent`(스토어, 세션을 `starting`으로 씨앗)
 // → `tauriApi.createSession`(PTY 시작) → 닫기. 편집 모드는 기존 프로필을 제자리에서
 // 갱신하고 새 세션을 시작하지 않는다.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppStore } from "../store/appStore";
+import { showAgentFloor } from "../link/localFloors";
+import {
+  canStartConfigureChat,
+  startConfigureWithCharacter,
+} from "../characterProposal/startConfigureChat";
 import { tauriApi } from "../ipc/tauriApi";
 import { sessionOptsFor } from "../ipc/sessionOpts";
 import { hexColor, pickArchetype } from "../office/gen/archetypes";
@@ -33,13 +38,17 @@ import type { PaletteSlot } from "@shared/types";
 import "../portrait/portrait.css";
 
 export function ProfileDialog() {
-  const { t } = useTranslation("profile");
+  const { t } = useTranslation(["profile", "characterProposal", "terminal"]);
   const modal = useAppStore((s) => s.modal);
   const closeModal = useAppStore((s) => s.closeModal);
+  const openTerminal = useAppStore((s) => s.openTerminal);
   const addAgent = useAppStore((s) => s.addAgent);
   const updateAgent = useAppStore((s) => s.updateAgent);
   const setSessionState = useAppStore((s) => s.setSessionState);
   const agentOrder = useAppStore((s) => s.agentOrder);
+  const characterProposalEnabled = useAppStore(
+    (s) => s.appSettings.characterProposalEnabled,
+  );
 
   const editing = modal.kind === "profile-edit";
   const createContext = modal.kind === "profile-create" ? modal : undefined;
@@ -47,6 +56,15 @@ export function ProfileDialog() {
   const editingAgent = useAppStore((s) =>
     editingAgentId ? s.agents[editingAgentId] : undefined
   );
+  const editingSession = useAppStore((s) =>
+    editingAgentId ? s.sessions[editingAgentId] : undefined
+  );
+  const [configureBusy, setConfigureBusy] = useState(false);
+  const [configureError, setConfigureError] = useState<string | null>(null);
+  useEffect(() => {
+    setConfigureBusy(false);
+    setConfigureError(null);
+  }, [editingAgentId, modal.kind]);
   /** 컬러 피커를 연 슬롯. null이면 닫힘. 슬롯이 곧 다이얼로그의 `key`다. */
   const [pickingSlot, setPickingSlot] = useState<PaletteSlot | null>(null);
 
@@ -144,6 +162,24 @@ export function ProfileDialog() {
     closeModal();
   };
 
+  const canConfigure = canStartConfigureChat(editingAgent, editingSession);
+  const onStartConfigure = async () => {
+    if (!editingAgent || !canConfigure || configureBusy) return;
+    setConfigureBusy(true);
+    setConfigureError(null);
+    const res = await startConfigureWithCharacter(editingAgent.id, editingAgent.name);
+    setConfigureBusy(false);
+    if (res.ok) {
+      closeModal();
+      showAgentFloor(editingAgent.id);
+      openTerminal(editingAgent.id);
+    } else {
+      setConfigureError(
+        t(`terminal:chatView.err.${res.code}`, { defaultValue: res.code }),
+      );
+    }
+  };
+
   if (modal.kind !== "profile-create" && modal.kind !== "profile-edit") return null;
   return (
     <div
@@ -166,12 +202,36 @@ export function ProfileDialog() {
       <div className="pixel-panel profile-dialog">
         {/* ── 헤더 ─────────────────────────────────────────────── */}
         <header className="profile-dialog-header">
-          <h2 className="pixel-title">
-            {editing ? t("dialog.titleEdit") : t("dialog.titleCreate")}
-          </h2>
-          <p className="profile-dialog-sub">
-            {editing ? t("dialog.subEdit") : t("dialog.subCreate")}
-          </p>
+          <div className="profile-dialog-header-row">
+            <div>
+              <h2 className="pixel-title">
+                {editing ? t("dialog.titleEdit") : t("dialog.titleCreate")}
+              </h2>
+              <p className="profile-dialog-sub">
+                {editing ? t("dialog.subEdit") : t("dialog.subCreate")}
+              </p>
+            </div>
+            {editing && editingAgent && characterProposalEnabled && (
+              <button
+                type="button"
+                className="pixel-btn"
+                disabled={!canConfigure || configureBusy}
+                title={
+                  canConfigure
+                    ? t("characterProposal:starter.buttonHint")
+                    : t("characterProposal:starter.noSessionHint")
+                }
+                onClick={() => void onStartConfigure()}
+              >
+                {t("characterProposal:starter.button")}
+              </button>
+            )}
+          </div>
+          {configureError && (
+            <p className="profile-configure-note" role="alert">
+              {configureError}
+            </p>
+          )}
         </header>
 
         <IdentitySection

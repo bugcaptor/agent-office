@@ -1,0 +1,102 @@
+{
+  "kind": {
+    "self": "資料更新",
+    "new": "新角色"
+  },
+  "ticker": {
+    "ariaLabel": "角色設定建議",
+    "titleSelf": "{{name}} · 資料更新建議",
+    "titleNew": "{{name}} · 新角色建議",
+    "fieldCount": "{{count}} 個欄位",
+    "imageCount": "{{count}} 張圖片",
+    "review": "檢視並套用"
+  },
+  "card": {
+    "dialogAria": "審核角色建議",
+    "titleSelf": "{{name}} 的資料更新建議",
+    "titleNew": "新角色建議 · {{name}}",
+    "newFallbackName": "新角色",
+    "fromMachine": "來自 {{machine}}",
+    "proposedBy": "提議者：{{name}}",
+    "selectAll": "全選",
+    "selectedCount": "已選 {{selected}}/{{total}}",
+    "newClockedOutHint": "套用後將以已下班狀態建立。上班前不會啟動工作階段或執行啟動指令。"
+  },
+  "sections": {
+    "identity": "身分",
+    "appearance": "外觀",
+    "imagePrompts": "圖片提示詞",
+    "workSettings": "工作設定",
+    "images": "圖片"
+  },
+  "fields": {
+    "name": "名稱",
+    "role": "角色",
+    "personalityPrompt": "性格提示詞",
+    "archetype": "原型",
+    "colors": "主色調",
+    "seed": "種子",
+    "keyboardSound": "鍵盤音效",
+    "portraitRequest": "頭像附加提示詞",
+    "spriteRequest": "精靈圖附加提示詞",
+    "minimiRequest": "迷你分身附加提示詞",
+    "cwd": "工作資料夾",
+    "startupCommand": "啟動指令",
+    "shell": "Shell",
+    "defaultAgent": "預設代理",
+    "defaultRoleId": "預設討論角色",
+    "shellAssist": "Shell 角色"
+  },
+  "diff": {
+    "current": "目前",
+    "proposed": "建議"
+  },
+  "value": {
+    "empty": "(無)",
+    "clear": "(清空)",
+    "on": "開啟",
+    "off": "關閉"
+  },
+  "badges": {
+    "edited": "已修改"
+  },
+  "actions": {
+    "apply": "套用所選",
+    "applying": "套用中…",
+    "reject": "拒絕",
+    "close": "關閉",
+    "edit": "修改",
+    "doneEdit": "完成",
+    "revert": "還原",
+    "clearField": "清空"
+  },
+  "images": {
+    "kind": {
+      "portrait": "頭像",
+      "sprite": "精靈圖",
+      "minimi": "迷你分身"
+    },
+    "state": {
+      "ready": "就緒",
+      "generating": "生成中…",
+      "failed": "生成失敗"
+    },
+    "sourceFile": "附件檔案：{{name}}",
+    "sourceCodex": "Codex 生成",
+    "sourceBundle": "來自其他機器",
+    "generatingHint": "正在使用 Codex 生成圖片，完成後會顯示預覽。",
+    "failedFallback": "圖片生成失敗。",
+    "cropEdit": "裁切與透明化編輯"
+  },
+  "errors": {
+    "targetMissing": "找不到目標角色。",
+    "imageMissing": "無法讀取附件圖片。",
+    "nameRequired": "建立新角色時名稱不能為空。"
+  },
+  "starter": {
+    "button": "與角色一起設定",
+    "buttonHint": "向該角色的工作階段傳送設定對話開始訊息",
+    "noSessionHint": "僅在角色工作階段執行中可用",
+    "message": "{{name}}，我們一起來設定你的角色資料吧（名稱、角色、性格、外觀、圖片或工作設定）。請先執行 `office-character show` 查看目前資料，討論後再用 `office-character propose` 提交建議。"
+  }
+}
