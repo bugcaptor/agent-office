@@ -6,7 +6,7 @@
 | --- | --- |
 | [guide.md](guide.md) | 기본 사용 안내와 개발자 절(작업 규칙 정본·빌드·테스트) |
 | [work-and-cli.md](work-and-cli.md) | 업무 보드·자동 진행·예약·팀 토의·외부 CLI 제어(`ctl`) |
-| [remote-and-link.md](remote-and-link.md) | 웹 상태판·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`) |
+| [remote-and-link.md](remote-and-link.md) | 웹 상태판·저장소 스크립트(`office-script`)·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`) |
 | [macos-signing.md](macos-signing.md) | macOS 서명 원리, 인증서 관리, DMG 배포 절차 |
 | 이 파일 | 코드 지도 |
 
@@ -82,6 +82,17 @@
 | 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
 | 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기),`dash-queue-shot.mjs`(업무 탭 작업 큐 표시),
  앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐 화면)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
+
+### 저장소 스크립트
+
+사용 안내는 [remote-and-link.md의 저장소 스크립트](remote-and-link.md#저장소-스크립트)에 있다.
+
+| 무엇 | 어디 |
+| --- | --- |
+| 저장·켜기 지문·캐릭터 실행, 프로세스·출력, 에이전트 CLI | `src-tauri/src/repo_scripts/` (`mod.rs`, `runtime.rs`, `cli.rs`의 `office-script`), 세션 안내 `src-tauri/src/office_instructions.rs` |
+| 앱 IPC·관리 창·공유 타입 | `src-tauri/src/ipc/commands/repo_scripts.rs`, `src/renderer/repoScripts/RepoScriptsDialog.tsx`, `src/shared/types/repoScripts.ts` |
+| 웹 실행·출력 화면·다른 머신 중계 | `src-tauri/src/webdash/script_routes.rs`, `src-tauri/web/scripts.js`, 링크 물음 `scripts`는 `src-tauri/src/link/share.rs` |
+| 화면 확인 | 웹 `scripts/dash-scripts-shot.mjs`, 앱 `scripts/gui-steps/repo-scripts.mjs` (`--scenario machines`) |
 
 ### 머신 연동·파일 보내기·에이전트 대화
 
