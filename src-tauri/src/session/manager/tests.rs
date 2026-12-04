@@ -466,6 +466,44 @@
     }
 
     #[tokio::test]
+    async fn character_proposal_shim_and_guide_follow_setting_toggle() {
+        // 기본 켜짐: 안내문·env·Codex writable_roots 모두 실린다.
+        {
+            let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
+            let manager = with_office(manager, &scratch, false);
+            let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유");
+            manager.character_cli = Some((scratch.join("bin").join("office-character"), PathBuf::from("/opt/ao")));
+            let manager = Arc::new(manager);
+            manager.create(req("a1", Some(false))).unwrap();
+            let appended = env_value(&control, "AGENT_OFFICE_PERSONA").unwrap();
+            assert!(appended.contains("`office-character` ="), "{appended}");
+            assert!(appended.contains("office-character --help"), "{appended}");
+            assert!(env_value(&control, "AGENT_OFFICE_CHARACTER").unwrap().ends_with("office-character"));
+            let roots = env_value(&control, "AGENT_OFFICE_CODEX_WRITABLE_ROOTS").unwrap();
+            assert!(roots.contains("character-proposals"), "{roots}");
+            cleanup_observer_fixture(&control, &scratch);
+        }
+
+        // 설정에서 끄면 안내문·env·writable_roots 모두 빠진다.
+        {
+            let (manager, control, _wrappers, scratch) = build_observer_manager(false, vec![]);
+            let manager = with_office(manager, &scratch, false);
+            let mut manager = Arc::try_unwrap(manager).ok().expect("유일 소유");
+            manager.character_cli = Some((scratch.join("bin").join("office-character"), PathBuf::from("/opt/ao")));
+            let manager = Arc::new(manager);
+            std::fs::create_dir_all(scratch.join("app")).unwrap();
+            std::fs::write(scratch.join("app").join("settings.json"), r#"{"characterProposalEnabled":false}"#).unwrap();
+            manager.create(req("a2", Some(false))).unwrap();
+            let appended_off = env_value(&control, "AGENT_OFFICE_PERSONA").unwrap();
+            assert!(!appended_off.contains("office-character"), "{appended_off}");
+            assert_eq!(env_value(&control, "AGENT_OFFICE_CHARACTER"), None);
+            let roots_off = env_value(&control, "AGENT_OFFICE_CODEX_WRITABLE_ROOTS").unwrap();
+            assert!(!roots_off.contains("character-proposals"), "{roots_off}");
+            cleanup_observer_fixture(&control, &scratch);
+        }
+    }
+
+    #[tokio::test]
     async fn office_instructions_alone_reach_claude_and_codex_with_inbox_writable() {
         let (manager, control, recorded_wrappers, scratch) = build_observer_manager(false, vec![]);
         let manager = with_office(manager, &scratch, true);

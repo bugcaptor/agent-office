@@ -69,6 +69,7 @@ function hydrate(cliEnabled: boolean, cliAutoRunEnabled = false) {
       runRecipesEnabled: false,
       workPanelsEnabled: false,
       repoMemoEnabled: true,
+      characterProposalEnabled: true,
       mascotEnabled: false,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

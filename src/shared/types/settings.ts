@@ -159,6 +159,8 @@ export interface AppSettings {
   /** 저장소 공유 메모(`office-memo`, 세션 안내문 목차). 같은 저장소의 메모를 호스트에 모아 함께 본다.
    * 머신별로 끌 수 있고 기본 true. */
   repoMemoEnabled: boolean;
+  /** 캐릭터 설정 변경·채용 제안(`office-character`, 세션 안내문 한 줄). 끄면 안내문에서 빠지고 CLI가 거절한다. 기본 true. */
+  characterProposalEnabled: boolean;
   /** 데스크톱 마스코트 창(이슈 #72) — 활동 중인 캐릭터 1명을 앱 창과 별개의
    * 투명·최상단 창으로 띄운다. 화면을 상시 점유하므로 기본 false. */
   mascotEnabled: boolean;

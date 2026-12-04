@@ -85,6 +85,7 @@ mod legacy_cleanup;
 mod office_help;
 pub mod repo_memo;
 pub mod repo_scripts;
+pub mod character_proposal;
 mod office_instructions;
 pub mod plan_md;
 
@@ -226,6 +227,7 @@ where
         Some("help") => office_help::run,
         Some("memo") => repo_memo::cli::run,
         Some("script") => repo_scripts::cli::run,
+        Some("character") => character_proposal::cli::run,
         Some("ctl") => control::client::run,
         _ => return None,
     };
@@ -482,6 +484,7 @@ pub fn run() {
                     (office_help::shim_path(), "help"),
                     (repo_memo::cli::shim_path(), "memo"),
                     (repo_scripts::cli::shim_path(), "script"),
+                    (character_proposal::cli::shim_path(), "character"),
                 ],
                 forwarder_executable_path(),
                 Duration::from_secs(5),
@@ -597,6 +600,9 @@ pub fn run() {
                         shims.push(crate::repo_memo::cli::shim_path());
                     }
                     shims.push(crate::repo_scripts::cli::shim_path());
+                    if settings.read().unwrap().character_proposal_enabled {
+                        shims.push(crate::character_proposal::cli::shim_path());
+                    }
                     shims
                 })
             };
@@ -1302,6 +1308,7 @@ mod tests {
             run_recipes_enabled: false,
             work_panels_enabled: false,
             repo_memo_enabled: true,
+            character_proposal_enabled: true,
             mascot_enabled: false,
             mascot_lights_mode: Default::default(),
             mascot_lights_vertical: false,
@@ -1356,6 +1363,7 @@ mod tests {
         assert_eq!(maybe_run_cli(["agent-office", "ctl"]), Some(0));
         assert_eq!(maybe_run_cli(["agent-office", "task", "--help"]), Some(0));
         assert_eq!(maybe_run_cli(["agent-office", "discuss", "--help"]), Some(0));
+        assert_eq!(maybe_run_cli(["agent-office", "character", "--help"]), Some(0));
     }
 
     #[cfg(unix)]

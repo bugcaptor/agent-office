@@ -111,6 +111,17 @@ export function SystemTab() {
       <label className="settings-item">
         <input
           type="checkbox"
+          checked={appSettings.characterProposalEnabled}
+          onChange={(e) => updateAppSettings({ characterProposalEnabled: e.target.checked })}
+        />
+        <span>
+          <strong>{t("system.characterProposalTitle")}</strong>
+          <small>{t("system.characterProposalHelp")}</small>
+        </span>
+      </label>
+      <label className="settings-item">
+        <input
+          type="checkbox"
           checked={appSettings.mascotEnabled}
           onChange={(e) => updateAppSettings({ mascotEnabled: e.target.checked })}
         />

@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "proposals": [
+    {
+      "id": "cp-a1b2c3d4",
+      "proposerAgentId": "agent-ada",
+      "proposerName": "Ada",
+      "sourceMachine": "studio-mac",
+      "kind": "self",
+      "fields": {
+        "name": "Ada v2",
+        "role": "Rust 아키텍트",
+        "personalityPrompt": "간결하고 정확하게 답한다.",
+        "archetype": "elf",
+        "colors": {
+          "skin": "#f5d0b5",
+          "hair": "#3366aa",
+          "shirt": "#224466"
+        },
+        "seed": "ada-seed-2",
+        "keyboardSound": "topre-hhkb",
+        "portraitRequest": "은테 안경과 파란 스카프",
+        "spriteRequest": "파란 망토를 두른 픽셀 캐릭터",
+        "minimiRequest": null,
+        "cwd": "/Users/me/work/app",
+        "startupCommand": null,
+        "shell": "pwsh",
+        "defaultAgent": {
+          "cli": "codex",
+          "model": "gpt-5.4",
+          "effort": "high"
+        },
+        "defaultRoleId": "preset-critic",
+        "shellAssist": false
+      },
+      "images": [
+        {
+          "kind": "portrait",
+          "source": "codex",
+          "state": "ready",
+          "fileName": "cp-a1b2c3d4-portrait.png",
+          "sourceName": "portrait.png",
+          "prompt": "A bust-up character portrait...",
+          "error": "transient-retry-note",
+          "updatedAt": 1796367600100
+        }
+      ],
+      "note": "역할과 외형을 새 프로젝트에 맞게 조정했습니다.",
+      "status": "applied",
+      "fieldResults": {
+        "name": {
+          "decision": "edited",
+          "appliedValue": "Ada"
+        },
+        "role": {
+          "decision": "applied"
+        },
+        "startupCommand": {
+          "decision": "edited",
+          "appliedValue": null
+        },
+        "shell": {
+          "decision": "rejected"
+        }
+      },
+      "createdAgentId": "agent-created-1",
+      "createdAt": 1796367600000,
+      "updatedAt": 1796367660000,
+      "resolvedAt": 1796367660000
+    },
+    {
+      "id": "cp-e5f60708",
+      "kind": "new",
+      "fields": {
+        "name": "루나",
+        "role": "디자인 리뷰어"
+      },
+      "images": [
+        {
+          "kind": "sprite",
+          "source": "file",
+          "state": "ready",
+          "fileName": "cp-e5f60708-sprite.png",
+          "updatedAt": 1796367700050
+        }
+      ],
+      "status": "pending",
+      "createdAt": 1796367700000,
+      "updatedAt": 1796367700050
+    }
+  ]
+}

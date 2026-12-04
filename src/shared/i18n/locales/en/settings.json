@@ -87,6 +87,8 @@
     "sessionLogHelp": "Records what passed through the terminal (AI turns, commands, output) to a readable text file. Open it from a character tab's right-click \"View session log\" and turn it into study notes. Logs older than 30 days, or beyond 2GB total, are deleted oldest-first.",
     "runRecipesTitle": "Project run recipes",
     "runRecipesHelp": "Adds a Run… menu to character tabs for discovering project development, test and build commands and running them as separate processes without touching the agent terminal. Off by default.",
+    "characterProposalTitle": "Character setup proposals (office-character)",
+    "characterProposalHelp": "Lets characters propose edits to their own profile or hiring a new character from their session. Nothing changes until a person reviews and applies it. Turning this off removes it from session instructions and rejects the CLI.",
     "mascotTitle": "Desktop mascot",
     "mascotHelp": "Floats the currently active character in a small always-on-top window separate from the app. Alerts show up there; clicking a connected IDE session returns to its original VS Code, while other sessions open the character's terminal.",
     "mascotSpeechTitle": "Speech bubble",

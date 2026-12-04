@@ -20,6 +20,7 @@ export * from './types/session';
 export * from './types/notification';
 export * from './types/profile';
 export * from './types/characterBundle';
+export * from './types/characterProposal';
 export * from './types/diary';
 export * from './types/awards';
 export * from './types/memo';

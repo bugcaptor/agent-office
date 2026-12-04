@@ -142,6 +142,8 @@ pub struct SessionManager {
     memo_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// `office-script` shim 경로와 실행할 앱 바이너리. None이면 저장소 스크립트 안내를 싣지 않는다 -- 테스트 기본값이다.
     script_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// `office-character` shim 경로와 실행할 앱 바이너리. None이면 캐릭터 설정 제안 안내를 싣지 않는다 -- 테스트 기본값이다.
+    character_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// 업무 패널 설정(`workPanelsEnabled`) 조회. 켜졌을 때만 공통 안내문과 Codex
     /// 수신함 쓰기 허용을 싣는다. 세션을 띄울 때 고정된다.
     work_panels_enabled: Arc<dyn Fn() -> bool + Send + Sync>,
@@ -190,6 +192,7 @@ impl SessionManager {
             help_cli: None,
             memo_cli: None,
             script_cli: None,
+            character_cli: None,
             work_panels_enabled: Arc::new(|| false),
             codex_user_config: Arc::new(|| {
                 let path = crate::agent_paths::codex_home_from_env()?.join("config.toml");
@@ -260,7 +263,8 @@ impl SessionManager {
         self.peer_cli = Some((crate::peer::cli::shim_path(), exe.clone()));
         self.help_cli = Some((crate::office_help::shim_path(), exe.clone()));
         self.memo_cli = Some((crate::repo_memo::cli::shim_path(), exe.clone()));
-        self.script_cli = Some((crate::repo_scripts::cli::shim_path(), exe));
+        self.script_cli = Some((crate::repo_scripts::cli::shim_path(), exe.clone()));
+        self.character_cli = Some((crate::character_proposal::cli::shim_path(), exe));
         self
     }
 
@@ -536,6 +540,19 @@ impl SessionManager {
             }
             _ => None,
         };
+        // 캐릭터 설정 변경·채용 제안(`office-character`): 토의·태스크 대화를 뺀 세션에서 설정이 켜져 있을 때만.
+        let character_on = !discussion
+            && !task_chat
+            && self.app_data_dir.as_deref().is_some_and(crate::character_proposal::enabled);
+        let character_shim = if character_on { ensure(&self.character_cli, "character") } else { None };
+        let character_root = match (&character_shim, self.app_data_dir.as_deref()) {
+            (Some(_), Some(data)) => {
+                let dir = crate::character_proposal::root(data);
+                let _ = std::fs::create_dir_all(&dir);
+                Some(dir)
+            }
+            _ => None,
+        };
         let office_instructions = crate::office_instructions::guide(&crate::office_instructions::Guide {
             task: task_shim.as_deref().filter(|_| office_enabled),
             md: md_shim.as_deref().filter(|_| !discussion),
@@ -545,6 +562,7 @@ impl SessionManager {
             memo: memo_shim.as_deref(),
             memo_index: memo_index.as_deref(),
             script: script_shim.as_deref(),
+            character: character_shim.as_deref(),
         });
         // 덧붙일 지시문 = persona + 사무실 안내문(있는 것만, 빈 줄로). env 이름
         // `AGENT_OFFICE_PERSONA`는 래퍼 함수 호환과 IDE 페르소나 경로 때문에 유지한다.
@@ -633,6 +651,8 @@ impl SessionManager {
         .chain(memo_roots.iter().map(|p| p.as_path()))
         // 저장소 스크립트 정의(`office-script`). 활성 표시 파일은 이 폴더 밖이라 열지 않는다.
         .chain(script_root.as_deref())
+        // 캐릭터 설정 제안(`office-character`).
+        .chain(character_root.as_deref())
         .filter(|_| !task_chat && !discussion)
         .collect();
         if !writable_roots.is_empty() {
@@ -704,6 +724,9 @@ impl SessionManager {
         }
         if let Some(shim) = &script_shim {
             env.push(("AGENT_OFFICE_SCRIPT".into(), shim.to_string_lossy().into_owned()));
+        }
+        if let Some(shim) = &character_shim {
+            env.push(("AGENT_OFFICE_CHARACTER".into(), shim.to_string_lossy().into_owned()));
         }
         if let Some(shim) = &file_shim {
             env.push(("AGENT_OFFICE_FILE".into(), shim.to_string_lossy().into_owned()));

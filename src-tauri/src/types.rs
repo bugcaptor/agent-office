@@ -657,7 +657,7 @@ pub struct NotificationClearedEvent {
 /// 스프라이트 팔레트 슬롯별 색 오버라이드("#rrggbb"). 시드를 바꾸지 않고
 /// (= 스프라이트 재생성 없이) 색만 갈아 끼우는 수단이다. 검증(형식·범위)은
 /// 렌더러가 하고 여기서는 값을 그대로 보관한다. TS `ColorOverrides` 미러.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ColorOverrides {
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -1890,4 +1890,231 @@ pub struct AutoRunJudgeResult {
     pub message: String,
     pub note: String,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub cost_usd: Option<f64>,
+}
+
+// ── 캐릭터 설정 변경·채용 제안 (`office-character`) ──────────────────────────
+// TS `src/shared/types/characterProposal.ts` 미러.
+
+/// 키 부재(`None`)와 명시적 `null`(`Some(None)`)을 구분해 역직렬화한다.
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+/// 키 부재(`None`)와 명시적 `null`(`Some(Value::Null)`)을 구분해 역직렬화한다.
+fn deserialize_optional_json_value<'de, D>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    serde_json::Value::deserialize(deserializer).map(Some)
+}
+
+/// 제안 종류. TS `CharacterProposalKind` 미러.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterProposalKind {
+    #[serde(rename = "self")]
+    SelfEdit,
+    New,
+}
+
+/// 제안 상태. TS `CharacterProposalStatus` 미러.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterProposalStatus {
+    Pending,
+    Applied,
+    Rejected,
+    Superseded,
+}
+
+/// 첨부 이미지 슬롯. TS `CharacterImageKind` 미러.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterImageKind {
+    Portrait,
+    Sprite,
+    Minimi,
+}
+
+impl CharacterImageKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CharacterImageKind::Portrait => "portrait",
+            CharacterImageKind::Sprite => "sprite",
+            CharacterImageKind::Minimi => "minimi",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "portrait" => Some(CharacterImageKind::Portrait),
+            "sprite" => Some(CharacterImageKind::Sprite),
+            "minimi" => Some(CharacterImageKind::Minimi),
+            _ => None,
+        }
+    }
+}
+
+/// 첨부 이미지 출처. TS `CharacterImageSource` 미러.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterImageSource {
+    File,
+    Codex,
+    Bundle,
+}
+
+/// 첨부 이미지 상태. TS `CharacterImageState` 미러.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterImageState {
+    Ready,
+    Generating,
+    Failed,
+}
+
+/// 필드·이미지 하나에 대한 사람의 결정. TS `CharacterFieldDecision` 미러.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterFieldDecision {
+    Applied,
+    Edited,
+    Rejected,
+}
+
+/// 제안할 수 있는 프로필 필드 집합. TS `CharacterProposalFields` 미러.
+/// `Option<Option<T>>` 필드는 `None`=미제안(생략), `Some(None)`=비우기(`null`), `Some(Some(v))`=값 설정.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CharacterProposalFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub personality_prompt: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub archetype: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub colors: Option<Option<ColorOverrides>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub keyboard_sound: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub portrait_request: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub sprite_request: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub minimi_request: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub cwd: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub startup_command: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub shell: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub default_agent: Option<Option<WorkAgent>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
+    pub default_role_id: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell_assist: Option<bool>,
+}
+
+impl CharacterProposalFields {
+    pub fn is_empty(&self) -> bool {
+        self.name.is_none()
+            && self.role.is_none()
+            && self.personality_prompt.is_none()
+            && self.archetype.is_none()
+            && self.colors.is_none()
+            && self.seed.is_none()
+            && self.keyboard_sound.is_none()
+            && self.portrait_request.is_none()
+            && self.sprite_request.is_none()
+            && self.minimi_request.is_none()
+            && self.cwd.is_none()
+            && self.startup_command.is_none()
+            && self.shell.is_none()
+            && self.default_agent.is_none()
+            && self.default_role_id.is_none()
+            && self.shell_assist.is_none()
+    }
+}
+
+/// 제안에 붙은 이미지 첨부 하나. TS `CharacterProposalImage` 미러.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterProposalImage {
+    pub kind: CharacterImageKind,
+    pub source: CharacterImageSource,
+    pub state: CharacterImageState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub updated_at: u64,
+}
+
+/// 필드·이미지 하나의 처리 결과. TS `CharacterProposalFieldResult` 미러.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterProposalFieldResult {
+    pub decision: CharacterFieldDecision,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_optional_json_value")]
+    pub applied_value: Option<serde_json::Value>,
+}
+
+/// 캐릭터 설정 변경·채용 제안 한 건. TS `CharacterProposal` 미러.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterProposal {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposer_agent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposer_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_machine: Option<String>,
+    pub kind: CharacterProposalKind,
+    #[serde(default)]
+    pub fields: CharacterProposalFields,
+    #[serde(default)]
+    pub images: Vec<CharacterProposalImage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub status: CharacterProposalStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_results: Option<std::collections::BTreeMap<String, CharacterProposalFieldResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_agent_id: Option<String>,
+    pub created_at: u64,
+    pub updated_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_at: Option<u64>,
+}
+
+/// 디스크 저장 파일(`character-proposals/proposals.json`) 루트. TS `CharacterProposalsFile` 미러.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterProposalsFile {
+    pub version: u32,
+    #[serde(default)]
+    pub proposals: Vec<CharacterProposal>,
+}
+
+impl CharacterProposalsFile {
+    pub fn empty() -> Self {
+        Self { version: 1, proposals: Vec::new() }
+    }
 }

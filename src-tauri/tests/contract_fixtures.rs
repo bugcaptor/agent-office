@@ -26,6 +26,8 @@ use agent_office_lib::persistence::settings_store::{
 use agent_office_lib::session_events::types::SessionEventRecord;
 use agent_office_lib::types::{
     ActivityEvent, ActivityKind, AdoptedSessionInfo, AwardsFile,
+    CharacterFieldDecision, CharacterImageKind, CharacterImageSource, CharacterImageState,
+    CharacterProposalKind, CharacterProposalStatus, CharacterProposalsFile,
     CollectedUtterance, CreateSessionRequest, CreateSessionResult, DiscussionCollectRequest, DiscussionCollection,
     DiscussionSessionRequest, DiscussionSessionResult, DiscussionUtteranceSource, MemoSheet, MemoSheetMeta,
     DiscussionLimitReason, DiscussionPauseReason, DiscussionPhase, DiscussionRun, DiscussionStance, DiscussionState, DiscussionUtteranceKind, DiscussionsFile, NotificationEvent, NotificationSource, OutputChunk, PersistedState, RolesFile, SessionEventTokens,
@@ -392,6 +394,7 @@ fn get_app_settings_result_matches_fixture() {
             run_recipes_enabled: false,
             work_panels_enabled: false,
             repo_memo_enabled: true,
+            character_proposal_enabled: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -863,4 +866,37 @@ fn link_remote_serializes_to_fixture() {
         ],
     };
     assert_value_eq(fixture, serde_json::to_value(&office).unwrap());
+}
+
+#[test]
+fn character_proposals_file_roundtrips_with_nullable_fields_and_results() {
+    assert_roundtrip::<CharacterProposalsFile>(fixture!("character-proposals-file.json"));
+    let parsed: CharacterProposalsFile =
+        serde_json::from_str(fixture!("character-proposals-file.json")).unwrap();
+    let [full, min] = &parsed.proposals[..] else {
+        panic!("two proposals");
+    };
+    assert_eq!(full.kind, CharacterProposalKind::SelfEdit);
+    assert_eq!(full.status, CharacterProposalStatus::Applied);
+    assert_eq!(full.fields.minimi_request, Some(None));
+    assert_eq!(full.fields.startup_command, Some(None));
+    assert_eq!(full.fields.cwd, Some(Some("/Users/me/work/app".to_string())));
+    assert_eq!(full.images[0].kind, CharacterImageKind::Portrait);
+    assert_eq!(full.images[0].source, CharacterImageSource::Codex);
+    assert_eq!(full.images[0].state, CharacterImageState::Ready);
+    let results = full.field_results.as_ref().unwrap();
+    assert_eq!(results["name"].decision, CharacterFieldDecision::Edited);
+    assert_eq!(results["name"].applied_value, Some(serde_json::json!("Ada")));
+    assert_eq!(results["startupCommand"].decision, CharacterFieldDecision::Edited);
+    assert_eq!(results["startupCommand"].applied_value, Some(serde_json::Value::Null));
+    assert_eq!(results["role"].decision, CharacterFieldDecision::Applied);
+    assert_eq!(results["role"].applied_value, None);
+    assert_eq!(results["shell"].decision, CharacterFieldDecision::Rejected);
+
+    assert_eq!(min.kind, CharacterProposalKind::New);
+    assert_eq!(min.status, CharacterProposalStatus::Pending);
+    assert!(min.proposer_agent_id.is_none());
+    assert!(min.fields.cwd.is_none());
+    assert!(min.field_results.is_none());
+    assert!(min.resolved_at.is_none());
 }

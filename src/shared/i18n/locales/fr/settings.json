@@ -87,6 +87,8 @@
     "sessionLogHelp": "Enregistre ce qui est passé par le terminal (tours d'IA, commandes, sortie) dans un fichier texte lisible. Ouvrez-le depuis « Voir le journal de session » du menu contextuel d'un onglet de personnage et transformez-le en fiche. Les journaux de plus de 30 jours, ou au-delà de 2 Go au total, sont supprimés en commençant par les plus anciens.",
     "runRecipesTitle": "Recettes d’exécution du projet",
     "runRecipesHelp": "Ajoute un menu Exécuter… aux onglets de personnage pour rechercher les commandes du projet et les lancer dans des processus distincts sans toucher au terminal de l’agent. Désactivé par défaut.",
+    "characterProposalTitle": "Propositions de réglage de personnage (office-character)",
+    "characterProposalHelp": "Autorise un personnage à proposer depuis sa session des modifications de son profil ou le recrutement d’un nouveau personnage. Rien n’est appliqué sans validation humaine. Désactiver cette option retire la commande des instructions de session et la refuse en CLI.",
     "mascotTitle": "Mascotte de bureau",
     "mascotHelp": "Affiche le personnage actif dans une petite fenêtre toujours au premier plan, séparée de l'app. Les notifications y apparaissent ; un clic sur une session IDE connectée revient à son VS Code d'origine, les autres ouvrent le terminal du personnage.",
     "mascotSpeechTitle": "Bulle de dialogue",

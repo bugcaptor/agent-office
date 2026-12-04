@@ -107,6 +107,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   runRecipesEnabled: false,
   workPanelsEnabled: false,
   repoMemoEnabled: true,
+  characterProposalEnabled: true,
   mascotEnabled: false,
   mascotLightsMode: "off",
   mascotLightsVertical: false,
@@ -442,6 +443,7 @@ interface AppState {
         | "runRecipesEnabled"
         | "workPanelsEnabled"
         | "repoMemoEnabled"
+        | "characterProposalEnabled"
         | "mascotEnabled"
         | "mascotLightsMode"
         | "mascotLightsVertical"

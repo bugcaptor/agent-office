@@ -298,6 +298,7 @@ describe("bootApp", () => {
       runRecipesEnabled: false,
       workPanelsEnabled: false,
       repoMemoEnabled: true,
+      characterProposalEnabled: true,
       mascotEnabled: false,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

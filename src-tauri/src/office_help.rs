@@ -27,6 +27,7 @@ struct Features {
     file: bool,
     peer: bool,
     memo: bool,
+    character: bool,
 }
 
 fn features(data: &Path) -> Features {
@@ -35,7 +36,13 @@ fn features(data: &Path) -> Features {
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
         .and_then(|v| v["workPanelsEnabled"].as_bool())
         .unwrap_or(false);
-    Features { task, file: crate::files::cli::instructions_wanted(data), peer: crate::peer::instructions_wanted(data), memo: crate::repo_memo::enabled(data) }
+    Features {
+        task,
+        file: crate::files::cli::instructions_wanted(data),
+        peer: crate::peer::instructions_wanted(data),
+        memo: crate::repo_memo::enabled(data),
+        character: crate::character_proposal::enabled(data),
+    }
 }
 
 fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer::cli::PeerEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -53,6 +60,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
     };
     let f = features(data);
     let script = crate::repo_scripts::cli::shim_path();
+    let character = crate::character_proposal::cli::shim_path();
     let (task, md, file, peer, help, memo) = (
         crate::work_inbox_cli::shim_path(),
         crate::doc_view_cli::shim_path(),
@@ -74,6 +82,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
         memo: f.memo.then_some(memo.as_path()),
         memo_index: memo_index.as_deref(),
         script: Some(script.as_path()),
+        character: f.character.then_some(character.as_path()),
     })
     .unwrap_or_default();
     let _ = writeln!(out, "{guide}\n");
@@ -98,6 +107,12 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
         ),
     };
     let _ = writeln!(out, "- repository memo: {}{memo_state}", on(f.memo));
+    let _ = writeln!(
+        out,
+        "- character proposals: {}{}",
+        on(f.character),
+        if f.character { "" } else { " (a person turns it on in Settings › System)" }
+    );
     if !f.peer {
         return 0;
     }
@@ -132,11 +147,13 @@ mod tests {
         assert!(out.contains("office-md") && !out.contains("`office-task` ="), "{out}");
         assert!(out.contains("- task board: off") && out.contains("- agent talk: off"), "{out}");
         assert!(out.contains("- repository memo: on (this folder is not in a git repository)") && out.contains("`office-memo` ="), "{out}");
+        assert!(out.contains("- character proposals: on") && out.contains("`office-character` ="), "{out}");
 
-        std::fs::write(tmp.path().join("settings.json"), r#"{"workPanelsEnabled":true,"repoMemoEnabled":false}"#).unwrap();
+        std::fs::write(tmp.path().join("settings.json"), r#"{"workPanelsEnabled":true,"repoMemoEnabled":false,"characterProposalEnabled":false}"#).unwrap();
         let (_, out, _) = call(&[], Some(tmp.path()));
         assert!(out.contains("`office-task` =") && out.contains("- task board: on"), "{out}");
         assert!(out.contains("- repository memo: off") && !out.contains("`office-memo` ="), "{out}");
+        assert!(out.contains("- character proposals: off") && !out.contains("`office-character` ="), "{out}");
     }
 
     #[test]
