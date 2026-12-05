@@ -6,9 +6,14 @@ export interface WorkAgent {
   effort?: string;
 }
 export type WorkStatus = "todo" | "in_progress" | "review" | "done";
-/** 업무의 저장소(머신 연동). `url`은 git 원격 주소(정규화해 비교), 나머지는 업무마다 정한다. */
+/**
+ * 업무의 저장소. 셋 중 하나로 가리킨다: `key`(이 머신 등록부 항목의 key, `RepoEntry.key`), `url`(git 원격 주소, 머신 연동에서
+ * 정규화해 비교), `none: true`(저장소 없음 = 홈에서 일한다). 나머지는 업무마다 정한다.
+ */
 export interface WorkRepo {
-  url: string;
+  url?: string;
+  key?: string;
+  none?: true;
   /** 저장소 최상위에서 들어갈 하위 폴더. */
   subpath?: string;
   /** 이 브랜치에서 일한다(없으면 만든다). 워크트리가 아니면 클론이 깨끗할 때만 바꾼다. */
@@ -29,6 +34,8 @@ export interface WorkItem {
   title: string;
   body: string;
   assigneeAgentId?: string;
+  /** 지난 담당. 시작 창 추천의 첫 후보이고, 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. */
+  lastAssigneeAgentId?: string;
   agent?: WorkAgent;
   status: WorkStatus;
   order: number;
@@ -47,7 +54,7 @@ export interface WorkItem {
   schedule?: WorkSchedule;
   /** 반복 예약 회차로 복제된 업무면 원본 템플릿 id. */
   scheduledFrom?: string;
-  /** 다른 머신 캐릭터에게 맡길 때 작업 폴더를 정하는 저장소. 그 머신이 같은 원격 주소의 클론을 가져야 한다. */
+  /** 작업 폴더를 정하는 저장소. 다른 머신 캐릭터에게 맡길 때(`url`)는 그 머신이 같은 원격 주소의 클론을 가져야 한다. */
   repo?: WorkRepo;
   /** 클라이언트: 호스트에서 받은 업무. 로컬 보드에 따로 보이고 진행 상태는 호스트로 올라간다. */
   received?: WorkReceived;

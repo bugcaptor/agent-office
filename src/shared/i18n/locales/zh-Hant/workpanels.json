@@ -1,4 +1,8 @@
 {
+  "repoMigration": {
+    "title": "已遷移到儲存庫登記表",
+    "body": "已登記 {{repos}} 個儲存庫，並為 {{filled}} 項工作設定了儲存庫。{{unassigned}} 項待辦和審核工作的負責人已保留為上次負責人；進行中或已開啟預約、佇列、自動推進的 {{kept}} 項維持原負責人。原始檔案在 *.bak-repo-split。"
+  },
   "workTitle": "工作清單",
   "historyTitle": "工作階段記錄",
   "expand": "展開面板",

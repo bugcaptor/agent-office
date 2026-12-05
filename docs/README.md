@@ -86,6 +86,16 @@
 | 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
 | 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-proposals-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기)·`dash-queue-shot.mjs`(업무 탭 작업 큐·트리거 표시), 앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐·트리거 화면)·`queue-usage.mjs`(`--scenario queue-usage`, 작업 큐 사용량 대기·처리 시간 제한)·`character-proposal.mjs`(`--scenario character-proposal`)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
 
+### 저장소 등록부
+
+캐릭터와 분리된 이 머신의 저장소 목록(`<app_data>/repos.json`)과 첫 실행 이주(캐릭터·저장소 분리).
+
+| 무엇 | 어디 |
+| --- | --- |
+| 등록부 저장·추가(`repo_of`로 key)·이름·삭제·층 순서 | `src-tauri/src/repo_registry/mod.rs` |
+| 첫 실행 이주(프로필 cwd → 등록부, 업무 repo 채우기, 할 일·검토 담당 → `lastAssigneeAgentId`, 백업 `*.bak-repo-split`, 표시 파일 `repo-split.version`) | `src-tauri/src/repo_registry/migrate.rs`, 기동 `lib.rs` setup |
+| 앱 IPC·렌더러 스토어·이주 알림·공유 타입 | `src-tauri/src/ipc/commands/repo_registry.rs`, `src/renderer/repoRegistry/repoRegistryStore.ts`, `src/shared/types/repoRegistry.ts` |
+
 ### 저장소 스크립트
 
 사용 안내는 [remote-and-link.md의 저장소 스크립트](remote-and-link.md#저장소-스크립트)에 있다.

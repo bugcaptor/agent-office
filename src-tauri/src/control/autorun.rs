@@ -505,7 +505,7 @@ mod tests {
             id: id.into(),
             title: format!("{id} title"),
             body: String::new(),
-            assignee_agent_id: Some("a1".into()),
+            assignee_agent_id: Some("a1".into()), last_assignee_agent_id: None,
             agent: None,
             status,
             order,

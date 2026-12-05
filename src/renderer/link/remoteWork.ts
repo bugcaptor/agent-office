@@ -85,7 +85,8 @@ export function remoteSendBlocked(item: Pick<WorkItem, "assigneeAgentId" | "repo
 }
 /** 저장소가 그 머신에 없거나 주소를 읽을 수 없으면 그 이유. */
 export function repoIssue(repo: WorkRepo | undefined, machine: RemoteMachine): string | undefined {
-  if (!repo?.url.trim()) return undefined;
+  // 등록부 key·저장소 없음만 든 저장소는 원격 배정 조건이 아니다(받는 머신이 시작 폴더에서 연다).
+  if (!repo?.url?.trim()) return undefined;
   const url = normalizeRepoUrl(repo.url);
   if (!url) return "link-repo-invalid";
   return machine.repos.includes(url) ? undefined : "link-repo-missing";

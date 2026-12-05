@@ -1,4 +1,8 @@
 {
+  "repoMigration": {
+    "title": "저장소 등록부로 옮겼습니다",
+    "body": "저장소 {{repos}}개를 등록하고 업무 {{filled}}개에 저장소를 정했습니다. 할 일·검토 업무 {{unassigned}}개의 담당은 지난 담당으로 남겼고, 진행 중·켜진 예약·큐·자동 진행 {{kept}}개는 담당을 그대로 뒀습니다. 원본은 *.bak-repo-split에 있습니다."
+  },
   "workTitle": "업무 목록",
   "historyTitle": "세션 기록",
   "expand": "패널 펼치기",

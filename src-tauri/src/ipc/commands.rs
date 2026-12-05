@@ -50,6 +50,8 @@ mod shell_assist;
 // 저장소 공유 메모 창.
 mod repo_memo;
 mod repo_scripts;
+// 저장소 등록부.
+mod repo_registry;
 mod queue_triggers;
 // 앱 업데이트 확인·설치 파일 받기.
 mod app_update;
@@ -85,6 +87,7 @@ pub(crate) use files::*;
 pub(crate) use shell_assist::*;
 pub(crate) use repo_memo::*;
 pub(crate) use repo_scripts::*;
+pub(crate) use repo_registry::*;
 pub(crate) use queue_triggers::*;
 pub(crate) use app_update::*;
 pub(crate) use character_proposal::*;

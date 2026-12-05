@@ -167,15 +167,16 @@ function RepoFields({ value, machine, onChange }: { value?: WorkRepo; machine: i
   const repo = value ?? { url: "" };
   const set = (patch: Partial<WorkRepo>) => {
     const next: WorkRepo = { ...repo, ...patch };
-    // 빈 값은 저장하지 않는다. 주소가 비면 저장소 없음(그 캐릭터의 시작 폴더)이다.
+    // 빈 값은 저장하지 않는다. 주소가 비면 저장소 없음(그 캐릭터의 시작 폴더)이다. 주소를 넣으면 등록부 key·저장소 없음 표시는 뗀다.
     for (const key of ["subpath", "branch"] as const) if (!next[key]?.trim()) delete next[key];
     if (!next.worktree) delete next.worktree;
-    onChange(next.url.trim() || next.subpath || next.branch || next.worktree ? next : undefined);
+    if (next.url?.trim()) { delete next.key; delete next.none; }
+    onChange(next.url?.trim() || next.subpath || next.branch || next.worktree ? next : undefined);
   };
   const issue = repoIssue(value, machine);
   return <fieldset className="work-repo-fields">
     <legend>{t("repo.title")}</legend>
-    <label>{t("repo.url")}<input list={id} value={repo.url} placeholder={t("repo.urlPlaceholder")} spellCheck={false} onChange={(e) => set({ url: e.target.value })} /></label>
+    <label>{t("repo.url")}<input list={id} value={repo.url ?? ""} placeholder={t("repo.urlPlaceholder")} spellCheck={false} onChange={(e) => set({ url: e.target.value })} /></label>
     <datalist id={id} aria-label={t("repo.known", { machine: machine.name })}>{machine.repos.map((url) => <option key={url} value={url} />)}</datalist>
     <label>{t("repo.subpath")}<input value={repo.subpath ?? ""} spellCheck={false} onChange={(e) => set({ subpath: e.target.value })} /></label>
     <label>{t("repo.branch")}<input value={repo.branch ?? ""} spellCheck={false} onChange={(e) => set({ branch: e.target.value })} /></label>

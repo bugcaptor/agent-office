@@ -12,6 +12,7 @@ const WORK_ITEM_KEYS: Record<keyof WorkItem, true> = {
   title: true,
   body: true,
   assigneeAgentId: true,
+  lastAssigneeAgentId: true,
   agent: true,
   status: true,
   order: true,

@@ -1,4 +1,8 @@
 {
+  "repoMigration": {
+    "title": "Moved to the repository registry",
+    "body": "Registered {{repos}} repositories and set the repository of {{filled}} work items. The assignee of {{unassigned}} to-do and review items is kept as the last assignee; {{kept}} items in progress or with an active schedule, queue or auto-run keep their assignee. The originals are in *.bak-repo-split."
+  },
   "workTitle": "Work items",
   "historyTitle": "Session history",
   "expand": "Expand panel",

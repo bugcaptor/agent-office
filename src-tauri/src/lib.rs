@@ -85,6 +85,7 @@ mod legacy_cleanup;
 mod office_help;
 pub mod repo_memo;
 pub mod repo_scripts;
+pub mod repo_registry;
 pub mod queue_trigger;
 pub mod character_proposal;
 mod office_instructions;
@@ -383,6 +384,8 @@ pub fn run() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             install_panic_logger(data_dir.clone());
+            // 캐릭터·저장소 분리 첫 실행 이주(한 번만). 렌더러·제어 서버가 업무·등록부를 읽기 전에 끝낸다.
+            repo_registry::migrate::run_at_startup(&data_dir);
             std::fs::create_dir_all(data_dir.join("work-inbox"))?;
             // Codex 세션의 쓰기 허용 경로로 넘기므로 미리 만들어 둔다.
             std::fs::create_dir_all(doc_view::request_dir(&data_dir))?;
@@ -1096,6 +1099,12 @@ pub fn run() {
             ipc::commands::repo_memo_repo_of,
             ipc::commands::repo_memo_read,
             ipc::commands::repo_memo_write,
+            ipc::commands::repo_list,
+            ipc::commands::repo_add,
+            ipc::commands::repo_rename,
+            ipc::commands::repo_remove,
+            ipc::commands::repo_reorder,
+            ipc::commands::repo_migration_notice,
             ipc::commands::repo_scripts_for_agent,
             ipc::commands::repo_scripts_add,
             ipc::commands::repo_scripts_edit,

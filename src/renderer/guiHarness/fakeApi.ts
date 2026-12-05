@@ -17,6 +17,7 @@ import type {
   CharacterProposalFieldResult,
   QueueTriggerRun,
   QueueTriggerView,
+  RepoEntry,
   RepoScript,
   RepoScriptRun,
   AppSettings,
@@ -311,6 +312,7 @@ function subscribe<T>(event: string, cb: (payload: T) => void): () => void {
 
 const memo = (): MemoSheet => ({ ...memoFixture, content: "" });
 
+let repoState: RepoEntry[] = [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/Users/me/dev/app", remoteUrl: "github.com/acme/app", kind: "remote", order: 0 }];
 let scriptsState: RepoScript[] = [
   { id: "s-1", label: "Pull", script: "set -eu\ngit pull --ff-only\ngit status -sb", note: "fast-forward only", by: "human", updatedAt: Date.now() - 86_400_000, enabled: true },
   { id: "s-2", label: "Push main", script: "git push origin main", by: "Ada@Studio", updatedAt: Date.now() - 60_000, enabled: false },
@@ -669,6 +671,28 @@ const impl: Partial<AgentOfficeApi> = {
     memoState.context = { text: request.text, updatedAt: at, updatedBy: by, rev: rev() };
     return { id: "context", queued: false, online: true };
   },
+  // 저장소 등록부: 메모 저장소 하나.
+  async repoList() { return repoState.map((r) => ({ ...r })); },
+  async repoAdd(path) {
+    const name = path.split("/").filter(Boolean).pop() ?? path;
+    if (repoState.some((r) => r.path === path)) throw "repo-exists";
+    const entry = { id: `r-${repoState.length + 1}`, key: `local:fake:${path}`, name, path, kind: "local" as const, order: Math.max(-1, ...repoState.map((r) => r.order)) + 1 };
+    repoState.push(entry);
+    return entry;
+  },
+  async repoRename(id, name) {
+    const r = repoState.find((e) => e.id === id);
+    if (!r) throw "repo-not-found";
+    r.name = name.trim();
+    return { ...r };
+  },
+  async repoRemove(id) { repoState = repoState.filter((r) => r.id !== id); },
+  async repoReorder(ids) {
+    for (const r of repoState) r.order = ids.indexOf(r.id);
+    repoState.sort((a, b) => a.order - b.order);
+    return repoState.map((r) => ({ ...r }));
+  },
+  async repoMigrationNotice() { return null; },
   // 저장소 스크립트: 켠 것 하나, 에이전트가 막 만든(꺼진) 것 하나, 끝난 실행 하나.
   async repoScriptsForAgent(agentId) {
     return { agentId, repo: { key: MEMO_REPO.key, name: MEMO_REPO.name, kind: "remote" }, root: "/Users/me/dev/app", scripts: scriptsState, runs: scriptRuns, timeoutSec: 600 };

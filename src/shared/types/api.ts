@@ -43,6 +43,7 @@ import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
 import type { RepoScript, RepoScriptEdit, RepoScriptRun, RepoScriptStarted, RepoScriptsView } from './repoScripts';
+import type { RepoEntry, RepoMigrationSummary } from './repoRegistry';
 import type { QueueTriggerChange, QueueTriggerRun, QueueTriggerTest, QueueTriggerView } from './queueTriggers';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
@@ -352,6 +353,18 @@ export interface AgentOfficeApi {
   repoMemoRead(repo: RepoRef): Promise<RepoMemo>;
   /** 쓰기 하나. 오류는 코드 문자열(`repo-memo-*`, 판이 다르면 `repo-memo-conflict`). */
   repoMemoWrite(request: RepoMemoWrite): Promise<RepoMemoWritten>;
+  /** 저장소 등록부 전부, 층 순서(아래층부터). */
+  repoList(): Promise<RepoEntry[]>;
+  /** 폴더가 든 저장소를 맨 위 층으로 더한다. 오류: `repo-not-dir`·`repo-not-git`·`repo-exists`. */
+  repoAdd(path: string): Promise<RepoEntry>;
+  /** 이름 바꾸기. 오류: `repo-bad-name`·`repo-not-found`. */
+  repoRename(id: string, name: string): Promise<RepoEntry>;
+  /** 등록부에서만 뺀다(폴더·업무는 그대로). */
+  repoRemove(id: string): Promise<void>;
+  /** 층 순서. `ids`는 아래층부터 모든 항목의 id(`repo-reorder-mismatch`). */
+  repoReorder(ids: string[]): Promise<RepoEntry[]>;
+  /** 이번 기동의 저장소 분리 이주 요약. 한 번만 돌려주고, 없으면 null. */
+  repoMigrationNotice(): Promise<RepoMigrationSummary | null>;
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */
   repoScriptsForAgent(agentId: string): Promise<RepoScriptsView>;
   /** 그 캐릭터 저장소에 새 스크립트(비활성으로 시작). */

@@ -4,6 +4,7 @@
     "title": "주간 점검",
     "body": "모든 필드를 채운 업무",
     "assigneeAgentId": "a1",
+    "lastAssigneeAgentId": "a0",
     "agent": { "cli": "codex", "model": "gpt-5", "effort": "high" },
     "status": "in_progress",
     "order": 1.5,

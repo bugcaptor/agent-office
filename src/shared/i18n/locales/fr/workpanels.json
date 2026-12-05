@@ -1,4 +1,8 @@
 {
+  "repoMigration": {
+    "title": "Passage au registre des dépôts",
+    "body": "{{repos}} dépôts enregistrés et dépôt défini pour {{filled}} tâches. Le responsable de {{unassigned}} tâches à faire ou en revue est conservé comme dernier responsable ; {{kept}} tâches en cours ou avec planification, file ou exécution auto active gardent leur responsable. Les originaux sont dans *.bak-repo-split."
+  },
   "workTitle": "Tâches",
   "historyTitle": "Historique des sessions",
   "expand": "Déplier le panneau",

@@ -1032,7 +1032,7 @@ mod tests {
             id: "t-root".into(),
             title: "로그인 회귀 수정".into(),
             body: String::new(),
-            assignee_agent_id: Some("a1".into()),
+            assignee_agent_id: Some("a1".into()), last_assignee_agent_id: None,
             agent: None,
             status: crate::types::WorkStatus::Todo,
             order: 1.0,

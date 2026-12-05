@@ -1,4 +1,8 @@
 {
+  "repoMigration": {
+    "title": "已迁移到仓库登记表",
+    "body": "已登记 {{repos}} 个仓库，并为 {{filled}} 项工作设定了仓库。{{unassigned}} 项待办和审核工作的负责人已保留为上次负责人；进行中或已开启预约、队列、自动推进的 {{kept}} 项保持原负责人。原始文件在 *.bak-repo-split。"
+  },
   "workTitle": "工作列表",
   "historyTitle": "会话记录",
   "expand": "展开面板",
