@@ -333,7 +333,10 @@ export interface WebDashControlRequest {
     | "link-work-receive"
     /** 웹 상태판 캐릭터 설정 제안 적용·거절. */
     | "proposal-apply" | "proposal-reject";
+  /** 업무 시작(work-send·work-create send)·예약 켜기의 담당. 없으면 앱이 추천 규칙으로 고른다. */
   agentId?: string;
+  /** autorun-start의 진행자. 없으면 앱이 추천 규칙으로 고른다. */
+  runner?: string;
   itemId?: string;
   targetId?: string;
   after?: boolean;

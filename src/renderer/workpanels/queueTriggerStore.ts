@@ -7,6 +7,7 @@ import { Events } from "@shared/ipc";
 import type { QueueTriggerView } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useWorkItemStore } from "./workItemStore";
+import { queueAgentOf } from "./workQueue";
 
 const ROOT_CHANGE_DELAY_MS = 800;
 
@@ -41,7 +42,7 @@ export const useQueueTriggerStore = create<QueueTriggerStore>((set) => ({
 function rootSignature(): string {
   return JSON.stringify(useWorkItemStore.getState().items
     .filter((i) => i.queue)
-    .map((i) => [i.id, i.queue?.enabled, i.assigneeAgentId, i.title, i.body, i.status]));
+    .map((i) => [i.id, i.queue?.enabled, queueAgentOf(i), i.title, i.body, i.status]));
 }
 
 /** 부팅 배선(`bootstrap.ts`, 메인 창). */

@@ -11,15 +11,27 @@ export const MAX_QUEUE_ATTEMPTS = 3;
 export const MAX_QUEUE_REJECTIONS = 20;
 /**
  * 밖(CLI·수신함·외부 편집·원격 보드·웹 상태판)에서 바뀌면 켜진 큐를 끄는 루트 필드.
- * 상시 지시(본문)와 일하는 쪽(담당·CLI·저장소)이다. 제목·정렬·상태는 뺀다.
+ * 상시 지시(본문)와 일하는 쪽(CLI·저장소)이다. 제목·정렬·상태는 뺀다. 담당은 켤 때 정한 `queue.agentId`(렌더러 소유,
+ * 밖에서 못 바꾼다)라 업무 담당(`assigneeAgentId`, 시작할 때 기록)은 넣지 않는다.
  */
-export const QUEUE_GUARD_KEYS = ["body", "assigneeAgentId", "agent", "repo"] as const;
+export const QUEUE_GUARD_KEYS = ["body", "agent", "repo"] as const;
 
 export function isQueueRoot(item: Pick<WorkItem, "queue"> | undefined): boolean { return !!item?.queue; }
 
-export function enabledQueue(queue: WorkQueue | undefined): WorkQueue { return { ...queue, enabled: true }; }
-/** 끈 큐. 사용량 대기는 보낼 때만 뜻이 있으므로 함께 지운다(다시 켜면 보내기 전에 다시 판정한다). */
-export function disabledQueue(queue: WorkQueue): WorkQueue { return withoutUsageWait({ ...queue, enabled: false }); }
+/** 켠 큐. `agentId`는 켤 때 정한 담당(요청을 처리한다). */
+export function enabledQueue(queue: WorkQueue | undefined, agentId?: string): WorkQueue {
+  const { agentId: _agent, ...rest } = queue ?? { enabled: false };
+  return { ...rest, enabled: true, ...agentId ? { agentId } : {} };
+}
+/** 끈 큐. 사용량 대기는 보낼 때만 뜻이 있으므로 함께 지운다(다시 켜면 보내기 전에 다시 판정한다). 켤 때 정한 담당도 지운다. */
+export function disabledQueue(queue: WorkQueue): WorkQueue {
+  const { agentId: _agent, ...rest } = queue;
+  return withoutUsageWait({ ...rest, enabled: false });
+}
+/** 켜진 큐의 담당. 옛 큐(켤 때 담당이 없던 버전)는 루트 담당을 쓴다. */
+export function queueAgentOf(root: Pick<WorkItem, "queue" | "assigneeAgentId">): string | undefined {
+  return root.queue?.agentId ?? root.assigneeAgentId;
+}
 /** 사용량 대기를 지운 큐. 없으면 그대로. */
 export function withoutUsageWait(queue: WorkQueue): WorkQueue {
   if (!queue.usageWait) return queue;

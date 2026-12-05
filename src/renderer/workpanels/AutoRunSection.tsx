@@ -11,6 +11,7 @@ import { AutoRunUsage, UsageWaitDetail } from "./AutoRunUsage";
 import { AUTO_RUN_LIMITS, effectiveLimit } from "./autoRunLimits";
 import { remoteName } from "../link/remoteWork";
 import { PlanMarkdownActions } from "./PlanMarkdownDialog";
+import { defaultStartAgent, runnerOf } from "./workSendStore";
 import { MAX_TASK_WAIT_MINUTES, busyRunRoot, endAutoRun, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
 
 
@@ -41,7 +42,7 @@ function LogLine({ entry, titles }: { entry: AutoRunLogEntry; titles: Map<string
 
 /** 시작 차단 문구. 진행자가 다른 실행에 붙잡혀 있으면 그 플랜 이름을 넣는다. */
 export function blockedText(t: (key: string, options?: Record<string, unknown>) => string, code: string, root: WorkItem, items: WorkItem[]): string {
-  const busy = code === "auto-run-runner-busy" ? busyRunRoot(root, items) : undefined;
+  const busy = code === "auto-run-runner-busy" ? busyRunRoot(root, items, runnerOf(root) ?? defaultStartAgent(root)) : undefined;
   return codeText(t, code, { title: busy ? workItemTitle(busy) : "" });
 }
 
@@ -62,13 +63,15 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
   const plan = runSteps(root, items);
   const titles = new Map(items.map((item) => [item.id, workItemTitle(item)]));
   const done = plan.filter((item) => item.status === "done").length;
-  const runner = root.assigneeAgentId ? agents[root.assigneeAgentId]?.name ?? remoteName(root.assigneeAgentId) : undefined;
-  const blocked = run && run.state !== "finished" ? undefined : startBlockedReason(root, items, agents, observerEnabled);
+  // 진행자: 도는 실행은 시작할 때 고른 한 명, 시작 전이면 추천 1순위(시작 창은 앱 업무 화면 단계에서 붙는다).
+  const runnerId = run && run.state !== "finished" ? runnerOf(root) : defaultStartAgent(root);
+  const runner = runnerId ? agents[runnerId]?.name ?? remoteName(runnerId) : undefined;
+  const blocked = run && run.state !== "finished" ? undefined : startBlockedReason(root, items, agents, observerEnabled, runnerId);
   const current = run?.currentId ? items.find((item) => item.id === run.currentId) : undefined;
   const paused = run?.state === "paused" ? pauseText(t, run) : undefined;
   const usageWaiting = run?.state === "paused" && run.pauseReason === "usage-wait";
   const jobWaiting = run?.state === "paused" && run.pauseReason === "job-wait";
-  const busyRoot = blocked === "auto-run-runner-busy" ? busyRunRoot(root, items) : undefined;
+  const busyRoot = blocked === "auto-run-runner-busy" ? busyRunRoot(root, items, runnerId) : undefined;
   return <section className="work-auto-run" aria-labelledby={`auto-run-${root.id}`}>
     <h3 id={`auto-run-${root.id}`}>{t("autoRun.title")}</h3>
     {!run && <p className="work-muted">{t("autoRun.idle", { count: plan.length - done, name: runner ?? t("unassigned") })}</p>}
@@ -92,7 +95,7 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
       {(run?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => pauseAutoRun(root.id)}>{t("autoRun.pause")}</button>}
       {run?.state === "paused" && <button className="pixel-btn primary" onClick={() => resumeAutoRun(root.id)}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
       {(!run || run.state === "finished") && <button className="pixel-btn primary" disabled={!!blocked} aria-describedby={blocked ? `auto-run-hint-${root.id}` : undefined}
-        onClick={() => { if (run) endAutoRun(root.id); startAutoRun(root.id, { usageGuard }); }}>{t("autoRun.start")}</button>}
+        onClick={() => { if (run) endAutoRun(root.id); startAutoRun(root.id, { usageGuard, runner: runnerId }); }}>{t("autoRun.start")}</button>}
     </div>
     {current && chat.hint && <p id={`auto-run-chat-hint-${root.id}`} className="work-send-hint">{chat.hint}</p>}
     {blocked && <p id={`auto-run-hint-${root.id}`} className="work-send-hint">{blockedText(t, blocked, root, items)}

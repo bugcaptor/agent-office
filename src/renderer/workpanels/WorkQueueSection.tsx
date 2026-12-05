@@ -5,7 +5,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { useWorkItemStore } from "./workItemStore";
-import { useWorkSendStore } from "./workSendStore";
+import { defaultStartAgent, useWorkSendStore } from "./workSendStore";
 import { workItemTitle } from "./workItemDraft";
 import { codeText } from "./sendErrorText";
 import { WorkCardMonitor } from "./WorkCardMonitor";
@@ -202,7 +202,7 @@ function QueueRootControls({ root, queue }: { root: WorkItem; queue: WorkQueue }
       {canRemoveQueue(root, items) && <button type="button" className="pixel-btn" onClick={() => persist(root.id, undefined)}>{t("queue.remove")}</button>}
       <span className="work-dialog-spacer" />
       {queue.enabled && <button type="button" className="pixel-btn" onClick={() => persist(root.id, disabledQueue(queue))}>{t("queue.turnOff")}</button>}
-      {!queue.enabled && root.status !== "done" && <button type="button" className="pixel-btn primary" onClick={() => persist(root.id, enabledQueue(queue))}>{t("queue.turnOn")}</button>}
+      {!queue.enabled && root.status !== "done" && <button type="button" className="pixel-btn primary" onClick={() => persist(root.id, enabledQueue(queue, defaultStartAgent(root)))}>{t("queue.turnOn")}</button>}
     </div>
     {!queue.enabled && !canRemoveQueue(root, items) && <p className="work-muted">{t("queue.removeHint")}</p>}
   </section>;

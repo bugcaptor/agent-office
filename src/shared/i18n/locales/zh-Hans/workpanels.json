@@ -82,6 +82,7 @@
   "sending": "正在发送…",
   "restartSendTitle": "重启后发送任务",
   "restartSendBody": "重启 {{name}} 的终端并发送“{{title}}”任务？",
+  "restartSendMove": "将结束当前会话，并在 {{place}} 中重新开始。",
   "restartSendWarning": "当前会话和滚动历史将被丢弃。",
   "restartSendUncommitted": "未提交的输入也将被丢弃。",
   "restartSendConfirm": "重启并发送",
@@ -129,7 +130,8 @@
     "linkUnsupported": "该机器上的应用无法接收任务。请更新该机器上的应用。",
     "remoteObserverOff": "请在该机器上开启代理观察。",
     "queueRoot": "工作队列根不会直接发送。正文是常设指示；队列开启时，负责角色会逐个处理收到的请求。",
-    "queueRequest": "工作队列的请求由队列按到达顺序发送。请不要手动发送。"
+    "queueRequest": "工作队列的请求由队列按到达顺序发送。请不要手动发送。",
+    "workRepoMissing": "本机的仓库列表中没有该任务的仓库。请在 设置 → 仓库 中添加，或更改任务的仓库。"
   },
   "resumeNewWork": "继续编写新任务",
   "add": "添加",

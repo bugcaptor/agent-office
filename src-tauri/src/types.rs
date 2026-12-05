@@ -1672,6 +1672,8 @@ pub struct WorkSendTarget {
     pub human_input_revision: u64,
     pub restart_required: bool,
     pub has_uncommitted: bool,
+    /// 살아 있는 세션의 시작 폴더가 업무를 보낼 폴더와 다르다(그래서 `restart_required`). 폴더를 묻지 않았으면 false.
+    #[serde(default)] pub cwd_mismatch: bool,
 }
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

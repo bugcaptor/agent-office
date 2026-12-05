@@ -33,8 +33,12 @@ export interface WorkItem {
   /** 빈 문자열이면 표시 제목은 본문 앞부분에서 만든다. */
   title: string;
   body: string;
+  /**
+   * 지금(끝났으면 마지막으로) 맡은 캐릭터. 업무에는 담당 칸이 없고 시작할 때(`workSendStore.startWork`: 보내기·플랜 ▶·
+   * 예약/큐 회차·저장소로 시작) 기록한다. 켜진 예약·큐의 담당은 `schedule.agentId`·`queue.agentId`다.
+   */
   assigneeAgentId?: string;
-  /** 지난 담당. 시작 창 추천의 첫 후보이고, 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. */
+  /** 지난 담당. 시작 창 추천의 첫 후보. 시작할 때 함께 기록하고, 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. */
   lastAssigneeAgentId?: string;
   agent?: WorkAgent;
   status: WorkStatus;
@@ -54,7 +58,10 @@ export interface WorkItem {
   schedule?: WorkSchedule;
   /** 반복 예약 회차로 복제된 업무면 원본 템플릿 id. */
   scheduledFrom?: string;
-  /** 작업 폴더를 정하는 저장소. 다른 머신 캐릭터에게 맡길 때(`url`)는 그 머신이 같은 원격 주소의 클론을 가져야 한다. */
+  /**
+   * 일할 저장소. 업무는 저장소를 든다(`{none:true}` = 저장소 없음(홈)을 명시). 플랜 단계·큐 요청은 비워 두면 플랜 루트·
+   * 큐 루트의 것을 따른다(`workStart.inheritedRepo`). 다른 머신 캐릭터에게 맡기면 그 머신이 같은 원격 주소의 클론을 가져야 한다.
+   */
   repo?: WorkRepo;
   /** 클라이언트: 호스트에서 받은 업무. 로컬 보드에 따로 보이고 진행 상태는 호스트로 올라간다. */
   received?: WorkReceived;
@@ -77,6 +84,8 @@ export interface WorkItem {
  */
 export interface WorkQueue {
   enabled: boolean;
+  /** 켤 때 정한 담당(이 머신 캐릭터). 켜져 있는 동안 요청을 이 캐릭터가 처리한다. 끄면 지운다. */
+  agentId?: string;
   /** 재시도 한도를 넘겨 받지 않은 요청(최근 것이 뒤, 최대 20개). 사람에게 알린다. */
   rejections?: WorkQueueRejection[];
   /** 지금 처리 중인 요청(`queueRunner.ts`). 앱을 다시 켜면 이 요청을 한 번 다시 실행한다. */
@@ -198,6 +207,8 @@ export interface WorkSchedule {
   rule: WorkScheduleRule;
   /** 켜져 있을 때만 실행한다. CLI·수신함·외부 편집이 만들거나 바꾼 예약은 꺼진 채로 둔다. */
   enabled: boolean;
+  /** 켤 때 정한 담당(이 머신 캐릭터). 회차를 이 캐릭터가 맡는다(플랜이면 진행자). 끄면 지운다. */
+  agentId?: string;
   /** 다음 실행 예정 시각(epoch ms). 켜져 있을 때만 있다. */
   nextAt?: number;
   /** 마지막으로 실행한 회차의 예정 시각. */
@@ -228,6 +239,8 @@ export interface AutoRunLogEntry { at: number; kind: AutoRunLogKind; taskId?: st
 /** 루트 업무 하나의 자동 진행. 렌더러가 소유하고 네이티브는 보존만 한다. */
 export interface AutoRun {
   state: AutoRunState;
+  /** 진행자: 시작할 때 고른 캐릭터 한 명(다른 머신 캐릭터면 `기기id:캐릭터id`). 모든 단계를 맡는다. 없으면(옛 실행) 루트 담당. */
+  runner?: string;
   /** 판단자 claude 세션 uuid. 첫 호출은 --session-id, 이후는 --resume. */
   judgeSessionId: string;
   judgeStarted: boolean;
@@ -318,6 +331,8 @@ export interface WorkSendTarget {
   humanInputRevision: number;
   restartRequired: boolean;
   hasUncommitted: boolean;
+  /** 살아 있는 세션이 업무를 보낼 폴더가 아닌 곳에서 시작했다(그래서 `restartRequired`). 폴더를 묻지 않았으면 없다. */
+  cwdMismatch?: boolean;
 }
 export interface WorkSendRequest {
   agentId: string;

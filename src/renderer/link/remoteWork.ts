@@ -83,13 +83,34 @@ export function remoteSendBlocked(item: Pick<WorkItem, "assigneeAgentId" | "repo
   if (!found.machine.online) return "link-device-offline";
   return repoIssue(item.repo, found.machine);
 }
-/** 저장소가 그 머신에 없거나 주소를 읽을 수 없으면 그 이유. */
+/**
+ * 업무 저장소의 원격 주소(머신 사이에서 맞추는 값): `url`, 또는 원격 정규형인 등록부 `key`. `local:`·`folder:` key는
+ * 이 머신 밖에서 뜻이 없어 null, 저장소 없음·저장소를 정하지 않은 업무는 undefined.
+ */
+export function remoteRepoUrl(repo: WorkRepo | undefined): string | null | undefined {
+  if (!repo || repo.none) return undefined;
+  if (repo.url?.trim()) return repo.url.trim();
+  if (repo.key && !repo.key.startsWith("local:") && !repo.key.startsWith("folder:")) return repo.key;
+  return repo.key ? null : undefined;
+}
+/** 저장소가 그 머신에 없거나 주소를 읽을 수 없으면 그 이유. 저장소 없음(홈)은 막지 않는다. */
 export function repoIssue(repo: WorkRepo | undefined, machine: RemoteMachine): string | undefined {
-  // 등록부 key·저장소 없음만 든 저장소는 원격 배정 조건이 아니다(받는 머신이 시작 폴더에서 연다).
-  if (!repo?.url?.trim()) return undefined;
-  const url = normalizeRepoUrl(repo.url);
+  const raw = remoteRepoUrl(repo);
+  if (raw === undefined) return undefined;
+  // 원격 주소가 없는 저장소(이 머신에만 있는 git·폴더)는 다른 머신에서 열 수 없다.
+  if (raw === null) return "link-repo-missing";
+  const url = normalizeRepoUrl(raw);
   if (!url) return "link-repo-invalid";
   return machine.repos.includes(url) ? undefined : "link-repo-missing";
+}
+/** 그 머신에 넘길 저장소 값. 원격 주소로 바꿔 보낸다(옛 앱은 `url`만 읽는다). */
+function repoForLink(repo: WorkRepo | undefined): WorkRepo | undefined {
+  if (!repo) return undefined;
+  if (repo.none) return { none: true };
+  const url = remoteRepoUrl(repo);
+  if (!url) return repo;
+  const { key: _key, ...rest } = repo;
+  return { ...rest, url };
 }
 
 interface Outcome { sessionId?: string; error?: string; event?: LinkTaskEvent }
@@ -102,12 +123,13 @@ function errorCode(error: unknown): string { return error instanceof Error ? err
  * 원격 캐릭터에게 업무를 보낸다. 그 머신이 받아 보내기를 시작하면 결과(열린 세션 또는 실패)가 진행 상태로
  * 올라올 때까지 기다린다. 결과는 이 머신 보내기와 같이 업무에 남긴다(`recordSend`).
  */
-export async function sendRemoteWork(item: WorkItem, options: { auto?: boolean; appendBody?: string } = {}): Promise<void> {
+export async function sendRemoteWork(item: WorkItem, options: { agentId?: string; repo?: WorkRepo; auto?: boolean; appendBody?: string } = {}): Promise<void> {
   const store = useWorkItemStore.getState();
-  const blocked = remoteSendBlocked(item);
-  if (blocked) { store.recordSend(item.id, { error: blocked }); return; }
+  const agentId = options.agentId ?? item.assigneeAgentId;
+  const repo = repoForLink(options.repo ?? item.repo);
+  const blocked = remoteSendBlocked({ assigneeAgentId: agentId, repo });
+  if (blocked || !agentId) { store.recordSend(item.id, { error: blocked ?? "work-send-agent-missing" }); return; }
   if (waiters.has(item.id)) return;
-  const agentId = item.assigneeAgentId!;
   const deviceId = agentId.slice(0, agentId.indexOf(":"));
   const seq = Date.now();
   const body = options.appendBody ? (item.body.trim() ? `${item.body}\n\n${options.appendBody}` : options.appendBody) : item.body;
@@ -120,7 +142,7 @@ export async function sendRemoteWork(item: WorkItem, options: { auto?: boolean; 
     await useWorkItemStore.getState().flush();
     await tauriApi.linkWork(agentId, "work-send", {
       taskId: item.id, title: item.title, body, sendSeq: seq, auto: !!options.auto,
-      ...(item.agent ? { agent: item.agent } : {}), ...(item.repo ? { repo: item.repo } : {}),
+      ...(item.agent ? { agent: item.agent } : {}), ...(repo ? { repo } : {}),
     });
   } catch (error) {
     clearTimeout(timer); waiters.delete(item.id);

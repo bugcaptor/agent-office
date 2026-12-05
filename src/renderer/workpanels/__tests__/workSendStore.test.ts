@@ -11,7 +11,7 @@ vi.mock("../../store/persist", () => ({ flushPersistence: flushProfile }));
 vi.mock("../sessionSummaryStore", () => ({ linkWorkSession: link }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
-import { useWorkSendStore, requestWorkSend, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
+import { useWorkSendStore, startWork, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
 import { useWorkMonitorStore } from "../workMonitor";
 import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
@@ -36,28 +36,28 @@ describe("업무 보내기", () => {
     const root = item("Queue"); const req = item("Request");
     useWorkItemStore.getState().setQueue(root, { enabled: true });
     useWorkItemStore.setState({ items: useWorkItemStore.getState().items.map((i) => i.id === req ? { ...i, queueRoot: root, requester: { kind: "human" }, attempt: 1 } : i) });
-    await requestWorkSend(root);
-    await requestWorkSend(req);
+    await startWork(root);
+    await startWork(req);
     expect(api.inspectWorkSendTarget).not.toHaveBeenCalled();
     const get = (id: string) => useWorkItemStore.getState().items.find((i) => i.id === id)!;
     expect(get(root).lastError).toBe("work-send-queue-root");
     expect(get(req).lastError).toBe("work-send-queue-request");
-    await requestWorkSend(req, { auto: true, overHumanInput: true });
+    await startWork(req, { auto: true, overHumanInput: true });
     expect(api.sendWorkItem).toHaveBeenCalledTimes(1);
   });
   it("선행 작업이 끝나지 않으면 점검·입력 없이 오류만 남기고 완료되면 보낸다", async () => {
     const first = item("First"); const second = item("Second");
     useWorkItemStore.getState().edit(second, { dependsOn: [first] });
-    await requestWorkSend(second);
+    await startWork(second);
     expect(api.inspectWorkSendTarget).not.toHaveBeenCalled();
     expect(useWorkItemStore.getState().items.find((i) => i.id === second)).toMatchObject({ status: "todo", lastError: "work-send-blocked" });
     useWorkItemStore.getState().edit(first, { status: "done" });
-    await requestWorkSend(second);
+    await startWork(second);
     expect(api.sendWorkItem).toHaveBeenCalledTimes(1);
   });
   it("기본 에이전트/모델을 사용하고 제출 성공 후에만 업무와 세션을 연결한다", async () => {
     const id = item(); const result = deferred<{ sessionId: string; submittedAt: number }>(); api.sendWorkItem.mockReturnValueOnce(result.promise);
-    const job = requestWorkSend(id); await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
+    const job = startWork(id); await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     expect(useWorkItemStore.getState().items[0].status).toBe("todo"); expect(hasPendingWorkSends()).toBe(true);
     expect(api.sendWorkItem).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s", freshSession: false, agent: profile.defaultAgent, title: "Task", body: "First\nSecond" }));
     result.resolve({ sessionId: "s", submittedAt: 100 }); await job;
@@ -68,7 +68,7 @@ describe("업무 보내기", () => {
   it("업무 오버라이드는 CLI 전체를 대체하고 같은 캐릭터에 중복 제출하지 않는다", async () => {
     const a = item(); const b = item("Second"); useWorkItemStore.getState().edit(a, { agent: { cli: "pi", model: "  custom/model  " } });
     const pending = deferred<{ sessionId: string; submittedAt: number }>(); api.sendWorkItem.mockReturnValueOnce(pending.promise);
-    const first = requestWorkSend(a); expect(requestWorkSend(a)).toBe(first); expect(requestWorkSend(b)).toBe(first);
+    const first = startWork(a); expect(startWork(a)).toBe(first); expect(startWork(b)).toBe(first);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     expect(api.sendWorkItem.mock.calls[0][0].agent).toEqual({ cli: "pi", model: "custom/model" });
     pending.resolve({ sessionId: "s", submittedAt: 100 }); await first;
@@ -76,7 +76,7 @@ describe("업무 보내기", () => {
   });
   it("취소하면 재시작/입력/업무 변경을 하지 않는다", async () => {
     const id = item(); api.inspectWorkSendTarget.mockResolvedValue({ ...shell, restartRequired: true, hasUncommitted: true });
-    const job = requestWorkSend(id); await confirming(); decideWorkSend(false); await job;
+    const job = startWork(id); await confirming(); decideWorkSend(false); await job;
     expect(restart).not.toHaveBeenCalled(); expect(api.sendWorkItem).not.toHaveBeenCalled(); expect(useWorkItemStore.getState().items[0].lastError).toBeUndefined();
     expect(useWorkItemStore.getState().items[0].status).toBe("todo");
   });
@@ -86,35 +86,41 @@ describe("업무 보내기", () => {
     const old = { ...shell, humanInputRevision: 5, restartRequired: true };
     api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
     api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
-    const job = requestWorkSend(id); await confirming(); decideWorkSend(true); await job;
+    const job = startWork(id); await confirming(); decideWorkSend(true); await job;
     expect(restart).toHaveBeenCalledWith("a", { cwd: "/repo/app", strictCwd: true, expected: { sessionId: "s", humanInputRevision: 5 } });
     expect(api.sendWorkItem.mock.calls[0][0]).toMatchObject({ sessionId: "new", freshSession: true });
   });
-  it("새 세션 위치: 업무 저장소의 등록부 경로(+하위 경로), 저장소 없음·모르는 저장소는 홈. 사람·자동 진행이 같다", async () => {
+  it("새 세션 위치: 업무 저장소의 등록부 경로(+하위 경로), 저장소 없음은 홈, 모르는 저장소는 거절. 사람·자동 진행이 같다", async () => {
     useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
     const old = { ...shell, restartRequired: true };
     const send = async (repo: import("@shared/types").WorkRepo | undefined, auto: boolean) => {
-      restart.mockClear();
+      restart.mockClear(); api.inspectWorkSendTarget.mockReset();
       const id = item();
       if (repo) useWorkItemStore.getState().edit(id, { repo });
       api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
       api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
       // 캐릭터가 어디에 cd 해 있든 상관없다.
       useAppStore.setState({ taskLabels: { a: { sessionId: "s", cwd: "/elsewhere" } } });
-      await requestWorkSend(id, auto ? { auto: true } : { restartConfirmed: true });
+      await startWork(id, auto ? { auto: true } : { restart: true });
       return restart.mock.calls[0]?.[1]?.cwd;
     };
     expect(await send({ url: "git@github.com:acme/app.git", subpath: "web" }, false)).toBe("/repo/app/web");
     expect(await send({ key: "github.com/acme/app" }, true)).toBe("/repo/app");
     expect(await send({ none: true }, false)).toBeUndefined();
-    expect(await send({ key: "github.com/acme/other" }, false)).toBeUndefined();
     expect(await send(undefined, true)).toBeUndefined();
+    // 등록부에 없는 저장소는 홈으로 바꿔 열지 않는다.
+    expect(await send({ key: "github.com/acme/other" }, false)).toBeUndefined();
+    const all = useWorkItemStore.getState().items;
+    expect(all[all.length - 1]).toMatchObject({ status: "todo", lastError: "work-repo-missing" });
+    expect(api.inspectWorkSendTarget).not.toHaveBeenCalled();
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
+    api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
   });
   it("시작 폴더가 없으면 홈으로 가지 않고 그 이유를 남긴다", async () => {
     const id = item(); const old = { ...shell, restartRequired: true };
     api.inspectWorkSendTarget.mockResolvedValue(old);
     restart.mockRejectedValueOnce(new Error("work-send-cwd-missing:/work"));
-    await requestWorkSend(id, { auto: true });
+    await startWork(id, { auto: true });
     expect(api.sendWorkItem).not.toHaveBeenCalled();
     expect(useWorkItemStore.getState().items[0]).toMatchObject({ status: "todo", lastError: "work-send-cwd-missing:/work" });
   });
@@ -122,50 +128,50 @@ describe("업무 보내기", () => {
     const id = item(); const old = { ...shell, restartRequired: true };
     api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
     api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
-    await requestWorkSend(id, { restartConfirmed: true });
+    await startWork(id, { restart: true });
     expect(useWorkSendStore.getState().confirmation).toBeNull();
     expect(restart).toHaveBeenCalledTimes(1);
     expect(api.sendWorkItem.mock.calls[0][0]).toMatchObject({ sessionId: "new", freshSession: true });
 
     const typed = item("Typed"); api.inspectWorkSendTarget.mockResolvedValueOnce({ ...old, hasUncommitted: true });
-    await requestWorkSend(typed, { restartConfirmed: true });
+    await startWork(typed, { restart: true });
     expect(restart).toHaveBeenCalledTimes(1);
     expect(useWorkItemStore.getState().items.find((i) => i.id === typed)?.lastError).toBe("work-send-human-input");
   });
   it("확인 후 입력이 바뀌면 폐기하지 않고 상태를 유지한다", async () => {
     const id = item(); useWorkItemStore.getState().edit(id, { status: "review" });
     api.inspectWorkSendTarget.mockResolvedValueOnce({ ...shell, restartRequired: true }).mockResolvedValueOnce({ ...shell, humanInputRevision: 1 });
-    const job = requestWorkSend(id); await confirming(); decideWorkSend(true); await job;
+    const job = startWork(id); await confirming(); decideWorkSend(true); await job;
     expect(restart).not.toHaveBeenCalled(); expect(api.sendWorkItem).not.toHaveBeenCalled();
     expect(useWorkItemStore.getState().items[0]).toMatchObject({ status: "review", lastError: "work-send-human-input" });
   });
   it("세션이 없으면 생성하고 생성 중 교체됐으면 교체된 세션에 입력하지 않는다", async () => {
     const id = item(); api.inspectWorkSendTarget.mockResolvedValueOnce({ ...shell, sessionId: undefined }).mockResolvedValueOnce({ ...shell, sessionId: "replacement" });
-    await requestWorkSend(id);
+    await startWork(id);
     expect(create).toHaveBeenCalledWith("a", undefined, { strictCwd: true }); expect(reserve).toHaveBeenCalledWith("a"); expect(api.sendWorkItem).not.toHaveBeenCalled();
     expect(useWorkItemStore.getState().items[0].lastError).toBe("work-send-session-changed");
   });
   it("프로필이나 저장이 바뀌면 입력 전에 중단하고 시작 명령은 차단한다", async () => {
-    const id = item(); api.saveWorkItems.mockRejectedValueOnce(new Error("disk")); await requestWorkSend(id);
+    const id = item(); api.saveWorkItems.mockRejectedValueOnce(new Error("disk")); await startWork(id);
     expect(api.inspectWorkSendTarget).not.toHaveBeenCalled(); expect(api.sendWorkItem).not.toHaveBeenCalled();
     for (const patch of [{ startupCommand: "claude" }]) {
-      useAppStore.setState({ agents: { a: { ...profile, ...patch } } }); await requestWorkSend(id);
+      useAppStore.setState({ agents: { a: { ...profile, ...patch } } }); await startWork(id);
     }
     expect(api.sendWorkItem).not.toHaveBeenCalled();
   });
   it("보내기 실패 시 상태/이력을 보존하고 도중 삭제한 업무를 복구하지 않는다", async () => {
     const id = item(); useWorkItemStore.getState().recordSend(id, { sessionId: "old" }); useWorkItemStore.getState().edit(id, { status: "todo" });
-    api.sendWorkItem.mockRejectedValueOnce("work-send-cli-returned"); await requestWorkSend(id);
+    api.sendWorkItem.mockRejectedValueOnce("work-send-cli-returned"); await startWork(id);
     expect(useWorkItemStore.getState().items[0]).toMatchObject({ status: "todo", sessionIds: ["old"], lastError: "work-send-cli-returned" });
     const pending = deferred<{ sessionId: string; submittedAt: number }>(); api.sendWorkItem.mockReturnValueOnce(pending.promise);
-    const job = requestWorkSend(id); await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(2)); useWorkItemStore.getState().remove(id);
+    const job = startWork(id); await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(2)); useWorkItemStore.getState().remove(id);
     pending.resolve({ sessionId: "s", submittedAt: 100 }); await job; expect(useWorkItemStore.getState().items).toEqual([]);
   });
   it("종료 대기는 확인창을 취소하고 진행 중인 보내기의 성공 기록을 기다린다", async () => {
     const id = item(); api.inspectWorkSendTarget.mockResolvedValueOnce({ ...shell, restartRequired: true });
-    const job = requestWorkSend(id); await confirming(); await settleWorkSends(); await job; expect(restart).not.toHaveBeenCalled();
+    const job = startWork(id); await confirming(); await settleWorkSends(); await job; expect(restart).not.toHaveBeenCalled();
     const pending = deferred<{ sessionId: string; submittedAt: number }>(); api.sendWorkItem.mockReturnValueOnce(pending.promise);
-    const send = requestWorkSend(id); await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
+    const send = startWork(id); await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     let settled = false; const closing = settleWorkSends().then(() => { settled = true; }); await Promise.resolve(); expect(settled).toBe(false);
     pending.resolve({ sessionId: "s", submittedAt: 100 }); await Promise.all([send, closing]); expect(settled).toBe(true);
     expect(useWorkItemStore.getState().items[0].sessionIds).toEqual(["s"]);
@@ -177,7 +183,7 @@ it("제목 없는 업무의 확인창은 본문 제목을 표시하고 전송은
   const id = item(); useWorkItemStore.getState().edit(id, { title: "" });
   api.inspectWorkSendTarget.mockResolvedValueOnce({ ...shell, restartRequired: true }).mockResolvedValueOnce(shell).mockResolvedValueOnce({ ...shell, sessionId: "new" });
   api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
-  const job = requestWorkSend(id); await confirming();
+  const job = startWork(id); await confirming();
   expect(useWorkSendStore.getState().confirmation?.title).toBe("First Second");
   decideWorkSend(true); await job;
   expect(api.sendWorkItem).toHaveBeenCalledWith(expect.objectContaining({ title: "", body: "First\nSecond" }));

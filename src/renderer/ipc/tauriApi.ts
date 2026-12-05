@@ -65,7 +65,7 @@ function safeInvoke<T>(cb: (payload: T) => void, payload: T): void {
 }
 
 export const tauriApi: AgentOfficeApi = {
-  async inspectWorkSendTarget(agentId) { return await invoke(Commands.inspectWorkSendTarget, { agentId }); },
+  async inspectWorkSendTarget(agentId, cwd) { return await invoke(Commands.inspectWorkSendTarget, { agentId, cwd: cwd ?? null }); },
   async sendWorkItem(request) { return await invoke(Commands.sendWorkItem, { request }); },
   async sendWorkFollowUp(request) { return await invoke(Commands.sendWorkFollowUp, { request }); },
   async deliverQueueReport(agentId, text) { return await invoke(Commands.deliverQueueReport, { agentId, text }); },
@@ -341,6 +341,7 @@ export const tauriApi: AgentOfficeApi = {
   async repoRemove(id) { await invoke(Commands.repoRemove, { id }); },
   async repoReorder(ids) { return await invoke(Commands.repoReorder, { ids }); },
   async repoMigrationNotice() { return await invoke(Commands.repoMigrationNotice); },
+  async repoPrepareWork(taskId, repo) { return await invoke(Commands.repoPrepareWork, { taskId, repo }); },
   async repoScriptsForAgent(agentId) { return await invoke(Commands.repoScriptsForAgent, { agentId }); },
   async repoScriptsAdd(agentId, label, script, note, timeoutMin) { return await invoke(Commands.repoScriptsAdd, { agentId, label, script, note, timeoutMin: timeoutMin ?? null }); },
   async repoScriptsEdit(key, id, change) { return await invoke(Commands.repoScriptsEdit, { key, id, change }); },

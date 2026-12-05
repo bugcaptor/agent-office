@@ -24,3 +24,24 @@ export function workPlace(repos: readonly RepoEntry[], repo: WorkRepo | undefine
   const sep = entry.path.includes("\\") && !entry.path.includes("/") ? "\\" : "/";
   return { kind: "dir", path: inside ? `${entry.path.replace(/[/\\]+$/u, "")}${sep}${sub}` : entry.path, repo: entry };
 }
+
+/** 업무 워크트리 자리: 저장소 옆 `<이름>.worktrees/<업무 id>`(Rust `link::repos::worktree_path`와 같은 규칙). */
+export function worktreePath(root: string, taskId: string): string {
+  const trimmed = root.replace(/[/\\]+$/u, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const sep = cut >= 0 ? trimmed[cut] : "/";
+  const parent = cut >= 0 ? trimmed.slice(0, cut) : trimmed;
+  const name = cut >= 0 ? trimmed.slice(cut + 1) : "repo";
+  return `${parent}${sep}${name || "repo"}.worktrees${sep}${taskId.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
+}
+
+/**
+ * 업무를 보낼 폴더(부수 효과 없음, Rust `repo_registry::planned_work_dir`와 같은 규칙): `workPlace`에 워크트리면 그 자리.
+ * repo가 없으면 홈이다(저장소를 정하지 않은 옛 업무). 브랜치·워크트리 준비는 `repoPrepareWork`가 한다.
+ */
+export function plannedWorkDir(repos: readonly RepoEntry[], repo: WorkRepo | undefined, taskId: string): WorkPlace {
+  if (!repo) return { kind: "home" };
+  const place = workPlace(repos, repo);
+  if (place.kind !== "dir" || !repo.worktree) return place;
+  return workPlace([{ ...place.repo, path: worktreePath(place.repo.path, taskId) }], { ...repo, key: place.repo.key, url: undefined });
+}

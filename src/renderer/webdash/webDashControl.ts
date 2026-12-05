@@ -9,7 +9,8 @@ import type { WebDashControlRequest } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
-import { requestWorkSend, workSendDisabledReason } from "../workpanels/workSendStore";
+import { defaultStartAgent, startWork, workSendDisabledReason } from "../workpanels/workSendStore";
+import { inheritedRepo } from "../workpanels/workStart";
 import { endAutoRun, pauseAutoRun, resumeAutoRun, setAutoRunUsageGuard, startAutoRun } from "../workpanels/autoRun";
 import { validWorkLimits } from "../workpanels/autoRunLimits";
 import { pendingPrerequisites } from "../workpanels/workDependencies";
@@ -97,16 +98,17 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (!id) return { error: "empty" };
       if (useWorkItemStore.getState().selectedId === id) useWorkItemStore.getState().select(selected);
       await useWorkItemStore.getState().flush();
-      if (request.send && assignee) {
+      const starter = request.agentId ?? assignee;
+      if (request.send && starter) {
         const created = useWorkItemStore.getState().items.find((i) => i.id === id);
         if (created) {
           const all = useWorkItemStore.getState().items;
           const blocked = created.plan ? "work-send-plan-root"
             : pendingPrerequisites(created, all).length ? "work-send-blocked"
-            : workSendDisabledReason(app.agents[assignee]);
+            : workSendDisabledReason(app.agents[starter]);
           if (blocked) return { error: blocked, data: { itemId: id } };
         }
-        fireAndForget("work send", requestWorkSend(id, { restartConfirmed: request.restartConfirmed === true }));
+        fireAndForget("work send", startWork(id, { agentId: starter, restart: request.restartConfirmed === true }));
       }
       return { data: { itemId: id } };
     }
@@ -173,15 +175,17 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const all = useWorkItemStore.getState().items;
       const item = all.find((i) => i.id === request.itemId);
       if (!item) return { error: "task-not-found" };
-      if (!item.assigneeAgentId) return { error: "work-send-agent-missing" };
+      // 담당은 시작할 때 정한다: 웹이 고른 캐릭터, 없으면 추천 1순위(지난 담당 → 그 저장소의 쉬는 캐릭터 → 쉬는 캐릭터).
+      const agentId = request.agentId ?? defaultStartAgent(item);
+      if (!agentId) return { error: "work-send-agent-missing" };
       const blocked = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" ? "work-send-queue-request"
         : scheduleTemplateOf(item, all) ? "work-send-schedule-template"
         : item.plan ? "work-send-plan-root"
         : pendingPrerequisites(item, all).length ? "work-send-blocked"
-        : isRemoteAgentId(item.assigneeAgentId) ? remoteSendBlocked(item)
-        : workSendDisabledReason(app.agents[item.assigneeAgentId]);
+        : isRemoteAgentId(agentId) ? remoteSendBlocked({ assigneeAgentId: agentId, repo: inheritedRepo(item, all) })
+        : workSendDisabledReason(app.agents[agentId]);
       if (blocked) return { error: blocked };
-      fireAndForget("work send", requestWorkSend(item.id, { restartConfirmed: request.restartConfirmed === true }));
+      fireAndForget("work send", startWork(item.id, { agentId, restart: request.restartConfirmed === true }));
       return {};
     }
     case "work-done": {
@@ -218,14 +222,19 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
           break;
         case "enable": {
           if (!item.schedule || item.status === "done") return { error: "bad-request" };
-          const next = enabledSchedule(item.schedule.rule, now, item.schedule);
+          // 켤 때 담당을 정한다(켜져 있는 동안 회차를 맡는다).
+          const agentId = request.agentId ?? defaultStartAgent(item);
+          if (!agentId || !app.agents[agentId]) return { error: "work-send-agent-missing" };
+          const next = enabledSchedule(item.schedule.rule, now, item.schedule, agentId);
           if (!next) return { error: "schedule-invalid" };
           work.setSchedule(item.id, next);
           break;
         }
         case "set": {
           if (item.status === "done" || item.scheduledFrom || !request.rule) return { error: "bad-request" };
-          const next = enabledSchedule(request.rule, now, item.schedule);
+          const agentId = request.agentId ?? item.schedule?.agentId ?? defaultStartAgent(item);
+          if (!agentId || !app.agents[agentId]) return { error: "work-send-agent-missing" };
+          const next = enabledSchedule(request.rule, now, item.schedule, agentId);
           if (!next) return { error: "schedule-invalid" };
           work.setSchedule(item.id, next);
           break;
@@ -243,7 +252,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (root.autoRun && root.autoRun.state !== "finished") return { error: "auto-run-already-running" };
       // 끝난 실행은 앱 버튼처럼 기록을 지우고 새로 시작한다.
       if (root.autoRun) endAutoRun(root.id);
-      const error = startAutoRun(root.id, { usageGuard: request.usageGuard !== false });
+      const error = startAutoRun(root.id, { usageGuard: request.usageGuard !== false, runner: request.runner ?? defaultStartAgent(root) });
       if (!error) await useWorkItemStore.getState().flush();
       return error ? { error } : {};
     }

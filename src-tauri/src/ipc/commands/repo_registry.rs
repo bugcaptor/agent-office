@@ -47,6 +47,14 @@ pub async fn repo_reorder(ids: Vec<String>, app_state: State<'_, AppState>) -> R
     blocking(move || repo_registry::reorder(&data, &ids)).await
 }
 
+/// 업무 작업 폴더를 준비하고 그 경로를 돌려준다(브랜치 바꾸기·워크트리 만들기·하위 경로). `repo`가 없거나
+/// `{none:true}`면 홈, 등록부에 없는 저장소면 `work-repo-missing`, git 준비 실패는 `link-*` 이유 코드.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn repo_prepare_work(task_id: String, repo: Option<serde_json::Value>, app_state: State<'_, AppState>) -> Result<String, String> {
+    let data = app_state.app_data_dir.clone();
+    blocking(move || repo_registry::prepare_work_dir(&data, repo.as_ref(), &task_id, &crate::session::manager::home_dir())).await
+}
+
 /// 이번 기동의 저장소 분리 이주 요약(한 번만 돌려준다).
 #[tauri::command]
 pub fn repo_migration_notice() -> Option<Summary> {

@@ -19,14 +19,14 @@ import { isRemoteAgentId } from "../link/remoteWork";
 import { terminateAgentSession } from "../agent/terminateSession";
 import { useWorkItemStore } from "./workItemStore";
 import { useWorkMonitorStore } from "./workMonitor";
-import { autoSendDisabledReason, planRunRunner, requestWorkSend, useWorkSendStore } from "./workSendStore";
+import { autoSendDisabledReason, planRunRunner, startWork, useWorkSendStore } from "./workSendStore";
 import { workItemTitle } from "./workItemDraft";
 import { effectiveLimit } from "./autoRunLimits";
 import { runRunners } from "./autoRun";
 import { normalizeWorkAgent } from "../profile/generate";
 import type { ForecastProvider } from "../usage/usageForecast";
 import { assessQueueTask, costMark, costSinceMark, recordTaskSample, refreshUsage, workerProvider } from "../usage/usageForecastStore";
-import { withoutUsageWait } from "./workQueue";
+import { queueAgentOf, withoutUsageWait } from "./workQueue";
 import { effectiveHandoffMinutes, parseQueueReport, queueCompletion, queueFailure, queueFailureOf, queueRunTimes, queueStep, queueVerdict, validTimeLimit, withCompletion, withFailure, withoutCurrent } from "./workQueueRun";
 
 /** 실패 보고 이벤트. 같은 내용이 루트 `queue.failures`에 먼저 남고, `queueDelivery.ts`가 그것을 의뢰한 쪽 세션(사람이면 앱 알림)에 전한다. */
@@ -70,7 +70,7 @@ function sameRun(rootId: string, run: WorkQueueRun): boolean {
  * 큐 담당은 이 머신 캐릭터여야 하고, 다른 자동 진행(일시정지한 플랜 포함)이 그 캐릭터를 쓰는 중이면 끝나기를 기다린다.
  */
 export function queueBlockedReason(root: WorkItem): string | undefined {
-  const agentId = root.assigneeAgentId;
+  const agentId = queueAgentOf(root);
   if (!agentId) return "queue-no-assignee";
   if (isRemoteAgentId(agentId)) return "queue-remote-assignee";
   const state = useAppStore.getState();
@@ -80,7 +80,7 @@ export function queueBlockedReason(root: WorkItem): string | undefined {
   // 끝나지 않은 플랜(사람 답 대기·재시작 등으로 일시정지 포함)의 진행자도 쓰지 않는다. 새 세션으로 보내면
   // 멈춘 플랜의 세션을 덮는다. 플랜 시작의 `busyRunRoot`와 같은 규칙(한 캐릭터는 끝나지 않은 실행 하나)이다.
   const all = items();
-  if (all.some((item) => item.autoRun && item.autoRun.state !== "finished" && runRunners(item, all).has(agentId))) return "queue-runner-busy";
+  if (all.some((item) => item.autoRun && item.autoRun.state !== "finished" && runRunners(item).has(agentId))) return "queue-runner-busy";
   if (all.some((item) => item.id !== root.id && item.queue?.current?.agentId === agentId)) return "queue-runner-busy";
   if (Object.values(useWorkSendStore.getState().busy).includes(agentId)) return "work-send-busy";
   if (!state.appSettings.observerEnabled) return "auto-run-observer-off";
@@ -107,7 +107,7 @@ async function usageHolds(rootId: string, taskId: string, now: number, rerun?: W
   }
   // 앱을 켠 직후엔 사용량 조회값이 아직 없다. 처음 한 번은 받아 보고 판정한다(그래도 없으면 막지 않는다).
   if (!useAppStore.getState().usage && !usageTried) { usageTried = true; await refreshUsage(); }
-  const worker = queueWorker(root, find(taskId), useAppStore.getState().agents[root.assigneeAgentId ?? ""]);
+  const worker = queueWorker(root, find(taskId), useAppStore.getState().agents[queueAgentOf(root) ?? ""]);
   const fresh = !wait || now >= wait.until || wait.worker !== worker;
   if (!fresh && assessQueueTask(worker, now, root.queue.usageLimits)) return true;
   if (wait && now >= wait.until) await refreshUsage();
@@ -237,17 +237,18 @@ async function send(rootId: string, taskId: string, rerun: boolean): Promise<voi
   const store = useWorkItemStore.getState();
   const root = find(rootId)!;
   const task = find(taskId)!;
-  const agentId = root.assigneeAgentId!;
+  const agentId = queueAgentOf(root)!;
   const before = root.queue!;
   const startedAt = Date.now();
   const mark = costMark(agentId, startedAt);
   const run: WorkQueueRun = { taskId, agentId, startedAt, sentAt: startedAt, costMark: { epoch: mark.epoch, cost: mark.cost, at: mark.at }, ...rerun ? { rerun: true } : {} };
-  // 요청은 담당 없이 들어온다. 루트 담당이 루트의 CLI 설정(없으면 그 캐릭터 평소 설정)으로 처리한다.
-  store.edit(taskId, { assigneeAgentId: agentId, ...root.agent && !task.agent ? { agent: root.agent } : {} });
+  // 요청은 담당 없이 들어온다. 켤 때 정한 담당이 루트의 CLI 설정(없으면 그 캐릭터 평소 설정)으로 처리하고,
+  // 저장소는 큐 루트의 것을 쓴다(`inheritedRepo`). 담당은 `startWork`가 시작할 때 기록한다.
+  if (root.agent && !task.agent) store.edit(taskId, { agent: root.agent });
   store.setQueue(rootId, { ...withoutUsageWait(before), current: run });
   adopted.add(runKey(rootId, run));
   const sessions = find(taskId)?.sessionIds.length ?? 0;
-  await requestWorkSend(taskId, { auto: true, overHumanInput: true, unattended: true, appendBody: queueWorkerContext(root, find(taskId)!) });
+  await startWork(taskId, { agentId, auto: true, overHumanInput: true, unattended: true, appendBody: queueWorkerContext(root, find(taskId)!) });
   const sent = find(taskId);
   if (sent && !sent.lastError && sent.sessionIds.length > sessions) return;
   if (!sameRun(rootId, run)) return;

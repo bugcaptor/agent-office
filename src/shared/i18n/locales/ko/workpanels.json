@@ -82,6 +82,7 @@
   "sending": "보내는 중…",
   "restartSendTitle": "재시작 후 업무 보내기",
   "restartSendBody": "{{name}}의 터미널을 재시작하고 “{{title}}” 업무를 보낼까요?",
+  "restartSendMove": "지금 세션을 끝내고 {{place}}에서 새로 시작합니다.",
   "restartSendWarning": "현재 세션과 스크롤백이 사라집니다.",
   "restartSendUncommitted": "미제출 입력도 사라집니다.",
   "restartSendConfirm": "재시작 후 보내기",
@@ -129,7 +130,8 @@
     "linkUnsupported": "그 머신의 앱이 업무 받기를 모릅니다. 그 머신의 앱을 업데이트하세요.",
     "remoteObserverOff": "그 머신에서 에이전트 관찰을 켜야 합니다.",
     "queueRoot": "작업 큐 루트는 직접 보내지 않습니다. 본문은 상시 지시이고, 큐를 켜면 들어온 요청을 담당 캐릭터가 하나씩 처리합니다.",
-    "queueRequest": "작업 큐 요청은 큐가 들어온 순서대로 보냅니다. 직접 보내지 마세요."
+    "queueRequest": "작업 큐 요청은 큐가 들어온 순서대로 보냅니다. 직접 보내지 마세요.",
+    "workRepoMissing": "이 머신 저장소 등록부에 업무의 저장소가 없습니다. 설정 → 저장소에서 등록하거나 업무의 저장소를 바꾸세요."
   },
   "resumeNewWork": "새 태스크 작성 계속",
   "add": "추가",

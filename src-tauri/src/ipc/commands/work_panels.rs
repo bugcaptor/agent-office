@@ -29,14 +29,17 @@ pub async fn work_agent_models(cli: String) -> Result<Vec<String>, String> {
     Ok(crate::summarizer::list_cli_models(&cli).await)
 }
 #[tauri::command(rename_all = "camelCase")]
+/// 보내기 전 점검. `cwd`(업무를 보낼 폴더, `~`는 홈)를 주면 살아 있는 세션이 다른 폴더에서 시작했을 때
+/// `cwdMismatch`·`restartRequired`를 켠다.
 pub async fn inspect_work_send_target(
     agent_id: String,
+    cwd: Option<String>,
     app_state: State<'_, AppState>,
 ) -> Result<WorkSendTarget, String> {
     validate_target(&app_state, &agent_id)?;
     app_state
         .work_send_runtime
-        .inspect(&app_state.gate, &agent_id)
+        .inspect_at(&app_state.gate, &agent_id, cwd.as_deref())
 }
 #[tauri::command(rename_all = "camelCase")]
 pub async fn send_work_item(

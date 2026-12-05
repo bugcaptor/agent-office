@@ -9,12 +9,12 @@ import { maybeSendOsNotification } from "../ipc/osNotify";
 import { tauriApi } from "../ipc/tauriApi";
 import { useWorkItemStore } from "./workItemStore";
 import { useWorkMonitorStore } from "./workMonitor";
-import { requestWorkSend, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
+import { startWork, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
 import { pendingPrerequisites } from "./workDependencies";
 import { workItemTitle } from "./workItemDraft";
 import { planItems, startAutoRun } from "./autoRun";
 import { codeText } from "./sendErrorText";
-import { hasOpenRun, isRecurring, nextOccurrence } from "./workSchedule";
+import { hasOpenRun, isRecurring, nextOccurrence, scheduleAgentOf } from "./workSchedule";
 import { sameWorkValue } from "./workItemSync";
 
 /** 예정 시각을 이만큼 넘겨서 알아챘으면(앱 꺼짐·잠자기) 놓친 회차로 보고 건너뛴다. */
@@ -45,7 +45,8 @@ async function sessionCheck(agentId: string): Promise<Skip | undefined> {
 async function precheck(item: WorkItem, items: WorkItem[], recurring: boolean, plan: boolean): Promise<Skip | undefined> {
   if (!recurring && item.status !== "todo") return { reason: "blocked", detail: "schedule-not-todo" };
   if (recurring && hasOpenRun(item.id, items)) return { reason: "previous-open" };
-  const agentId = item.assigneeAgentId;
+  // 켤 때 정한 담당이 회차를 맡는다(플랜이면 진행자).
+  const agentId = scheduleAgentOf(item);
   const agent = agentId ? useAppStore.getState().agents[agentId] : undefined;
   if (!agent) return { reason: "blocked", detail: plan ? "auto-run-no-assignee" : "work-send-agent-missing" };
   const profile = workSendDisabledReason(agent);
@@ -100,11 +101,12 @@ async function fire(id: string, now: number): Promise<void> {
   const runId = clones?.[0];
   if (!runId) return;
   let failure: Skip | undefined;
+  const agentId = scheduleAgentOf(item);
   if (plan) {
-    const blocked = startAutoRun(runId);
+    const blocked = startAutoRun(runId, { runner: agentId });
     if (blocked) failure = { reason: "blocked", detail: blocked };
   } else {
-    await requestWorkSend(runId, { auto: true });
+    await startWork(runId, { agentId, auto: true });
     const sent = find(runId);
     // 같은 캐릭터의 다른 보내기에 합류하면 오류 없이 끝난다. 세션이 없으면 보내지 못한 것이다.
     if (!sent?.sessionIds.length) failure = { reason: "failed", detail: sent?.lastError ?? "work-send-busy" };

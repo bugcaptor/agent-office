@@ -3,7 +3,7 @@
 // Domain slice: the renderer-facing AgentOfficeApi surface itself.
 // See src/shared/types.ts for the frozen-contract overview.
 
-import type { InboxEntry, InboxRejection, InboxWarning, WorkItem, SessionSummary, WorkSendTarget, WorkSendRequest, WorkSendResult, WorkFollowUpRequest, AutoRunJudgeRequest, AutoRunJudgeResult, TaskChatRequest, TaskChatResult, OfficeAgentRequest, PlanResolveResult } from './workPanels';
+import type { InboxEntry, InboxRejection, InboxWarning, WorkItem, WorkRepo, SessionSummary, WorkSendTarget, WorkSendRequest, WorkSendResult, WorkFollowUpRequest, AutoRunJudgeRequest, AutoRunJudgeResult, TaskChatRequest, TaskChatResult, OfficeAgentRequest, PlanResolveResult } from './workPanels';
 import type { AgentId } from './common';
 import type { RolesFile } from './role';
 import type { Discussion, DiscussionSessionRequest, DiscussionSessionResult, DiscussionCollectRequest, CollectedUtterance } from './discussion';
@@ -93,7 +93,8 @@ import type {
  * sessionId so later preparation can reject requests from an older connection.
  */
 export interface AgentOfficeApi {
-  inspectWorkSendTarget(agentId: string): Promise<WorkSendTarget>;
+  /** 보내기 전 점검. `cwd`(업무를 보낼 폴더, `~`는 홈)를 주면 살아 있는 세션이 다른 폴더에서 시작했을 때 `cwdMismatch`·`restartRequired`. */
+  inspectWorkSendTarget(agentId: string, cwd?: string): Promise<WorkSendTarget>;
   sendWorkItem(request: WorkSendRequest): Promise<WorkSendResult>;
   sendWorkFollowUp(request: WorkFollowUpRequest): Promise<WorkSendResult>;
   /**
@@ -363,6 +364,11 @@ export interface AgentOfficeApi {
   repoRemove(id: string): Promise<void>;
   /** 층 순서. `ids`는 아래층부터 모든 항목의 id(`repo-reorder-mismatch`). */
   repoReorder(ids: string[]): Promise<RepoEntry[]>;
+  /**
+   * 업무 작업 폴더를 준비하고 경로를 돌려준다(등록부 경로 + 브랜치·워크트리·하위 경로, `link::repos::prepare`).
+   * repo가 없거나 `{none:true}`면 홈. 오류: `work-repo-missing`(등록부에 없음)·`link-*`(git 준비 실패).
+   */
+  repoPrepareWork(taskId: string, repo: WorkRepo | null): Promise<string>;
   /** 이번 기동의 저장소 분리 이주 요약. 한 번만 돌려주고, 없으면 null. */
   repoMigrationNotice(): Promise<RepoMigrationSummary | null>;
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */

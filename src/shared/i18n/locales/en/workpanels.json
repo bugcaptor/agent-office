@@ -82,6 +82,7 @@
   "sending": "Sending…",
   "restartSendTitle": "Restart and send work",
   "restartSendBody": "Restart {{name}}’s terminal and send “{{title}}”?",
+  "restartSendMove": "This ends the current session and starts a new one in {{place}}.",
   "restartSendWarning": "The current session and scrollback will be discarded.",
   "restartSendUncommitted": "Unsubmitted input will also be discarded.",
   "restartSendConfirm": "Restart and send",
@@ -129,7 +130,8 @@
     "linkUnsupported": "The app on that machine cannot receive tasks. Update the app there.",
     "remoteObserverOff": "Turn on agent observation on that machine.",
     "queueRoot": "A work queue root is not sent directly. Its body is the standing instructions; while the queue is on, the assignee handles incoming requests one at a time.",
-    "queueRequest": "Work queue requests are sent by the queue in the order they came in. Don't send them yourself."
+    "queueRequest": "Work queue requests are sent by the queue in the order they came in. Don't send them yourself.",
+    "workRepoMissing": "This task’s repository is not in this machine’s repository list. Add it in Settings → Repositories or change the task’s repository."
   },
   "resumeNewWork": "Resume new task",
   "add": "Add",

@@ -10,6 +10,7 @@ import type { WorkItem, WorkRequester } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { maybeSendOsNotification } from "../ipc/osNotify";
 import { useWorkItemStore } from "./workItemStore";
+import { queueAgentOf } from "./workQueue";
 import {
   completionKey, failureKey, queueCompletionNotice, queueCompletionReport, queueFailureNotice, queueFailureReport,
   queueRejectionNotice, rejectionKey, undeliveredCompletions, undeliveredFailures, unnotifiedRejections,
@@ -83,7 +84,7 @@ async function deliverOne(entry: Outgoing, now: number): Promise<boolean> {
     return true;
   }
   // 큐 담당이 자기 큐에 넣은 요청: 그 캐릭터 세션은 다음 요청을 처리하는 중일 수 있어 보고가 끼어든다. 사람에게 알린다.
-  if (requester.agentId === root.assigneeAgentId) {
+  if (requester.agentId === queueAgentOf(root)) {
     notifyHuman(entry, "self");
     entry.mark();
     return true;

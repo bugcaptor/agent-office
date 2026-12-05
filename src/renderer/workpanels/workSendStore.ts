@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AgentProfile, WorkItem, WorkSendTarget } from "@shared/types";
+import type { AgentProfile, RepoEntry, WorkItem, WorkRepo, WorkSendTarget } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { flushPersistence } from "../store/persist";
@@ -11,13 +11,15 @@ import { reconcileWorkMonitor } from "./workMonitor";
 import { linkWorkSession } from "./sessionSummaryStore";
 import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
-import { workPlace } from "../repoRegistry/workPlace";
+import { plannedWorkDir } from "../repoRegistry/workPlace";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { isRemoteAgentId, sendRemoteWork } from "../link/remoteWork";
+import { inheritedRepo, localRepoIssue, recommendStartAgent, repoActivityOf, repoKeyOf, sameRepoWorkers, sessionStep, type StartPick } from "./workStart";
 
-interface Confirmation { itemId: string; title: string; agentName: string; target: WorkSendTarget }
+/** 재시작 확인창. `place`는 폴더가 달라 옮겨 여는 곳(저장소 이름, 홈이면 `~`). */
+interface Confirmation { itemId: string; title: string; agentName: string; target: WorkSendTarget; place?: string }
 export const useWorkSendStore = create<{ busy: Record<string, string>; confirmation: Confirmation | null }>(() => ({ busy: {}, confirmation: null }));
-const active = new Map<string, { itemId: string; promise: Promise<void> }>();
+const active = new Map<string, { itemId: string; promise: Promise<StartWorkResult> }>();
 let decide: ((accepted: boolean) => void) | undefined;
 export function decideWorkSend(accepted: boolean): void { const resolve = decide; decide = undefined; useWorkSendStore.setState({ confirmation: null }); resolve?.(accepted); }
 export function hasPendingWorkSends(): boolean { return active.size > 0; }
@@ -29,12 +31,13 @@ export async function settleWorkSends(): Promise<void> {
 function snapshot(item: WorkItem, agent: AgentProfile): string {
   return JSON.stringify([item.title, item.body, item.assigneeAgentId, item.agent, item.repo, agent.id, agent.shell, agent.defaultAgent, agent.startupCommand, agent.personalityPrompt]);
 }
+/** 자동 진행의 진행자. 시작할 때 고른 한 명(`autoRun.runner`), 옛 실행은 루트 담당. */
+export function runnerOf(root: Pick<WorkItem, "autoRun" | "assigneeAgentId">): string | undefined {
+  return root.autoRun?.runner ?? root.assigneeAgentId;
+}
 /** 플랜 자동 진행이 이 캐릭터를 진행자로 쓰는 중인가. */
 export function planRunRunner(agentId: string): WorkItem | undefined {
-  const items = useWorkItemStore.getState().items;
-  // 루트 담당과 지금 단계의 담당(단계마다 다른 캐릭터·머신이 맡을 수 있다).
-  return items.find((i) => i.autoRun?.state === "running"
-    && (i.assigneeAgentId === agentId || items.find((step) => step.id === i.autoRun!.currentId)?.assigneeAgentId === agentId));
+  return useWorkItemStore.getState().items.find((i) => i.autoRun?.state === "running" && runnerOf(i) === agentId);
 }
 /** 자동 진행(플랜, 또는 요청을 처리 중인 작업 큐)이 이 캐릭터를 쓰는 중인가. 사람이 보내면 그 일을 끊는다. */
 export function autoRunRunner(agentId: string): WorkItem | undefined {
@@ -47,107 +50,212 @@ function profileError(agent: AgentProfile | undefined, auto = false): string | u
   if (agent.startupCommand?.trim()) return "work-send-profile-unsupported";
   return undefined;
 }
-/** 업무로 새 세션을 열 위치: 업무 저장소(큐 요청은 큐 루트의 저장소)의 등록부 경로(+하위 경로).
- * 저장소 없음·이 머신 등록부에 없는 저장소면 undefined(홈). 캐릭터에는 작업 폴더가 없다.
- * TODO(startWork 단계): 브랜치·워크트리 준비와 지금 세션 폴더가 다를 때의 재시작 판정. */
-function itemCwd(item: WorkItem): string | undefined {
-  const all = useWorkItemStore.getState().items;
-  const owner = item.queueRoot ? all.find((i) => i.id === item.queueRoot) ?? item : item;
-  const place = workPlace(useRepoRegistry.getState().repos, item.repo ?? owner.repo);
-  return place.kind === "dir" ? place.path : undefined;
-}
 export function workSendDisabledReason(agent: AgentProfile | undefined): string | undefined { return profileError(agent); }
 /** 자동 보내기(작업 큐)가 보기 전에 알 수 있는 막힘. 자동 진행 중인지는 부르는 쪽이 따로 본다. */
 export function autoSendDisabledReason(agent: AgentProfile | undefined): string | undefined { return profileError(agent, true); }
-/** 자동 진행·웹 상태판이 쓰는 보내기 옵션. */
-export interface WorkSendOptions {
+
+// ── 담당 후보와 추천 ───────────────────────────────────────────────────
+
+/** 이 머신 캐릭터 가운데 일을 맡길 수 있는 후보(셸 캐릭터·시작 명령 캐릭터 제외)와 지금 쉬는지. */
+export function startCandidates(): { id: string; idle: boolean }[] {
+  const app = useAppStore.getState();
+  const busy = new Set(Object.values(useWorkSendStore.getState().busy));
+  return app.agentOrder.flatMap((id) => {
+    const agent = app.agents[id];
+    if (!agent || agent.shellAssist || agent.startupCommand?.trim()) return [];
+    const phase = app.timeTracking[id]?.phase;
+    const idle = phase !== "working" && phase !== "waiting" && app.sessions[id]?.status !== "starting" && !busy.has(id) && !autoRunRunner(id);
+    return [{ id, idle }];
+  });
+}
+/** 지금 세션을 띄운 캐릭터들의 저장소(같은 저장소 동시 작업 경고용). */
+function liveSessions(): { agentId: string; repoKey?: string; active: boolean }[] {
+  const sessions = useAppStore.getState().sessions;
+  return Object.values(sessions).map((s) => ({ agentId: s.agentId, repoKey: s.repoKey, active: s.status === "running" || s.status === "starting" }));
+}
+/** 시작 담당 추천: 이 업무의 지난 담당 → 이 저장소에서 마지막으로 일한 쉬는 캐릭터 → 쉬는 캐릭터. */
+export function recommendForStart(input: { item?: WorkItem; repoKey?: string }): StartPick | undefined {
+  const items = useWorkItemStore.getState().items;
+  const repos = useRepoRegistry.getState().repos;
+  const repoKey = input.repoKey ?? (input.item ? repoKeyOf(repos, inheritedRepo(input.item, items)) : undefined);
+  const candidates = startCandidates();
+  const last = input.item ? input.item.assigneeAgentId ?? input.item.lastAssigneeAgentId : undefined;
+  // 다른 머신 캐릭터가 지난 담당이면(연동 중일 때만) 그 캐릭터를 그대로 추천한다.
+  if (last && isRemoteAgentId(last)) return { agentId: last, reason: "last" };
+  const now = Date.now();
+  const live = liveSessions().filter((s) => s.active && s.repoKey).map((s) => ({ agentId: s.agentId, repoKey: s.repoKey!, at: now }));
+  return recommendStartAgent({ last, repoKey, candidates, history: [...live, ...repoActivityOf(items, repos)] });
+}
+/** 고르는 창 없이 시작할 때(웹·예약 켜기·옛 버튼)의 담당: 추천 1순위. */
+export function defaultStartAgent(item: WorkItem): string | undefined {
+  return recommendForStart({ item })?.agentId;
+}
+/** 같은 저장소에서 지금 세션을 띄운 다른 캐릭터(시작 창·CLI가 경고로 보여 준다). */
+export function concurrentWorkers(repoKey: string | undefined, agentId: string): string[] {
+  return sameRepoWorkers(repoKey, agentId, liveSessions());
+}
+
+// ── 시작 ──────────────────────────────────────────────────────────────
+
+/** 시작 옵션. 자동 진행·예약·큐·웹 상태판·받은 업무가 함께 쓴다. */
+export interface StartWorkOptions {
+  /** 맡길 캐릭터. 없으면 추천 규칙(`recommendForStart`)으로 고른다. 시작할 때 업무 담당으로 기록한다. */
+  agentId?: string;
+  /** 사람이 다른 곳(웹 상태판·CLI `--restart`)에서 이미 재시작을 허락했다. 확인창 없이 재시작하되 미제출 입력이 있으면 실패한다. */
+  restart?: boolean;
+  /** 재시작이 필요할 때 확인창을 띄우지 않고 `work-send-restart-required`로 거절한다(CLI). */
+  noPrompt?: boolean;
   /** 재시작이 필요하면 확인창 없이 재시작한다. 미제출 사람 입력이 있으면 재시작하지 않고 실패한다. 터미널을 열지 않는다. */
   auto?: boolean;
-  /** 사람이 다른 곳(웹 상태판)에서 이미 재시작 경고를 보고 확인했다. 확인창 없이 재시작하되 미제출 입력이 있으면 실패한다. */
-  restartConfirmed?: boolean;
   /** 자동 진행: 새 세션으로 바꿀 때 옛 세션에 쓰다 만 사람 입력이 있어도 함께 버린다. */
   overHumanInput?: boolean;
   /** 사람이 지켜보지 않는 보내기(작업 큐): CLI를 승인 묻기 없이 띄운다(codex 승인·샌드박스 생략). */
   unattended?: boolean;
   /** 프롬프트 본문 뒤에 붙일 자동 진행 맥락. 업무에는 저장하지 않는다. */
   appendBody?: string;
+  /** 업무 저장소 대신 이 저장소에서 연다(자동 진행 단계: 단계 repo ?? 루트 repo). */
+  repo?: WorkRepo;
   /** 호스트에서 받은 업무: 이 폴더에서 새 세션을 열어 보낸다(세션이 있으면 재시작한다). */
   cwd?: string;
 }
-/** 명시적 클릭만 입력을 발생시킨다. 확인/10초 대기 중 같은 캐릭터는 한 건만 보낸다. */
-export function requestWorkSend(itemId: string, options: WorkSendOptions = {}): Promise<void> {
-  const item = useWorkItemStore.getState().items.find((i) => i.id === itemId);
-  if (!item) return Promise.resolve();
-  // 다른 머신 캐릭터에게 맡긴 업무는 그 머신에 넘긴다(작업 폴더는 그 머신이 저장소로 정한다).
-  if (isRemoteAgentId(item.assigneeAgentId)) return sendRemoteWork(item, options);
-  const agent = item.assigneeAgentId ? useAppStore.getState().agents[item.assigneeAgentId] : undefined;
-  const all = useWorkItemStore.getState().items;
+/** 시작 결과. `sessionId`가 있으면 보냈고, `error`는 업무 `lastError`와 같은 코드다. */
+export interface StartWorkResult { agentId?: string; sessionId?: string; error?: string; cancelled?: boolean }
+
+/** 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. */
+function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefined, taskId: string): string | undefined {
+  const place = plannedWorkDir(repos, repo, taskId);
+  return place.kind === "dir" ? place.path : place.kind === "home" ? "~" : undefined;
+}
+/** 확인창에 적을 옮겨 갈 곳. */
+function placeName(repos: readonly RepoEntry[], repo: WorkRepo | undefined, cwd: string | undefined): string {
+  const place = plannedWorkDir(repos, repo, "");
+  if (place.kind === "dir") return place.repo.name;
+  return cwd && cwd !== "~" ? cwd : "~";
+}
+/** 새 세션을 열 폴더를 준비한다. 브랜치·워크트리가 있으면 네이티브가 git으로 맞추고, 아니면 등록부 경로(+하위 경로). 홈이면 undefined. */
+async function preparedCwd(repo: WorkRepo | undefined, taskId: string, planned: string): Promise<string | undefined> {
+  if (repo && !repo.none && (repo.branch?.trim() || repo.worktree)) return tauriApi.repoPrepareWork(taskId, repo);
+  return planned === "~" ? undefined : planned;
+}
+
+/** 세션을 정한 폴더에 맞추고(필요하면 열거나 재시작) 보낼 세션을 돌려준다. 취소면 undefined. */
+async function sessionFor(agent: AgentProfile, job: {
+  itemId: string; title: string; planned: string; place: string; prepare(): Promise<string | undefined>;
+  options: StartWorkOptions & { fresh?: boolean; keepRunning?: boolean }; unchanged(): void;
+}): Promise<{ target: WorkSendTarget; freshSession: boolean } | undefined> {
+  const { options, unchanged } = job;
+  let target = await tauriApi.inspectWorkSendTarget(agent.id, job.planned);
+  unchanged();
+  // 지시 없이 저장소만 여는 시작: 같은 폴더의 세션이면 CLI가 떠 있어도 그대로 둔다.
+  if (options.keepRunning && target.sessionId && !target.cwdMismatch) return { target, freshSession: false };
+  const step = sessionStep(target, { auto: options.auto, restart: options.restart, overHumanInput: options.overHumanInput, fresh: options.fresh, noPrompt: options.noPrompt });
+  if (step.kind === "error") throw new Error(step.code);
+  if (step.kind === "send") return { target, freshSession: false };
+  if (step.kind === "confirm") {
+    // 다른 캐릭터의 확인창도 하나씩만 연다. 사용자가 다시 눌러 진행할 수 있다.
+    if (decide) throw new Error("work-send-busy");
+    const accepted = await new Promise<boolean>((resolve) => {
+      decide = resolve;
+      useWorkSendStore.setState({ confirmation: { itemId: job.itemId, title: job.title, agentName: agent.name, target, ...target.cwdMismatch ? { place: job.place } : {} } });
+    });
+    if (!accepted) return undefined;
+  }
+  unchanged();
+  if (step.kind === "create") {
+    const cwd = await job.prepare();
+    const release = reserveSessionReplacement(agent.id);
+    if (!release) throw new Error("work-send-busy");
+    let result;
+    try {
+      useAppStore.getState().setSessionState({ agentId: agent.id, status: "starting" });
+      result = await runGuardedCreateSession(agent.id, cwd ? { cwd } : undefined, { strictCwd: true });
+    } finally { release(); }
+    if (!result || result.state !== "running") throw new Error("work-send-create-failed");
+    target = await tauriApi.inspectWorkSendTarget(agent.id);
+    if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
+    return { target, freshSession: true };
+  }
+  const confirmed = target;
+  const current = await tauriApi.inspectWorkSendTarget(agent.id);
+  unchanged();
+  if (current.sessionId !== confirmed.sessionId || current.humanInputRevision !== confirmed.humanInputRevision) throw new Error("work-send-human-input");
+  const cwd = await job.prepare();
+  const { restartAgentSession } = await import("../agent/restartAgentSession");
+  unchanged();
+  const result = await restartAgentSession(agent.id, { cwd, strictCwd: true, expected: { sessionId: confirmed.sessionId!, humanInputRevision: confirmed.humanInputRevision } });
+  if (!result || result.state !== "running") throw new Error("work-send-create-failed");
+  target = await tauriApi.inspectWorkSendTarget(agent.id);
+  if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
+  return { target, freshSession: true };
+}
+
+function runJob(agentId: string, itemId: string, work: () => Promise<StartWorkResult>): Promise<StartWorkResult> {
+  const job = { itemId, promise: Promise.resolve<StartWorkResult>({}) };
+  active.set(agentId, job);
+  useWorkSendStore.setState((s) => ({ busy: { ...s.busy, [itemId]: agentId } }));
+  job.promise = (async () => {
+    try { return await work(); } finally {
+      if (useWorkSendStore.getState().confirmation?.itemId === itemId) decideWorkSend(false);
+      active.delete(agentId);
+      useWorkSendStore.setState((s) => { const busy = { ...s.busy }; delete busy[itemId]; return { busy }; });
+    }
+  })();
+  return job.promise;
+}
+
+/**
+ * 업무 시작: 모든 진입점(보내기·웹 send·플랜 단계·예약/큐 회차·받은 업무·CLI start)이 여기로 모인다. 저장소를 이 머신 폴더로
+ * 풀고(등록부 경로, 브랜치·워크트리는 네이티브 준비), 담당을 기록한 뒤 그 폴더의 세션(필요하면 새로 열거나 재시작)에 보낸다.
+ * 명시적 클릭만 입력을 발생시킨다. 확인/10초 대기 중 같은 캐릭터는 한 건만 보낸다(같은 약속을 돌려준다).
+ */
+export function startWork(itemId: string, options: StartWorkOptions = {}): Promise<StartWorkResult> {
+  const store = useWorkItemStore.getState();
+  const item = store.items.find((i) => i.id === itemId);
+  if (!item) return Promise.resolve({ error: "work-send-item-missing" });
+  const all = store.items;
+  const fail = (error: string): Promise<StartWorkResult> => { useWorkItemStore.getState().recordSend(itemId, { error }); return Promise.resolve({ error }); };
   // 작업 큐: 루트는 보내지 않고(상시 지시), 요청은 큐 실행기(auto)만 보낸다.
-  const error = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" && !options.auto ? "work-send-queue-request"
-    : scheduleTemplateOf(item, all) ? "work-send-schedule-template" : pendingPrerequisites(item, all).length ? "work-send-blocked" : profileError(agent, options.auto);
-  if (error || !agent) { useWorkItemStore.getState().recordSend(itemId, { error }); return Promise.resolve(); }
+  const blocked = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" && !options.auto ? "work-send-queue-request"
+    : scheduleTemplateOf(item, all) ? "work-send-schedule-template" : pendingPrerequisites(item, all).length ? "work-send-blocked" : undefined;
+  if (blocked) return fail(blocked);
+  const agentId = options.agentId ?? recommendForStart({ item })?.agentId;
+  if (!agentId) return fail("work-send-agent-missing");
+  const repo = options.repo ?? inheritedRepo(item, all);
+  // 다른 머신 캐릭터에게는 그 머신에 넘긴다(작업 폴더는 그 머신이 등록부·클론에서 정한다).
+  if (isRemoteAgentId(agentId)) {
+    store.assignForStart(itemId, agentId);
+    return sendRemoteWork(useWorkItemStore.getState().items.find((i) => i.id === itemId)!, { agentId, repo, auto: options.auto, appendBody: options.appendBody })
+      .then(() => { const sent = useWorkItemStore.getState().items.find((i) => i.id === itemId); return { agentId, sessionId: sent?.lastError ? undefined : sent?.sessionIds[sent.sessionIds.length - 1], error: sent?.lastError }; });
+  }
+  const agent = useAppStore.getState().agents[agentId];
+  const error = profileError(agent, options.auto) ?? (options.cwd ? undefined : localRepoIssue(useRepoRegistry.getState().repos, repo));
+  if (error || !agent) return fail(error ?? "work-send-agent-missing");
   if (active.has(agent.id)) return active.get(agent.id)!.promise;
-  const captured = snapshot(item, agent);
+  store.assignForStart(itemId, agent.id);
+  const assigned = useWorkItemStore.getState().items.find((i) => i.id === itemId)!;
+  const captured = snapshot(assigned, agent);
   const unchanged = () => {
     const current = useWorkItemStore.getState().items.find((i) => i.id === itemId);
     const profile = useAppStore.getState().agents[agent.id];
     if (!current || !profile || snapshot(current, profile) !== captured) throw new Error("work-send-session-changed");
   };
-  const job = { itemId, promise: Promise.resolve() };
-  active.set(agent.id, job);
-  useWorkSendStore.setState((s) => ({ busy: { ...s.busy, [itemId]: agent.id } }));
-  job.promise = (async () => {
+  return runJob(agent.id, itemId, async () => {
     try {
       // native reads the saved profile. Flush older snapshots before inspection.
       await useWorkItemStore.getState().flush();
       if (useWorkItemStore.getState().dirty) throw new Error("work-send-save-failed");
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       unchanged();
-      let target = await tauriApi.inspectWorkSendTarget(agent.id);
-      unchanged();
-      let freshSession = false;
-      // 받은 업무는 정한 폴더의 새 세션에서 연다.
-      if (options.cwd && target.sessionId) target = { ...target, restartRequired: true };
-      if (target.restartRequired) {
-        if (options.auto || options.restartConfirmed) {
-          // 자동 진행·웹에서 확인한 보내기는 확인창 없이 새 세션으로 바꾸되, 사람이 쓰다 만 입력은 지우지 않는다.
-          // 단 플랜 자동 진행은 플랜이 우선이라 그 입력을 옛 세션과 함께 버린다.
-          if (target.hasUncommitted && !(options.auto && options.overHumanInput)) throw new Error("work-send-human-input");
-        } else {
-          // 다른 캐릭터의 확인창도 하나씩만 연다. 사용자가 다시 눌러 진행할 수 있다.
-          if (decide) throw new Error("work-send-busy");
-          const accepted = await new Promise<boolean>((resolve) => {
-            decide = resolve;
-            useWorkSendStore.setState({ confirmation: { itemId, title: workItemTitle(item), agentName: agent.name, target } });
-          });
-          if (!accepted) return;
-        }
-        unchanged();
-        const confirmed = target;
-        const current = await tauriApi.inspectWorkSendTarget(agent.id);
-        unchanged();
-        if (current.sessionId !== confirmed.sessionId || current.humanInputRevision !== confirmed.humanInputRevision) throw new Error("work-send-human-input");
-        const { restartAgentSession } = await import("../agent/restartAgentSession");
-        unchanged();
-        const result = await restartAgentSession(agent.id, { cwd: options.cwd ?? itemCwd(item), strictCwd: true, expected: { sessionId: confirmed.sessionId!, humanInputRevision: confirmed.humanInputRevision } });
-        if (!result || result.state !== "running") throw new Error("work-send-create-failed");
-        target = await tauriApi.inspectWorkSendTarget(agent.id);
-        if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
-        freshSession = true;
-      } else if (!target.sessionId) {
-        const release = reserveSessionReplacement(agent.id);
-        if (!release) throw new Error("work-send-busy");
-        let result;
-        try {
-          useAppStore.getState().setSessionState({ agentId: agent.id, status: "starting" });
-          const cwd = options.cwd ?? itemCwd(item);
-          result = await runGuardedCreateSession(agent.id, cwd ? { cwd } : undefined, { strictCwd: true });
-        } finally { release(); }
-        if (!result || result.state !== "running") throw new Error("work-send-create-failed");
-        target = await tauriApi.inspectWorkSendTarget(agent.id);
-        if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
-        freshSession = true;
-      }
+      const repos = useRepoRegistry.getState().repos;
+      const planned = options.cwd ?? plannedCwd(repos, repo, itemId);
+      if (!planned) throw new Error("work-repo-missing");
+      const session = await sessionFor(agent, {
+        itemId, title: workItemTitle(assigned), planned, place: placeName(repos, repo, planned), unchanged,
+        prepare: () => options.cwd ? Promise.resolve(options.cwd) : preparedCwd(repo, itemId, planned),
+        options: { ...options, fresh: !!options.cwd },
+      });
+      if (!session) return { agentId: agent.id, cancelled: true };
+      const { target, freshSession } = session;
       unchanged();
       if (!target.sessionId) throw new Error("work-send-session-changed");
       if (!options.auto) useAppStore.getState().openTerminal(agent.id);
@@ -158,13 +266,65 @@ export function requestWorkSend(itemId: string, options: WorkSendOptions = {}): 
       linkWorkSession(itemId, agent.id, result.sessionId, result.submittedAt);
       reconcileWorkMonitor(result.sessionId, result.submittedAt);
       await useWorkItemStore.getState().flush();
+      return { agentId: agent.id, sessionId: result.sessionId };
     } catch (error) {
-      useWorkItemStore.getState().recordSend(itemId, { error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      if (useWorkSendStore.getState().confirmation?.itemId === itemId) decideWorkSend(false);
-      active.delete(agent.id);
-      useWorkSendStore.setState((s) => { const busy = { ...s.busy }; delete busy[itemId]; return { busy }; });
+      const code = error instanceof Error ? error.message : String(error);
+      useWorkItemStore.getState().recordSend(itemId, { error: code });
+      return { agentId: agent.id, error: code };
     }
-  })();
-  return job.promise;
+  });
+}
+
+/** 저장소로 시작(업무 없이) 옵션. */
+export interface RepoSessionOptions {
+  /** 맡길 캐릭터. 없으면 그 저장소 기준 추천. */
+  agentId?: string;
+  /** 첫 지시. 있으면 그 폴더의 세션에서 CLI를 띄워 보낸다. */
+  text?: string;
+  /** 첫 지시를 진행 중 업무 카드로도 남긴다(그 저장소의 업무로 만들어 `startWork`로 보낸다). */
+  keepAsTask?: boolean;
+  restart?: boolean;
+  noPrompt?: boolean;
+}
+
+/**
+ * 저장소로 시작: 그 저장소 폴더에서 세션을 연다(세션이 다른 폴더에 있으면 재시작, 메모 목차는 세션 시작 때 붙는다).
+ * 첫 지시가 있으면 보내고, `keepAsTask`면 진행 중 업무 카드를 만든다. 지시가 없으면 같은 폴더의 세션은 그대로 두고 터미널만 연다.
+ */
+export function startRepoSession(repoId: string, options: RepoSessionOptions = {}): Promise<StartWorkResult> {
+  const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
+  if (!entry) return Promise.resolve({ error: "work-repo-missing" });
+  const text = options.text?.trim() ? options.text : undefined;
+  if (text && options.keepAsTask) {
+    const id = useWorkItemStore.getState().add({ title: "", body: text, status: "todo", repo: { key: entry.key } });
+    if (!id) return Promise.resolve({ error: "work-send-save-failed" });
+    return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt });
+  }
+  const agentId = options.agentId ?? recommendForStart({ repoKey: entry.key })?.agentId;
+  const agent = agentId ? useAppStore.getState().agents[agentId] : undefined;
+  const error = profileError(agent);
+  if (error || !agent) return Promise.resolve({ agentId, error: error ?? "work-send-agent-missing" });
+  if (active.has(agent.id)) return Promise.resolve({ agentId, error: "work-send-busy" });
+  const key = `repo:${repoId}`;
+  const unchanged = () => { if (!useAppStore.getState().agents[agent.id] || !useRepoRegistry.getState().repos.some((r) => r.id === repoId)) throw new Error("work-send-session-changed"); };
+  return runJob(agent.id, key, async () => {
+    try {
+      try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
+      const session = await sessionFor(agent, {
+        itemId: key, title: entry.name, planned: entry.path, place: entry.name, unchanged,
+        prepare: () => Promise.resolve(entry.path),
+        options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text },
+      });
+      if (!session) return { agentId: agent.id, cancelled: true };
+      useAppStore.getState().openTerminal(agent.id);
+      const { target, freshSession } = session;
+      if (!text) return { agentId: agent.id, sessionId: target.sessionId };
+      if (!target.sessionId) throw new Error("work-send-session-changed");
+      const result = await tauriApi.sendWorkItem({ agentId: agent.id, sessionId: target.sessionId, humanInputRevision: target.humanInputRevision, freshSession, agent: normalizeWorkAgent(agent.defaultAgent ?? { cli: "claude" }), title: "", body: text });
+      reconcileWorkMonitor(result.sessionId, result.submittedAt);
+      return { agentId: agent.id, sessionId: result.sessionId };
+    } catch (error) {
+      return { agentId: agent.id, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
 }

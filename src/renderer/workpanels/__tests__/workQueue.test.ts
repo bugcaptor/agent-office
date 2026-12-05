@@ -46,10 +46,12 @@ describe("workQueue helpers", () => {
     expect(queueAttempt({ root: "q", retryOf: "t2", attempt: 2 }, items)).toBeUndefined();
     expect(queueAttempt({ root: "q", retryOf: "plain", attempt: 2 }, items)).toBeUndefined();
   });
-  it("켜진 큐만 본문·담당·CLI·저장소가 바뀌면 끄고 제목·상태는 두며 거절 기록은 최근 것만 남긴다", () => {
+  it("켜진 큐만 본문·CLI·저장소가 바뀌면 끄고 제목·상태·업무 담당은 두며 거절 기록은 최근 것만 남긴다", () => {
     const on = root();
     expect(guardQueue(on, { ...on, title: "New", order: 3 })).toEqual({ ...on, title: "New", order: 3 });
-    for (const patch of [{ body: "x" }, { assigneeAgentId: "other" }, { agent: { cli: "codex" as const } }, { repo: { url: "github.com/a/b" } }]) {
+    // 업무 담당은 시작할 때 기록하는 값이다. 켜진 큐는 켤 때 정한 담당(queue.agentId)을 쓴다.
+    expect(guardQueue(on, { ...on, assigneeAgentId: "other" }).queue?.enabled).toBe(true);
+    for (const patch of [{ body: "x" }, { agent: { cli: "codex" as const } }, { repo: { url: "github.com/a/b" } }]) {
       expect(guardQueue(on, { ...on, ...patch }).queue).toEqual({ enabled: false });
     }
     const off = { ...on, queue: { enabled: false } };
@@ -128,7 +130,8 @@ describe("work queue requests from the inbox", () => {
     startWorkInbox(); await vi.advanceTimersByTimeAsync(3000);
     expect(api.ackWorkInbox).toHaveBeenCalledWith(["1.md", "2.md"]);
     expect(item("t-site")?.queue).toEqual({ enabled: false, timeLimit: { minutes: 45, handoffMinutes: 5 } });
-    expect(item("q")?.queue).toEqual({ enabled: true });
+    // 켤 때 담당이 없던 큐는 불러올 때 업무 담당을 켤 때 담당으로 옮긴다.
+    expect(item("q")?.queue).toEqual({ enabled: true, agentId: "w" });
   });
   it("재시도는 보드의 앞 시도 횟수를 잇는다", async () => {
     await loadWith([root(), work("t-1", { queueRoot: "q", attempt: 1, status: "done" })]);
@@ -139,7 +142,7 @@ describe("work queue requests from the inbox", () => {
 });
 
 describe("work queue turns off on outside changes", () => {
-  it("수신함이 켜진 루트의 본문·담당을 바꾸면 끄고 제목만 바꾸면 둔다", async () => {
+  it("수신함이 켜진 루트의 본문을 바꾸면 끄고 제목·업무 담당만 바꾸면 둔다", async () => {
     await loadWith([root()]);
     const store = useWorkItemStore.getState();
     store.applyInbox([{ kind: "edit", id: "q", patch: { title: "Docs queue" } }]);
@@ -148,7 +151,7 @@ describe("work queue turns off on outside changes", () => {
     expect(item("q")?.queue).toEqual({ enabled: false });
     store.setQueue("q", { enabled: true });
     useWorkItemStore.getState().applyInbox([{ kind: "edit", id: "q", patch: { assigneeAgentId: null } }]);
-    expect(item("q")?.queue?.enabled).toBe(false);
+    expect(item("q")?.queue?.enabled).toBe(true);
   });
   it("외부 편집은 큐를 켜거나 바꾸지 못하고 켜진 루트의 본문을 바꾸면 끈다", async () => {
     await loadWith([root(), work("off", { queue: { enabled: false } }), work("plain")]);

@@ -271,29 +271,107 @@ pub enum WorkPlace {
     Unknown,
 }
 
-/// 업무 `repo` 값 → 이 머신 폴더(순수). `{url}`은 원격 정규형으로 등록부 key와 맞춘다.
-pub fn work_place(repos: &[RepoEntry], repo: &serde_json::Value) -> WorkPlace {
+/// 업무 `repo` 값이 가리키는 등록부 항목. `Err(())`는 저장소 없음(`{none:true}`), `Ok(None)`은 모르는 저장소.
+fn entry_of_repo<'a>(repos: &'a [RepoEntry], repo: &serde_json::Value) -> Result<Option<&'a RepoEntry>, ()> {
     if repo.get("none").and_then(|v| v.as_bool()) == Some(true) {
-        return WorkPlace::Home;
+        return Err(());
     }
     let key = match (repo.get("key").and_then(|v| v.as_str()), repo.get("url").and_then(|v| v.as_str())) {
         (Some(k), _) if !k.is_empty() => k.to_string(),
         (_, Some(url)) => match repos::normalize_remote(url) {
             Some(k) => k,
-            None => return WorkPlace::Unknown,
+            None => return Ok(None),
         },
-        _ => return WorkPlace::Unknown,
+        _ => return Ok(None),
     };
-    let Some(entry) = repos.iter().find(|r| r.key == key) else { return WorkPlace::Unknown };
-    let mut dir = PathBuf::from(&entry.path);
+    Ok(repos.iter().find(|r| r.key == key))
+}
+
+/// `base`에 업무 하위 경로를 붙인다. 저장소 안 상대 경로만(`..`·절대 경로는 버린다).
+fn with_subpath(mut dir: PathBuf, repo: &serde_json::Value) -> PathBuf {
     if let Some(sub) = repo.get("subpath").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-        // 하위 경로는 저장소 안 상대 경로만(`..`·절대 경로는 버린다).
         let rel = Path::new(sub);
         if rel.is_relative() && !rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
             dir.push(rel);
         }
     }
-    WorkPlace::Dir(dir)
+    dir
+}
+
+/// 업무 `repo` 값 → 이 머신 폴더(순수). `{url}`은 원격 정규형으로 등록부 key와 맞춘다.
+pub fn work_place(repos: &[RepoEntry], repo: &serde_json::Value) -> WorkPlace {
+    match entry_of_repo(repos, repo) {
+        Err(()) => WorkPlace::Home,
+        Ok(None) => WorkPlace::Unknown,
+        Ok(Some(entry)) => WorkPlace::Dir(with_subpath(PathBuf::from(&entry.path), repo)),
+    }
+}
+
+/// 업무를 보낼 폴더(순수, 부수 효과 없음): `work_place`에 워크트리(`worktree: true`)면 그 자리를 쓴다.
+/// 브랜치를 바꾸거나 워크트리를 만드는 일은 `prepare_work_dir`가 한다. `repo`가 없으면 홈.
+pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, task_id: &str) -> WorkPlace {
+    let Some(repo) = repo else { return WorkPlace::Home };
+    match entry_of_repo(repos, repo) {
+        Err(()) => WorkPlace::Home,
+        Ok(None) => WorkPlace::Unknown,
+        Ok(Some(entry)) => {
+            let root = PathBuf::from(&entry.path);
+            let base = if repo.get("worktree").and_then(|v| v.as_bool()) == Some(true) { repos::worktree_path(&root, task_id) } else { root };
+            WorkPlace::Dir(with_subpath(base, repo))
+        }
+    }
+}
+
+/// 업무 작업 폴더를 준비한다(블로킹): 등록부 경로에서 브랜치·워크트리·하위 경로를 `link::repos::prepare`로 맞춘다
+/// (머신 연동의 받는 쪽과 같은 규칙). 저장소 없음·`repo` 없음이면 홈, 등록부에 없는 저장소면 `work-repo-missing`.
+pub fn prepare_work_dir(app_data: &Path, repo: Option<&serde_json::Value>, task_id: &str, home: &str) -> Result<String, String> {
+    let Some(repo) = repo else { return Ok(home.to_string()) };
+    let list = RepoStore::new(app_data).list()?;
+    let entry = match entry_of_repo(&list, repo) {
+        Err(()) => return Ok(home.to_string()),
+        Ok(None) => return Err("work-repo-missing".into()),
+        Ok(Some(e)) => e,
+    };
+    let text = |k: &str| repo.get(k).and_then(|v| v.as_str());
+    let worktree = repo.get("worktree").and_then(|v| v.as_bool()).unwrap_or(false);
+    repos::prepare(Path::new(&entry.path), task_id, text("subpath"), text("branch"), worktree).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// 업무가 일할 저장소 값(순수): 자기 `repo`, 없으면 큐 요청은 큐 루트의 것, 플랜 단계는 그 단계를 품은 플랜 루트의 것.
+/// 렌더러 `workpanels/workStart.ts` `inheritedRepo`와 같은 규칙이다. 어디에도 없으면 None(홈).
+pub fn inherited_repo<'a>(items: &'a [crate::types::WorkItem], item: &'a crate::types::WorkItem) -> Option<&'a serde_json::Value> {
+    if let Some(repo) = item.repo.as_ref() {
+        return Some(repo);
+    }
+    if let Some(root) = item.queue_root.as_deref().and_then(|id| items.iter().find(|i| i.id == id)) {
+        return root.repo.as_ref();
+    }
+    let by_id: std::collections::HashMap<&str, &crate::types::WorkItem> = items.iter().map(|i| (i.id.as_str(), i)).collect();
+    items.iter().filter(|r| r.plan && r.id != item.id && r.repo.is_some()).find(|root| {
+        let mut seen = std::collections::HashSet::new();
+        let mut stack: Vec<&str> = root.depends_on.iter().map(String::as_str).collect();
+        while let Some(id) = stack.pop() {
+            if id == item.id {
+                return true;
+            }
+            if id == root.id || !seen.insert(id) {
+                continue;
+            }
+            if let Some(dep) = by_id.get(id) {
+                stack.extend(dep.depends_on.iter().map(String::as_str));
+            }
+        }
+        false
+    }).and_then(|root| root.repo.as_ref())
+}
+
+/// 두 폴더가 같은 곳인가. 끝 구분자·심볼릭 링크 차이는 무시한다(없는 경로는 글자로 비교).
+pub fn same_dir(a: &str, b: &str) -> bool {
+    let norm = |p: &str| {
+        let path = Path::new(p);
+        std::fs::canonicalize(path).unwrap_or_else(|_| path.components().collect::<PathBuf>())
+    };
+    norm(a) == norm(b)
 }
 
 #[cfg(test)]
@@ -382,6 +460,58 @@ mod tests {
         assert_eq!(work_place(&repos, &serde_json::json!({ "key": "github.com/acme/app", "subpath": "../x" })), WorkPlace::Dir("/w/app".into()));
         assert_eq!(work_place(&repos, &serde_json::json!({ "key": "github.com/acme/other" })), WorkPlace::Unknown);
         assert_eq!(work_place(&repos, &serde_json::json!({})), WorkPlace::Unknown);
+    }
+
+    #[test]
+    fn planned_work_dir_follows_worktree_and_none() {
+        let repos = vec![entry("r-1", "github.com/acme/app", "/w/app", RepoKind::Remote)];
+        let repo = serde_json::json!({ "key": "github.com/acme/app", "worktree": true, "subpath": "web" });
+        assert_eq!(planned_work_dir(&repos, Some(&repo), "t-1"), WorkPlace::Dir("/w/app.worktrees/t-1/web".into()));
+        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "key": "github.com/acme/app" })), "t-1"), WorkPlace::Dir("/w/app".into()));
+        assert_eq!(planned_work_dir(&repos, None, "t-1"), WorkPlace::Home);
+        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "none": true })), "t-1"), WorkPlace::Home);
+        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "key": "local:m:/x" })), "t-1"), WorkPlace::Unknown);
+    }
+
+    #[test]
+    fn inherited_repo_uses_own_then_queue_root_then_plan_root() {
+        let item = |v: serde_json::Value| -> crate::types::WorkItem {
+            let mut base = serde_json::json!({ "title": "", "body": "b", "status": "todo", "order": 0.0, "sessionIds": [], "createdAt": 1, "updatedAt": 1 });
+            base.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
+            serde_json::from_value(base).unwrap()
+        };
+        let items = vec![
+            item(serde_json::json!({ "id": "plan", "plan": true, "dependsOn": ["s2"], "repo": { "key": "k-plan" } })),
+            item(serde_json::json!({ "id": "s1" })),
+            item(serde_json::json!({ "id": "s2", "dependsOn": ["s1"] })),
+            item(serde_json::json!({ "id": "own", "dependsOn": [], "repo": { "none": true } })),
+            item(serde_json::json!({ "id": "q", "repo": { "key": "k-q" } })),
+            item(serde_json::json!({ "id": "req", "queueRoot": "q" })),
+            item(serde_json::json!({ "id": "lone" })),
+        ];
+        let repo = |id: &str| inherited_repo(&items, items.iter().find(|i| i.id == id).unwrap()).cloned();
+        assert_eq!(repo("s1"), Some(serde_json::json!({ "key": "k-plan" })), "간접 단계도 플랜 루트를 따른다");
+        assert_eq!(repo("own"), Some(serde_json::json!({ "none": true })));
+        assert_eq!(repo("req"), Some(serde_json::json!({ "key": "k-q" })));
+        assert_eq!(repo("lone"), None);
+    }
+
+    #[test]
+    fn prepare_work_dir_resolves_registry_and_rejects_unknown() {
+        let data = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let app = work.path().join("app");
+        std::fs::create_dir_all(app.join("web")).unwrap();
+        git(&app, &["init", "-q"]);
+        let e = add(data.path(), app.to_str().unwrap(), "m1").unwrap();
+        let home = work.path().to_str().unwrap();
+        let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web" })), "t-1", home).unwrap();
+        assert!(same_dir(&got, app.join("web").to_str().unwrap()), "{got}");
+        assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "none": true })), "t-1", home).unwrap(), home);
+        assert_eq!(prepare_work_dir(data.path(), None, "t-1", home).unwrap(), home);
+        assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": "local:m9:/nope" })), "t-1", home).unwrap_err(), "work-repo-missing");
+        assert!(same_dir(&format!("{}/", app.display()), app.to_str().unwrap()));
+        assert!(!same_dir(app.to_str().unwrap(), app.join("web").to_str().unwrap()));
     }
 
     #[test]

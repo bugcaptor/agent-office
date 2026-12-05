@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentProfile } from "@shared/types";
 const { api, workSend, autoRun } = vi.hoisted(() => ({
   api: { loadWorkItems: vi.fn(), saveWorkItems: vi.fn(), clearNotifications: vi.fn() },
-  workSend: { requestWorkSend: vi.fn(), workSendDisabledReason: vi.fn() },
+  workSend: { startWork: vi.fn(), workSendDisabledReason: vi.fn(), defaultStartAgent: vi.fn() },
   autoRun: { endAutoRun: vi.fn(), pauseAutoRun: vi.fn(), resumeAutoRun: vi.fn(), setAutoRunUsageGuard: vi.fn(), startAutoRun: vi.fn() },
 }));
 vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
@@ -18,7 +18,7 @@ const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", cr
 beforeEach(() => {
   vi.clearAllMocks();
   api.loadWorkItems.mockResolvedValue([]); api.saveWorkItems.mockResolvedValue(undefined);
-  workSend.requestWorkSend.mockResolvedValue(undefined);
+  workSend.startWork.mockResolvedValue({}); workSend.defaultStartAgent.mockReturnValue("a");
   workSend.workSendDisabledReason.mockReturnValue(undefined);
   autoRun.startAutoRun.mockReturnValue(undefined);
   useAppStore.setState(initialApp, true); useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"] });
@@ -89,20 +89,27 @@ describe("웹 상태판: 업무 만들기·편집·삭제·순서", () => {
   });
 });
 describe("웹 상태판: 보내기·자동 진행·예약", () => {
-  it("플랜 루트·선행 대기 업무 보내기를 막고, 일반 업무는 restartConfirmed를 전달한다", async () => {
+  it("플랜 루트·선행 대기 업무 보내기를 막고, 일반 업무는 고른 담당과 재시작 확인을 전달한다", async () => {
     const dep = useWorkItemStore.getState().add({ title: "Step 1", body: "", status: "todo", assigneeAgentId: "a" })!;
     const root = useWorkItemStore.getState().add({ title: "Root", body: "", status: "todo", assigneeAgentId: "a", dependsOn: [dep], plan: true })!;
     expect(await handleWebDashControl({ requestId: "r1", op: "work-send", itemId: root })).toEqual({ error: "work-send-plan-root" });
     useWorkItemStore.getState().edit(root, { plan: false });
     expect(await handleWebDashControl({ requestId: "r2", op: "work-send", itemId: root })).toEqual({ error: "work-send-blocked" });
     expect(await handleWebDashControl({ requestId: "r3", op: "work-send", itemId: dep, restartConfirmed: true })).toEqual({});
-    expect(workSend.requestWorkSend).toHaveBeenCalledWith(dep, { restartConfirmed: true });
+    expect(workSend.startWork).toHaveBeenCalledWith(dep, { agentId: "a", restart: true });
+    // 웹이 담당을 고르지 않으면 추천 1순위, 고르면 그 캐릭터다.
+    useAppStore.setState({ agents: { a: profile, b: { ...profile, id: "b", deskIndex: 1 } } });
+    expect(await handleWebDashControl({ requestId: "r4", op: "work-send", itemId: dep, agentId: "b" })).toEqual({});
+    expect(workSend.startWork).toHaveBeenLastCalledWith(dep, { agentId: "b", restart: false });
+    workSend.defaultStartAgent.mockReturnValueOnce(undefined);
+    useWorkItemStore.getState().edit(dep, { assigneeAgentId: undefined });
+    expect(await handleWebDashControl({ requestId: "r5", op: "work-send", itemId: dep })).toEqual({ error: "work-send-agent-missing" });
   });
   it("자동 진행 시작·일시정지·계속·사용량 대기 토글·끝내기를 중계한다", async () => {
     const dep = useWorkItemStore.getState().add({ title: "Step 1", body: "", status: "todo", assigneeAgentId: "a" })!;
     const root = useWorkItemStore.getState().add({ title: "Plan", body: "", status: "todo", assigneeAgentId: "a", dependsOn: [dep], plan: true })!;
     expect(await handleWebDashControl({ requestId: "r1", op: "autorun-start", itemId: root, usageGuard: false })).toEqual({});
-    expect(autoRun.startAutoRun).toHaveBeenCalledWith(root, { usageGuard: false });
+    expect(autoRun.startAutoRun).toHaveBeenCalledWith(root, { usageGuard: false, runner: "a" });
     useWorkItemStore.getState().setAutoRun(root, { state: "paused", judgeSessionId: "j", judgeStarted: false, followUps: 0, costUsd: 0, log: [], startedAt: 1, pauseReason: "user" });
     expect(await handleWebDashControl({ requestId: "r2", op: "autorun-pause", itemId: root })).toEqual({});
     expect(autoRun.pauseAutoRun).toHaveBeenCalledWith(root);
@@ -117,7 +124,7 @@ describe("웹 상태판: 보내기·자동 진행·예약", () => {
     const id = useWorkItemStore.getState().add({ title: "Scheduled", body: "", status: "todo", assigneeAgentId: "a" })!;
     expect(await handleWebDashControl({ requestId: "r0", op: "work-schedule", itemId: id, action: "set", rule: { kind: "interval", minutes: 1 } })).toEqual({ error: "schedule-invalid" });
     expect(await handleWebDashControl({ requestId: "r1", op: "work-schedule", itemId: id, action: "set", rule: { kind: "daily", time: "09:30" } })).toEqual({});
-    expect(useWorkItemStore.getState().items[0].schedule?.enabled).toBe(true);
+    expect(useWorkItemStore.getState().items[0].schedule).toMatchObject({ enabled: true, agentId: "a" });
     expect(useWorkItemStore.getState().items[0].schedule?.nextAt).toBeTypeOf("number");
     expect(await handleWebDashControl({ requestId: "r2", op: "work-schedule", itemId: id, action: "disable" })).toEqual({});
     expect(useWorkItemStore.getState().items[0].schedule?.enabled).toBe(false);

@@ -253,6 +253,13 @@ fn git_arg_path(path: &Path) -> String {
     }
 }
 
+/// 업무 워크트리 자리(순수): 저장소 옆 `<이름>.worktrees/<업무 id>`. TS `repoRegistry/workPlace.ts`와 같은 규칙이다.
+pub fn worktree_path(root: &Path, task_id: &str) -> PathBuf {
+    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
+    let parent = root.parent().unwrap_or(root);
+    parent.join(format!("{name}.worktrees")).join(safe_component(task_id))
+}
+
 /// 업무 하나의 작업 폴더를 정한다(필요하면 브랜치를 바꾸거나 워크트리를 만든다).
 /// 오류는 이유 코드(`link-repo-dirty`·`link-branch-invalid`·`link-worktree-failed:…`·`link-subpath-missing`).
 pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option<&str>, worktree: bool) -> Result<PathBuf, String> {
@@ -263,10 +270,9 @@ pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option
         }
     }
     let base = if worktree {
-        let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
-        let parent = root.parent().unwrap_or(root);
-        let path = parent.join(format!("{name}.worktrees")).join(safe_component(task_id));
+        let path = worktree_path(root, task_id);
         if toplevel(&path).is_none() {
+            let parent = root.parent().unwrap_or(root);
             std::fs::create_dir_all(path.parent().unwrap_or(parent)).map_err(|e| format!("link-worktree-failed: {e}"))?;
             let target = git_arg_path(&path);
             let default_branch = format!("office/{}", safe_component(task_id));

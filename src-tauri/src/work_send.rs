@@ -79,7 +79,21 @@ impl WorkSendRuntime {
             human_input_revision: revision,
             restart_required,
             has_uncommitted,
+            cwd_mismatch: false,
         })
+    }
+    /// `inspect`에 폴더 검사를 더한다: 살아 있는 세션이 `want`(업무를 보낼 폴더, `~` 허용)가 아닌 곳에서 시작했으면
+    /// `cwd_mismatch`와 `restart_required`를 켠다. 세션 시작 폴더를 모르면(외부 세션) 검사하지 않는다.
+    pub fn inspect_at(&self, gate: &InjectGate, agent_id: &str, want: Option<&str>) -> Result<WorkSendTarget, String> {
+        let mut target = self.inspect(gate, agent_id)?;
+        if let (Some(_), Some(have), Some(want)) = (target.session_id.as_ref(), gate.sink().cwd_of(agent_id), want) {
+            let want = crate::session::manager::expand_tilde(want.to_string());
+            if !crate::repo_registry::same_dir(&have, &want) {
+                target.cwd_mismatch = true;
+                target.restart_required = true;
+            }
+        }
+        Ok(target)
     }
     pub async fn send(
         &self,
@@ -529,6 +543,24 @@ mod tests {
         );
         sink.set_running("a", false);
         assert_eq!(runtime.inspect(&gate, "a").unwrap().session_id, None);
+    }
+    #[test]
+    fn a_session_started_in_another_folder_needs_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let (here, there) = (dir.path().join("here"), dir.path().join("there"));
+        std::fs::create_dir_all(&here).unwrap();
+        std::fs::create_dir_all(&there).unwrap();
+        let sink = recording();
+        sink.cwds.lock().insert("a".into(), here.to_string_lossy().into_owned());
+        let gate = InjectGate::new(sink.clone(), Arc::new(BotPromptArms::default()));
+        let runtime = WorkSendRuntime::default();
+        let same = runtime.inspect_at(&gate, "a", Some(&format!("{}/", here.display()))).unwrap();
+        assert!(!same.cwd_mismatch);
+        let other = runtime.inspect_at(&gate, "a", Some(there.to_str().unwrap())).unwrap();
+        assert!(other.cwd_mismatch && other.restart_required);
+        assert!(!runtime.inspect_at(&gate, "a", None).unwrap().cwd_mismatch, "폴더를 묻지 않으면 보지 않는다");
+        sink.set_running("a", false);
+        assert!(!runtime.inspect_at(&gate, "a", Some(there.to_str().unwrap())).unwrap().cwd_mismatch, "세션이 없으면 새로 연다");
     }
     #[tokio::test]
     async fn stale_session_and_old_human_fragment_produce_no_input() {

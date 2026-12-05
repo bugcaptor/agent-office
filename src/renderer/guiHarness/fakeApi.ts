@@ -708,6 +708,12 @@ const impl: Partial<AgentOfficeApi> = {
     return repoState.map((r) => ({ ...r }));
   },
   async repoMigrationNotice() { return null; },
+  async repoPrepareWork(_taskId, repo) {
+    if (!repo || repo.none) return "/Users/fake";
+    const entry = repoState.find((r) => r.key === repo.key);
+    if (!entry) throw "work-repo-missing";
+    return repo.subpath ? `${entry.path}/${repo.subpath}` : entry.path;
+  },
   // 저장소 스크립트: 켠 것 하나, 에이전트가 막 만든(꺼진) 것 하나, 끝난 실행 하나.
   async repoScriptsForAgent(agentId) {
     return { agentId, repo: { key: MEMO_REPO.key, name: MEMO_REPO.name, kind: "remote" }, root: "/Users/me/dev/app", scripts: scriptsState, runs: scriptRuns, timeoutSec: 600 };

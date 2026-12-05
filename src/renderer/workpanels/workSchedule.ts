@@ -86,17 +86,18 @@ export function nextOccurrence(rule: WorkScheduleRule, after: number, previous?:
   }
 }
 
-/** 규칙을 켠 예약. 켤 수 없는 규칙이면 undefined. */
-export function enabledSchedule(rule: WorkScheduleRule, now = Date.now(), previous?: WorkSchedule): WorkSchedule | undefined {
+/** 규칙을 켠 예약. `agentId`는 켤 때 정한 담당(회차를 맡는다). 켤 수 없는 규칙이면 undefined. */
+export function enabledSchedule(rule: WorkScheduleRule, now = Date.now(), previous?: WorkSchedule, agentId?: string): WorkSchedule | undefined {
   if (!validScheduleRule(rule, now)) return undefined;
   const nextAt = nextOccurrence(rule, now);
   if (nextAt === undefined) return undefined;
-  return { ...previous, rule, enabled: true, nextAt };
+  const { agentId: _agent, ...rest } = previous ?? {};
+  return { ...rest, rule, enabled: true, nextAt, ...agentId ? { agentId } : {} };
 }
 
-/** 끈 예약. 다음 실행 시각을 버린다. */
+/** 끈 예약. 다음 실행 시각과 켤 때 정한 담당을 버린다. */
 export function disabledSchedule(schedule: WorkSchedule): WorkSchedule {
-  const { nextAt: _nextAt, ...rest } = schedule;
+  const { nextAt: _nextAt, agentId: _agent, ...rest } = schedule;
   return { ...rest, enabled: false };
 }
 
@@ -150,5 +151,13 @@ export function disableTouchedSchedules(items: WorkItem[], touched: ReadonlySet<
   return changed ? next : items;
 }
 
-/** 실행 내용으로 보는 필드. 사람 없이 바뀌면 켜진 예약을 끈다(상태·정렬·실행 기록은 뺀다). */
-export const RUN_CONTENT_KEYS = ["title", "body", "assigneeAgentId", "agent", "dependsOn", "plan", "maxFollowUps", "permissionWaitMinutes", "repo"] as const;
+/**
+ * 실행 내용으로 보는 필드. 사람 없이 바뀌면 켜진 예약을 끈다(상태·정렬·실행 기록은 뺀다). 담당(`assigneeAgentId`)은
+ * 시작할 때 기록하는 값이라 넣지 않는다 — 켜진 예약의 담당은 `schedule.agentId`(렌더러 소유, 밖에서 못 바꾼다)다.
+ */
+export const RUN_CONTENT_KEYS = ["title", "body", "agent", "dependsOn", "plan", "maxFollowUps", "permissionWaitMinutes", "repo"] as const;
+
+/** 켜진 예약의 담당. 옛 예약(켤 때 담당이 없던 버전)은 업무 담당을 쓴다. */
+export function scheduleAgentOf(item: Pick<WorkItem, "schedule" | "assigneeAgentId">): string | undefined {
+  return item.schedule?.agentId ?? item.assigneeAgentId;
+}

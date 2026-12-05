@@ -89,7 +89,7 @@ describe("작업 큐 통합", () => {
     await boot([root()]);
     await settled();
     expect(api.sendWorkItem).not.toHaveBeenCalled();
-    expect(get("q")?.queue).toEqual({ enabled: true });
+    expect(get("q")?.queue).toEqual({ enabled: true, agentId: "w" });
 
     // 두 캐릭터가 같은 주기에 넣었다.
     expect(importInbox(request("t-a", "ada"), request("t-b", "bo"))).toEqual([{ kind: "added", dropped: [] }, { kind: "added", dropped: [] }]);
@@ -178,13 +178,14 @@ describe("작업 큐 통합", () => {
     expect(sentOrder()).toEqual(["t-a", "t-b"]);
   });
 
-  it("담당이 밖에서 바뀌어도 꺼진다", async () => {
+  it("밖에서 업무 담당을 바꿔도 켤 때 정한 담당이 처리한다", async () => {
     await boot([root()]);
     useWorkItemStore.getState().applyInbox([{ kind: "edit", id: "q", patch: { assigneeAgentId: "other" } }]);
     importInbox(request("t-a", "ada"));
     await settled();
-    expect(get("q")?.queue?.enabled).toBe(false);
-    expect(api.sendWorkItem).not.toHaveBeenCalled();
+    expect(get("q")?.queue).toMatchObject({ enabled: true, agentId: "w" });
+    expect(await sentTo("t-a")).toBeTruthy();
+    expect(api.sendWorkItem.mock.calls[0][0].agentId).toBe("w");
   });
 
   it("에이전트는 수신함으로 큐를 만들고(꺼진 채로) 사용량 대기를 정하고 끄고 해제하지만, 켜는 것은 사람만 한다", async () => {

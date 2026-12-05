@@ -1108,6 +1108,7 @@ pub fn run() {
             ipc::commands::repo_remove,
             ipc::commands::repo_reorder,
             ipc::commands::repo_migration_notice,
+            ipc::commands::repo_prepare_work,
             ipc::commands::repo_scripts_for_agent,
             ipc::commands::repo_scripts_add,
             ipc::commands::repo_scripts_edit,

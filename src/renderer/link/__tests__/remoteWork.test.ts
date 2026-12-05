@@ -82,18 +82,26 @@ describe("원격 담당", () => {
     setRemoteOffice(office(false));
     expect(remoteSendBlocked({ assigneeAgentId: ADA })).toBe("link-device-offline");
     // 시작은 저장소만 미리 본다(끊긴 머신은 그 단계 차례에 기다린다).
-    const step = task("Remote step", { assigneeAgentId: ADA, repo: { url: "github.com/acme/other" } });
-    const root = task("Plan", { assigneeAgentId: "h", dependsOn: [step], plan: true });
-    expect(startBlockedReason(get(root), useWorkItemStore.getState().items, useAppStore.getState().agents, true)).toBe("link-repo-missing");
-    useWorkItemStore.getState().edit(step, { repo: { url: "github.com/acme/app" } });
-    expect(startBlockedReason(get(root), useWorkItemStore.getState().items, useAppStore.getState().agents, false)).toBeUndefined();
+    // 진행자가 다른 머신 캐릭터면 단계 저장소(단계 repo ?? 루트 repo)가 그 머신에 있어야 한다.
+    const step = task("Remote step", { repo: { url: "github.com/acme/other" } });
+    const root = task("Plan", { dependsOn: [step], plan: true, repo: { url: "github.com/acme/app" } });
+    expect(startBlockedReason(get(root), useWorkItemStore.getState().items, useAppStore.getState().agents, true, ADA)).toBe("link-repo-missing");
+    useWorkItemStore.getState().edit(step, { repo: undefined });
+    expect(startBlockedReason(get(root), useWorkItemStore.getState().items, useAppStore.getState().agents, false, ADA)).toBeUndefined();
+    // 이 머신에만 있는 저장소(local key)는 다른 머신에서 열 수 없다.
+    setRemoteOffice(office(true));
+    expect(remoteSendBlocked({ assigneeAgentId: ADA, repo: { key: "local:m:/w/x" } })).toBe("link-repo-missing");
+    expect(remoteSendBlocked({ assigneeAgentId: ADA, repo: { key: "github.com/acme/app" } })).toBeUndefined();
+    expect(remoteSendBlocked({ assigneeAgentId: ADA, repo: { none: true } })).toBeUndefined();
   });
 
   it("플랜의 원격 단계를 그 머신에 보내고, 올라온 진행 상태로 판단해 다음으로 넘긴다", async () => {
-    const step = task("Remote step", { assigneeAgentId: ADA, repo: { url: "github.com/acme/app", subpath: "web", worktree: true } });
-    const root = task("Plan", { assigneeAgentId: "h", dependsOn: [step], plan: true, body: "Memo." });
+    // 단계 저장소는 등록부 key로 들고 있어도 그 머신에는 원격 주소로 넘긴다.
+    const step = task("Remote step", { repo: { key: "github.com/acme/app", subpath: "web", worktree: true } });
+    const root = task("Plan", { dependsOn: [step], plan: true, body: "Memo." });
     api.autoRunJudge.mockResolvedValueOnce(judged("followup", "Add a test")).mockResolvedValueOnce(judged("next"));
-    expect(startAutoRun(root)).toBeUndefined();
+    expect(startAutoRun(root, { runner: ADA })).toBeUndefined();
+    expect(get(root).autoRun?.runner).toBe(ADA);
     await vi.waitFor(() => expect(api.linkWork).toHaveBeenCalledWith(ADA, "work-send", expect.anything()));
     const sent = api.linkWork.mock.calls.find((c) => c[1] === "work-send")![2];
     expect(sent).toMatchObject({ taskId: step, auto: true, repo: { url: "github.com/acme/app", subpath: "web", worktree: true } });
@@ -119,10 +127,10 @@ describe("원격 담당", () => {
   });
 
   it("머신이 끊기면 진행 중 턴은 기다리고 판단 앞에서 멈췄다가, 다시 붙으면 스스로 이어 간다", async () => {
-    const step = task("Remote step", { assigneeAgentId: ADA });
-    const root = task("Plan", { assigneeAgentId: "h", dependsOn: [step], plan: true });
+    const step = task("Remote step");
+    const root = task("Plan", { dependsOn: [step], plan: true });
     api.autoRunJudge.mockResolvedValue(judged("next"));
-    startAutoRun(root);
+    startAutoRun(root, { runner: ADA });
     await vi.waitFor(() => expect(api.linkWork).toHaveBeenCalledWith(ADA, "work-send", expect.anything()));
     event(step, { sessionId: "s1", phase: "working", transition: true, sendSeq: lastSeq });
     await settled(root);
@@ -140,9 +148,9 @@ describe("원격 담당", () => {
 
   it("보낼 차례에 머신이 끊겨 있으면 보내지 않고 기다리며, 그 머신 사용량이 모자라면 리셋을 기다린다", async () => {
     setRemoteOffice(office(false));
-    const step = task("Remote step", { assigneeAgentId: ADA });
-    const root = task("Plan", { assigneeAgentId: "h", dependsOn: [step], plan: true });
-    startAutoRun(root);
+    const step = task("Remote step");
+    const root = task("Plan", { dependsOn: [step], plan: true });
+    startAutoRun(root, { runner: ADA });
     await vi.waitFor(() => expect(get(root).autoRun?.pauseReason).toBe("link-offline"));
     expect(api.linkWork).not.toHaveBeenCalled();
     const resetsAt = Date.now() + 3_600_000;

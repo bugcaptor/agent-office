@@ -9,7 +9,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { useWorkMonitorStore } from "../workpanels/workMonitor";
-import { requestWorkSend } from "../workpanels/workSendStore";
+import { startWork } from "../workpanels/workSendStore";
 
 /** 업무별로 마지막에 올린 상태(같으면 다시 올리지 않는다)와 그 세션을 연 보내기 번호. */
 const sent = new Map<string, string>();
@@ -59,7 +59,7 @@ export async function receiveHostWork(request: WebDashControlRequest): Promise<{
   await useWorkItemStore.getState().flush();
   const auto = request.auto === true;
   const seq = typeof request.sendSeq === "number" ? request.sendSeq : undefined;
-  void requestWorkSend(id, { auto, overHumanInput: auto, restartConfirmed: !auto, cwd: request.cwd })
+  void startWork(id, { agentId, auto, overHumanInput: auto, restart: !auto, cwd: request.cwd })
     .catch((error: unknown) => console.warn("link: received work send failed", error))
     .finally(() => {
       const item = useWorkItemStore.getState().items.find((i) => i.id === id);

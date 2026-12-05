@@ -82,6 +82,7 @@
   "sending": "正在傳送…",
   "restartSendTitle": "重新啟動後傳送任務",
   "restartSendBody": "重新啟動 {{name}} 的終端並傳送「{{title}}」任務？",
+  "restartSendMove": "將結束目前的工作階段，並在 {{place}} 中重新開始。",
   "restartSendWarning": "目前工作階段與捲動歷史將被捨棄。",
   "restartSendUncommitted": "未提交的輸入也將被捨棄。",
   "restartSendConfirm": "重新啟動並傳送",
@@ -129,7 +130,8 @@
     "linkUnsupported": "該機器上的應用程式無法接收任務。請更新該機器上的應用程式。",
     "remoteObserverOff": "請在該機器上開啟代理觀察。",
     "queueRoot": "工作佇列根不會直接傳送。正文是常設指示；佇列開啟時，負責角色會逐一處理收到的請求。",
-    "queueRequest": "工作佇列的請求由佇列依到達順序傳送。請不要手動傳送。"
+    "queueRequest": "工作佇列的請求由佇列依到達順序傳送。請不要手動傳送。",
+    "workRepoMissing": "本機的儲存庫清單中沒有此任務的儲存庫。請在 設定 → 儲存庫 中新增，或變更任務的儲存庫。"
   },
   "resumeNewWork": "繼續編寫新任務",
   "add": "新增",

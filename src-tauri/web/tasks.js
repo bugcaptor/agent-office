@@ -363,9 +363,9 @@ function charsMap() {
   for (const c of boardChars()) if (!m.has(c.agentId)) m.set(c.agentId, c);
   return m;
 }
-/** 업무의 저장소: 업무에 정한 저장소(원격 배정 `repo` → 서버가 붙인 `repoRef`)가 먼저, 없으면 담당 캐릭터의 지금 저장소. */
+/** 업무의 저장소: 업무에 정한 저장소(서버가 붙인 `repoRef`, 저장소 없음이면 null)가 먼저, 정하지 않은 옛 업무는 담당 캐릭터의 지금 저장소. */
 function itemRepo(item, cmap) {
-  if (item.repoRef && item.repoRef.key) return item.repoRef;
+  if (item.repoRef) return item.repoRef.key ? item.repoRef : null;
   const c = item.assigneeAgentId && cmap.get(item.assigneeAgentId);
   return (c && D.repoOf(c)) || null;
 }

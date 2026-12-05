@@ -5,6 +5,7 @@ import { formatLocalMinute } from "../shared/localDateTime";
 import { useWorkItemStore } from "./workItemStore";
 import { planItems } from "./autoRun";
 import { skipText } from "./scheduleRunner";
+import { defaultStartAgent } from "./workSendStore";
 import { disabledSchedule, enabledSchedule, localDateTime, SCHEDULE_MAX_MINUTES, SCHEDULE_MIN_MINUTES, validScheduleRule } from "./workSchedule";
 
 type Kind = WorkScheduleRule["kind"];
@@ -88,7 +89,8 @@ export function WorkScheduleSection({ item, remote }: { item: WorkItem; remote?:
       : rule.kind === "interval" ? t("schedule.invalid.interval", { min: SCHEDULE_MIN_MINUTES, maxDays: SCHEDULE_MAX_MINUTES / 1440 })
         : rule.kind === "weekly" && !rule.days.length ? t("schedule.invalid.days") : t("schedule.invalid.time");
   const save = () => {
-    const next = rule && enabledSchedule(rule, Date.now(), schedule);
+    // 켤 때 담당을 정한다(시작 창은 앱 업무 화면 단계에서 붙는다. 지금은 추천 1순위).
+    const next = rule && enabledSchedule(rule, Date.now(), schedule, schedule?.agentId ?? defaultStartAgent(item));
     if (!next || !rule) return;
     if (remote) remote.run("set", rule);
     else { setSchedule(item.id, next); void useWorkItemStore.getState().flush(); }
@@ -140,7 +142,7 @@ export function WorkScheduleSection({ item, remote }: { item: WorkItem; remote?:
       <span className="work-dialog-spacer" />
       {!editing && item.status !== "done" && <button type="button" className="pixel-btn" onClick={() => { setDraft(draftOf(schedule?.rule, Date.now())); setEditing(true); }}>{t(schedule ? "schedule.change" : "schedule.add")}</button>}
       {schedule?.enabled && !editing && <button type="button" className="pixel-btn" onClick={() => persist(disabledSchedule(schedule), "disable")}>{t("schedule.turnOff")}</button>}
-      {canEnable && !editing && <button type="button" className="pixel-btn primary" onClick={() => persist(enabledSchedule(schedule.rule, Date.now(), schedule), "enable")}>{t("schedule.turnOn")}</button>}
+      {canEnable && !editing && <button type="button" className="pixel-btn primary" onClick={() => persist(enabledSchedule(schedule.rule, Date.now(), schedule, defaultStartAgent(item)), "enable")}>{t("schedule.turnOn")}</button>}
       {editing && <button type="button" className="pixel-btn primary" disabled={!valid} onClick={save}>{t("schedule.saveOn")}</button>}
     </fieldset>
   </section>;

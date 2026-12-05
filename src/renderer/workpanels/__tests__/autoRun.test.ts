@@ -14,7 +14,7 @@ vi.mock("../../store/persist", () => ({ flushPersistence: flushProfile }));
 vi.mock("../sessionSummaryStore", async (original) => ({ ...await original<object>(), linkWorkSession: vi.fn() }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
-import { requestWorkSend, settleWorkSends, useWorkSendStore } from "../workSendStore";
+import { startWork, settleWorkSends, useWorkSendStore } from "../workSendStore";
 import { observeWorkSession, useWorkMonitorStore } from "../workMonitor";
 import { busyRunRoot, checkJobWaits, checkPermissionWaits, jobWaitMinutes, escalateAutoRun, installAutoRun, isAutoRunStepping, judgePrompt, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "../autoRun";
 
@@ -83,10 +83,10 @@ describe("자동 진행 계획", () => {
     expect(startBlockedReason(get(root), items(), agents, true)).toBe("auto-run-runner-busy");
     expect(busyRunRoot(get(root), items())?.id).toBe(other);
     useWorkItemStore.getState().setAutoRun(other, undefined);
-    // 단계는 다른 캐릭터가 맡을 수 있다. 그 캐릭터를 못 쓰면 막는다.
+    // 플랜은 진행자 한 명이 모든 단계를 맡는다. 단계 담당은 보지 않고, 고른 진행자를 못 쓰면 막는다.
     useWorkItemStore.getState().edit(a, { assigneeAgentId: "b" });
-    expect(startBlockedReason(get(root), items(), agents, true)).toBeUndefined();
-    expect(startBlockedReason(get(root), items(), { a: profile }, true)).toBe("work-send-agent-missing");
+    expect(startBlockedReason(get(root), items(), { a: profile }, true)).toBeUndefined();
+    expect(startBlockedReason(get(root), items(), { a: profile }, true, "b")).toBe("auto-run-no-assignee");
     useWorkItemStore.getState().edit(a, { status: "done" }); useWorkItemStore.getState().edit(b, { status: "done" });
     expect(startBlockedReason(get(root), items(), agents, true)).toBe("auto-run-no-plan");
     // 플랜 루트가 아니면 루트 자신이 남은 단계다. 진행 중·검토 대기면 보낼 수 없다.
@@ -300,10 +300,10 @@ describe("자동 진행 루프", () => {
     startAutoRun(root);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     await settled(root);
-    await requestWorkSend(side);
+    await startWork(side);
     expect(get(side).lastError).toBe("work-send-auto-run");
     pauseAutoRun(root);
-    await requestWorkSend(side);
+    await startWork(side);
     expect(api.sendWorkItem).toHaveBeenCalledTimes(2);
   });
 

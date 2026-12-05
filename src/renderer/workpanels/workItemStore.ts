@@ -88,6 +88,8 @@ interface WorkItemState {
    */
   upsertReceived(entry: Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "agent" | "received">): boolean;
   recordSend(id: string, result: { sessionId?: string; error?: string }): void;
+  /** 시작할 때 맡은 캐릭터를 기록한다(담당·지난 담당). 실행 내용 변경으로 치지 않는다(켜진 예약·큐는 자기 담당을 쓴다). */
+  assignForStart(id: string, agentId: string): void;
   /** 루트 업무의 자동 진행 상태를 바꾸거나(undefined면) 지운다. */
   setAutoRun(id: string, autoRun: AutoRun | undefined): void;
   /** 업무의 예약을 바꾸거나(undefined면) 지운다. */
@@ -119,6 +121,18 @@ function closeRunOfDone(item: WorkItem, at: number): WorkItem {
   const log = [...run.log, { at, kind: "root-done" as const }].slice(-200);
   return { ...item, autoRun: { ...run, state: "finished", currentId: undefined, followUps: 0, sentAt: undefined, pauseReason: undefined, pauseDetail: undefined, usageWait: undefined, usageOverride: undefined, pendingFollowUp: undefined, pendingWaitCheck: undefined, jobWait: undefined, log } };
 }
+/**
+ * 켤 때 담당이 없던 버전에서 켜 둔 예약·큐는 지금 업무 담당을 켤 때 담당으로 옮겨 둔다. 업무 담당은 이제 시작할 때마다
+ * 바뀌고 밖에서 바꿔도 예약·큐를 끄지 않으므로, 켜진 동안의 담당을 렌더러 소유 상태에 고정한다. 바뀔 것이 없으면 같은 객체.
+ */
+function withEnabledAgents(item: WorkItem): WorkItem {
+  const agentId = item.assigneeAgentId;
+  if (!agentId) return item;
+  let next = item;
+  if (item.schedule?.enabled && !item.schedule.agentId) next = { ...next, schedule: { ...item.schedule, agentId } };
+  if (item.queue?.enabled && !item.queue.agentId) next = { ...next, queue: { ...item.queue, agentId } };
+  return next;
+}
 function changed() {
   revision++;
   clearTimeout(timer);
@@ -136,7 +150,9 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
         // 루트가 이미 완료인데 끝나지 않은 실행(이전 버전에서 남은 것)은 끝낸다.
         let restored = false;
         const at = Date.now();
-        const items = loadedItems.map((item) => {
+        const items = loadedItems.map((loadedItem) => {
+          const item = withEnabledAgents(loadedItem);
+          if (item !== loadedItem) restored = true;
           const closed = closeRunOfDone(item, at);
           if (closed !== item) { restored = true; return closed; }
           if (item.autoRun?.state !== "running") return item;
@@ -420,6 +436,12 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     const status = result.sessionId ? "in_progress" : item.status;
     const order = status !== item.status ? Math.max(-1, ...get().items.filter((i) => i.status === status).map((i) => i.order)) + 1 : item.order;
     set({ items: get().items.map((i) => i.id === id ? { ...i, status, order, lastError: result.error, sessionIds: result.sessionId ? [...new Set([...i.sessionIds, result.sessionId])] : i.sessionIds, updatedAt: Date.now() } : i), dirty: true });
+    changed();
+  },
+  assignForStart(id, agentId) {
+    const item = get().items.find((i) => i.id === id);
+    if (!get().loaded || !item || (item.assigneeAgentId === agentId && item.lastAssigneeAgentId === agentId)) return;
+    set({ items: get().items.map((i) => i.id === id ? { ...i, assigneeAgentId: agentId, lastAssigneeAgentId: agentId, updatedAt: Date.now() } : i), dirty: true });
     changed();
   },
   setAutoRun(id, autoRun) {

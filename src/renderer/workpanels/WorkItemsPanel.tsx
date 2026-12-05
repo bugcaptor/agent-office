@@ -11,7 +11,8 @@ import { EMPTY_WORK_DRAFT, hasWorkContent, hasWorkDraftChanges, workItemTitle, t
 import { WorkCardMonitor } from "./WorkCardMonitor";
 import { useWorkMonitorStore } from "./workMonitor";
 import { useSessionSummaryStore } from "./sessionSummaryStore";
-import { requestWorkSend, decideWorkSend, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
+import { defaultStartAgent, startWork, decideWorkSend, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
+import { inheritedRepo } from "./workStart";
 import { sendErrorText } from "./sendErrorText";
 import { AgentFace } from "./AgentFace";
 import { showAgentFloor } from "../link/localFloors";
@@ -46,7 +47,8 @@ import { selectBoard, useRemoteBoard } from "../link/remoteBoard";
 import { WorkBoardBar } from "./WorkBoardBar";
 import { RemoteBoardView } from "./RemoteBoardView";
 import { useWorkGroupByStore } from "./panelLayoutStore";
-import { groupByRepo, NO_REPO, REPO_FOLD, repoOfUrl, useDirRepos } from "./repoGroups";
+import { groupByRepo, NO_REPO, REPO_FOLD, repoRefOfWork, useDirRepos } from "./repoGroups";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import type { RepoRef } from "@shared/types";
 
 /** 호스트에서 받은 업무 묶음의 키(캐릭터 id와 겹치지 않는다). */
@@ -113,21 +115,21 @@ export function WorkItemsPanel() {
     const patch = edits[item.id] ?? {};
     const value = { ...item, ...patch };
     const { sessionId, dirty, terminalAgent } = cardState(item);
-    // 보내기는 저장 후 초안 기준으로 판정한다.
-    const assignee = value.assigneeAgentId;
+    // 보내기는 저장 후 초안 기준으로 판정한다. 담당은 시작할 때 정한다: 초안에 고른 캐릭터, 없으면 추천 1순위.
+    const assignee = value.assigneeAgentId ?? defaultStartAgent(item);
     const waitingOn = value.status === "done" ? [] : pendingPrerequisites(value, items);
     const sending = !!busy[item.id];
     const agentBusy = !!assignee && Object.values(busy).includes(assignee);
     // 플랜 루트는 플랜 메모라 보내지 않는다. 자동 진행이 선행 태스크만 진행한다.
     const blockedReason = !hasWorkContent(value) ? undefined : item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" ? "work-send-queue-request"
       : scheduleTemplateOf(item, items) ? "work-send-schedule-template" : value.plan ? "work-send-plan-root" : waitingOn.length ? "work-send-blocked"
-      : (assignee && remoteNames[assignee] ? remoteSendBlocked(value) : workSendDisabledReason(assignee ? agents[assignee] : undefined)) ?? (agentBusy && !sending ? "work-send-busy" : undefined);
+      : (assignee && remoteNames[assignee] ? remoteSendBlocked({ assigneeAgentId: assignee, repo: inheritedRepo(value, items) }) : workSendDisabledReason(assignee ? agents[assignee] : undefined)) ?? (agentBusy && !sending ? "work-send-busy" : undefined);
     const save = () => { edit(item.id, patch); clearEdit(item.id); setEditingId(null); void useWorkItemStore.getState().flush(); };
     // 보내기에 성공하면 팝업을 닫아 열린 터미널을 보여준다. 실패·확인 취소는 오류를 볼 수 있게 열어 둔다.
     const send = async () => {
       if (dirty) save();
       const before = item.sessionIds.length;
-      await requestWorkSend(item.id);
+      await startWork(item.id, { agentId: assignee });
       const { items: after, selectedId: open } = useWorkItemStore.getState();
       const sent = after.find((i) => i.id === item.id);
       if (open === item.id && sent && !sent.lastError && sent.sessionIds.length > before) select(null);
@@ -171,7 +173,8 @@ export function WorkItemsPanel() {
     const queueHead = role?.queue;
     const run = item.autoRun;
     const startable = plan && (!run || run.state === "finished");
-    const blocked = startable ? startBlockedReason(item, items, agents, observerEnabled) : undefined;
+    const runner = startable ? defaultStartAgent(item) : undefined;
+    const blocked = startable ? startBlockedReason(item, items, agents, observerEnabled, runner) : undefined;
     const heading = <button className="work-card-heading" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-agent-office-work", item.id)} aria-haspopup="dialog" aria-expanded={selectedId === item.id} onClick={() => { select(item.id); setCreating(false); setTransferring(false); }}>
       <span>{plan && <span className="work-status-chip work-plan-chip">{t("plan.chip")}</span>}
         {(!plan || item.status !== "todo") && <span className="work-status-chip">{t(`status.${item.status}`)}</span>}
@@ -205,7 +208,7 @@ export function WorkItemsPanel() {
         <button type="button" className="work-plan-toggle" disabled={!plan.toggle} aria-expanded={plan.expanded} aria-label={t("plan.toggle")} title={t("plan.toggle")} onClick={plan.toggle}>{plan.expanded ? "▾" : "▸"}</button>
         {heading}
         {startable && <button type="button" className="pixel-btn work-plan-start" disabled={!!blocked} aria-label={t("autoRun.start")} title={blocked ? blockedText(t, blocked, item, items) : t("autoRun.start")}
-          onClick={() => { if (run) endAutoRun(item.id); startAutoRun(item.id); }}>▶</button>}
+          onClick={() => { if (run) endAutoRun(item.id); startAutoRun(item.id, { runner }); }}>▶</button>}
       </div> : queueHead ? <div className="work-plan-head">
         <button type="button" className="work-plan-toggle" disabled={!queueHead.toggle} aria-expanded={queueHead.expanded} aria-label={t("queue.toggle")} title={t("queue.toggle")} onClick={queueHead.toggle}>{queueHead.expanded ? "▾" : "▸"}</button>
         {heading}
@@ -235,7 +238,13 @@ export function WorkItemsPanel() {
     return findRemote(remoteOffice, id)?.character.repo ?? undefined;
   };
   const knownRepos = [...Object.values(dirRepos), ...remoteOffice.machines.flatMap((m) => m.characters.flatMap((c) => c.repo ? [c.repo] : []))];
-  const repoOfItem = (item: WorkItem): RepoRef | undefined => { const owner = queueRootOf(item) ?? item; return repoOfUrl(owner.repo?.url, knownRepos) ?? repoOfAgent(owner.assigneeAgentId); };
+  const registry = useRepoRegistry((s) => s.repos);
+  // 업무 저장소(자기 것 → 큐 루트 → 플랜 루트)를 등록부·아는 저장소로 푼다. 저장소를 정하지 않은 옛 업무만 담당 저장소로 대신한다.
+  const repoOfItem = (item: WorkItem): RepoRef | undefined => {
+    const owner = queueRootOf(item) ?? item;
+    const ref = repoRefOfWork(inheritedRepo(owner, items), registry, knownRepos);
+    return ref === undefined ? repoOfAgent(owner.assigneeAgentId) : ref ?? undefined;
+  };
   // 저장소별이면 플랜 단계는 모두 루트 묶음에 둔다.
   const plans = planLayout(items, byRepo ? () => "" : groupOf);
   // 큐 루트 칩: 큐 표시·상태·붙은 요청 수·확인하지 않은 재시도 한도 거절.
@@ -368,6 +377,7 @@ export function WorkItemsPanel() {
         <h2 id="work-send-title">{t("restartSendTitle")}</h2>
         <p id="work-send-body">{t("restartSendBody", { name: confirmation.agentName, title: confirmation.title })}</p>
         <p>{t("restartSendWarning")}</p>
+        {confirmation.place && <p>{t("restartSendMove", { place: confirmation.place })}</p>}
         {confirmation.target.hasUncommitted && <p>{t("restartSendUncommitted")}</p>}
         <div className="dialog-actions">
           <button className="pixel-btn" autoFocus onClick={() => decideWorkSend(false)}>{t("cancel")}</button>

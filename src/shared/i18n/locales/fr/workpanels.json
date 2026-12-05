@@ -82,6 +82,7 @@
   "sending": "Envoi…",
   "restartSendTitle": "Redémarrer et envoyer la tâche",
   "restartSendBody": "Redémarrer le terminal de {{name}} et envoyer « {{title}} » ?",
+  "restartSendMove": "La session actuelle sera fermée et une nouvelle démarrera dans {{place}}.",
   "restartSendWarning": "La session et son historique seront supprimés.",
   "restartSendUncommitted": "La saisie non envoyée sera aussi supprimée.",
   "restartSendConfirm": "Redémarrer et envoyer",
@@ -129,7 +130,8 @@
     "linkUnsupported": "L'application de cette machine ne sait pas recevoir de tâches. Mettez-la à jour.",
     "remoteObserverOff": "Activez l'observation des agents sur cette machine.",
     "queueRoot": "La racine d’une file de travail n’est pas envoyée directement. Son contenu sert de consignes permanentes ; quand la file est active, la personne assignée traite les demandes une par une.",
-    "queueRequest": "Les demandes d’une file de travail sont envoyées par la file dans leur ordre d’arrivée. Ne les envoyez pas vous-même."
+    "queueRequest": "Les demandes d’une file de travail sont envoyées par la file dans leur ordre d’arrivée. Ne les envoyez pas vous-même.",
+    "workRepoMissing": "Le dépôt de cette tâche n’est pas dans la liste des dépôts de cette machine. Ajoutez-le dans Réglages → Dépôts ou changez le dépôt de la tâche."
   },
   "resumeNewWork": "Continuer la nouvelle tâche",
   "add": "Ajouter",

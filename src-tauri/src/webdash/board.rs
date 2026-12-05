@@ -247,7 +247,8 @@ fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Value, String
         .iter()
         .map(|v| (v.trigger.root.clone(), trigger_summary(v)))
         .collect();
-    let mut view = board_view(&items, &|id| names.get(id).cloned(), &triggers, all_done, own_only);
+    let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
+    let mut view = board_view(&items, &|id| names.get(id).cloned(), &triggers, &repos, all_done, own_only);
     view["observerEnabled"] = json!(observer_enabled);
     view["sessionCostEnabled"] = json!(session_cost_enabled);
     Ok(with_rev(view))
@@ -286,6 +287,7 @@ pub(crate) fn board_view(
     items: &[WorkItem],
     name_of: &dyn Fn(&str) -> Option<String>,
     triggers: &HashMap<String, Value>,
+    repos: &[crate::repo_registry::RepoEntry],
     all_done: bool,
     own_only: bool,
 ) -> Value {
@@ -318,7 +320,7 @@ pub(crate) fn board_view(
             "scheduled": i.schedule.is_some(),
             "scheduledFrom": i.scheduled_from,
             "repo": i.repo,
-            "repoRef": repo_ref(i.repo.as_ref()),
+            "repoRef": repo_ref(crate::repo_registry::inherited_repo(items, i), repos),
             "sessionIds": i.session_ids,
             "lastError": i.last_error,
             "createdAt": i.created_at,
@@ -352,13 +354,28 @@ pub(crate) fn board_view(
     })
 }
 
-/// 업무에 정한 저장소(원격 배정 `repo.url`)를 캐릭터 `repo`와 같은 모양(`{key, name, kind: "remote"}`)으로.
-/// 웹 업무 탭 저장소별 묶기가 캐릭터 저장소와 같은 키로 묶는다. 주소를 못 읽으면 null.
-fn repo_ref(repo: Option<&Value>) -> Value {
-    let Some(key) = repo.and_then(|r| r.get("url")).and_then(Value::as_str).and_then(crate::link::repos::normalize_remote) else {
-        return Value::Null;
-    };
-    json!({ "name": crate::link::repos::remote_name(&key), "key": key, "kind": "remote" })
+/// 업무 저장소(자기 것 → 큐 루트 → 플랜 루트)를 캐릭터 `repo`와 같은 모양(`{key, name, kind}`)으로. 웹 업무 탭 저장소별
+/// 묶기가 캐릭터 저장소와 같은 키로 묶는다. 등록부 항목이면 그 이름, 원격 주소면 정규형, 저장소 없음(홈)은 `kind: "none"`.
+/// 저장소를 정하지 않았거나 읽지 못하면 null(웹은 담당 캐릭터 저장소로 대신한다).
+fn repo_ref(repo: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) -> Value {
+    let Some(repo) = repo else { return Value::Null };
+    if repo.get("none").and_then(Value::as_bool) == Some(true) {
+        return json!({ "name": "", "key": "", "kind": "none" });
+    }
+    if let crate::repo_registry::WorkPlace::Dir(_) = crate::repo_registry::work_place(repos, repo) {
+        let key = repo.get("key").and_then(Value::as_str).filter(|k| !k.is_empty()).map(str::to_string)
+            .or_else(|| repo.get("url").and_then(Value::as_str).and_then(crate::link::repos::normalize_remote));
+        if let Some(e) = key.and_then(|k| repos.iter().find(|e| e.key == k)) {
+            let kind = if e.kind == crate::repo_registry::RepoKind::Remote { "remote" } else { "local" };
+            return json!({ "name": e.name, "key": e.key, "kind": kind });
+        }
+    }
+    let url = repo.get("url").and_then(Value::as_str).filter(|u| !u.trim().is_empty())
+        .or_else(|| repo.get("key").and_then(Value::as_str).filter(|k| !k.starts_with("local:") && !k.starts_with("folder:")));
+    match url.and_then(crate::link::repos::normalize_remote) {
+        Some(key) => json!({ "name": crate::link::repos::remote_name(&key), "key": key, "kind": "remote" }),
+        None => Value::Null,
+    }
 }
 
 fn is_done(item: &WorkItem) -> bool {
@@ -399,6 +416,25 @@ fn validate_auto_run_limits(max_follow_ups: Option<u32>, permission_wait_minutes
         }
     }
     Ok(())
+}
+
+/// 업무를 보낼 폴더(`~`는 홈): 앱 `startWork`와 같은 규칙(업무 → 큐 루트 → 플랜 루트 저장소, 없으면 홈). 등록부에 없는
+/// 저장소면 None(폴더를 보지 않는다 — 앱이 보낼 때 거절한다).
+fn work_cwd(ctx: &Dash, item: Option<&WorkItem>) -> Option<String> {
+    let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
+    let repo = item.and_then(|i| crate::repo_registry::inherited_repo(&items, i));
+    let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
+    match crate::repo_registry::planned_work_dir(&repos, repo, item.map(|i| i.id.as_str()).unwrap_or("")) {
+        crate::repo_registry::WorkPlace::Home => Some("~".into()),
+        crate::repo_registry::WorkPlace::Dir(dir) => Some(dir.to_string_lossy().into_owned()),
+        crate::repo_registry::WorkPlace::Unknown => None,
+    }
+}
+
+/// 보내기 전 점검(폴더가 다르면 재시작이 필요하다).
+fn inspect_for(ctx: &Dash, agent_id: &str, item: Option<&WorkItem>) -> Result<crate::types::WorkSendTarget, String> {
+    let want = work_cwd(ctx, item);
+    ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, agent_id, want.as_deref())
 }
 
 fn find_item(ctx: &Dash, id: &str) -> Result<WorkItem, String> {
@@ -560,7 +596,7 @@ async fn create(ctx: &Dash, t: NewTask) -> Result<Value, String> {
     // 앱 확인창은 띄우지 않는다 — 폰에서 보낸 일이 책상 앞 확인을 기다리며 멈추지 않게.
     let send = t.send && assignee.is_some();
     if let (true, Some(id)) = (send, assignee.as_deref()) {
-        let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, id)?;
+        let target = inspect_for(ctx, id, None)?;
         if target.has_uncommitted {
             return Err("human-input-pending".into());
         }
@@ -693,7 +729,7 @@ async fn send(ctx: &Dash, id: &str, restart: bool) -> Result<Value, String> {
     if profile(ctx, assignee).is_none() {
         return Err("work-send-agent-missing".into());
     }
-    let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, assignee)?;
+    let target = inspect_for(ctx, assignee, Some(&item))?;
     if target.has_uncommitted {
         return Err("human-input-pending".into());
     }
@@ -805,14 +841,14 @@ mod tests {
             items.push(item(&format!("t-d{n}"), "done", 0.0, n as u64, false));
         }
         let names = |id: &str| (id == "a1").then(|| "Ada".to_string());
-        let all = board_view(&items, &names, &HashMap::new(), false, false);
+        let all = board_view(&items, &names, &HashMap::new(), &[], false, false);
         let ids = |v: &Value, k: &str| v[k].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!(ids(&all, "open"), ["t-r", "t-a", "t-b"]);
         assert_eq!(all["open"][0]["assigneeName"], json!("Ada"));
         assert_eq!(all["done"].as_array().unwrap().len(), DONE_TASKS);
         assert_eq!(all["done"][0]["id"], json!(format!("t-d{}", DONE_TASKS + 2)), "최근 고친 것부터");
         assert_eq!(all["doneTotal"], json!(DONE_TASKS + 3));
-        let own = board_view(&items, &names, &HashMap::new(), true, true);
+        let own = board_view(&items, &names, &HashMap::new(), &[], true, true);
         assert_eq!(ids(&own, "open"), ["t-a", "t-b"], "호스트에서 받은 업무는 뺀다");
         assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
         assert_eq!(own["allDone"], json!(true));
@@ -830,7 +866,7 @@ mod tests {
         ]))
         .unwrap();
         let triggers = HashMap::from([("q-root".to_string(), json!({ "enabled": true })), ("t-plain".to_string(), json!({ "enabled": true }))]);
-        let view = board_view(&items, &|_| None, &triggers, false, false);
+        let view = board_view(&items, &|_| None, &triggers, &[], false, false);
         let row = |id: &str| view["open"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
         assert_eq!(row("q-root")["queue"]["current"]["taskId"], json!("q-1"));
         let req = row("q-1");
@@ -864,7 +900,7 @@ mod tests {
             .iter()
             .map(|a| (a["id"].as_str().unwrap().to_string(), a["name"].as_str().unwrap().to_string()))
             .collect();
-        let view = board_view(&items, &|id| names.get(id).cloned(), &HashMap::new(), false, true);
+        let view = board_view(&items, &|id| names.get(id).cloned(), &HashMap::new(), &[], false, true);
         for k in ["open", "done", "doneTotal", "allDone"] {
             assert_eq!(view[k], fixture[k], "{k}");
         }
@@ -881,12 +917,21 @@ mod tests {
 
     #[test]
     fn task_repo_becomes_the_same_key_as_character_repos() {
-        let r = repo_ref(Some(&json!({ "url": "git@github.com:Acme/App.git", "branch": "x" })));
+        let r = repo_ref(Some(&json!({ "url": "git@github.com:Acme/App.git", "branch": "x" })), &[]);
         let key = crate::link::repos::normalize_remote("https://github.com/Acme/App").unwrap();
         assert_eq!(r["key"], json!(key));
         assert_eq!(r["name"], json!(crate::link::repos::remote_name(&key)));
         assert_eq!(r["kind"], json!("remote"));
-        assert_eq!(repo_ref(Some(&json!({ "url": "" }))), Value::Null);
-        assert_eq!(repo_ref(None), Value::Null);
+        assert_eq!(repo_ref(Some(&json!({ "url": "" })), &[]), Value::Null);
+        assert_eq!(repo_ref(None, &[]), Value::Null);
+        assert_eq!(repo_ref(Some(&json!({ "none": true })), &[])["kind"], json!("none"));
+        assert_eq!(repo_ref(Some(&json!({ "key": "github.com/Acme/App" })), &[])["key"], json!("github.com/Acme/App"));
+        let registry = vec![crate::repo_registry::RepoEntry {
+            id: "r-1".into(), key: "local:m:/w/app".into(), name: "앱".into(), path: "/w/app".into(), remote_url: None,
+            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None,
+        }];
+        let local = repo_ref(Some(&json!({ "key": "local:m:/w/app" })), &registry);
+        assert_eq!((local["name"].clone(), local["kind"].clone()), (json!("앱"), json!("local")));
+        assert_eq!(repo_ref(Some(&json!({ "key": "local:m:/gone" })), &registry), Value::Null);
     }
 }

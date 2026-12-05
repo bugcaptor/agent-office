@@ -302,7 +302,13 @@ pub fn queue_roots(app_data: &Path) -> Vec<QueueRoot> {
             Some(QueueRoot {
                 id: text("id").to_string(),
                 name: display_name(text("title"), text("body")),
-                assignee: Some(text("assigneeAgentId").to_string()).filter(|a| !a.is_empty()),
+                // 켤 때 정한 담당(`queue.agentId`), 옛 큐는 루트 담당.
+                assignee: queue
+                    .get("agentId")
+                    .and_then(|v| v.as_str())
+                    .filter(|a| !a.is_empty())
+                    .or(Some(text("assigneeAgentId")).filter(|a| !a.is_empty()))
+                    .map(str::to_string),
                 enabled: queue.get("enabled").and_then(|v| v.as_bool()) == Some(true),
                 repo: item.get("repo").filter(|r| r.is_object()).cloned(),
             })
@@ -618,6 +624,19 @@ pub(crate) mod tests {
         let v = view(&d, "q-docs").unwrap().unwrap();
         assert_eq!((v.enabled, v.off_reason.as_deref()), (false, Some(OFF_CHANGED)));
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn queue_roots_prefer_the_assignee_chosen_when_the_queue_was_turned_on() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("work-items.json"),
+            r#"[{"id":"q","title":"Q","body":"b","assigneeAgentId":"old","status":"todo","order":0,"sessionIds":[],"queue":{"enabled":true,"agentId":"picked"},"createdAt":1,"updatedAt":1},
+               {"id":"legacy","title":"L","body":"b","assigneeAgentId":"old","status":"todo","order":1,"sessionIds":[],"queue":{"enabled":true},"createdAt":1,"updatedAt":1}]"#,
+        )
+        .unwrap();
+        assert_eq!(queue_root(dir.path(), "q").unwrap().assignee.as_deref(), Some("picked"));
+        assert_eq!(queue_root(dir.path(), "legacy").unwrap().assignee.as_deref(), Some("old"));
     }
 
     #[test]

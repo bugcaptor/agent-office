@@ -15,7 +15,7 @@ vi.mock("../../ipc/osNotify", () => ({ maybeSendOsNotification: notify }));
 vi.mock("../sessionSummaryStore", async (original) => ({ ...await original<object>(), linkWorkSession: vi.fn() }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
-import { requestWorkSend, settleWorkSends, useWorkSendStore } from "../workSendStore";
+import { startWork, settleWorkSends, useWorkSendStore } from "../workSendStore";
 import { useWorkMonitorStore } from "../workMonitor";
 import { isAutoRunStepping, startBlockedReason } from "../autoRun";
 import { checkSchedules, MISSED_GRACE_MS } from "../scheduleRunner";
@@ -119,7 +119,7 @@ describe("반복 예약", () => {
     const other = task("Manual");
     let release: (value: unknown) => void = () => {};
     api.sendWorkItem.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    const manual = requestWorkSend(other);
+    const manual = startWork(other);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     useWorkSendStore.setState({ busy: {} }); // 점검을 지나 합류 경로까지 가게 한다.
     const fired = checkSchedules(NOW);
@@ -158,7 +158,7 @@ describe("반복 예약", () => {
     const a = task("Collect");
     const root = task("Weekly report", { dependsOn: [a], plan: true }, daily({ enabled: false, nextAt: undefined }));
     expect(startBlockedReason(get(root), items(), useAppStore.getState().agents, true)).toBe("auto-run-schedule-template");
-    await requestWorkSend(a);
+    await startWork(a);
     expect(get(a).lastError).toBe("work-send-schedule-template");
     expect(api.sendWorkItem).not.toHaveBeenCalled();
   });

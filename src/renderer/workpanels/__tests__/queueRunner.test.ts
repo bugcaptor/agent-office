@@ -100,7 +100,7 @@ describe("작업 큐 실행기", () => {
     await settled();
     // 큐가 비어도 끝내지 않는다. 켜진 채 다음 요청을 기다린다. 완료한 요청마다 작업자 보고를 완료 보고로 남긴다.
     const { completions, ...rest } = get("q").queue!;
-    expect(rest).toEqual({ enabled: true });
+    expect(rest).toEqual({ enabled: true, agentId: "w" });
     expect(completions?.map((c) => [c.taskId, c.report, c.delivered])).toEqual([["r1", "status: done\nchanged: page", undefined], ["r2", "status: done\nchanged: page", undefined]]);
     expect(get("q").status).toBe("todo");
     useWorkItemStore.setState((s) => ({ items: [...s.items, request("r3", 30)] }));

@@ -20,7 +20,8 @@ import { useSessionSummaryStore } from "./sessionSummaryStore";
 import { pendingPrerequisites } from "./workDependencies";
 import { maybeSendOsNotification } from "../ipc/osNotify";
 import { workItemTitle } from "./workItemDraft";
-import { requestWorkSend, workSendDisabledReason } from "./workSendStore";
+import { defaultStartAgent, runnerOf, startWork, workSendDisabledReason } from "./workSendStore";
+import { stepRepo } from "./workStart";
 import type { ForecastProvider, UsageBlock } from "../usage/usageForecast";
 import {
   assessFollowup, assessJudge, assessRemote, assessTask, costMark, costSinceMark, recordFollowupSample, recordJudgeCost,
@@ -86,31 +87,31 @@ export function runSteps(root: WorkItem, items: WorkItem[]): WorkItem[] {
   return root.plan || !plan.length ? plan : [...plan, root];
 }
 
-/** 단계를 맡는 캐릭터. 단계에 담당이 없으면 루트 담당이 맡는다(다른 캐릭터·다른 머신 캐릭터도 된다). */
-export function stepRunner(step: Pick<WorkItem, "assigneeAgentId">, root: Pick<WorkItem, "assigneeAgentId">): string | undefined {
-  return step.assigneeAgentId ?? root.assigneeAgentId;
+/**
+ * 단계를 맡는 캐릭터: 플랜 진행자 한 명(`autoRun.runner`, 옛 실행은 루트 담당). 플랜에는 단계별 담당이 없다
+ * (다른 머신 캐릭터도 진행자가 될 수 있다).
+ */
+export function stepRunner(root: Pick<WorkItem, "autoRun" | "assigneeAgentId">): string | undefined {
+  return runnerOf(root);
 }
-/** 이 실행이 쓰는 캐릭터들: 루트 담당과 남은 단계의 담당. */
-export function runRunners(root: WorkItem, items: WorkItem[]): Set<string> {
-  const runners = new Set<string>();
-  if (root.assigneeAgentId) runners.add(root.assigneeAgentId);
-  for (const step of runSteps(root, items)) {
-    const runner = stepRunner(step, root);
-    if (step.status !== "done" && runner) runners.add(runner);
-  }
-  return runners;
+/** 이 실행이 쓰는 캐릭터: 진행자 한 명. */
+export function runRunners(root: Pick<WorkItem, "autoRun" | "assigneeAgentId">): Set<string> {
+  const runner = runnerOf(root);
+  return new Set(runner ? [runner] : []);
 }
 /** 진행자를 붙잡고 있는 다른 루트(끝나지 않은 자동 진행). 시작 차단 문구에서 이름과 열기로 보여 준다. */
-export function busyRunRoot(root: WorkItem, items: WorkItem[]): WorkItem | undefined {
-  const mine = runRunners(root, items);
-  return items.find((item) => item.id !== root.id && item.autoRun && item.autoRun.state !== "finished"
-    && [...runRunners(item, items)].some((runner) => mine.has(runner)));
+export function busyRunRoot(root: WorkItem, items: WorkItem[], runner = runnerOf(root)): WorkItem | undefined {
+  if (!runner) return undefined;
+  return items.find((item) => item.id !== root.id && item.autoRun && item.autoRun.state !== "finished" && runRunners(item).has(runner));
 }
 
-/** 시작을 막는 이유. 없으면 undefined. 코드는 `sendErrorText`·`autoRun.blocked.*`로 표시한다. */
-export function startBlockedReason(root: WorkItem, items: WorkItem[], agents: Readonly<Record<string, AgentProfile>>, observerEnabled: boolean): string | undefined {
+/**
+ * 시작을 막는 이유. 없으면 undefined. 코드는 `sendErrorText`·`autoRun.blocked.*`로 표시한다.
+ * `runner`는 시작할 때 고른 진행자(없으면 지금 실행의 진행자·루트 담당).
+ */
+export function startBlockedReason(root: WorkItem, items: WorkItem[], agents: Readonly<Record<string, AgentProfile>>, observerEnabled: boolean, runner = runnerOf(root)): string | undefined {
   if (root.status === "done") return "auto-run-root-done";
-  if (!root.assigneeAgentId || !(agents[root.assigneeAgentId] || isRemoteAgentId(root.assigneeAgentId))) return "auto-run-no-assignee";
+  if (!runner || !(agents[runner] || isRemoteAgentId(runner))) return "auto-run-no-assignee";
   const open = runSteps(root, items).filter((item) => item.status !== "done");
   if (!open.length) return "auto-run-no-plan";
   // 루트만 남았는데 진행 중·검토 대기면 보낼 수 없다. 다시 진행하려면 할 일로 되돌린다.
@@ -118,23 +119,20 @@ export function startBlockedReason(root: WorkItem, items: WorkItem[], agents: Re
   // 반복 예약 템플릿(과 그 단계)은 회차마다 복제해 실행한다. 원본을 쓰지 않는다.
   if (open.some((item) => scheduleTemplateOf(item, items)) || scheduleTemplateOf(root, items)) return "auto-run-schedule-template";
   // 진행자 한 명은 끝나지 않은 실행을 하나만 가진다. 멈춘 실행의 현재 태스크와 섞이지 않게 한다.
-  if (busyRunRoot(root, items)) return "auto-run-runner-busy";
-  // 단계마다 맡는 캐릭터를 본다. 다른 머신 캐릭터는 저장소가 그 머신에 있는지까지 본다(끊긴 것은 막지 않고
+  if (busyRunRoot(root, items, runner)) return "auto-run-runner-busy";
+  // 다른 머신 진행자는 단계마다 저장소(단계 repo ?? 루트 repo)가 그 머신에 있는지 본다(끊긴 것은 막지 않고
   // 그 단계 차례에 다시 붙기를 기다린다).
-  let local = false;
-  for (const step of open) {
-    const runner = stepRunner(step, root)!;
-    const remote = remoteAssignee(runner);
-    if (remote) {
-      const issue = repoIssue(step.repo, remote.machine);
+  const remote = remoteAssignee(runner);
+  if (remote) {
+    for (const step of open) {
+      const issue = repoIssue(stepRepo(step, root), remote.machine);
       if (issue) return issue;
-      continue;
     }
-    local = true;
-    const profile = workSendDisabledReason(agents[runner]);
-    if (profile) return profile;
+    return undefined;
   }
-  if (local && !observerEnabled) return "auto-run-observer-off";
+  const profile = workSendDisabledReason(agents[runner]);
+  if (profile) return profile;
+  if (!observerEnabled) return "auto-run-observer-off";
   return undefined;
 }
 
@@ -260,7 +258,7 @@ export function nextTaskWorker(root: WorkItem, all: WorkItem[], agents: Readonly
   const run = root.autoRun;
   const next = (run?.currentId ? all.find((item) => item.id === run.currentId) : undefined)
     ?? runSteps(root, all).find((item) => item.status !== "done" && !pendingPrerequisites(item, all).length) ?? root;
-  const runner = stepRunner(next, root);
+  const runner = stepRunner(root) ?? (root.autoRun ? undefined : defaultStartAgent(root));
   return workerProvider({ cli: taskCli(next, runner ? agents[runner] : undefined) });
 }
 
@@ -303,13 +301,15 @@ function waitForUsage(rootId: string, stage: AutoRunUsageWait["stage"], worker: 
 
 // ── 사람 조작 ──────────────────────────────────────────────────────────
 
-export function startAutoRun(rootId: string, options: { usageGuard?: boolean; viaCtl?: boolean } = {}): string | undefined {
+/** 자동 진행 시작. `runner`는 진행자 한 명(없으면 추천 1순위: 지난 담당 → 그 저장소의 쉬는 캐릭터 → 쉬는 캐릭터). */
+export function startAutoRun(rootId: string, options: { usageGuard?: boolean; viaCtl?: boolean; runner?: string } = {}): string | undefined {
   const root = find(rootId);
   if (!root) return "auto-run-no-plan";
   const state = useAppStore.getState();
-  const blocked = startBlockedReason(root, items(), state.agents, state.appSettings.observerEnabled);
-  if (blocked) return blocked;
-  const run: AutoRun = { state: "running", judgeSessionId: crypto.randomUUID(), judgeStarted: false, followUps: 0, costUsd: 0, log: [], startedAt: Date.now(), usageGuard: options.usageGuard ?? true };
+  const runner = options.runner ?? defaultStartAgent(root);
+  const blocked = startBlockedReason(root, items(), state.agents, state.appSettings.observerEnabled, runner);
+  if (blocked || !runner) return blocked ?? "auto-run-no-assignee";
+  const run: AutoRun = { state: "running", runner, judgeSessionId: crypto.randomUUID(), judgeStarted: false, followUps: 0, costUsd: 0, log: [], startedAt: Date.now(), usageGuard: options.usageGuard ?? true };
   useWorkItemStore.getState().setAutoRun(rootId, withLog(run, options.viaCtl ? { kind: "start", text: VIA_CTL } : { kind: "start" }));
   kick(rootId);
   return undefined;
@@ -417,7 +417,7 @@ export async function stepAutoRun(rootId: string): Promise<void> {
   const run = running(rootId);
   const root = find(rootId);
   if (!run || !root) return;
-  if (!root.assigneeAgentId) return pause(rootId, "task-changed");
+  if (!runnerOf(root)) return pause(rootId, "task-changed");
   if (run.currentId) {
     const current = find(run.currentId);
     if (!current || current.status === "todo") return pause(rootId, "task-changed", current ? workItemTitle(current) : undefined);
@@ -460,25 +460,26 @@ async function pickAndSend(rootId: string): Promise<void> {
   if (busy) return pause(rootId, "task-busy", workItemTitle(busy));
   const next = ready[0];
   if (!next) return pause(rootId, "task-changed");
-  const runner = stepRunner(next, root)!;
+  const runner = stepRunner(root)!;
   const remote = isRemoteAgentId(runner);
+  // 단계 저장소: 단계가 정했으면 그것, 아니면 루트 저장소. 단계가 바뀌어 폴더가 달라지면 그 폴더의 새 세션으로 연다.
+  const repo = stepRepo(next, root);
   if (!remote && !useAppStore.getState().agents[runner]) return pause(rootId, "task-changed", workItemTitle(next));
   if (remote && waitForLink(rootId, runner)) return;
   if (remote) {
     // 저장소가 빠졌거나 캐릭터가 사라졌으면 보내기 전에 멈춘다(그 머신이 거절할 일이다).
-    const blocked = remoteSendBlocked({ assigneeAgentId: runner, repo: next.repo });
+    const blocked = remoteSendBlocked({ assigneeAgentId: runner, repo });
     if (blocked) return pause(rootId, "send-failed", blocked);
   }
   const worker = workerProvider({ cli: taskCli(next, useAppStore.getState().agents[runner]) });
   if (remote ? await waitForRemoteUsage(rootId, "task", runner, worker) : waitForUsage(rootId, "task", worker, () => assessTask(worker))) return;
   if (!running(rootId)) return;
-  if (!next.assigneeAgentId) useWorkItemStore.getState().edit(next.id, { assigneeAgentId: runner });
   const run = running(rootId)!;
   // 다른 머신 작업자의 비용은 이 머신 장부에 없다. 사용량 표본을 남기지 않는다.
   const mark = remote ? undefined : { ...costMark(runner), judgeCost: run.costUsd };
   update(rootId, (latest) => withLog({ ...latest, ...TASK_RESET, currentId: next.id, sentAt: Date.now(), humanAnswer: undefined, taskMark: mark, turnMark: mark }, { kind: "send", taskId: next.id }));
   const before = next.sessionIds.length;
-  await requestWorkSend(next.id, { auto: true, overHumanInput: true, appendBody: workerContext(root, plan, next, run.log) });
+  await startWork(next.id, { agentId: runner, repo, auto: true, overHumanInput: true, appendBody: workerContext(root, plan, next, run.log) });
   const sent = find(next.id);
   if (!sent || sent.lastError || sent.sessionIds.length <= before) {
     // 사람이 그 사이 멈췄으면 사유를 덮지 않는다.
@@ -493,7 +494,7 @@ async function pickAndSend(rootId: string): Promise<void> {
 
 async function judge(rootId: string, current: WorkItem): Promise<void> {
   const root = find(rootId)!;
-  const runner = stepRunner(current, root)!;
+  const runner = stepRunner(root)!;
   const remote = isRemoteAgentId(runner);
   const state = useAppStore.getState();
   const profile = state.agents[runner];
@@ -586,7 +587,7 @@ async function sendFollowUp(rootId: string, current: WorkItem, message: string, 
   // 작업 대기의 확인 지시는 후속 지시 한도에 걸지 않는다(기다림의 한도는 따로 있다).
   if (!waitCheck && root.autoRun!.followUps >= limit) return pause(rootId, "followup-limit", message, limit);
   const pending: Partial<AutoRun> = { pendingFollowUp: message, pendingWaitCheck: waitCheck || undefined };
-  const runner = stepRunner(current, root)!;
+  const runner = stepRunner(root)!;
   const remote = isRemoteAgentId(runner);
   const session = lastSession(current);
   const worker = workerProvider({ cli: taskCli(current, useAppStore.getState().agents[runner]) });
@@ -775,7 +776,7 @@ function pendingRunner(root: WorkItem, all: WorkItem[]): string | undefined {
   const run = root.autoRun;
   const step = (run?.currentId ? all.find((item) => item.id === run.currentId) : undefined)
     ?? runSteps(root, all).find((item) => item.status !== "done" && !pendingPrerequisites(item, all).length);
-  return step ? stepRunner(step, root) : undefined;
+  return step ? stepRunner(root) : undefined;
 }
 
 /** 머신이 끊겨 멈춘 실행 가운데 그 머신이 다시 붙은 것을 이어 간다. */
