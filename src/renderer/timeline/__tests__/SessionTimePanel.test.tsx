@@ -21,7 +21,11 @@ function mkProfile(id: string, name: string): AgentProfile {
   return { id, name, role: "backend", seed: id, createdAt: 0, deskIndex: 0 };
 }
 
-beforeEach(() => useAppStore.setState(initial, true));
+beforeEach(() => {
+  useAppStore.setState(initial, true);
+  // 대부분의 경우는 펼친 패널을 본다(처음 기본은 접힘 — 아래 따로 본다).
+  window.localStorage.setItem("agent-office.sessionTime.collapsed", "0");
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -63,6 +67,21 @@ describe("SessionTimePanel", () => {
     // 통계 토글("통계 펼치기")도 /펼치기/에 매치되므로 패널 접기/펼치기 토글만 정확히 지정.
     fireEvent.click(screen.getByRole("button", { name: "접기" }));
     expect(screen.queryByText("Ada")).toBeNull(); // 접힘: 행 숨김
+  });
+});
+
+describe("SessionTimePanel collapsed default", () => {
+  it("starts collapsed the first time and remembers the choice", () => {
+    window.localStorage.removeItem("agent-office.sessionTime.collapsed");
+    useAppStore.getState().addAgent(mkProfile("a1", "Ada"));
+    const first = render(<SessionTimePanel />);
+    expect(screen.queryByText("Ada")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "펼치기" }));
+    expect(screen.getByText("Ada")).toBeTruthy();
+    first.unmount();
+    render(<SessionTimePanel />);
+    expect(screen.getByText("Ada")).toBeTruthy();
+    expect(window.localStorage.getItem("agent-office.sessionTime.collapsed")).toBe("0");
   });
 });
 

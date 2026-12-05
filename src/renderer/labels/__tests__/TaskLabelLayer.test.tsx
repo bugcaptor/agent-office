@@ -9,6 +9,7 @@ import { createMockOfficeBus } from "../../office/bus";
 import { useAppStore } from "../../store/appStore";
 import { initialTurnState } from "../../timeline/turnReducer";
 import { TaskLabelLayer } from "../TaskLabelLayer";
+import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
 import type { AgentProfile } from "@shared/types";
 
 function agent(id: string): AgentProfile {
@@ -21,7 +22,7 @@ function seedStore(opts: {
   phase?: "idle" | "working" | "waiting";
   cli?: string | null;
   /** 세션 시작 폴더(캐릭터에는 작업 폴더가 없다). */
-  dir?: { cwd: string; home?: boolean };
+  dir?: { cwd: string; home?: boolean; repoKey?: string };
 }) {
   useAppStore.setState({
     agents: { a1: agent("a1") },
@@ -36,6 +37,7 @@ function seedStore(opts: {
 }
 
 beforeEach(() => {
+  useRepoRegistry.setState({ repos: [], loaded: true, error: null });
   useAppStore.setState({ agents: {}, agentOrder: [], sessions: {}, agentClis: {}, taskLabels: {}, timeTracking: {} });
 });
 
@@ -138,6 +140,38 @@ describe("TaskLabelLayer", () => {
     seedStore({ phase: "waiting", label: { firstPromptText: "x", latestPromptText: "x" } });
     const { container } = render(<TaskLabelLayer bus={createMockOfficeBus()} />);
     expect(container.querySelector(".task-label")!.className).toContain("phase-waiting");
+  });
+
+  it("등록된 저장소 층 책상에서 일하면 폴더 이름을 빼고 브랜치만 보인다(층 간판이 이름)", () => {
+    const key = "github.com/acme/agent-office";
+    useRepoRegistry.setState({ repos: [{ id: "r1", key, name: "agent-office", path: "/Users/me/dev/agent-office", kind: "remote", order: 0 }] });
+    seedStore({ dir: { cwd: "/Users/me/dev/agent-office", repoKey: key }, label: { goal: "목표", cwd: "/Users/me/dev/agent-office" } });
+    useAppStore.setState({ gitBranches: { "/Users/me/dev/agent-office": "main" } });
+    const { container } = render(<TaskLabelLayer bus={createMockOfficeBus()} />);
+    expect(container.querySelector(".task-label-line1")!.textContent).toBe("⎇ main · 목표");
+    // 쉬는(로비) 캐릭터는 여전히 이름을 보인다.
+    act(() => useAppStore.setState({ agentClis: {} }));
+    expect(container.querySelector(".task-label-line1")!.textContent).toBe("agent-office (main)");
+  });
+
+  it("가로로 겹치는 이름표는 한 칸 위로 올린다", () => {
+    seedStore({ label: { firstPromptText: "x", latestPromptText: "x" } });
+    useAppStore.setState({
+      agents: { a1: agent("a1"), a2: agent("a2") },
+      agentOrder: ["a1", "a2"],
+      sessions: { ...useAppStore.getState().sessions, a2: { ...useAppStore.getState().sessions.a1, agentId: "a2" } },
+      agentClis: { a1: "claude", a2: "claude" },
+      taskLabels: { a1: { sessionId: "s1", firstPromptText: "x" }, a2: { sessionId: "s2", firstPromptText: "y" } },
+    });
+    const bus = createMockOfficeBus();
+    const { container } = render(<TaskLabelLayer bus={bus} />);
+    const els = [...container.querySelectorAll(".task-label")] as HTMLElement[];
+    for (const el of els) {
+      Object.defineProperty(el, "offsetWidth", { configurable: true, value: 80 });
+      Object.defineProperty(el, "offsetHeight", { configurable: true, value: 18 });
+    }
+    act(() => bus.emitLabelAnchorsChanged(new Map([["a1", { x: 100, y: 60 }], ["a2", { x: 140, y: 60 }]])));
+    expect(els.map((el) => el.style.transform).sort()).toEqual(["translate(100px, 23px)", "translate(60px, 42px)"]);
   });
 
   it("bus 앵커 이벤트가 transform/visibility를 직접 갱신한다 (앵커 없는 라벨은 숨김)", () => {

@@ -49,7 +49,8 @@ export function WebDashLevelSelect({ value, disabled, onChange }: {
   );
 }
 
-export function WebDashPairCard({ request, className }: { request: WebDashPairRequest; className?: string }) {
+/** `onFold`가 있으면(화면 표시기) 제목 줄에 접기 단추를 둔다. */
+export function WebDashPairCard({ request, className, onFold }: { request: WebDashPairRequest; className?: string; onFold?: () => void }) {
   const { t } = useTranslation("app");
   const [level, setLevel] = useState<WebDashLevel>("view");
   const [busy, setBusy] = useState(false);
@@ -69,7 +70,10 @@ export function WebDashPairCard({ request, className }: { request: WebDashPairRe
 
   return (
     <div className={`web-dash-pair ${className ?? ""}`} role="group" aria-label={t("webDash.pair.title")}>
-      <strong className="web-dash-pair-title">{t("webDash.pair.title")}</strong>
+      <span className="web-dash-pair-head">
+        <strong className="web-dash-pair-title">{t("webDash.pair.title")}</strong>
+        {onFold && <button type="button" className="web-dash-pair-fold" aria-label={t("webDash.pair.fold")} title={t("webDash.pair.fold")} onClick={onFold}>▾</button>}
+      </span>
       <span className="web-dash-pair-who">{t("webDash.pair.from", { name: request.name, ip: request.ip })}</span>
       {request.tailnetUser && <small>{t("webDash.pair.tailnetUser", { user: request.tailnetUser })}</small>}
       <span className="web-dash-pair-code-row">

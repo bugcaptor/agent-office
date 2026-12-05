@@ -110,7 +110,10 @@
 .work-plan-md-actions { margin-top: 8px; align-items: center; }
 
 /* 업무 목록 캐릭터 묶음: 머리에 얼굴·이름·프로젝트, 안에 상태 칩을 단 카드와 접힌 완료 묶음. */
-.work-panel-actions .work-new-btn { flex: 1; }
+/* 새 태스크 버튼은 한 줄로(글자 폭만큼은 늘 차지) — 자리가 모자라면 아이콘 단추 묶음이 통째로 다음 줄로 내려간다. */
+.work-panel-actions .work-new-btn { flex: 1 0 auto; white-space: nowrap; }
+.work-panel-tools { display: flex; gap: 4px; flex: 0 0 auto; margin-left: auto; }
+.work-panel-tools .pixel-btn { padding-left: calc(var(--unit) * 2); padding-right: calc(var(--unit) * 2); }
 .work-agent-group > summary { display: flex; align-items: center; gap: 6px; }
 .work-agent-group > summary::-webkit-details-marker { display: none; }
 .work-agent-group > summary::before { content: "▸"; flex: none; width: 1em; }

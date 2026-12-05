@@ -201,6 +201,11 @@ export class CharacterEntity {
     return Math.round(TILE_SIZE * (this.bodyScale - 1));
   }
 
+  /** 머리 위에 ! 배지나 생각 풍선이 떠 있다(이름표가 그만큼 비켜 선다). */
+  get headBadgeShown(): boolean {
+    return this.overlay.root.visible || this.thinkOverlay.root.visible;
+  }
+
   /** 책상이 없다(핫데스킹으로 자리를 못 받음). */
   get deskless(): boolean {
     return this.seat === null;

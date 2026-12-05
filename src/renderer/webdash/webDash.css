@@ -37,6 +37,18 @@
   padding: var(--unit) calc(var(--unit) * 2);
   min-width: 240px;
 }
+/* 업무 패널이 있으면 타워 아래 왼쪽, 배율 단추(+ − ◎) 옆에 둔다 — 업무 목록을 가리지 않게. */
+.work-panels-enabled .web-dash-indicator { left: calc(var(--work-left, 0px) + 48px); }
+.web-dash-pair-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.web-dash-pair-fold {
+  font: inherit; background: none; border: 1px solid var(--border-lite); color: var(--text);
+  padding: 0 6px; cursor: pointer;
+}
+.web-dash-pair-folded {
+  pointer-events: auto;
+  font-family: inherit; font-size: 12px; color: var(--text); cursor: pointer;
+  padding: 2px calc(var(--unit) * 2);
+}
 .web-dash-pair-title { font-size: 12px; }
 .web-dash-pair-who { overflow-wrap: anywhere; }
 .web-dash-pair-code-row { display: flex; gap: 8px; align-items: center; }

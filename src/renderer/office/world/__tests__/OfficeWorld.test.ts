@@ -43,7 +43,7 @@ vi.mock("../../gen/minimiFactory", () => ({
   createMinimiAssets: hoisted.createMinimiAssetsSpy,
 }));
 
-const { OfficeWorld, appearanceKey, LABEL_ANCHOR_OFFSET_Y } = await import("../OfficeWorld");
+const { OfficeWorld, appearanceKey, LABEL_ANCHOR_OFFSET_Y, LABEL_BADGE_CLEARANCE } = await import("../OfficeWorld");
 
 const solidTexture = (label: string): Texture =>
   new Texture({
@@ -109,14 +109,11 @@ function makeWorld(map: OfficeMap = makeMap()) {
   return { bus, characterLayer, overlayLayer, world };
 }
 
-/** id -> current world position, via the only public per-id position accessor
- * (`collectLabelAnchors`); undoes its head-offset so callers get raw root x/y. */
+/** id -> current world position (feet, `positionOf`). */
 function posOf(world: InstanceType<typeof OfficeWorld>, id: string): { x: number; y: number } {
-  const anchors = new Map<string, { x: number; y: number }>();
-  world.collectLabelAnchors(anchors);
-  const a = anchors.get(id);
+  const a = world.positionOf(id);
   if (!a) throw new Error(`posOf: no live entity for id "${id}"`);
-  return { x: Math.round(a.x), y: Math.round(a.y + LABEL_ANCHOR_OFFSET_Y) };
+  return { x: Math.round(a.x), y: Math.round(a.y) };
 }
 
 /** Runs enough 16ms ticks for any in-map walk (even boss-queue-slot length) to finish.
@@ -215,6 +212,16 @@ describe("OfficeWorld: bus -> entity (setPending)", () => {
 
     bus.triggerNotificationChanged("a", false);
     expect(overlayRoot.visible).toBe(false);
+  });
+
+  it("! 배지가 떠 있으면 이름표 앵커가 배지 위로 비켜 선다", () => {
+    const { bus, world } = makeWorld();
+    world.syncAgents([profile("a")]);
+    const anchorY = () => { const m = new Map<string, { x: number; y: number }>(); world.collectLabelAnchors(m); return m.get("a")!.y; };
+    const feet = world.positionOf("a")!.y;
+    expect(anchorY()).toBe(feet - LABEL_ANCHOR_OFFSET_Y);
+    bus.triggerNotificationChanged("a", true);
+    expect(anchorY()).toBe(feet - LABEL_ANCHOR_OFFSET_Y - LABEL_BADGE_CLEARANCE);
   });
 
   it("ignores notifications for unknown/not-yet-synced agent ids", () => {

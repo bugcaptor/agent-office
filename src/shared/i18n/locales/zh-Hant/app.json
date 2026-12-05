@@ -134,6 +134,8 @@
       "level": "等級",
       "approve": "允許",
       "deny": "拒絕",
+      "fold": "收合",
+      "unfold": "展開",
       "errors": {
         "pair-gone": "該請求已被處理或已過期。"
       }

@@ -218,13 +218,15 @@ export function requestSentence(text: string | undefined): string | undefined {
 export function deriveTaskLabelLines(
   label: AgentTaskLabel | undefined,
   dir: SessionDir | undefined,
-  opts: { goalMax: number; currentMax: number; branch?: string }
+  opts: { goalMax: number; currentMax: number; branch?: string; hideProject?: boolean }
 ): { line1?: string; line2?: string } {
   // 프로젝트명은 정체성 앵커 기준 — hook cwd가 세션 시작 폴더 하위면 시작 폴더를
   // 유지한다(워크트리로 cd해도 폴더명이 브랜치명으로 덮이지 않도록). 홈 세션은 없음.
+  // `hideProject`(타워에서 자기 저장소 층 책상에 앉음 — 층 간판이 이름)면 이름은 빼고 브랜치만 `⎇ 브랜치`로.
   const baseProject = projectNameFromCwd(projectCwd(label, dir));
-  const project =
-    baseProject && opts.branch ? `${baseProject} (${opts.branch})` : baseProject;
+  const project = opts.hideProject
+    ? (baseProject && opts.branch ? `⎇ ${opts.branch}` : undefined)
+    : baseProject && opts.branch ? `${baseProject} (${opts.branch})` : baseProject;
   const goal =
     label?.goal ??
     (truncateChars(

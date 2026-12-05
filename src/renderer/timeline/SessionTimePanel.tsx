@@ -71,11 +71,31 @@ function AgentStatsSection() {
   );
 }
 
+/** 접힘 기억(이 창의 localStorage). 처음에는 접어 둔다 — 펼치면 타워 오른쪽 위 층들을 가린다. */
+const COLLAPSED_KEY = "agent-office.sessionTime.collapsed";
+
+function loadCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSED_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function saveCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    // 저장소를 못 쓰면 이번 창에서만.
+  }
+}
+
 export function SessionTimePanel() {
   const { t } = useTranslation("activity");
   const rows = useSessionTimeRows();
   const todayWorkedMs = useTodayWorkedMs();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsedState] = useState(loadCollapsed);
+  const setCollapsed = (next: boolean) => { setCollapsedState(next); saveCollapsed(next); };
   const [statsOpen, setStatsOpen] = useState(false);
   const anyOpen = rows.some((r) => r.phase !== "idle");
   const now = useOneSecondTick(anyOpen && !collapsed);
@@ -88,7 +108,8 @@ export function SessionTimePanel() {
           type="button"
           className="stp-toggle"
           aria-label={collapsed ? t("timeline.expand") : t("timeline.collapse")}
-          onClick={() => setCollapsed((c) => !c)}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
         >
           {collapsed ? "▸" : "▾"}
         </button>
@@ -100,7 +121,11 @@ export function SessionTimePanel() {
           className="stp-stats-toggle"
           aria-expanded={statsOpen}
           aria-label={statsOpen ? t("timeline.statsCollapse") : t("timeline.statsExpand")}
-          onClick={() => setStatsOpen((s) => !s)}
+          onClick={() => {
+            // 접힌 채 통계를 누르면 펼쳐서 보인다.
+            if (collapsed) { setCollapsed(false); setStatsOpen(true); return; }
+            setStatsOpen((s) => !s);
+          }}
         >
           {t("timeline.statsToggle")} {statsOpen ? "▾" : "▸"}
         </button>

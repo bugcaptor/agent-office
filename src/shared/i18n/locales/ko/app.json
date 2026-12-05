@@ -134,6 +134,8 @@
       "level": "등급",
       "approve": "허용",
       "deny": "거절",
+      "fold": "접기",
+      "unfold": "펼치기",
       "errors": {
         "pair-gone": "이미 처리됐거나 만료된 요청입니다."
       }

@@ -134,6 +134,8 @@
       "level": "级别",
       "approve": "允许",
       "deny": "拒绝",
+      "fold": "收起",
+      "unfold": "展开",
       "errors": {
         "pair-gone": "该请求已被处理或已过期。"
       }

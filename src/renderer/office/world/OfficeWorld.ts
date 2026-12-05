@@ -93,6 +93,8 @@ const MOVEMENT_RNG_SALT = 0x9e3779b9;
 /** 라벨 앵커의 머리 위 오프셋(월드 px). ExclamationOverlay(-TILE_SIZE)보다 살짝 위.
  * exported for test-only position lookups via `collectLabelAnchors` (no other entity-position accessor exists). */
 export const LABEL_ANCHOR_OFFSET_Y = 20;
+/** ! 배지·생각 풍선이 떠 있을 때 이름표를 더 올리는 높이(월드 px, 배지 반지름 6 + 흔들림). */
+export const LABEL_BADGE_CLEARANCE = 9;
 
 /** 엔티티 외형을 결정하는 키 — 바뀌면 재생성한다. archetype, seed 편집, 사용자
  * 색 오버라이드(colors), 커스텀 시트 등록/변경/해제(spriteUpdatedAt + 오버라이드
@@ -576,7 +578,8 @@ export class OfficeWorld {
     // 몸이 커진 만큼 이름표도 올린다.
     const offset = LABEL_ANCHOR_OFFSET_Y + Math.round(TILE_SIZE * ((this.o.characterScale ?? 1) - 1));
     for (const [id, e] of this.entities) {
-      out.set(id, { x: e.root.x, y: e.root.y - offset });
+      // ! 배지·생각 풍선이 떠 있으면 이름표가 그 위로 비켜 선다(가리지 않게).
+      out.set(id, { x: e.root.x, y: e.root.y - offset - (e.headBadgeShown ? LABEL_BADGE_CLEARANCE : 0) });
     }
   }
 

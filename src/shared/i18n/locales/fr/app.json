@@ -134,6 +134,8 @@
       "level": "Niveau",
       "approve": "Approuver",
       "deny": "Refuser",
+      "fold": "Replier",
+      "unfold": "Déplier",
       "errors": {
         "pair-gone": "Cette demande a déjà été traitée ou a expiré."
       }
