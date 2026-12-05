@@ -311,6 +311,7 @@ describe("bootApp", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      repoStartShortcut: "",
       updateCheckEnabled: true,
       skippedUpdateVersion: "",
     });

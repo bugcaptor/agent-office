@@ -65,6 +65,7 @@ const SETTINGS_ON: AppSettings = {
   sessionCostEnabled: true,
   agentShortcuts: {},
   notifyJumpShortcut: "",
+  repoStartShortcut: "",
   updateCheckEnabled: true,
   skippedUpdateVersion: "",
 };

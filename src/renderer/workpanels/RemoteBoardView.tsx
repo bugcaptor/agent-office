@@ -23,8 +23,7 @@ import { pauseText } from "./AutoRunSection";
 import { WorkScheduleSection } from "./WorkScheduleSection";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { codeText } from "./sendErrorText";
-import { MISSING_ASSIGNEE } from "./workItemFile";
-import { useWorkGroupByStore, useWorkGroupStore } from "./panelLayoutStore";
+import { useWorkGroupStore } from "./panelLayoutStore";
 import { groupByRepo, NO_REPO, REPO_FOLD } from "./repoGroups";
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
@@ -61,7 +60,6 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
   const entry = useRemoteBoard((s) => s.boards[deviceId]);
   const busy = useRemoteBoard((s) => s.busy);
   const allDone = useRemoteBoard((s) => s.allDone);
-  const groupBy = useWorkGroupByStore((s) => s.groupBy);
   const collapsed = useWorkGroupStore((s) => s.collapsed);
   const setCollapsed = useWorkGroupStore((s) => s.setCollapsed);
   const openModal = useAppStore((s) => s.openModal);
@@ -137,7 +135,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
           : t("schedule.chip.off")}</small>}
         {item.scheduledFrom && <small className="work-schedule-chip run">{t("schedule.chip.run")}</small>}
         {plan && <small className="work-plan-progress">{t("autoRun.progress", { done: plan.done, total: plan.total })}</small>}
-        {groupBy === "repo" && item.assigneeAgentId && <small>{agentName(item.assigneeAgentId) ?? t("missingAgent")}</small>}
+        {item.assigneeAgentId && <small>{agentName(item.assigneeAgentId) ?? t("missingAgent")}</small>}
         {!plan && waitingOn.length > 0 && <small className="work-blocked">{t("blockedBy", { titles: waitingOn.map(workItemTitle).join(", ") })}</small>}
         {!plan && !role?.member && dependents > 0 && item.status !== "done" && <small>{t("dependents", { count: dependents })}</small>}</span>
     </button>;
@@ -159,9 +157,8 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     </article>;
   };
 
-  // 저장소별이면 플랜 단계는 모두 루트 묶음에 둔다(키 없이 배치).
-  const assigneeKeyOf = (item: WorkItem) => !item.assigneeAgentId ? "" : agents.some((a) => a.id === item.assigneeAgentId) ? item.assigneeAgentId : MISSING_ASSIGNEE;
-  const plans = planLayout(items, groupBy === "repo" ? () => "" : assigneeKeyOf);
+  // 업무는 저장소별로 묶고 플랜 단계는 모두 루트 묶음에 둔다(키 없이 배치).
+  const plans = planLayout(items, () => "");
   const planBlock = (root: WorkItem) => {
     const members = plans.members.get(root.id) ?? [];
     const all = runSteps(root, items);
@@ -174,13 +171,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
   };
   const visible = items.filter((item) => !plans.claimed.has(item.id));
   type Group = { key: string; fold: string; name: string; items: WorkItem[]; agentId?: string; repo?: RepoRef };
-  const groups: Group[] = groupBy === "repo"
-    ? groupByRepo(visible, repoOf).map((g) => ({ key: g.key, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name, items: g.items, repo: g.repo }))
-    : [...agents.map((a) => a.id), "", MISSING_ASSIGNEE].map((key) => ({
-      key, fold: `remote:${deviceId}:${key}`, agentId: agents.some((a) => a.id === key) ? key : undefined,
-      name: key === "" ? t("unassigned") : key === MISSING_ASSIGNEE ? t("missingAgent") : agentName(key) ?? key,
-      items: visible.filter((item) => assigneeKeyOf(item) === key),
-    })).filter((g) => g.items.length > 0 || (g.agentId && !readOnly));
+  const groups: Group[] = groupByRepo(visible, repoOf).map((g) => ({ key: g.key, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name, items: g.items, repo: g.repo }));
   const startNew = (assigneeAgentId?: string) => { setCreating((current) => ({ ...(current ?? EMPTY_WORK_DRAFT), ...(assigneeAgentId ? { assigneeAgentId } : {}) })); setSelectedId(null); };
 
   const detail = () => {

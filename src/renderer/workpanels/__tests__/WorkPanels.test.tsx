@@ -10,6 +10,7 @@ const { api } = vi.hoisted(() => ({ api: {
   setAppSettings: vi.fn().mockResolvedValue(undefined),
   exportWorkItemsFile: vi.fn(), importWorkItemsFile: vi.fn(),
   openTaskChat: vi.fn(),
+  clearNotifications: vi.fn().mockResolvedValue(undefined),
 } }));
 vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 vi.mock("../../terminal/TerminalRegistry", () => ({ terminalRegistry: { destroy: vi.fn(), ensure: vi.fn(), get: vi.fn() } }));
@@ -26,15 +27,26 @@ import { settleWorkSends, useWorkSendStore } from "../workSendStore";
 import { usePanelLayoutStore, useWorkGroupStore } from "../panelLayoutStore";
 import { useWorkMonitorStore } from "../workMonitor";
 import { useTaskChatStore } from "../taskChatStore";
+import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
+import { useStartDialog } from "../startDialogStore";
 const initial = useAppStore.getState();
 const initialWork = useWorkItemStore.getState();
 /** 기존 업무 팝업은 읽기 전용으로 열린다. 편집기를 쓰려면 수정을 누른다. */
 const editMode = () => fireEvent.click(screen.getByRole("button", { name: "수정" }));
+/** 새 업무 편집기에서 저장소를 고른다(새 업무는 저장소가 필수). 기본은 저장소 없음(홈). */
+const pickRepo = (value = "@none", root: HTMLElement = document.body) => fireEvent.change(within(root).getByLabelText("저장소"), { target: { value } });
+/** 시작 창에서 고른 캐릭터로 시작한다. */
+const confirmStart = async (label = "보내기") => {
+  const start = await screen.findByRole("dialog", { name: /^(보내기|플랜 진행자 고르기|예약 켜기|작업 큐 켜기|저장소로 시작):/ });
+  fireEvent.click(within(start).getByRole("button", { name: label }));
+};
 beforeEach(() => {
   useAppStore.setState(initial,true); useWorkItemStore.setState(initialWork,true);
   useSessionSummaryStore.setState({summaries:{},liveIds:[],error:false});
   usePanelLayoutStore.setState({ panels:{left:{width:280,collapsed:false},right:{width:280,collapsed:false}} });
   useWorkSendStore.setState({ busy: {}, confirmation: null });
+  useRepoRegistry.setState({ repos: [], loaded: true, error: null });
+  useStartDialog.setState({ request: null, resolve: null, error: null });
   api.sendWorkItem.mockClear(); api.inspectWorkSendTarget.mockClear();
   api.loadWorkItems.mockClear(); api.saveWorkItems.mockClear(); api.loadSessionEvents.mockClear();
 });
@@ -56,7 +68,11 @@ describe("업무 패널 UI", () => {
     render(<UIChrome />); await waitFor(() => expect(useWorkItemStore.getState().loaded).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "새 태스크 만들기" }));
     const input = screen.getByLabelText("제목");
-    fireEvent.change(input,{target:{value:"Review feature"}}); fireEvent.submit(input.closest("form")!);
+    fireEvent.change(input,{target:{value:"Review feature"}});
+    // 새 업무는 저장소를 골라야 추가할 수 있다.
+    expect(screen.getByText(/업무에는 저장소가 필요합니다|등록된 저장소가 없습니다/)).toBeTruthy();
+    fireEvent.submit(input.closest("form")!); expect(screen.getByRole("dialog")).toBeTruthy();
+    pickRepo(); fireEvent.submit(input.closest("form")!);
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByText("Review feature"));
     expect(screen.getByRole("dialog", { name: "Review feature" })).toBeTruthy();
@@ -92,6 +108,12 @@ it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미
   expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
   expect(screen.getByText("pi · custom/model · high")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "보내기" }));
+  // 시작 창: 지난 담당 Ada가 추천으로 골라져 있고, 지금 세션이 CLI를 돌리고 있어 재시작을 알린다.
+  const start = await screen.findByRole("dialog", { name: "보내기: Task" });
+  expect((within(start).getByRole("radio", { name: /Ada/ }) as HTMLInputElement).checked).toBe(true);
+  expect(within(start).getByText("추천")).toBeTruthy();
+  await within(start).findByText(/CLI가 실행 중이라 세션을 새로 시작합니다/);
+  fireEvent.click(within(start).getByRole("button", { name: "보내기" }));
   await waitFor(() => expect(screen.getByRole("alertdialog")).toBeTruthy());
   expect(screen.getByText("미제출 입력도 사라집니다.")).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: "패널 접기" })[0]);
@@ -100,9 +122,11 @@ it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미
   await waitFor(() => expect(Object.keys(useWorkSendStore.getState().busy)).toHaveLength(0));
   expect(api.sendWorkItem).not.toHaveBeenCalled(); expect(useWorkItemStore.getState().items[0].agent).toEqual({ cli: "pi", model: "custom/model", effort: "high" });
   expect(screen.getByRole("dialog", { name: "Task" })).toBeTruthy();
-  api.inspectWorkSendTarget.mockResolvedValueOnce({ sessionId: "s", humanInputRevision: 3, restartRequired: false, hasUncommitted: false });
+  api.inspectWorkSendTarget.mockResolvedValue({ sessionId: "s", humanInputRevision: 3, restartRequired: false, hasUncommitted: false });
   fireEvent.click(screen.getByRole("button", { name: "보내기" }));
+  await confirmStart();
   await waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
+  api.inspectWorkSendTarget.mockResolvedValue({ sessionId: "s", humanInputRevision: 3, restartRequired: true, hasUncommitted: true });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(useWorkItemStore.getState().items[0]).toMatchObject({ status: "in_progress", sessionIds: ["s"] });
 });
@@ -131,8 +155,10 @@ it("새 태스크는 추가할 때까지 저장하지 않고 초안을 버리거
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("");
   fireEvent.change(screen.getByLabelText("본문"), { target: { value: "제목 없는 태스크\n상세 설명" } });
   expect((screen.getByLabelText("제목") as HTMLInputElement).placeholder).toBe("제목 없는 태스크 상세 설명");
+  expect(screen.getByRole("button", { name: "추가" }).hasAttribute("disabled")).toBe(true);
+  pickRepo();
   fireEvent.click(screen.getByRole("button", { name: "추가" }));
-  expect(useWorkItemStore.getState().items[0]).toMatchObject({ title: "", body: "제목 없는 태스크\n상세 설명" });
+  expect(useWorkItemStore.getState().items[0]).toMatchObject({ title: "", body: "제목 없는 태스크\n상세 설명", repo: { none: true } });
   expect(screen.getByText("제목 없는 태스크 상세 설명", { selector: "strong" }).classList.contains("work-title-derived")).toBe(true);
   await waitFor(() => expect(api.saveWorkItems).toHaveBeenCalledTimes(1));
 });
@@ -150,7 +176,7 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
   editMode();
   fireEvent.change(screen.getByLabelText("제목"), { target: { value: "Draft" } });
   fireEvent.change(screen.getByLabelText("본문"), { target: { value: "Draft body" } });
-  fireEvent.change(screen.getByLabelText("담당 캐릭터"), { target: { value: "a" } });
+  pickRepo();
   fireEvent.change(screen.getByLabelText("업무 에이전트 지정"), { target: { value: "codex" } });
   fireEvent.change(screen.getByLabelText("모델"), { target: { value: "custom/model" } });
   fireEvent.change(screen.getByLabelText("노력"), { target: { value: "high" } });
@@ -174,7 +200,7 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
   editMode();
   expect((screen.getByLabelText("제목") as HTMLInputElement).value).toBe("Original");
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("");
-  expect((screen.getByLabelText("담당 캐릭터") as HTMLSelectElement).value).toBe("");
+  expect((screen.getByLabelText("저장소") as HTMLSelectElement).value).toBe("");
   expect((screen.getByLabelText("업무 에이전트 지정") as HTMLSelectElement).value).toBe("");
   expect((screen.getByLabelText("상태") as HTMLSelectElement).value).toBe("todo");
 });
@@ -236,7 +262,6 @@ it("편집기에서 선행 작업을 고르면 플랜으로 묶고 보내기를 
   expect(within(buildCard).queryByText("선행 작업 대기: Design")).toBeNull();
   const designCard = document.getElementById(`work-item-${design}`)!;
   expect(designCard.parentElement?.classList.contains("work-plan-members")).toBe(true);
-  expect(within(designCard).getByText("미배정")).toBeTruthy();
   expect((screen.getByRole("button", { name: "보내기" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("button", { name: "보내기" }).getAttribute("aria-describedby")).toBe("work-send-hint");
   expect(screen.getByText("선행 작업을 모두 완료한 뒤 보내세요.")).toBeTruthy();
@@ -302,8 +327,8 @@ it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴
   render(<UIChrome />);
   editMode();
   expect(screen.getByRole("button", { name: "저장" }).hasAttribute("disabled")).toBe(true);
-  expect(screen.getByRole("button", { name: "보내기" }).hasAttribute("disabled")).toBe(true);
-  expect(screen.getByText("존재하는 담당 캐릭터를 선택하세요.")).toBeTruthy();
+  // 담당은 시작 창에서 고르므로 캐릭터가 없어도 보내기 버튼은 열려 있다(창이 후보 없음을 알린다).
+  expect(screen.getByRole("button", { name: "보내기" }).hasAttribute("disabled")).toBe(false);
   fireEvent.change(screen.getByLabelText("본문"), { target: { value: "Draft notes" } });
   fireEvent.click(screen.getByRole("button", { name: "완료로 표시" }));
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -393,110 +418,129 @@ it("내보내기는 담당 캐릭터를 골라 이름과 함께 쓰고, 가져�
   expect(added).toEqual([["Ada 1", "c"], ["Ada 2", "c"], ["Other", undefined], ["Mine", "c"]]);
 });
 
-it("업무를 캐릭터별로 묶고 묶음 접힘을 기억한다", async () => {
+const REPOS = [
+  { id: "r-app", key: "github.com/acme/app", name: "app", path: "/dev/app", remoteUrl: "github.com/acme/app", kind: "remote" as const, order: 0 },
+  { id: "r-web", key: "local:m:/dev/web", name: "web", path: "/dev/web", kind: "local" as const, order: 1 },
+];
+
+it("업무를 저장소별(위층부터, 빈 저장소 포함)로 묶고 묶음 접힘을 기억한다", async () => {
   const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
   useWorkGroupStore.setState({ collapsed: [] });
+  useRepoRegistry.setState({ repos: REPOS });
   useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["b", "a"] });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
-  store.add({ title: "Ada todo", body: "", status: "todo", assigneeAgentId: "a" });
-  store.add({ title: "Ada done", body: "", status: "done", assigneeAgentId: "a" });
-  store.add({ title: "Bob review", body: "", status: "review", assigneeAgentId: "b" });
-  store.add({ title: "Nobody", body: "", status: "todo" });
-  store.add({ title: "Ghost", body: "", status: "todo", assigneeAgentId: "gone" });
+  store.add({ title: "App todo", body: "", status: "todo", repo: { key: "github.com/acme/app" } });
+  store.add({ title: "App done", body: "", status: "done", repo: { key: "github.com/acme/app" } });
+  store.add({ title: "Home", body: "", status: "review", repo: { none: true } });
+  store.add({ title: "Old", body: "", status: "todo", assigneeAgentId: "a" });
+  store.add({ title: "Elsewhere", body: "", status: "todo", repo: { url: "github.com/other/thing" } });
   store.select(null);
   render(<UIChrome />);
-  const groups = [...document.querySelectorAll(".work-agent-group")] as HTMLDetailsElement[];
+  const groups = [...document.querySelectorAll(".work-repo-group")] as HTMLDetailsElement[];
   const heads = (list: Element[]) => list.map((g) => `${g.querySelector(".work-group-name > strong")!.textContent} ${g.querySelector(".work-group-count")!.textContent}`);
-  // 머리의 개수는 완료를 뺀 남은 업무 수다.
-  expect(heads(groups)).toEqual(["Bob 1", "Ada 1", "미배정 1", "삭제된 캐릭터 1"]);
-  const ada = groups[1];
-  // 완료가 아닌 업무는 상태 칩을 단 카드로 바로 보이고, 완료만 접힌 묶음에 들어간다.
-  expect([...ada.querySelectorAll(":scope > .work-card .work-status-chip")].map((s) => s.textContent)).toEqual(["할 일"]);
-  const done = ada.querySelector(".work-done-group") as HTMLDetailsElement;
+  // 등록부(위층 web → app, 빈 저장소도) → 등록부에 없는 저장소 → 저장소 없음(정하지 않은 옛 업무 포함). 개수는 완료를 뺀 남은 업무.
+  expect(heads(groups)).toEqual(["web 0", "app 1", "thing 1", "저장소 없음(홈) 2"]);
+  expect(groups[0].classList.contains("empty")).toBe(true);
+  // 담당자별 묶기 토글은 없다.
+  expect(screen.queryByRole("button", { name: "담당자별" })).toBeNull();
+  const app = groups[1];
+  expect(app.querySelector(".work-group-project")!.textContent).toBe("github.com/acme/app");
+  expect([...app.querySelectorAll(":scope > .work-card .work-status-chip")].map((s) => s.textContent)).toEqual(["할 일"]);
+  const done = app.querySelector(".work-done-group") as HTMLDetailsElement;
   expect(done.querySelector("summary")!.textContent).toBe("완료 (1)");
   expect(done.open).toBe(false);
-  ada.open = false; fireEvent(ada, new Event("toggle"));
-  expect(useWorkGroupStore.getState().collapsed).toEqual(["a"]);
+  app.open = false; fireEvent(app, new Event("toggle"));
+  expect(useWorkGroupStore.getState().collapsed).toEqual(["repo:github.com/acme/app"]);
   cleanup(); render(<UIChrome />);
-  const reopened = document.querySelectorAll(".work-agent-group")[1] as HTMLDetailsElement;
+  const reopened = document.querySelectorAll(".work-repo-group")[1] as HTMLDetailsElement;
   expect(reopened.open).toBe(false);
   reopened.open = true; fireEvent(reopened, new Event("toggle"));
   expect(useWorkGroupStore.getState().collapsed).toEqual([]);
 });
 
-it("캐릭터 묶음의 ＋는 업무가 없는 캐릭터에도 보이며 그 캐릭터를 담당으로 채운 새 태스크를 연다", async () => {
+it("저장소 묶음의 ＋는 그 저장소를 채운 새 태스크를 열고, ▶는 저장소로 시작 창을 연다", async () => {
   const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
-  useWorkGroupStore.setState({ collapsed: ["b"] });
+  useWorkGroupStore.setState({ collapsed: ["repo:local:m:/dev/web"] });
+  useRepoRegistry.setState({ repos: REPOS });
   useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["a", "b"] });
   useWorkItemStore.setState({ loaded: true });
-  useWorkItemStore.getState().add({ title: "Ada todo", body: "", status: "todo", assigneeAgentId: "a" });
   useWorkItemStore.getState().select(null);
   render(<UIChrome />);
-  const groups = [...document.querySelectorAll(".work-agent-group")] as HTMLDetailsElement[];
-  expect(groups.map((g) => g.querySelector(".work-group-count")!.textContent)).toEqual(["1", "0"]);
-  expect(groups[1].classList.contains("empty")).toBe(true);
-  expect(screen.queryByRole("button", { name: /미배정/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Bob에게 새 태스크" }));
+  const web = document.querySelector(".work-repo-group") as HTMLDetailsElement;
+  fireEvent.click(screen.getByRole("button", { name: "web에 새 태스크" }));
   // ＋는 묶음을 접거나 펴지 않는다.
-  expect(groups[1].open).toBe(false);
+  expect(web.open).toBe(false);
   const dialog = screen.getByRole("dialog", { name: "새 태스크" });
-  expect((within(dialog).getByLabelText("담당 캐릭터") as HTMLSelectElement).value).toBe("b");
+  expect((within(dialog).getByLabelText("저장소") as HTMLSelectElement).value).toBe("local:m:/dev/web");
   fireEvent.change(within(dialog).getByLabelText("본문"), { target: { value: "keep me" } });
   fireEvent.keyDown(within(dialog).getByLabelText("본문"), { key: "Escape" });
-  // 쓰던 초안은 살리고 담당만 바꾼다.
-  fireEvent.click(screen.getByRole("button", { name: "Ada에게 새 태스크" }));
-  expect((screen.getByLabelText("담당 캐릭터") as HTMLSelectElement).value).toBe("a");
+  // 쓰던 초안은 살리고 저장소만 바꾼다.
+  fireEvent.click(screen.getByRole("button", { name: "app에 새 태스크" }));
+  expect((screen.getByLabelText("저장소") as HTMLSelectElement).value).toBe("github.com/acme/app");
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("keep me");
+  fireEvent.change(screen.getByLabelText("하위 경로"), { target: { value: "server" } });
   fireEvent.submit(screen.getByLabelText("본문").closest("form")!);
-  expect(useWorkItemStore.getState().items.find((i) => i.body === "keep me")?.assigneeAgentId).toBe("a");
+  expect(useWorkItemStore.getState().items.find((i) => i.body === "keep me")?.repo).toEqual({ key: "github.com/acme/app", subpath: "server" });
+  // ▶ 저장소로 시작: 후보(쉬는 캐릭터)와 첫 지시·업무로 남기기.
+  fireEvent.click(screen.getByRole("button", { name: "app에서 시작" }));
+  const start = await screen.findByRole("dialog", { name: "저장소로 시작: app" });
+  expect(within(start).getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual(["a", "b"]);
+  const keep = within(start).getByLabelText(/업무로 남기기/) as HTMLInputElement;
+  expect(keep.disabled).toBe(true);
+  fireEvent.change(within(start).getByLabelText("첫 지시 (선택)"), { target: { value: "look around" } });
+  expect(keep.disabled).toBe(false);
+  fireEvent.click(within(start).getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("dialog", { name: "저장소로 시작: app" })).toBeNull();
 });
 
-it("캐릭터 묶음 머리에 담당 프로젝트를 보이고 상태 칩을 검토 대기 → 진행 중 → 할 일 순으로 단다", async () => {
+it("지금 일하는 중 띠에 일하는 캐릭터·업무·저장소를 보이고 누르면 그 터미널을 연다", async () => {
   const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
-  const live = (agentId: string, cwd: string, home?: boolean) => ({ agentId, status: "running" as const, cols: 80, rows: 24, lastActivityAt: 0, cwd, ...(home ? { home } : {}) });
-  useWorkGroupStore.setState({ collapsed: [] });
+  const live = (agentId: string, extra: object) => ({ agentId, status: "running" as const, cols: 80, rows: 24, lastActivityAt: 0, ...extra });
+  useRepoRegistry.setState({ repos: REPOS });
   useAppStore.setState({
     appSettings: { ...initial.appSettings },
-    agents: { a: profile("a", "Ada"), b: profile("b", "Bob"), c: profile("c", "Cy"), d: profile("d", "Di") },
-    agentOrder: ["a", "b", "c", "d"],
-    // 프로젝트는 지금 세션의 시작 폴더(캐릭터에는 작업 폴더가 없다). 시작 폴더 안(워크트리)이면 그 이름을 지키고,
-    // 밖으로 나가면 hook cwd를 따른다. 세션이 없거나(c) 홈에서 떴으면(d) 보이지 않는다.
-    sessions: { a: live("a", "/dev/agent-office"), b: live("b", "/dev/kbm"), d: live("d", "/Users/me", true) },
-    taskLabels: { a: { sessionId: "s1", cwd: "/dev/agent-office/.claude/worktrees/x" }, b: { sessionId: "s2", cwd: "/dev/other" } },
+    agents: { a: profile("a", "Ada"), b: profile("b", "Bob"), c: profile("c", "Cy") },
+    agentOrder: ["a", "b", "c"],
+    sessions: { a: live("a", { cwd: "/dev/app", repoKey: "github.com/acme/app" }), b: live("b", { cwd: "/Users/me", home: true }), c: live("c", { cwd: "/dev/web", repoKey: "local:m:/dev/web" }) },
+    timeTracking: { a: { phase: "working" }, b: { phase: "waiting" }, c: { phase: "idle" } } as never,
   });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
-  store.add({ title: "T", body: "", status: "todo", assigneeAgentId: "a" });
-  store.add({ title: "P", body: "", status: "in_progress", assigneeAgentId: "a" });
-  store.add({ title: "R", body: "", status: "review", assigneeAgentId: "a" });
+  store.add({ title: "Fix login", body: "", status: "in_progress", assigneeAgentId: "a", repo: { key: "github.com/acme/app" } });
   store.select(null);
   render(<UIChrome />);
-  const projects = [...document.querySelectorAll(".work-group-project")];
-  expect(projects.map((p) => p.textContent)).toEqual(["agent-office", "other"]);
-  expect(projects[0].getAttribute("title")).toBe("/dev/agent-office");
-  const ada = document.querySelector(".work-agent-group")!;
-  expect([...ada.querySelectorAll(".work-card")].map((c) => c.className.match(/status-(\w+)/)![1])).toEqual(["review", "in_progress", "todo"]);
-  expect(screen.getByLabelText("업무 3개").textContent).toBe("3");
+  const strip = screen.getByRole("region", { name: "지금 일하는 중" });
+  const rows = within(strip).getAllByRole("button").map((b) => b.textContent);
+  // 쉬는 Cy는 빠진다.
+  expect(rows).toEqual(["Ada일하는 중 · appFix login", "Bob답 대기 · 저장소 없음(홈)"]);
+  fireEvent.click(within(strip).getByTitle("Bob 터미널 열기"));
+  await waitFor(() => expect(useAppStore.getState().activeTerminalAgentId).toBe("b"));
 });
 
-it("진행자를 붙잡은 다른 자동 진행은 이름과 열기로 보이고, 완료 묶음에 있으면 접지 않는다", async () => {
+it("플랜 ▶와 자동 진행 시작은 시작 창에서 진행자를 고르고, 다른 실행에 붙잡힌 캐릭터는 고를 수 없다", async () => {
   useWorkGroupStore.setState({ collapsed: [] });
-  useAppStore.setState({ appSettings: { ...initial.appSettings, observerEnabled: true }, agents: { a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 } }, agentOrder: ["a"] });
+  const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
+  useAppStore.setState({ appSettings: { ...initial.appSettings, observerEnabled: true }, agents: { a: profile("a", "Ada"), b: profile("b", "Bob") }, agentOrder: ["a", "b"] });
   useWorkItemStore.setState({ loaded: true });
   const store = useWorkItemStore.getState();
-  const step = store.add({ title: "Step", body: "", status: "todo", assigneeAgentId: "a" })!;
-  const held = store.add({ title: "Held plan", body: "", status: "todo", assigneeAgentId: "a", dependsOn: [step] })!;
-  const next = store.add({ title: "Next plan", body: "", status: "todo", assigneeAgentId: "a", dependsOn: [step] })!;
-  const run = { state: "paused" as const, judgeSessionId: "x", judgeStarted: true, followUps: 0, pauseReason: "app-restarted" as const, costUsd: 0, log: [], startedAt: 1 };
+  const step = store.add({ title: "Step", body: "", status: "todo" })!;
+  const held = store.add({ title: "Held plan", body: "", status: "todo", dependsOn: [step] })!;
+  const next = store.add({ title: "Next plan", body: "", status: "todo", dependsOn: [step] })!;
+  const run = { state: "paused" as const, runner: "a", judgeSessionId: "x", judgeStarted: true, followUps: 0, pauseReason: "app-restarted" as const, costUsd: 0, log: [], startedAt: 1 };
   store.setAutoRun(held, run);
   store.select(next);
   render(<UIChrome />);
   const dialog = screen.getByRole("dialog", { name: "Next plan" });
-  expect(within(dialog).getByText(/"Held plan"/)).toBeTruthy();
-  expect(document.querySelector(`#work-item-${next} .work-plan-start`)!.getAttribute("title")).toContain("Held plan");
-  fireEvent.click(within(dialog).getByRole("button", { name: "그 플랜 열기" }));
-  expect(useWorkItemStore.getState().selectedId).toBe(held);
+  expect(within(dialog).getByText(/진행자 한 명이 차례로 진행합니다/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "자동 진행 시작" }));
+  const start = await screen.findByRole("dialog", { name: "플랜 진행자 고르기: Next plan" });
+  const ada = within(start).getByRole("radio", { name: /Ada/ }) as HTMLInputElement;
+  expect(ada.disabled).toBe(true);
+  expect(ada.closest("label")!.getAttribute("title")).toContain("Held plan");
+  expect((within(start).getByRole("radio", { name: /Bob/ }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(within(start).getByRole("button", { name: "자동 진행 시작" }));
+  await waitFor(() => expect(useWorkItemStore.getState().items.find((i) => i.id === next)?.autoRun).toMatchObject({ state: "running", runner: "b" }));
   // 규칙 이전에 저장된 데이터처럼 완료 루트에 끝나지 않은 실행이 남아 있으면 완료 묶음을 펼친다.
   act(() => { useWorkItemStore.getState().select(null); useWorkItemStore.setState({ items: useWorkItemStore.getState().items.map((i) => i.id === held ? { ...i, status: "done" } : i) }); });
   expect((document.querySelector(".work-done-group") as HTMLDetailsElement).open).toBe(true);

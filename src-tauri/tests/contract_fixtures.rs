@@ -413,6 +413,7 @@ fn get_app_settings_result_matches_fixture() {
                 .into_iter()
                 .collect(),
             notify_jump_shortcut: "Alt+Meta+KeyJ".into(),
+            repo_start_shortcut: "Alt+Meta+KeyR".into(),
             update_check_enabled: true,
             skipped_update_version: "0.8.1".into(),
         },

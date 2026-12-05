@@ -567,6 +567,7 @@ describe("app settings slice", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      repoStartShortcut: "",
       updateCheckEnabled: true,
       skippedUpdateVersion: "",
     });
@@ -619,6 +620,7 @@ describe("app settings slice", () => {
         sessionCostEnabled: true,
         agentShortcuts: {},
         notifyJumpShortcut: "",
+        repoStartShortcut: "",
         updateCheckEnabled: true,
         skippedUpdateVersion: "",
       },
@@ -669,6 +671,7 @@ describe("app settings slice", () => {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      repoStartShortcut: "",
       updateCheckEnabled: true,
       skippedUpdateVersion: "",
     });

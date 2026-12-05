@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkStatus } from "@shared/types";
 import { useAppStore } from "../store/appStore";
@@ -8,11 +8,13 @@ import { WorkAgentFields } from "./WorkAgentFields";
 import { AUTO_RUN_LIMITS, validWorkLimits } from "./autoRunLimits";
 import { hasWorkContent, workItemTitle, type WorkItemDraft } from "./workItemDraft";
 import { findRemote, useRemoteFloors } from "../link/remoteFloors";
-import { repoIssue } from "../link/remoteWork";
-import type { WorkRepo } from "@shared/types";
+import type { RepoEntry, WorkItem, WorkRepo } from "@shared/types";
 import { renderMarkdown } from "../markdown/renderMarkdown";
 import { openMarkdownLink } from "../discussion/DiscussionTranscript";
 import { workAgentLabel } from "../profile/generate";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { workPlace } from "../repoRegistry/workPlace";
+import { inheritedRepo, normalizeWorkRepo } from "./workStart";
 
 /** 다른 머신 보드를 고칠 때: 선행 후보는 그 보드 업무, 담당 후보는 그 머신 캐릭터(그 머신 id). 원격 배정 저장소 칸은 없다. */
 export interface WorkEditorBoard {
@@ -46,33 +48,39 @@ export function WorkEditor({ itemId, value, busy = false, creating = false, dirt
   const items = board?.items ?? localItems;
   const office = board ? { machines: [] } : localOffice;
   const agents: Record<string, { id: string; name: string; defaultAgent?: import("@shared/types").WorkAgent }> = board ? Object.fromEntries(board.agents.map((a) => [a.id, a])) : localAgents;
-  const remote = value.assigneeAgentId ? findRemote(office, value.assigneeAgentId) : null;
   busy = busy || !!board?.readOnly;
   const dependsOn = value.dependsOn ?? [];
   const candidates = dependencyCandidates(itemId, dependsOn, items);
   const setDependsOn = (next: string[]) => onChange({ dependsOn: next.length ? next : undefined });
-  const canSave = !busy && dirty && hasWorkContent(value) && validWorkLimits(value);
+  // 새 업무는 저장소가 필수다(저장소 없음도 명시). 플랜 단계·큐 요청은 루트 저장소를 물려받으면 비워 둘 수 있다.
+  // 저장소를 정하지 않은 옛 업무는 그대로 저장할 수 있다(홈에서 열린다). 한 번 정한 저장소는 비울 수 없다.
+  const registry = useRepoRegistry((s) => s.repos);
+  const inherited = board ? undefined : inheritedRepo({ ...value, id: itemId ?? "", repo: undefined } as WorkItem, items);
+  const legacyUnset = !creating && !value.repo && !items.find((i) => i.id === itemId)?.repo;
+  const repoOk = !!board || (value.repo ? !!normalizeWorkRepo(value.repo) : !!inherited || legacyUnset);
+  const canSave = !busy && dirty && hasWorkContent(value) && validWorkLimits(value) && repoOk;
+  const nameOf = (id: string | undefined) => !id ? undefined : agents[id]?.name ?? (findRemote(office, id) ? `${findRemote(office, id)!.character.name} · ${findRemote(office, id)!.machine.name}` : t("missingAgent"));
   if (viewing && !creating) {
-    const assignee = value.assigneeAgentId;
-    const assigneeName = !assignee ? t("unassigned") : agents[assignee]?.name ?? (remote ? `${remote.character.name} · ${remote.machine.name}` : t("missingAgent"));
-    return <WorkView value={value} items={items} assigneeName={assigneeName} disabled={busy} onEdit={onEdit} />;
+    // 담당은 시작할 때 정한다: 진행 중이면 맡은 캐릭터, 아니면 지난 담당.
+    const assignee = value.status === "in_progress" || board ? value.assigneeAgentId : undefined;
+    const last = (value as Partial<WorkItem>).lastAssigneeAgentId ?? (value.status !== "in_progress" ? value.assigneeAgentId : undefined);
+    const people = board ? { label: t("assignee"), name: nameOf(value.assigneeAgentId) ?? t("unassigned") }
+      : assignee ? { label: t("assignee"), name: nameOf(assignee)! } : last ? { label: t("lastAssignee"), name: nameOf(last)! } : undefined;
+    return <WorkView value={value} items={items} people={people} repoLine={board ? undefined : repoLabel(t, registry, value.repo, inherited)} disabled={busy} onEdit={onEdit} />;
   }
   return <form className="work-editor" onSubmit={(e) => { e.preventDefault(); if (canSave) onSave(); }}>
     <fieldset disabled={busy}>
       <label>{t("title")}<input value={value.title} maxLength={500} placeholder={workItemTitle({ title: "", body: value.body }) || t("titlePlaceholder")} onChange={(e) => onChange({ title: e.target.value })} /></label>
       <p className="work-muted">{t("titleHint")}</p>
       <label>{t("body")}<textarea value={value.body} rows={4} onChange={(e) => onChange({ body: e.target.value })} /></label>
-      <label>{t("assignee")}<select value={value.assigneeAgentId ?? ""} onChange={(e) => onChange({ assigneeAgentId: e.target.value || undefined })}>
+      {/* 다른 머신 보드는 그 머신 앱이 담당으로 보낸다(시작 창은 머신 연동 단계에서 붙는다). 이 머신 업무는 저장소를 고르고 담당은 시작할 때 정한다. */}
+      {board ? <label>{t("assignee")}<select value={value.assigneeAgentId ?? ""} onChange={(e) => onChange({ assigneeAgentId: e.target.value || undefined })}>
         <option value="">{t("unassigned")}</option>
-        {value.assigneeAgentId && !agents[value.assigneeAgentId] && !remote && <option value={value.assigneeAgentId}>{t("missingAgent")}</option>}
+        {value.assigneeAgentId && !agents[value.assigneeAgentId] && <option value={value.assigneeAgentId}>{t("missingAgent")}</option>}
         {Object.values(agents).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-        {/* 머신 연동 호스트: 붙은(또는 끊긴) 머신의 캐릭터에게도 맡긴다. */}
-        {office.machines.filter((m) => m.characters.length).map((m) => <optgroup key={m.deviceId} label={t("remoteGroup", { machine: m.name })}>
-          {m.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </optgroup>)}
       </select></label>
-      {remote && <RepoFields value={value.repo} machine={remote.machine} onChange={(repo) => onChange({ repo })} />}
-      <WorkAgentFields value={value.agent} inherited={value.assigneeAgentId ? agents[value.assigneeAgentId]?.defaultAgent : undefined} hideEffective={!!board} onChange={(agent) => onChange({ agent })} />
+        : <WorkRepoSelect value={value.repo} inherited={inherited} legacy={legacyUnset} registry={registry} onChange={(repo) => onChange({ repo })} />}
+      <WorkAgentFields value={value.agent} inherited={value.assigneeAgentId ? agents[value.assigneeAgentId]?.defaultAgent : undefined} hideEffective={!!board || !value.assigneeAgentId} onChange={(agent) => onChange({ agent })} />
       <label>{t("statusLabel")}<select value={value.status} onChange={(e) => onChange({ status: e.target.value as WorkStatus })}>
         {WORK_STATUS_ORDER.map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
       </select></label>
@@ -120,8 +128,13 @@ export function WorkEditor({ itemId, value, busy = false, creating = false, dirt
 }
 
 /** 기존 업무의 읽기 전용 보기: 상태·담당·실행 설정을 한 줄씩, 본문은 Markdown으로 그린다. */
-function WorkView({ value, items, assigneeName, disabled, onEdit }: {
-  value: WorkItemDraft; items: import("@shared/types").WorkItem[]; assigneeName: string; disabled: boolean; onEdit?(): void;
+function WorkView({ value, items, people, repoLine, disabled, onEdit }: {
+  value: WorkItemDraft; items: import("@shared/types").WorkItem[];
+  /** 담당(진행 중)·지난 담당 줄. 둘 다 없으면 줄을 감춘다. */
+  people?: { label: string; name: string };
+  /** 이 머신 업무의 저장소 줄(등록부 이름·저장소 없음·루트를 따름). 다른 머신 보드면 없다. */
+  repoLine?: string;
+  disabled: boolean; onEdit?(): void;
 }) {
   const { t } = useTranslation("workpanels");
   const body = value.body.trim();
@@ -135,9 +148,10 @@ function WorkView({ value, items, assigneeName, disabled, onEdit }: {
   return <div className="work-view">
     <dl className="work-view-meta">
       <dt>{t("statusLabel")}</dt><dd className={`status-${value.status}`}><span className="work-status-chip">{t(`status.${value.status}`)}</span>{value.plan && <span className="work-status-chip work-plan-chip">{t("plan.chip")}</span>}</dd>
-      <dt>{t("assignee")}</dt><dd>{assigneeName}</dd>
+      {repoLine !== undefined ? <><dt>{t("repo.title")}</dt><dd className="work-view-repo">{[repoLine, repo?.subpath, repo?.branch && `⎇ ${repo.branch}`, repo?.worktree && t("view.worktree")].filter(Boolean).join(" · ")}</dd></>
+        : repo?.url && <><dt>{t("repo.title")}</dt><dd className="work-view-mono">{[repo.url, repo.subpath, repo.branch && `⎇ ${repo.branch}`, repo.worktree && t("view.worktree")].filter(Boolean).join(" · ")}</dd></>}
+      {people && <><dt>{people.label}</dt><dd>{people.name}</dd></>}
       {value.agent && <><dt>{t("view.agent")}</dt><dd>{workAgentLabel(value.agent)}</dd></>}
-      {repo?.url && <><dt>{t("repo.title")}</dt><dd className="work-view-mono">{[repo.url, repo.subpath, repo.branch && `⎇ ${repo.branch}`, repo.worktree && t("view.worktree")].filter(Boolean).join(" · ")}</dd></>}
       {limits && <><dt>{t("autoRun.limits.title")}</dt><dd>{limits}</dd></>}
     </dl>
     {html ? <div className="work-view-body md-editor-preview" onClick={openMarkdownLink} dangerouslySetInnerHTML={{ __html: html }} />
@@ -160,30 +174,67 @@ function WorkView({ value, items, assigneeName, disabled, onEdit }: {
   </div>;
 }
 
-/** 다른 머신 캐릭터에게 맡길 때의 저장소. 그 머신이 알린 클론 목록에서 고르거나 주소를 넣는다. */
-function RepoFields({ value, machine, onChange }: { value?: WorkRepo; machine: import("@shared/types").RemoteMachine; onChange(repo: WorkRepo | undefined): void }) {
+type TFn = (key: string, options?: Record<string, unknown>) => string;
+
+/** 저장소 이름 줄: 등록부 이름, 저장소 없음(홈), 이 머신 등록부에 없는 저장소(주소·key), 비었으면 물려받은 저장소. */
+export function repoLabel(t: TFn, registry: readonly RepoEntry[], repo: WorkRepo | undefined, inherited?: WorkRepo): string {
+  if (!repo) return inherited ? t("repo.inherits", { name: repoLabel(t, registry, inherited) }) : t("repo.unset");
+  if (repo.none) return t("group.noRepo");
+  const place = workPlace(registry, repo);
+  if (place.kind === "dir") return place.repo.name;
+  return t("repo.notRegistered", { name: repo.url || repo.key || "?" });
+}
+
+/** select 값: 저장소 없음, 등록부 key, 등록부에 없는 저장소(옛 원격 배정 주소·지운 항목)는 그대로 둔다. */
+const NONE_VALUE = "@none";
+const KEEP_VALUE = "@keep";
+
+/**
+ * 업무 저장소 칸: 등록부(위층부터) + 저장소 없음(홈). 저장소를 고르면 하위 경로·브랜치·워크트리를 함께 정한다.
+ * 플랜 단계·큐 요청은 비워 두면 루트 저장소를 따른다.
+ */
+function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
+  value?: WorkRepo; inherited?: WorkRepo;
+  /** 저장소를 정하지 않은 채 저장된 옛 업무: 빈 값("정하지 않음, 홈")을 그대로 둘 수 있다. */
+  legacy?: boolean;
+  registry: readonly RepoEntry[]; onChange(repo: WorkRepo | undefined): void;
+}) {
   const { t } = useTranslation("workpanels");
-  const id = useId();
-  const repo = value ?? { url: "" };
-  const set = (patch: Partial<WorkRepo>) => {
-    const next: WorkRepo = { ...repo, ...patch };
-    // 빈 값은 저장하지 않는다. 주소가 비면 저장소 없음(그 캐릭터의 시작 폴더)이다. 주소를 넣으면 등록부 key·저장소 없음 표시는 뗀다.
-    for (const key of ["subpath", "branch"] as const) if (!next[key]?.trim()) delete next[key];
-    if (!next.worktree) delete next.worktree;
-    if (next.url?.trim()) { delete next.key; delete next.none; }
-    onChange(next.url?.trim() || next.subpath || next.branch || next.worktree ? next : undefined);
+  const entries = [...registry].sort((a, b) => b.order - a.order);
+  const place = value && !value.none ? workPlace(registry, value) : undefined;
+  const selected = !value ? "" : value.none ? NONE_VALUE : place?.kind === "dir" ? place.repo.key : KEEP_VALUE;
+  const pick = (next: string) => {
+    if (next === "") onChange(undefined);
+    else if (next === NONE_VALUE) onChange({ none: true });
+    else if (next !== KEEP_VALUE) {
+      // 등록부에서 고르면 key로 가리킨다. 같은 저장소 안의 하위 경로·브랜치·워크트리는 그대로 둔다.
+      const { subpath, branch, worktree } = value && !value.none ? value : {};
+      onChange({ key: next, ...subpath ? { subpath } : {}, ...branch ? { branch } : {}, ...worktree ? { worktree } : {} });
+    }
   };
-  const issue = repoIssue(value, machine);
-  return <fieldset className="work-repo-fields">
-    <legend>{t("repo.title")}</legend>
-    <label>{t("repo.url")}<input list={id} value={repo.url ?? ""} placeholder={t("repo.urlPlaceholder")} spellCheck={false} onChange={(e) => set({ url: e.target.value })} /></label>
-    <datalist id={id} aria-label={t("repo.known", { machine: machine.name })}>{machine.repos.map((url) => <option key={url} value={url} />)}</datalist>
-    <label>{t("repo.subpath")}<input value={repo.subpath ?? ""} spellCheck={false} onChange={(e) => set({ subpath: e.target.value })} /></label>
-    <label>{t("repo.branch")}<input value={repo.branch ?? ""} spellCheck={false} onChange={(e) => set({ branch: e.target.value })} /></label>
-    <label className="work-plan-root-toggle"><input type="checkbox" checked={!!repo.worktree} onChange={(e) => set({ worktree: e.target.checked })} />{t("repo.worktree")}</label>
-    <p className="work-muted">{t("repo.hint")}</p>
-    {!machine.online && <p className="work-send-hint">{t("repo.offline", { machine: machine.name })}</p>}
-    {issue === "link-repo-missing" && <p className="work-send-hint" role="alert">{t("repo.missing", { machine: machine.name })}</p>}
-    {issue === "link-repo-invalid" && <p className="work-send-hint" role="alert">{t("sendErrors.repoInvalid")}</p>}
+  const set = (patch: Partial<WorkRepo>) => {
+    if (!value || value.none) return;
+    const next: WorkRepo = { ...value, ...patch };
+    if (!next.subpath) delete next.subpath;
+    if (!next.branch) delete next.branch;
+    if (!next.worktree) delete next.worktree;
+    onChange(next);
+  };
+  const missing = !value && !inherited && !legacy;
+  return <fieldset className="work-repo-fields work-repo-select work-plain-fieldset">
+    <label><span className="form-label-text">{t("repo.pick")}</span><select value={selected} aria-invalid={missing || undefined} onChange={(e) => pick(e.target.value)}>
+      {(missing || inherited || legacy) && <option value="">{inherited ? t("repo.inherits", { name: repoLabel(t, registry, inherited) }) : legacy ? t("repo.unset") : t("repo.choose")}</option>}
+      {entries.map((r) => <option key={r.id} value={r.key}>{r.name}</option>)}
+      <option value={NONE_VALUE}>{t("group.noRepo")}</option>
+      {selected === KEEP_VALUE && <option value={KEEP_VALUE}>{repoLabel(t, registry, value)}</option>}
+    </select></label>
+    {missing && <p className="work-send-hint" role="alert">{t(entries.length ? "repo.required" : "repo.requiredEmpty")}</p>}
+    {value?.none && <p className="work-muted">{t("repo.noneHint")}</p>}
+    {selected === KEEP_VALUE && <p className="work-send-hint">{t("repo.notRegisteredHint")}</p>}
+    {value && !value.none && <>
+      <label>{t("repo.subpath")}<input value={value.subpath ?? ""} spellCheck={false} onChange={(e) => set({ subpath: e.target.value })} /></label>
+      <label>{t("repo.branch")}<input value={value.branch ?? ""} spellCheck={false} onChange={(e) => set({ branch: e.target.value })} /></label>
+      <label className="work-plan-root-toggle"><input type="checkbox" checked={!!value.worktree} onChange={(e) => set({ worktree: e.target.checked })} />{t("repo.worktree")}</label>
+    </>}
   </fieldset>;
 }

@@ -212,14 +212,10 @@
 .work-plan-root .work-status-chip.work-plan-chip { color: var(--accent); }
 .work-plan-members { margin-left: 1.2em; padding-left: 6px; border-left: 1px dashed var(--border-dark); }
 .work-plan-members > .work-card { margin: 4px 0; }
-/* 머리 줄: 보드 고르기(머신 연동 호스트) · 묶기(담당자별 | 저장소별). */
+/* 머리 줄: 보드 고르기(머신 연동 호스트). */
 .work-board-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .work-panel .work-board-pick { flex: 1 1 8em; min-width: 0; margin: 0; }
 .work-board-pick select { width: 100%; }
-.work-group-seg { display: inline-flex; margin-left: auto; border: 1px solid var(--border-dark); border-radius: 4px; overflow: hidden; }
-.work-group-seg button { border: 0; padding: 1px 6px; font: inherit; font-size: 12px; background: transparent; color: var(--text-dim); cursor: pointer; }
-.work-group-seg button + button { border-left: 1px solid var(--border-dark); }
-.work-group-seg button[aria-pressed="true"] { background: var(--bg-panel-hi); color: var(--text); font-weight: bold; }
 /* 다른 머신 보드 띠: 끊김(읽기 전용)·옛 앱·불러오기 실패. 붙어 있으면 어디서 도는지 한 줄. */
 .work-board-band { padding: 6px 8px; border: 2px solid var(--border-dark); border-left-width: 4px; background: var(--bg-panel-hi); overflow-wrap: anywhere; }
 .work-board-band.ro { border-left-color: var(--text-dim); }
@@ -252,3 +248,45 @@
 .work-view-deps .status-in_progress .work-status-chip { color: var(--accent); }
 .work-view-deps p { margin: 4px 0; }
 .work-dialog-actions .work-edit-btn { min-width: 6em; }
+
+/* 저장소 묶음 머리: ▶ 저장소로 시작 · ＋ 새 업무 · 📝 메모. */
+.work-agent-group > summary .work-group-start { flex: none; padding: 0 5px; line-height: 1.4; font-weight: normal; color: var(--accent); }
+.work-start-error { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border: 1px solid var(--accent-error); color: var(--accent-error); overflow-wrap: anywhere; }
+.work-start-error .pixel-btn { flex: none; margin-left: auto; padding: 0 5px; }
+
+/* ‘지금 일하는 중’ 띠: 일하는 캐릭터마다 한 줄, 누르면 그 터미널. 답 대기는 깜박인다. */
+.work-working-strip { border: 2px solid var(--border-dark); border-left: 4px solid var(--accent); padding: 4px 6px; background: var(--bg-panel-hi); }
+.work-working-strip h3 { margin: 0 0 2px; font-size: 12px; color: var(--text-dim); font-weight: normal; }
+.work-working-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.work-working-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px; background: none; border: 1px solid transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.work-working-row:hover, .work-working-row:focus-visible { border-color: var(--border-lite); }
+.work-working-row .work-agent-face { height: 24px; width: 24px; }
+.work-working-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.work-working-text small { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work-working-text .work-working-task { color: var(--text); }
+.work-working-row.waiting .work-working-text > small:first-of-type { color: var(--accent-warn); animation: work-working-blink 1.2s steps(2, start) infinite; }
+@keyframes work-working-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .work-working-row.waiting .work-working-text > small:first-of-type { animation: none; } }
+
+/* 업무 편집기 저장소 칸. */
+.work-repo-select select[aria-invalid="true"] { border-color: var(--accent-error); }
+
+/* 시작 창: 후보(얼굴·이름·상태·머신) 라디오 목록, 추천·같은 저장소 표시, 세션 안내. */
+.start-dialog { width: min(460px, 92vw); }
+.start-where { margin: 4px 0; }
+.start-candidates { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; margin: 6px 0; padding: 2px; border: 1px solid var(--border-dark); }
+.work-detail-dialog .start-candidates .start-candidate { display: flex; flex-direction: row; align-items: center; margin: 0; gap: 8px; padding: 3px 6px; border: 1px solid transparent; cursor: pointer; }
+.start-candidate.picked { border-color: var(--accent); background: var(--bg-panel-hi); }
+.start-candidate.blocked { opacity: .5; cursor: not-allowed; }
+.work-detail-dialog .start-candidate input[type="radio"] { flex: none; width: auto; margin: 0; padding: 0; }
+.start-face .work-agent-face { height: 28px; width: 28px; }
+.start-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.start-name small { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start-candidate.state-waiting .start-name small { color: var(--accent-warn); }
+.start-chip { flex: none; padding: 0 4px; font-size: 11px; line-height: 1.4; border: 1px solid currentColor; }
+.start-chip.recommended { color: var(--accent); }
+.start-chip.same-repo { color: var(--accent-warn); }
+.start-session-note { margin: 4px 0; }
+.start-session-note.note-restart, .start-session-note.note-restart-move { color: var(--accent-warn); }
+.start-text { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.start-text textarea { width: 100%; box-sizing: border-box; }

@@ -105,6 +105,16 @@ export function busyRunRoot(root: WorkItem, items: WorkItem[], runner = runnerOf
   return items.find((item) => item.id !== root.id && item.autoRun && item.autoRun.state !== "finished" && runRunners(item).has(runner));
 }
 
+/** 진행자와 상관없이 플랜을 시작할 수 없는 이유(플랜 ▶ 버튼). 진행자마다 다른 막힘은 시작 창이 후보별로 본다. */
+export function planStartBlockedReason(root: WorkItem, items: WorkItem[]): string | undefined {
+  if (root.status === "done") return "auto-run-root-done";
+  const open = runSteps(root, items).filter((item) => item.status !== "done");
+  if (!open.length) return "auto-run-no-plan";
+  if (open.length === 1 && open[0].id === root.id && root.status !== "todo") return "auto-run-root-busy";
+  if (open.some((item) => scheduleTemplateOf(item, items)) || scheduleTemplateOf(root, items)) return "auto-run-schedule-template";
+  return undefined;
+}
+
 /**
  * 시작을 막는 이유. 없으면 undefined. 코드는 `sendErrorText`·`autoRun.blocked.*`로 표시한다.
  * `runner`는 시작할 때 고른 진행자(없으면 지금 실행의 진행자·루트 담당).

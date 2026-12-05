@@ -122,6 +122,148 @@ body {
   color: var(--text);
 }
 
+/* 상단 줄: 터미널 다시 열기 바(늘어남) + ‘저장소로 시작’ 검색 버튼. */
+.top-bar-row {
+  display: flex;
+  gap: var(--unit);
+  pointer-events: none;
+}
+.top-bar-row .top-bar {
+  flex: 1;
+  min-width: 0;
+}
+.top-repo-start {
+  pointer-events: auto;
+  flex: none;
+  height: 40px;
+  padding: 0 calc(var(--unit) * 2);
+  font-family: "DungGeunMo", monospace;
+  font-size: 0.85rem;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.top-repo-start:hover,
+.top-repo-start:focus-visible {
+  color: var(--accent);
+}
+
+/* ‘저장소로 시작’ 검색 창. */
+.repo-start-backdrop {
+  align-items: flex-start;
+  padding-top: 64px;
+}
+.repo-start-palette {
+  width: min(480px, 90vw);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.repo-start-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg-base);
+  border: 1px solid var(--border-dark);
+  padding: 6px;
+}
+.repo-start-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.repo-start-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.repo-start-list li.active {
+  border-color: var(--accent);
+  background: var(--bg-panel-hi);
+}
+.repo-start-list small {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repo-start-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* 설정 → 저장소: 위층부터 한 줄씩, 끌어서 순서 바꾸기. */
+.repo-registry-actions {
+  display: flex;
+  gap: var(--unit);
+}
+.repo-registry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.repo-registry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 2px solid var(--border-dark);
+  background: var(--bg-panel-hi);
+}
+.repo-registry-row.drag-over {
+  border-color: var(--accent);
+}
+.repo-registry-handle {
+  cursor: grab;
+  color: var(--text-dim);
+}
+.repo-registry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.repo-registry-main small {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repo-registry-main .repo-registry-usage {
+  color: var(--text);
+}
+.repo-registry-buttons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.repo-registry-confirm {
+  flex-basis: 100%;
+  border-top: 1px dashed var(--border-dark);
+  padding-top: 6px;
+}
+.repo-registry-confirm p {
+  margin: 0 0 4px;
+}
+.settings-error {
+  color: var(--accent-error);
+  margin: 0;
+}
+
 /* The top bar is a real <button> ("reopen terminal" target — TopBar.tsx), so
    reset the UA button styles that .top-bar/.pixel-panel don't already cover
    (font-size, text-align) to keep it pixel-identical to the old <header>. */

@@ -5,7 +5,7 @@ import { formatLocalMinute } from "../shared/localDateTime";
 import { useWorkItemStore } from "./workItemStore";
 import { planItems } from "./autoRun";
 import { skipText } from "./scheduleRunner";
-import { defaultStartAgent } from "./workSendStore";
+import { pickEnableAgent } from "./startActions";
 import { disabledSchedule, enabledSchedule, localDateTime, SCHEDULE_MAX_MINUTES, SCHEDULE_MIN_MINUTES, validScheduleRule } from "./workSchedule";
 
 type Kind = WorkScheduleRule["kind"];
@@ -88,13 +88,22 @@ export function WorkScheduleSection({ item, remote }: { item: WorkItem; remote?:
     : rule.kind === "once" ? t("schedule.invalid.past")
       : rule.kind === "interval" ? t("schedule.invalid.interval", { min: SCHEDULE_MIN_MINUTES, maxDays: SCHEDULE_MAX_MINUTES / 1440 })
         : rule.kind === "weekly" && !rule.days.length ? t("schedule.invalid.days") : t("schedule.invalid.time");
-  const save = () => {
-    // 켤 때 담당을 정한다(시작 창은 앱 업무 화면 단계에서 붙는다. 지금은 추천 1순위).
-    const next = rule && enabledSchedule(rule, Date.now(), schedule, schedule?.agentId ?? defaultStartAgent(item));
-    if (!next || !rule) return;
-    if (remote) remote.run("set", rule);
-    else { setSchedule(item.id, next); void useWorkItemStore.getState().flush(); }
+  const save = async () => {
+    if (!rule) return;
+    if (remote) { remote.run("set", rule); setEditing(false); return; }
+    // 켤 때 담당을 정한다: 이미 켜져 담당이 있으면 그대로, 아니면 시작 창에서 고른다.
+    const agentId = schedule?.enabled && schedule.agentId ? schedule.agentId : await pickEnableAgent("schedule", item.id);
+    if (!agentId) return;
+    const next = enabledSchedule(rule, Date.now(), schedule, agentId);
+    if (!next) return;
+    setSchedule(item.id, next); void useWorkItemStore.getState().flush();
     setEditing(false);
+  };
+  const turnOn = async () => {
+    if (!schedule) return;
+    if (remote) { remote.run("enable"); return; }
+    const agentId = await pickEnableAgent("schedule", item.id);
+    if (agentId) persist(enabledSchedule(schedule.rule, Date.now(), schedule, agentId), "enable");
   };
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   // 다른 머신 보드면 다음 시각은 그 머신이 셈한다(조작 이름만 보낸다).
@@ -142,8 +151,8 @@ export function WorkScheduleSection({ item, remote }: { item: WorkItem; remote?:
       <span className="work-dialog-spacer" />
       {!editing && item.status !== "done" && <button type="button" className="pixel-btn" onClick={() => { setDraft(draftOf(schedule?.rule, Date.now())); setEditing(true); }}>{t(schedule ? "schedule.change" : "schedule.add")}</button>}
       {schedule?.enabled && !editing && <button type="button" className="pixel-btn" onClick={() => persist(disabledSchedule(schedule), "disable")}>{t("schedule.turnOff")}</button>}
-      {canEnable && !editing && <button type="button" className="pixel-btn primary" onClick={() => persist(enabledSchedule(schedule.rule, Date.now(), schedule, defaultStartAgent(item)), "enable")}>{t("schedule.turnOn")}</button>}
-      {editing && <button type="button" className="pixel-btn primary" disabled={!valid} onClick={save}>{t("schedule.saveOn")}</button>}
+      {canEnable && !editing && <button type="button" className="pixel-btn primary" onClick={() => void turnOn()}>{t("schedule.turnOn")}</button>}
+      {editing && <button type="button" className="pixel-btn primary" disabled={!valid} onClick={() => void save()}>{t("schedule.saveOn")}</button>}
     </fieldset>
   </section>;
 }

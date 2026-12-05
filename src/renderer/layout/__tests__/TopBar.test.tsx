@@ -47,6 +47,19 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+/** 터미널 다시 열기 바(옆의 ‘저장소로 시작’ 버튼과 구별). */
+const bar0 = (root: HTMLElement) => root.querySelector(".top-bar") as HTMLButtonElement;
+
+describe("repo start button", () => {
+  it("opens the repository search", async () => {
+    const { useRepoStartPalette } = await import("../../repoRegistry/RepoStartPalette");
+    const { container } = render(<TopBar />);
+    fireEvent.click(container.querySelector(".top-repo-start")!);
+    expect(useRepoStartPalette.getState().open).toBe(true);
+    useRepoStartPalette.setState({ open: false });
+  });
+});
+
 describe("rendering", () => {
   it("shows agent/running/pending counts", () => {
     useAppStore.getState().addAgent(mkProfile("a1"));
@@ -55,8 +68,8 @@ describe("rendering", () => {
     useAppStore.getState().setSessionState({ agentId: "a2", status: "running" });
     useAppStore.getState().setAgentCli("a1", "claude"); // a2는 셸 프롬프트만 — 세지 않는다
 
-    const { getByRole } = render(<TopBar />);
-    const bar = getByRole("button");
+    const { container } = render(<TopBar />);
+    const bar = bar0(container);
 
     expect(bar.textContent).toContain("2 agents");
     expect(bar.textContent).toContain("1 running");
@@ -71,8 +84,8 @@ describe("click routing", () => {
     useAppStore.getState().openTerminal("a2"); // a2가 최근 탭
     useAppStore.getState().closeTerminal();
 
-    const { getByRole } = render(<TopBar />);
-    fireEvent.click(getByRole("button"));
+    const { container } = render(<TopBar />);
+    fireEvent.click(bar0(container));
 
     expect(emitAgentClicked).toHaveBeenCalledTimes(1);
     expect(emitAgentClicked).toHaveBeenCalledWith("a2");
@@ -82,15 +95,15 @@ describe("click routing", () => {
     useAppStore.getState().addAgent(mkProfile("a1"));
     useAppStore.getState().addAgent(mkProfile("a2"));
 
-    const { getByRole } = render(<TopBar />);
-    fireEvent.click(getByRole("button"));
+    const { container } = render(<TopBar />);
+    fireEvent.click(bar0(container));
 
     expect(emitAgentClicked).toHaveBeenCalledWith("a1");
   });
 
   it("is disabled and a no-op when there are no agents", () => {
-    const { getByRole } = render(<TopBar />);
-    const bar = getByRole("button") as HTMLButtonElement;
+    const { container } = render(<TopBar />);
+    const bar = bar0(container);
 
     expect(bar.disabled).toBe(true);
     fireEvent.click(bar);

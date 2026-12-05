@@ -1,0 +1,200 @@
+// src/renderer/workpanels/StartDialog.tsx
+//
+// 시작 창: 누구에게 맡길지 고른다. 보내기·플랜 ▶(진행자 1명)·예약/큐 켜기(켤 때 담당)·저장소로 시작이 모두 이 창을 쓴다
+// (`pickStart`). 후보(얼굴·쉼/일하는 중·머신)에서 추천을 골라 두고, 같은 저장소 동시 작업을 경고하고, 고른 캐릭터의
+// 세션을 새로 여는지·재시작하는지 보여 준다. 업무 보내기와 저장소로 시작은 CLI를 덮어쓸 수 있고, 저장소로 시작은 첫 지시와
+// ‘업무로 남기기’를 받는다. 앱에 한 번 마운트한다(UIChrome).
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import type { AgentProfile, WorkAgent, WorkItem, WorkRepo } from "@shared/types";
+import { useAppStore } from "../store/appStore";
+import { tauriApi } from "../ipc/tauriApi";
+import { useRemoteFloors } from "../link/remoteFloors";
+import { remoteSendBlocked } from "../link/remoteWork";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { plannedWorkDir } from "../repoRegistry/workPlace";
+import { AgentFace } from "./AgentFace";
+import { WorkAgentFields } from "./WorkAgentFields";
+import { useWorkItemStore } from "./workItemStore";
+import { workItemTitle } from "./workItemDraft";
+import { autoRunRunner, autoSendDisabledReason, plannedCwd, recommendForStart, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
+import { inheritedRepo, localRepoIssue, repoKeyOf } from "./workStart";
+import { startBlockedReason } from "./autoRun";
+import { blockedText } from "./AutoRunSection";
+import { codeText } from "./sendErrorText";
+import { concurrentNames, initialPick, sessionNote, startRows, type SessionNote, type StartRow, type StartRowInput } from "./startDialogModel";
+import { closeStartDialog, useStartDialog, type StartRequest } from "./startDialogStore";
+
+export function StartDialog() {
+  const request = useStartDialog((s) => s.request);
+  // 요청마다 새로 마운트해 고른 값·첫 지시가 이전 창에서 넘어오지 않게 한다.
+  return request ? <StartDialogBody key={`${request.mode}:${request.itemId ?? request.repoId}`} request={request} /> : null;
+}
+
+/** 시작할 곳: 업무(플랜·큐 루트)의 저장소나 등록부 항목. */
+interface Target { item?: WorkItem; repo?: WorkRepo; repoKey?: string; title: string; place: string; planned?: string; missing?: string }
+
+function StartDialogBody({ request }: { request: StartRequest }) {
+  const { t } = useTranslation("workpanels");
+  const { mode } = request;
+  const titleId = useId();
+  const items = useWorkItemStore((s) => s.items);
+  const registry = useRepoRegistry((s) => s.repos);
+  const agents = useAppStore((s) => s.agents);
+  const agentOrder = useAppStore((s) => s.agentOrder);
+  const sessions = useAppStore((s) => s.sessions);
+  const timeTracking = useAppStore((s) => s.timeTracking);
+  const observerEnabled = useAppStore((s) => s.appSettings.observerEnabled);
+  const sendBusy = useWorkSendStore((s) => s.busy);
+  const machines = useRemoteFloors((s) => s.office.machines);
+
+  const target = useMemo((): Target | undefined => {
+    if (mode === "repo") {
+      const entry = registry.find((r) => r.id === request.repoId);
+      return entry ? { repo: { key: entry.key }, repoKey: entry.key, title: entry.name, place: entry.name, planned: entry.path } : undefined;
+    }
+    const item = items.find((i) => i.id === request.itemId);
+    if (!item) return undefined;
+    const repo = inheritedRepo(item, items);
+    const place = plannedWorkDir(registry, repo, item.id);
+    return {
+      item, repo, repoKey: repoKeyOf(registry, repo), title: workItemTitle(item),
+      place: place.kind === "dir" ? place.repo.name : !repo || repo.none ? t("group.noRepo") : t("start.unknownRepo"),
+      planned: plannedCwd(registry, repo, item.id),
+      missing: localRepoIssue(registry, repo),
+    };
+  }, [mode, request.repoId, request.itemId, items, registry, t]);
+
+  const recommended = useMemo(() => target ? recommendForStart(target.item ? { item: target.item } : { repoKey: target.repoKey })?.agentId : undefined,
+    // 추천은 열 때 한 번 정한다(골라 둔 값이 상태 변화로 흔들리지 않게).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!!target]);
+
+  const rows = useMemo((): StartRow[] => {
+    if (!target) return [];
+    const busyAgents = new Set(Object.values(sendBusy));
+    const local: StartRowInput[] = agentOrder.flatMap((id) => {
+      const agent: AgentProfile | undefined = agents[id];
+      if (!agent || agent.shellAssist || agent.startupCommand?.trim()) return [];
+      const session = sessions[id];
+      const live = session?.status === "running" || session?.status === "starting";
+      const phase = timeTracking[id]?.phase;
+      const state = session?.status === "starting" ? "starting" : busyAgents.has(id) || autoRunRunner(id) ? "busy" : phase === "waiting" ? "waiting" : phase === "working" ? "working" : "idle";
+      const blocked = mode === "plan" ? startBlockedReason(target.item!, items, agents, observerEnabled, id)
+        : mode === "queue" || mode === "schedule" ? autoSendDisabledReason(agent)
+        : target.missing ?? workSendDisabledReason(agent);
+      return [{ id, name: agent.name, state, sessionRepoKey: live ? session.repoKey ?? (session.home ? "~" : undefined) : undefined, blocked }];
+    });
+    // 다른 머신 캐릭터: 업무 보내기·플랜 진행자·예약 담당만(큐와 저장소로 시작은 이 머신에서 돈다).
+    const remote: StartRowInput[] = mode === "work" || mode === "plan" || mode === "schedule" ? machines.flatMap((m) => m.characters.map((c): StartRowInput => ({
+      id: c.id, name: c.name, machine: m.name,
+      state: !m.online ? "offline" : c.needsHuman ? "waiting" : c.liveCli ? "working" : "idle",
+      sessionRepoKey: c.repo?.key,
+      blocked: mode === "plan" ? startBlockedReason(target.item!, items, agents, observerEnabled, c.id) : remoteSendBlocked({ assigneeAgentId: c.id, repo: target.repo }),
+    }))) : [];
+    return startRows([...local, ...remote], { recommended, repoKey: target.repoKey });
+  }, [target, agentOrder, agents, sessions, timeTracking, sendBusy, machines, mode, items, observerEnabled, recommended]);
+
+  const [picked, setPicked] = useState<string | undefined>(() => initialPick(rows, request.agentId));
+  // 고른 캐릭터가 막히면(세션 상태가 바뀌면) 다른 후보로 옮긴다.
+  useEffect(() => { setPicked((current) => initialPick(rows, current)); }, [rows]);
+  const pickedRow = rows.find((row) => row.id === picked);
+  const remotePick = !!pickedRow?.machine;
+
+  // CLI 덮어쓰기: 업무 보내기는 업무에 저장된 지정이 처음 값, 저장소로 시작은 캐릭터 기본값.
+  const withAgent = mode === "work" || mode === "repo";
+  const [agent, setAgent] = useState<WorkAgent | undefined>(() => target?.item?.agent);
+  const [text, setText] = useState("");
+  const [keepAsTask, setKeepAsTask] = useState(false);
+
+  // 고른 캐릭터의 지금 세션: 새로 여는지·그대로 보내는지·재시작하는지. 지금 보내는 시작(업무·저장소)만 본다.
+  const [note, setNote] = useState<{ agentId: string; note: SessionNote; uncommitted: boolean } | undefined>();
+  const keepRunning = mode === "repo" && !text.trim();
+  useEffect(() => {
+    setNote(undefined);
+    if (!picked || remotePick || !target?.planned || (mode !== "work" && mode !== "repo")) return;
+    let alive = true;
+    void tauriApi.inspectWorkSendTarget(picked, target.planned).then((found) => {
+      if (alive) setNote({ agentId: picked, note: sessionNote(found, { keepRunning }), uncommitted: found.hasUncommitted });
+    }, () => { /* 모르면 표시하지 않는다(시작할 때 다시 판정한다) */ });
+    return () => { alive = false; };
+  }, [picked, remotePick, target?.planned, mode, keepRunning]);
+
+  if (!target) {
+    return <Shell titleId={titleId} title={t("start.missing")} onCancel={() => closeStartDialog(undefined)}>
+      <p className="work-send-hint">{t(mode === "repo" ? "start.repoGone" : "start.itemGone")}</p>
+    </Shell>;
+  }
+
+  const others = concurrentNames(rows, picked);
+  const canStart = !!pickedRow && !pickedRow.blocked;
+  const confirm = () => {
+    if (!picked || !canStart) return;
+    const changed = withAgent && JSON.stringify(agent ?? null) !== JSON.stringify(target.item?.agent ?? null);
+    closeStartDialog({
+      agentId: picked,
+      ...withAgent ? { agent, agentChanged: mode === "work" ? changed : undefined } : {},
+      ...mode === "repo" && text.trim() ? { text, keepAsTask } : {},
+    });
+  };
+  const blockText = (code: string, agentId?: string) => (mode === "plan" ? blockedText(t, code, target.item!, items, agentId) : codeTextOf(t, code));
+
+  return <Shell titleId={titleId} title={t(`start.title.${mode}`, { title: target.title })} onCancel={() => closeStartDialog(undefined)}
+    onSubmit={confirm}>
+    <p className="start-where"><span className="work-view-label">{t("start.where")}</span> <strong>{target.place}</strong></p>
+    <p className="work-muted">{t(`start.hint.${mode}`)}</p>
+    {target.missing && <p className="work-send-hint" role="alert">{codeTextOf(t, target.missing)}</p>}
+    <div className="start-candidates" role="radiogroup" aria-label={t("start.candidates")}>
+      {rows.length === 0 && <p className="work-muted">{t("start.noCandidates")}</p>}
+      {rows.map((row) => <label key={row.id} className={`start-candidate state-${row.state}${row.id === picked ? " picked" : ""}${row.blocked ? " blocked" : ""}`}
+        title={row.blocked ? blockText(row.blocked, row.id) : undefined}>
+        <input type="radio" name={titleId} value={row.id} checked={row.id === picked} disabled={!!row.blocked} onChange={() => setPicked(row.id)} />
+        <span className="start-face"><AgentFace agentId={row.id} /></span>
+        <span className="start-name"><strong>{row.name}</strong>
+          <small>{t(`start.state.${row.state}`)}{row.machine ? ` · ${row.machine}` : ""}{row.sessionRepoKey && row.sessionRepoKey !== "~" ? ` · ${registry.find((r) => r.key === row.sessionRepoKey)?.name ?? row.sessionRepoKey.split(/[/:]/u).pop()}` : ""}</small></span>
+        {row.recommended && <span className="start-chip recommended">{t("start.recommended")}</span>}
+        {row.sameRepo && <span className="start-chip same-repo">{t("start.sameRepo")}</span>}
+      </label>)}
+    </div>
+    {pickedRow?.blocked && <p className="work-send-hint" role="alert">{blockText(pickedRow.blocked, pickedRow.id)}</p>}
+    {!pickedRow && rows.length > 0 && rows.every((row) => row.blocked) && <p className="work-send-hint" role="alert">{blockText(rows[0].blocked!, rows[0].id)}</p>}
+    {others.length > 0 && <p className="work-send-hint start-concurrent" role="status">{t("start.concurrent", { names: others.join(", "), place: target.place })}</p>}
+    {note && note.agentId === picked && <p className={`start-session-note note-${note.note}`} role="status">
+      {t(`start.session.${note.note}`, { place: target.place })}{note.uncommitted && (note.note === "restart" || note.note === "restart-move") ? ` ${t("start.session.uncommitted")}` : ""}</p>}
+    {withAgent && <WorkAgentFields value={agent} inherited={picked ? agents[picked]?.defaultAgent : undefined} hideEffective={remotePick} onChange={setAgent} />}
+    {mode === "repo" && <>
+      <label className="start-text">{t("start.firstPrompt")}<textarea rows={3} value={text} placeholder={t("start.firstPromptPlaceholder")} onChange={(e) => setText(e.target.value)} /></label>
+      <label className="work-plan-root-toggle"><input type="checkbox" checked={keepAsTask} disabled={!text.trim()} onChange={(e) => setKeepAsTask(e.target.checked)} />{t("start.keepAsTask")}</label>
+    </>}
+    <div className="work-dialog-actions">
+      <button type="button" className="pixel-btn" onClick={() => closeStartDialog(undefined)}>{t("cancel")}</button>
+      <span className="work-dialog-spacer" />
+      <button type="submit" className="pixel-btn primary start-confirm" disabled={!canStart}>{t(`start.confirm.${mode}`)}</button>
+    </div>
+  </Shell>;
+}
+
+/** 막힘 코드 → 문구(보내기 오류·저장소 없음·머신 연동). */
+function codeTextOf(t: (key: string, options?: Record<string, unknown>) => string, code: string): string {
+  return codeText(t, code);
+}
+
+/** 창 틀: 배경·Esc·배경 클릭은 취소. */
+function Shell({ titleId, title, onCancel, onSubmit, children }: { titleId: string; title: string; onCancel(): void; onSubmit?(): void; children: ReactNode }) {
+  const { t } = useTranslation("workpanels");
+  const ref = useRef<HTMLFormElement>(null);
+  // 열 때 골라 둔 후보(없으면 첫 입력)에 포커스를 둔다.
+  useEffect(() => { ref.current?.querySelector<HTMLElement>("input:checked, input:not(:disabled), button")?.focus(); }, []);
+  return createPortal(<div className="modal-backdrop start-dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+    onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }}>
+    <form className="pixel-panel work-detail-dialog start-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}
+      ref={ref} onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
+      <header className="work-dialog-header">
+        <h2 id={titleId}>{title}</h2>
+        <button type="button" className="pixel-btn work-dialog-close" aria-label={t("collapseWork")} title={t("collapseWork")} onClick={onCancel}>×</button>
+      </header>
+      {children}
+    </form>
+  </div>, document.body);
+}

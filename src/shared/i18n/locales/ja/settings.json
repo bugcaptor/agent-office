@@ -14,7 +14,8 @@
     "tabSystem": "システム",
     "tabControl": "制御",
     "tabShell": "シェルキャラクター",
-    "tabLink": "マシン連携"
+    "tabLink": "マシン連携",
+    "tabRepos": "リポジトリ"
   },
   "keys": {
     "present": "あり",
@@ -187,7 +188,9 @@
       "terminalKey": "ターミナルのシェルや TUI が使うキーです。⌘ または Ctrl+Alt の組み合わせを使ってください。",
       "reserved": "アプリまたは OS がすでに使っているキーです。",
       "taken": "すでに「{{name}}」に割り当てられています。"
-    }
+    },
+    "repoStartTitle": "リポジトリで開始",
+    "repoStartHelp": "リポジトリを探して開始する検索を開きます。"
   },
   "webDash": {
     "title": "Web ダッシュボード(tailnet・LAN ブラウザ)",
@@ -379,6 +382,37 @@
       "link-handshake-failed": "ホストとのハンドシェイクを完了できませんでした。",
       "link-device-offline": "デバイスが接続されていません。",
       "link-http": "ホストが HTTP {{code}} を返しました。"
+    }
+  },
+  "repos": {
+    "help": "このマシンで作業するリポジトリの一覧です。タスクはここからリポジトリを選び、担当キャラクターは開始時に決めます。上がタワーの上の階です。ドラッグか ▲▼ で並べ替えます。",
+    "add": "フォルダーを選んで追加",
+    "empty": "まだリポジトリがありません。git リポジトリのフォルダーを選んで追加してください。",
+    "name": "リポジトリ名",
+    "usage": "未完了 {{open}} · 全 {{all}} タスク",
+    "up": "{{name}}を 1 階上へ",
+    "down": "{{name}}を 1 階下へ",
+    "rename": "名前を変更",
+    "remove": "外す",
+    "removeTitle": "{{name}}を外す",
+    "removeBody": "{{name}}を登録から外しますか？フォルダーとファイルは削除しません。",
+    "removeInUse_one": "未完了のタスク {{count}} 件がこのリポジトリを使っています。外すとそのタスクはこのマシンで開始できません。",
+    "removeInUse_other": "未完了のタスク {{count}} 件がこのリポジトリを使っています。外すとそのタスクはこのマシンで開始できません。",
+    "cancel": "キャンセル",
+    "removeConfirm": "外す",
+    "kind": {
+      "local": "リモートなしの git リポジトリ",
+      "folder": "git ではないフォルダー",
+      "remote": "リモートリポジトリ"
+    },
+    "errors": {
+      "repo-exists": "すでに登録済みのリポジトリです。",
+      "repo-not-git": "git リポジトリではないフォルダーです。git リポジトリのフォルダーを選んでください。",
+      "repo-not-dir": "フォルダーが見つかりません。",
+      "repo-bad-name": "名前が空か長すぎます。",
+      "repo-not-found": "登録にないリポジトリです。一覧を開き直してください。",
+      "repo-reorder-mismatch": "別の場所で一覧が変わりました。もう一度試してください。",
+      "other": "リポジトリ登録を変更できませんでした: {{error}}"
     }
   }
 }

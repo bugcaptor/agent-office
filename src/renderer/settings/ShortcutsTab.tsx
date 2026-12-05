@@ -14,10 +14,13 @@ import {
   formatAccelerator,
   recommendedAgentShortcut,
   recommendedNotifyShortcut,
+  recommendedRepoStartShortcut,
 } from "../shortcuts/accelerator";
 
 /** 알림 키 칸의 소유자 id. 에이전트 id와 겹치지 않는다. */
 const NOTIFY_OWNER = "";
+/** ‘저장소로 시작’ 검색 키 칸의 소유자 id. 에이전트 id(nanoid)와 겹치지 않는다. */
+const REPO_START_OWNER = "@repo-start";
 
 export function ShortcutsTab() {
   const { t } = useTranslation("settings");
@@ -25,14 +28,15 @@ export function ShortcutsTab() {
   const agents = useAppStore((s) => s.agents);
   const agentShortcuts = useAppStore((s) => s.appSettings.agentShortcuts);
   const notifyJump = useAppStore((s) => s.appSettings.notifyJumpShortcut);
+  const repoStart = useAppStore((s) => s.appSettings.repoStartShortcut);
   const updateAppSettings = useAppStore((s) => s.updateAppSettings);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const ids = agentOrder.filter((id) => agents[id]);
   const valueOf = (owner: string) =>
-    owner === NOTIFY_OWNER ? notifyJump : (agentShortcuts[owner] ?? "");
+    owner === NOTIFY_OWNER ? notifyJump : owner === REPO_START_OWNER ? repoStart : (agentShortcuts[owner] ?? "");
   const nameOf = (owner: string) =>
-    owner === NOTIFY_OWNER ? t("shortcuts.notifyTitle") : (agents[owner]?.name ?? owner);
+    owner === NOTIFY_OWNER ? t("shortcuts.notifyTitle") : owner === REPO_START_OWNER ? t("shortcuts.repoStartTitle") : (agents[owner]?.name ?? owner);
 
   function save(owner: string, acc: string): void {
     if (acc) {
@@ -41,7 +45,7 @@ export function ShortcutsTab() {
         setErrors((e) => ({ ...e, [owner]: t(`shortcuts.problem.${problem}`) }));
         return;
       }
-      const taken = [NOTIFY_OWNER, ...ids].find((o) => o !== owner && valueOf(o) === acc);
+      const taken = [NOTIFY_OWNER, REPO_START_OWNER, ...ids].find((o) => o !== owner && valueOf(o) === acc);
       if (taken !== undefined) {
         setErrors((e) => ({ ...e, [owner]: t("shortcuts.problem.taken", { name: nameOf(taken) }) }));
         return;
@@ -50,6 +54,10 @@ export function ShortcutsTab() {
     setErrors((e) => ({ ...e, [owner]: "" }));
     if (owner === NOTIFY_OWNER) {
       updateAppSettings({ notifyJumpShortcut: acc });
+      return;
+    }
+    if (owner === REPO_START_OWNER) {
+      updateAppSettings({ repoStartShortcut: acc });
       return;
     }
     // 지워진 에이전트의 키는 저장할 때 함께 정리한다.
@@ -71,6 +79,14 @@ export function ShortcutsTab() {
         recommended={recommendedNotifyShortcut(IS_MAC)}
         error={errors[NOTIFY_OWNER]}
         onSave={(acc) => save(NOTIFY_OWNER, acc)}
+      />
+      <ShortcutRow
+        title={t("shortcuts.repoStartTitle")}
+        help={t("shortcuts.repoStartHelp")}
+        value={repoStart}
+        recommended={recommendedRepoStartShortcut(IS_MAC)}
+        error={errors[REPO_START_OWNER]}
+        onSave={(acc) => save(REPO_START_OWNER, acc)}
       />
       <strong>{t("shortcuts.agentsTitle")}</strong>
       {ids.length === 0 && <p className="settings-note">{t("shortcuts.noAgents")}</p>}

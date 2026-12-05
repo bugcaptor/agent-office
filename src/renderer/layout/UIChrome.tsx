@@ -21,6 +21,8 @@ import { BottomBar } from "./BottomBar";
 import { ProfileLoadBanner } from "./ProfileLoadBanner";
 import { TopBar } from "./TopBar";
 import { WebDashIndicator } from "../webdash/WebDashIndicator";
+import { StartDialog } from "../workpanels/StartDialog";
+import { RepoStartPalette } from "../repoRegistry/RepoStartPalette";
 
 export function UIChrome() {
   return (
@@ -36,6 +38,8 @@ export function UIChrome() {
       </div>
       <WebDashIndicator />
       <BottomBar />
+      <StartDialog />
+      <RepoStartPalette />
     </div>
   );
 }

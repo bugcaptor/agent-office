@@ -16,7 +16,6 @@
   "assignee": "負責角色",
   "unassigned": "未指派",
   "missingAgent": "已刪除的角色",
-  "homeFolder": "主資料夾",
   "workCount_one": "{{count}} 個任務",
   "workCount_other": "{{count}} 個任務",
   "statusLabel": "狀態",
@@ -321,7 +320,9 @@
     "viaTerminal": "已在終端機中回答",
     "viaWake": "執行者已喚醒",
     "viaWaitCheck": "等待結束，已送檢查指示",
-    "terminalHint": "請在執行者終端機中回答；執行者回報已收到回答後會自動繼續。"
+    "terminalHint": "請在執行者終端機中回答；執行者回報已收到回答後會自動繼續。",
+    "idlePick": "由一名執行者依序完成剩餘的 {{count}} 個前置任務。開始時選擇執行者。每個任務開啟新工作階段，每輪結束後由判定者（claude -p）決定下一步。",
+    "runner": "執行者：{{name}}"
   },
   "taskChat": {
     "open": "對話",
@@ -421,19 +422,20 @@
   },
   "repo": {
     "title": "儲存庫",
-    "url": "git 遠端位址",
-    "urlPlaceholder": "github.com/團隊/儲存庫",
     "subpath": "子資料夾",
     "branch": "分支",
     "worktree": "為此任務建立工作樹並在其中工作",
-    "hint": "其他機器會在該位址的複本中工作。留空則使用該角色的起始資料夾。",
-    "missing": "{{machine}} 上沒有這個儲存庫的複本。",
-    "offline": "{{machine}} 已中斷連線。",
-    "known": "{{machine}} 上的儲存庫"
+    "pick": "儲存庫",
+    "choose": "選擇儲存庫…",
+    "required": "任務需要儲存庫。請選擇已登記的儲存庫或「無儲存庫（家目錄）」。",
+    "requiredEmpty": "沒有已登記的儲存庫。請在 設定 → 儲存庫 中新增，或選擇「無儲存庫（家目錄）」。",
+    "noneHint": "在家目錄中啟動。",
+    "notRegistered": "{{name}}（本機未登記）",
+    "notRegisteredHint": "此儲存庫未在本機登記，本機角色無法啟動它。請改為已登記的儲存庫，或在 設定 → 儲存庫 中新增。",
+    "inherits": "跟隨根任務（{{name}}）",
+    "unset": "未設定（在家目錄啟動）"
   },
-  "remoteGroup": "{{machine}}（其他機器）",
   "received": {
-    "group": "從主機收到的任務",
     "chip": "來自 {{host}}",
     "cwd": "工作資料夾：{{cwd}}",
     "hint": "此任務由主機推進。進度和回報會傳送到主機的看板。"
@@ -473,11 +475,10 @@
     }
   },
   "group": {
-    "hint": "分組方式",
-    "assignee": "依負責人",
-    "repo": "依儲存庫",
-    "noRepo": "無儲存庫",
-    "memo": "{{name}} 的儲存庫備忘"
+    "noRepo": "無儲存庫（家目錄）",
+    "memo": "{{name}} 的儲存庫備忘",
+    "start": "在 {{name}} 中開始",
+    "add": "在 {{name}} 中新增任務"
   },
   "planMd": {
     "button": "匯入 Markdown 計畫",
@@ -824,5 +825,76 @@
       "running": "此請求: {{handoff}} 送交接指示 · {{deadline}} 截止",
       "handoffSent": "此請求: {{time}} 已送交接指示 · {{deadline}} 截止"
     }
+  },
+  "lastAssignee": "上次負責人",
+  "start": {
+    "unknownRepo": "本機未登記的儲存庫",
+    "missing": "無法開始",
+    "repoGone": "此儲存庫已從登記中移除。",
+    "itemGone": "此任務已被刪除。",
+    "where": "位置",
+    "candidates": "負責角色",
+    "noCandidates": "沒有可負責的角色。",
+    "recommended": "推薦",
+    "sameRepo": "同一儲存庫",
+    "concurrent": "{{names}} 也在 {{place}} 中工作，將共用同一資料夾。",
+    "firstPrompt": "首條指令（選填）",
+    "firstPromptPlaceholder": "留空則只開啟工作階段並顯示終端機。",
+    "keepAsTask": "保留為任務（建立進行中卡片）",
+    "failed": "無法在 {{name}} 中開始：{{error}}",
+    "title": {
+      "work": "傳送：{{title}}",
+      "plan": "選擇計畫執行者：{{title}}",
+      "schedule": "開啟排程：{{title}}",
+      "queue": "開啟工作佇列：{{title}}",
+      "repo": "在儲存庫中開始：{{title}}"
+    },
+    "hint": {
+      "work": "所選角色成為此任務的負責人，並在其儲存庫資料夾中工作。",
+      "plan": "由一名執行者依序負責計畫的每個步驟，每步在該步驟的儲存庫中開啟新工作階段。",
+      "schedule": "每次排程執行都由此角色負責。若要更換，請關閉後重新開啟排程。",
+      "queue": "佇列開啟期間，此角色依序處理請求。",
+      "repo": "在儲存庫資料夾中開啟工作階段，並附上儲存庫備忘目錄。"
+    },
+    "state": {
+      "idle": "閒置",
+      "working": "工作中",
+      "waiting": "等待回覆",
+      "starting": "正在開啟工作階段",
+      "busy": "正忙於其他任務",
+      "offline": "機器離線"
+    },
+    "session": {
+      "new": "尚無工作階段：將在 {{place}} 中新開。",
+      "send": "直接傳送到目前工作階段（{{place}}）。",
+      "keep": "{{place}} 中已有工作階段，將保留並只開啟終端機。",
+      "restart-move": "將結束目前工作階段並在 {{place}} 中重新開始（會詢問確認）。",
+      "restart": "CLI 正在執行，將重新開始工作階段（會詢問確認）。",
+      "uncommitted": "終端機中有未送出的輸入。"
+    },
+    "confirm": {
+      "work": "傳送",
+      "plan": "開始自動推進",
+      "schedule": "開啟",
+      "queue": "開啟",
+      "repo": "開始"
+    }
+  },
+  "working": {
+    "title": "正在工作",
+    "phase": {
+      "working": "工作中",
+      "waiting": "等待回覆",
+      "starting": "正在開啟工作階段",
+      "assigned": "任務進行中"
+    }
+  },
+  "repoStart": {
+    "title": "在儲存庫中開始",
+    "button": "在儲存庫中開始",
+    "placeholder": "依名稱尋找儲存庫…",
+    "empty": "沒有已登記的儲存庫。",
+    "openSettings": "在 設定 → 儲存庫 中新增",
+    "noMatch": "沒有符合的儲存庫。"
   }
 }

@@ -19,7 +19,6 @@ import { setRemoteOffice } from "../../link/remoteFloors";
 import { useWorkItemStore } from "../workItemStore";
 import { groupByRepo, NO_REPO, repoOfUrl } from "../repoGroups";
 import { RemoteBoardView, boardErrorText } from "../RemoteBoardView";
-import { useWorkGroupByStore } from "../panelLayoutStore";
 
 const STUDIO = "d-1a2b3c4d";
 const LAPTOP = "d-5e6f7a8b";
@@ -29,7 +28,6 @@ beforeEach(() => {
   api.linkBoardList.mockReset(); api.linkBoardOp.mockReset(); api.saveWorkItems.mockClear();
   useRemoteBoard.setState({ selected: null, boards: {}, busy: {}, allDone: false });
   setRemoteOffice(remoteFixture as RemoteOffice);
-  useWorkGroupByStore.setState({ groupBy: "assignee" });
 });
 afterEach(() => cleanup());
 
@@ -99,8 +97,9 @@ describe("RemoteBoardView", () => {
     api.linkBoardOp.mockResolvedValue({ ok: true });
     render(<RemoteBoardView deviceId={STUDIO} />);
     await screen.findByText("Search API: query endpoint");
-    expect(screen.getByText("Ada")).toBeTruthy();
-    expect(screen.getByText("Bo")).toBeTruthy();
+    // 저장소별로 묶고 카드에 그 머신 담당 이름을 단다.
+    expect(screen.getAllByText("Ada").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Bo").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText("Search API: query endpoint"));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryAllByRole("textbox")).toHaveLength(0);

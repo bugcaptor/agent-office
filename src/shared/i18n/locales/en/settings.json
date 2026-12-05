@@ -14,7 +14,8 @@
     "tabSystem": "System",
     "tabControl": "Control",
     "tabShell": "Shell characters",
-    "tabLink": "Machines"
+    "tabLink": "Machines",
+    "tabRepos": "Repositories"
   },
   "keys": {
     "present": "set",
@@ -187,7 +188,9 @@
       "terminalKey": "Shells and TUIs in the terminal use this key. Use ⌘ or Ctrl+Alt.",
       "reserved": "The app or the OS already uses this key.",
       "taken": "Already assigned to “{{name}}”."
-    }
+    },
+    "repoStartTitle": "Start in repository",
+    "repoStartHelp": "Opens the search to find a repository and start there."
   },
   "webDash": {
     "title": "Web dashboard (tailnet / LAN browser)",
@@ -379,6 +382,37 @@
       "link-handshake-failed": "Couldn't finish the handshake with the host.",
       "link-device-offline": "The device isn't connected.",
       "link-http": "The host answered HTTP {{code}}."
+    }
+  },
+  "repos": {
+    "help": "Repositories this machine works in. Tasks pick a repository from here; who works on them is chosen when you start. The top of the list is the top floor of the tower. Drag or use ▲▼ to reorder.",
+    "add": "Add a folder",
+    "empty": "No repositories yet. Add a git repository folder.",
+    "name": "Repository name",
+    "usage": "{{open}} open · {{all}} total tasks",
+    "up": "Move {{name}} up a floor",
+    "down": "Move {{name}} down a floor",
+    "rename": "Rename",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}",
+    "removeBody": "Remove {{name}} from the registry? The folder and files are not deleted.",
+    "removeInUse_one": "{{count}} open task uses this repository. After removing it, that task cannot start on this machine.",
+    "removeInUse_other": "{{count}} open tasks use this repository. After removing it, those tasks cannot start on this machine.",
+    "cancel": "Cancel",
+    "removeConfirm": "Remove",
+    "kind": {
+      "local": "Local git repository (no remote)",
+      "folder": "Folder (not git)",
+      "remote": "Remote repository"
+    },
+    "errors": {
+      "repo-exists": "That repository is already registered.",
+      "repo-not-git": "That folder is not a git repository. Pick a git repository folder.",
+      "repo-not-dir": "The folder was not found.",
+      "repo-bad-name": "The name is empty or too long.",
+      "repo-not-found": "That repository is no longer registered. Reopen the list.",
+      "repo-reorder-mismatch": "The list changed elsewhere. Try again.",
+      "other": "Could not update the repository registry: {{error}}"
     }
   }
 }

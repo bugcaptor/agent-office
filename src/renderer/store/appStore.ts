@@ -118,6 +118,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   sessionCostEnabled: true,
   agentShortcuts: {},
   notifyJumpShortcut: "",
+  repoStartShortcut: "",
   updateCheckEnabled: true,
   skippedUpdateVersion: "",
 };
@@ -443,6 +444,7 @@ interface AppState {
         | "sessionCostEnabled"
         | "agentShortcuts"
         | "notifyJumpShortcut"
+        | "repoStartShortcut"
         | "updateCheckEnabled"
         | "skippedUpdateVersion"
       >

@@ -116,6 +116,7 @@
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            repo_start_shortcut: String::new(),
             update_check_enabled: true,
             skipped_update_version: String::new(),
         };
@@ -183,6 +184,7 @@
             session_cost_enabled: true,
             agent_shortcuts: Default::default(),
             notify_jump_shortcut: String::new(),
+            repo_start_shortcut: String::new(),
             update_check_enabled: true,
             skipped_update_version: String::new(),
         };

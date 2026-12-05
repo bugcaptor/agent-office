@@ -1,0 +1,92 @@
+// 앱 업무 화면(저장소 분리): 업무 패널 저장소별 묶음 + ‘지금 일하는 중’ 띠, 업무 편집기 저장소 칸, 시작 창(보내기·플랜 ▶·
+// 저장소로 시작), 상단 ‘저장소로 시작’ 검색, 설정 → 저장소 탭.
+//   npm run gui:shot -- --scenario repos --script scripts/gui-steps/repo-start.mjs
+export default async ({ page, shot, harness }) => {
+  const fail = (msg) => { throw new Error(`repo-start step: ${msg}`); };
+  const dialog = (name) => page.getByRole("dialog", { name });
+
+  // 1) 업무 패널: 등록부 순서(위층 docs-site → kbm-server → agent-office) 묶음, 담당자별 토글 없음, 일하는 중 띠.
+  await page.locator(".work-repo-group").first().waitFor();
+  const heads = await page.locator(".work-repo-group > summary .work-group-name > strong").allTextContents();
+  if (heads.slice(0, 3).join(",") !== "docs-site,kbm-server,agent-office") fail(`group order: ${heads}`);
+  if (!heads.includes("저장소 없음(홈)")) fail(`no-repo group missing: ${heads}`);
+  if (await page.getByRole("button", { name: "담당자별" }).count()) fail("assignee toggle is still shown");
+  // p1·p2는 되찾은 세션이지만 턴이 없어 맡은 진행 중 업무가 있는 p1만 띠에 보인다.
+  await page.evaluate(async () => {
+    const store = await window.__guiHarness.store();
+    const tt = store.getState().timeTracking;
+    const base = { waitedInTurnMs: 0, totalMs: 0, workedMs: 0, waitedMs: 0, turns: 0 };
+    store.setState({ timeTracking: { ...tt, p2: { ...base, ...(tt.p2 ?? {}), phase: "waiting", turnStartedAt: Date.now() - 60_000, waitingSince: Date.now() - 30_000 } } });
+  });
+  const strip = page.getByRole("region", { name: "지금 일하는 중" });
+  await strip.waitFor();
+  const rows = await strip.getByRole("button").allTextContents();
+  if (rows.length !== 2 || !rows[0].includes("agent-office") || !rows[1].includes("답 대기")) fail(`working strip: ${rows}`);
+  await shot("repo-panel");
+
+  // 2) 새 업무 편집기: 저장소 칸(필수), 담당 칸 없음. kbm-server 묶음의 ＋는 그 저장소를 채운다.
+  await page.getByRole("button", { name: "kbm-server에 새 태스크" }).click();
+  const editor = dialog("새 태스크");
+  await editor.waitFor();
+  if (await editor.getByLabel("담당 캐릭터").count()) fail("assignee select is still in the editor");
+  const picked = await editor.getByLabel("저장소").inputValue();
+  if (picked !== "github.com/acme/kbm-server") fail(`prefilled repo: ${picked}`);
+  await editor.getByLabel("본문").fill("Add a health check endpoint");
+  await editor.getByLabel("브랜치").fill("health");
+  await shot("repo-editor");
+  await editor.getByRole("button", { name: "추가" }).click();
+  await editor.waitFor({ state: "detached" });
+
+  // 3) 보내기 → 시작 창: 지난 담당 추천, 다른 폴더 세션은 재시작 안내.
+  await page.getByText("Tidy session log filters", { exact: true }).click();
+  const detail = dialog("Tidy session log filters");
+  await detail.getByRole("button", { name: "보내기" }).click();
+  const start = dialog("보내기: Tidy session log filters");
+  await start.waitFor();
+  const checked = await start.locator("input[type=radio]:checked").getAttribute("value");
+  if (checked !== "p1") fail(`recommended pick: ${checked}`);
+  await start.getByText("추천").waitFor();
+  // p2(kbm-server 세션)를 고르면 다른 폴더라 재시작을 알리고, agent-office에서 일하는 p1이 같은 저장소 경고로 보인다.
+  await start.locator("input[type=radio][value=p2]").check();
+  await start.getByText(/지금 세션을 끝내고 agent-office에서 새로 시작/).waitFor();
+  await start.getByText(/도 agent-office에서 일하는 중입니다/).waitFor();
+  await shot("repo-start-send");
+  await start.getByRole("button", { name: "취소" }).click();
+  await detail.getByRole("button", { name: "닫기" }).first().click();
+
+  // 4) 플랜 ▶: 진행자 고르기.
+  await page.locator(".work-plan-start").first().click();
+  const plan = page.getByRole("dialog", { name: /^플랜 진행자 고르기:/ });
+  await plan.waitFor();
+  await shot("repo-start-plan");
+  await plan.getByRole("button", { name: "취소" }).click();
+
+  // 5) 상단 ‘저장소로 시작’ 검색 → 저장소로 시작 창(첫 지시·업무로 남기기).
+  await page.locator(".top-repo-start").click();
+  const search = page.getByRole("dialog", { name: "저장소로 시작" });
+  await search.waitFor();
+  await search.getByRole("combobox").fill("docs");
+  const first = await search.getByRole("option").first().textContent();
+  if (!first?.startsWith("docs-site")) fail(`fuzzy top: ${first}`);
+  await shot("repo-start-search");
+  await page.keyboard.press("Enter");
+  const repoStart = dialog("저장소로 시작: docs-site");
+  await repoStart.waitFor();
+  await repoStart.getByLabel("첫 지시 (선택)").fill("Check broken links");
+  await repoStart.getByLabel(/업무로 남기기/).check();
+  await shot("repo-start-repo");
+  await repoStart.getByRole("button", { name: "취소" }).click();
+
+  // 6) 설정 → 저장소 탭: 위층부터, 원격 주소, 쓰는 업무 수, 빼기 경고.
+  await harness.store((s) => s.openModal({ kind: "settings", initialTab: "repos" }));
+  await page.locator(".repo-registry-row").first().waitFor();
+  const names = await page.locator(".repo-registry-name").allTextContents();
+  if (names.join(",") !== "docs-site,kbm-server,agent-office") fail(`registry order: ${names}`);
+  await page.locator(".repo-registry-row").nth(2).getByRole("button", { name: "빼기" }).click();
+  await page.getByText(/끝나지 않은 업무 \d+개가 이 저장소를 씁니다/).waitFor();
+  await shot("repo-settings");
+  await page.locator(".repo-registry-confirm").getByRole("button", { name: "취소" }).click();
+  // ▲로 agent-office를 한 층 올린다.
+  await page.getByRole("button", { name: "agent-office 한 층 위로" }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".repo-registry-name")].map((n) => n.textContent).join(",") === "docs-site,agent-office,kbm-server");
+};

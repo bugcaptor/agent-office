@@ -14,7 +14,8 @@
     "tabSystem": "Système",
     "tabControl": "Contrôle",
     "tabShell": "Personnages shell",
-    "tabLink": "Machines"
+    "tabLink": "Machines",
+    "tabRepos": "Dépôts"
   },
   "keys": {
     "present": "définie",
@@ -187,7 +188,9 @@
       "terminalKey": "Les shells et TUI du terminal utilisent cette touche. Utilisez ⌘ ou Ctrl+Alt.",
       "reserved": "L'app ou le système utilise déjà cette touche.",
       "taken": "Déjà attribué à « {{name}} »."
-    }
+    },
+    "repoStartTitle": "Démarrer dans un dépôt",
+    "repoStartHelp": "Ouvre la recherche pour trouver un dépôt et y démarrer."
   },
   "webDash": {
     "title": "Tableau de bord web (navigateur tailnet / LAN)",
@@ -379,6 +382,37 @@
       "link-handshake-failed": "Impossible de terminer la poignée de main avec l'hôte.",
       "link-device-offline": "L'appareil n'est pas connecté.",
       "link-http": "L'hôte a répondu HTTP {{code}}."
+    }
+  },
+  "repos": {
+    "help": "Les dépôts sur lesquels cette machine travaille. Les tâches choisissent un dépôt ici ; le personnage est choisi au démarrage. Le haut de la liste est le dernier étage de la tour. Faites glisser ou utilisez ▲▼ pour réordonner.",
+    "add": "Ajouter un dossier",
+    "empty": "Aucun dépôt pour l’instant. Ajoutez un dossier de dépôt git.",
+    "name": "Nom du dépôt",
+    "usage": "{{open}} ouvertes · {{all}} tâches au total",
+    "up": "Monter {{name}} d’un étage",
+    "down": "Descendre {{name}} d’un étage",
+    "rename": "Renommer",
+    "remove": "Retirer",
+    "removeTitle": "Retirer {{name}}",
+    "removeBody": "Retirer {{name}} du registre ? Le dossier et les fichiers ne sont pas supprimés.",
+    "removeInUse_one": "{{count}} tâche ouverte utilise ce dépôt. Après le retrait, elle ne pourra plus démarrer sur cette machine.",
+    "removeInUse_other": "{{count}} tâches ouvertes utilisent ce dépôt. Après le retrait, elles ne pourront plus démarrer sur cette machine.",
+    "cancel": "Annuler",
+    "removeConfirm": "Retirer",
+    "kind": {
+      "local": "Dépôt git local (sans distant)",
+      "folder": "Dossier (hors git)",
+      "remote": "Dépôt distant"
+    },
+    "errors": {
+      "repo-exists": "Ce dépôt est déjà enregistré.",
+      "repo-not-git": "Ce dossier n’est pas un dépôt git. Choisissez un dossier de dépôt git.",
+      "repo-not-dir": "Dossier introuvable.",
+      "repo-bad-name": "Le nom est vide ou trop long.",
+      "repo-not-found": "Ce dépôt n’est plus enregistré. Rouvrez la liste.",
+      "repo-reorder-mismatch": "La liste a changé ailleurs. Réessayez.",
+      "other": "Impossible de modifier le registre des dépôts : {{error}}"
     }
   }
 }

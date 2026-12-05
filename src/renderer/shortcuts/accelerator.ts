@@ -152,6 +152,11 @@ export function recommendedAgentShortcut(index: number, isMac: boolean): string 
   return `${recommendedPrefix(isMac)}+Digit${index + 1}`;
 }
 
+/** ‘저장소로 시작’ 검색 추천 단축키(R = Repository). */
+export function recommendedRepoStartShortcut(isMac: boolean): string {
+  return `${recommendedPrefix(isMac)}+KeyR`;
+}
+
 /** 알림 에이전트로 가기 추천 단축키(J = Jump). */
 export function recommendedNotifyShortcut(isMac: boolean): string {
   return `${recommendedPrefix(isMac)}+KeyJ`;

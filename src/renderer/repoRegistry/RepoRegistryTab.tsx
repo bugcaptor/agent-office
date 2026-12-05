@@ -1,0 +1,102 @@
+// src/renderer/repoRegistry/RepoRegistryTab.tsx
+//
+// 설정 → 저장소 탭: 이 머신 저장소 등록부. 위층부터 보이고(타워 층 순서), 폴더를 골라 맨 위층으로 더하고, 이름을 바꾸고,
+// 빼고(업무가 쓰면 경고), 끌거나 ▲▼로 층 순서를 바꾼다. 원격 주소와 경로를 함께 보인다. 등록부에서 빼도 폴더는 지우지 않는다.
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { RepoEntry } from "@shared/types";
+import { tauriApi } from "../ipc/tauriApi";
+import { useWorkItemStore } from "../workpanels/workItemStore";
+import { repoUsage, reorderedIds } from "./repoRegistryTabModel";
+import { useRepoRegistry } from "./repoRegistryStore";
+
+const DRAG_TYPE = "application/x-agent-office-repo";
+
+export function RepoRegistryTab() {
+  const { t } = useTranslation("settings");
+  const repos = useRepoRegistry((s) => s.repos);
+  const error = useRepoRegistry((s) => s.error);
+  const items = useWorkItemStore((s) => s.items);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  // 위층(order가 큰 것)부터 보인다. 저장(reorder)은 아래층부터 모든 id다.
+  const top = [...repos].sort((a, b) => b.order - a.order);
+  const store = useRepoRegistry.getState;
+
+  const add = async () => {
+    const path = await tauriApi.pickDirectory().catch(() => null);
+    if (path) await store().add(path);
+  };
+  const saveName = async () => {
+    if (!renaming) return;
+    const current = repos.find((r) => r.id === renaming.id);
+    if (current && renaming.name.trim() && renaming.name.trim() !== current.name) {
+      if (!(await store().rename(renaming.id, renaming.name.trim()))) return;
+    }
+    setRenaming(null);
+  };
+  const move = (id: string, target: string, after: boolean) => {
+    const ids = reorderedIds(top.map((r) => r.id), id, target, after);
+    if (ids) void store().reorder([...ids].reverse());
+  };
+
+  return <div className="settings-form repo-registry">
+    <p className="settings-note">{t("repos.help")}</p>
+    <div className="repo-registry-actions">
+      <button type="button" className="pixel-btn" onClick={() => void add()}>{t("repos.add")}</button>
+    </div>
+    {error && <p className="settings-error" role="alert">{t(`repos.errors.${error}`, { defaultValue: t("repos.errors.other", { error }) })}</p>}
+    {top.length === 0 && <p className="settings-note">{t("repos.empty")}</p>}
+    <ol className="repo-registry-list">
+      {top.map((repo, index) => {
+        const usage = repoUsage(repo, repos, items);
+        return <li key={repo.id} className={`repo-registry-row${dragOver === repo.id ? " drag-over" : ""}`} draggable={renaming?.id !== repo.id}
+          onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, repo.id); e.dataTransfer.effectAllowed = "move"; }}
+          onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setDragOver(repo.id); } }}
+          onDragLeave={() => setDragOver((cur) => (cur === repo.id ? null : cur))}
+          onDrop={(e) => {
+            e.preventDefault(); setDragOver(null);
+            const from = e.dataTransfer.getData(DRAG_TYPE);
+            const rect = e.currentTarget.getBoundingClientRect();
+            // 위층이 위에 보이므로 아래쪽 반에 놓으면 그 층 아래로 간다.
+            if (from && from !== repo.id) move(from, repo.id, e.clientY > rect.top + rect.height / 2);
+          }}>
+          <span className="repo-registry-handle" aria-hidden="true">⋮⋮</span>
+          <span className="repo-registry-main">
+            {renaming?.id === repo.id
+              ? <input className="repo-registry-name-input" value={renaming.name} autoFocus aria-label={t("repos.name")} maxLength={80}
+                  onChange={(e) => setRenaming({ id: repo.id, name: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveName(); } if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); } }}
+                  onBlur={() => void saveName()} />
+              : <strong className="repo-registry-name">{repo.name}</strong>}
+            <small className="repo-registry-meta">{kindText(t, repo)}</small>
+            <small className="repo-registry-path" title={repo.path}>{repo.path}</small>
+            {(usage.open > 0 || usage.all > 0) && <small className="repo-registry-usage">{t("repos.usage", { open: usage.open, all: usage.all })}</small>}
+          </span>
+          <span className="repo-registry-buttons">
+            <button type="button" className="pixel-btn" disabled={index === 0} aria-label={t("repos.up", { name: repo.name })} title={t("repos.up", { name: repo.name })}
+              onClick={() => move(repo.id, top[index - 1].id, false)}>▲</button>
+            <button type="button" className="pixel-btn" disabled={index === top.length - 1} aria-label={t("repos.down", { name: repo.name })} title={t("repos.down", { name: repo.name })}
+              onClick={() => move(repo.id, top[index + 1].id, true)}>▼</button>
+            <button type="button" className="pixel-btn" onClick={() => setRenaming({ id: repo.id, name: repo.name })}>{t("repos.rename")}</button>
+            <button type="button" className="pixel-btn danger" onClick={() => setRemoving(repo.id)}>{t("repos.remove")}</button>
+          </span>
+          {removing === repo.id && <div className="repo-registry-confirm" role="alertdialog" aria-label={t("repos.removeTitle", { name: repo.name })}>
+            <p>{t("repos.removeBody", { name: repo.name })}</p>
+            {usage.open > 0 && <p className="settings-error">{t("repos.removeInUse", { count: usage.open })}</p>}
+            <div className="dialog-actions">
+              <button type="button" className="pixel-btn" autoFocus onClick={() => setRemoving(null)}>{t("repos.cancel")}</button>
+              <button type="button" className="pixel-btn danger" onClick={() => { setRemoving(null); void store().remove(repo.id); }}>{t("repos.removeConfirm")}</button>
+            </div>
+          </div>}
+        </li>;
+      })}
+    </ol>
+  </div>;
+}
+
+function kindText(t: (key: string, options?: Record<string, unknown>) => string, repo: RepoEntry): string {
+  if (repo.kind === "remote") return repo.remoteUrl ?? repo.key;
+  return t(`repos.kind.${repo.kind}`);
+}

@@ -324,7 +324,7 @@ function subscribe<T>(event: string, cb: (payload: T) => void): () => void {
 
 const memo = (): MemoSheet => ({ ...memoFixture, content: "" });
 
-let repoState: RepoEntry[] = [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/Users/me/dev/app", remoteUrl: "github.com/acme/app", kind: "remote", order: 0 }];
+let repoState: RepoEntry[] = structuredClone(scenario.repos) ?? [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/Users/me/dev/app", remoteUrl: "github.com/acme/app", kind: "remote", order: 0 }];
 let scriptsState: RepoScript[] = [
   { id: "s-1", label: "Pull", script: "set -eu\ngit pull --ff-only\ngit status -sb", note: "fast-forward only", by: "human", updatedAt: Date.now() - 86_400_000, enabled: true },
   { id: "s-2", label: "Push main", script: "git push origin main", by: "Ada@Studio", updatedAt: Date.now() - 60_000, enabled: false },
@@ -460,6 +460,14 @@ const impl: Partial<AgentOfficeApi> = {
   async deleteMinimi() {},
 
   // ── 세션 ──
+  // 업무 보내기 대상: 세션이 있으면 그 폴더가 다르면 재시작이 필요하다(CLI 실행 여부는 보지 않는다).
+  async inspectWorkSendTarget(agentId, cwd) {
+    const sessionId = sessions.get(agentId);
+    if (!sessionId) return { humanInputRevision: 0, restartRequired: false, hasUncommitted: false };
+    const dir = sessionDirs.get(agentId) ?? FAKE_HOME;
+    const mismatch = cwd !== undefined && (cwd === "~" ? dir !== FAKE_HOME : dir !== cwd);
+    return { sessionId, humanInputRevision: 0, restartRequired: mismatch, hasUncommitted: false, ...cwd !== undefined ? { cwdMismatch: mismatch } : {} };
+  },
   async createSession(agentId, opts) {
     const sessionId = `s${sessionSeq++}`;
     sessions.set(agentId, sessionId);

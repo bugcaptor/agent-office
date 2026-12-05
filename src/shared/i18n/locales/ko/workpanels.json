@@ -16,7 +16,6 @@
   "assignee": "담당 캐릭터",
   "unassigned": "미배정",
   "missingAgent": "삭제된 캐릭터",
-  "homeFolder": "홈 폴더",
   "workCount_one": "업무 {{count}}개",
   "workCount_other": "업무 {{count}}개",
   "statusLabel": "상태",
@@ -321,7 +320,9 @@
     "viaTerminal": "터미널에서 답함",
     "viaWake": "진행자가 깨어남",
     "viaWaitCheck": "대기 끝, 확인 지시",
-    "terminalHint": "진행자 터미널에서 답하세요. 진행자가 답을 받았다고 보고하면 스스로 이어 갑니다."
+    "terminalHint": "진행자 터미널에서 답하세요. 진행자가 답을 받았다고 보고하면 스스로 이어 갑니다.",
+    "idlePick": "남은 선행 작업 {{count}}개를 진행자 한 명이 차례로 진행합니다. 시작할 때 진행자를 고릅니다. 태스크마다 새 세션을 열고, 턴이 끝나면 판단자(claude -p)가 다음 할 일을 정합니다.",
+    "runner": "진행자: {{name}}"
   },
   "taskChat": {
     "open": "대화",
@@ -421,19 +422,20 @@
   },
   "repo": {
     "title": "저장소",
-    "url": "git 원격 주소",
-    "urlPlaceholder": "github.com/팀/저장소",
     "subpath": "하위 경로",
     "branch": "브랜치",
     "worktree": "이 업무용 워크트리를 만들어 그 안에서 일하기",
-    "hint": "다른 머신은 이 주소의 클론에서 일합니다. 비워 두면 그 캐릭터의 시작 폴더입니다.",
-    "missing": "{{machine}}에 이 저장소의 클론이 없습니다.",
-    "offline": "{{machine}}이(가) 끊겨 있습니다.",
-    "known": "{{machine}}의 저장소"
+    "pick": "저장소",
+    "choose": "저장소 고르기…",
+    "required": "업무에는 저장소가 필요합니다. 등록된 저장소나 ‘저장소 없음(홈)’을 고르세요.",
+    "requiredEmpty": "등록된 저장소가 없습니다. 설정 → 저장소에서 추가하거나 ‘저장소 없음(홈)’을 고르세요.",
+    "noneHint": "홈 폴더에서 시작합니다.",
+    "notRegistered": "{{name}} (이 머신 등록부에 없음)",
+    "notRegisteredHint": "이 머신 등록부에 없는 저장소입니다. 이 머신 캐릭터로는 시작할 수 없습니다. 등록된 저장소로 바꾸거나 설정 → 저장소에서 추가하세요.",
+    "inherits": "루트를 따름 ({{name}})",
+    "unset": "정하지 않음 (홈에서 시작)"
   },
-  "remoteGroup": "{{machine}} (다른 머신)",
   "received": {
-    "group": "호스트에서 받은 업무",
     "chip": "{{host}}에서 받음",
     "cwd": "작업 폴더: {{cwd}}",
     "hint": "호스트가 진행하는 업무입니다. 진행 상태와 보고는 호스트 보드로 올라갑니다."
@@ -473,11 +475,10 @@
     }
   },
   "group": {
-    "hint": "묶는 기준",
-    "assignee": "담당자별",
-    "repo": "저장소별",
-    "noRepo": "저장소 없음",
-    "memo": "{{name}} 저장소 메모"
+    "noRepo": "저장소 없음(홈)",
+    "memo": "{{name}} 저장소 메모",
+    "start": "{{name}}에서 시작",
+    "add": "{{name}}에 새 태스크"
   },
   "planMd": {
     "button": "마크다운 플랜 가져오기",
@@ -824,5 +825,76 @@
       "running": "이 요청: {{handoff}}에 인계 지시 · {{deadline}}에 마감",
       "handoffSent": "이 요청: {{time}}에 인계 지시를 넣음 · {{deadline}}에 마감"
     }
+  },
+  "lastAssignee": "지난 담당",
+  "start": {
+    "unknownRepo": "이 머신 등록부에 없는 저장소",
+    "missing": "시작할 수 없음",
+    "repoGone": "이 저장소가 등록부에서 빠졌습니다.",
+    "itemGone": "이 업무가 삭제되었습니다.",
+    "where": "어디서",
+    "candidates": "맡길 캐릭터",
+    "noCandidates": "맡길 수 있는 캐릭터가 없습니다.",
+    "recommended": "추천",
+    "sameRepo": "같은 저장소",
+    "concurrent": "{{names}}도 {{place}}에서 일하는 중입니다. 같은 폴더에서 함께 일하게 됩니다.",
+    "firstPrompt": "첫 지시 (선택)",
+    "firstPromptPlaceholder": "비워 두면 세션만 열고 터미널을 보여 줍니다.",
+    "keepAsTask": "업무로 남기기 (진행 중 카드 만들기)",
+    "failed": "{{name}}에서 시작하지 못했습니다: {{error}}",
+    "title": {
+      "work": "보내기: {{title}}",
+      "plan": "플랜 진행자 고르기: {{title}}",
+      "schedule": "예약 켜기: {{title}}",
+      "queue": "작업 큐 켜기: {{title}}",
+      "repo": "저장소로 시작: {{title}}"
+    },
+    "hint": {
+      "work": "고른 캐릭터가 이 업무의 담당이 되어 그 저장소 폴더에서 일합니다.",
+      "plan": "진행자 한 명이 플랜의 모든 단계를 차례로 맡습니다. 단계마다 그 단계의 저장소에서 새 세션을 엽니다.",
+      "schedule": "예약이 돌 때마다 이 캐릭터가 맡습니다. 바꾸려면 예약을 껐다가 다시 켜세요.",
+      "queue": "큐가 켜져 있는 동안 이 캐릭터가 요청을 차례로 처리합니다.",
+      "repo": "그 저장소 폴더에서 세션을 열고 저장소 메모 목차를 붙입니다."
+    },
+    "state": {
+      "idle": "쉬는 중",
+      "working": "일하는 중",
+      "waiting": "답 대기",
+      "starting": "세션 여는 중",
+      "busy": "다른 일에 붙잡힘",
+      "offline": "머신 끊김"
+    },
+    "session": {
+      "new": "세션이 없어 {{place}}에서 새로 엽니다.",
+      "send": "지금 세션({{place}})에 바로 보냅니다.",
+      "keep": "이미 {{place}}에서 세션이 열려 있습니다. 그대로 두고 터미널만 엽니다.",
+      "restart-move": "지금 세션을 끝내고 {{place}}에서 새로 시작합니다(재시작 확인을 묻습니다).",
+      "restart": "CLI가 실행 중이라 세션을 새로 시작합니다(재시작 확인을 묻습니다).",
+      "uncommitted": "터미널에 제출하지 않은 입력이 있습니다."
+    },
+    "confirm": {
+      "work": "보내기",
+      "plan": "자동 진행 시작",
+      "schedule": "켜기",
+      "queue": "켜기",
+      "repo": "시작"
+    }
+  },
+  "working": {
+    "title": "지금 일하는 중",
+    "phase": {
+      "working": "일하는 중",
+      "waiting": "답 대기",
+      "starting": "세션 여는 중",
+      "assigned": "업무 진행 중"
+    }
+  },
+  "repoStart": {
+    "title": "저장소로 시작",
+    "button": "저장소로 시작",
+    "placeholder": "저장소 이름으로 찾기…",
+    "empty": "등록된 저장소가 없습니다.",
+    "openSettings": "설정 → 저장소에서 추가",
+    "noMatch": "맞는 저장소가 없습니다."
   }
 }

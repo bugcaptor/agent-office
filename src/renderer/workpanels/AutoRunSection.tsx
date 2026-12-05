@@ -11,8 +11,9 @@ import { AutoRunUsage, UsageWaitDetail } from "./AutoRunUsage";
 import { AUTO_RUN_LIMITS, effectiveLimit } from "./autoRunLimits";
 import { remoteName } from "../link/remoteWork";
 import { PlanMarkdownActions } from "./PlanMarkdownDialog";
-import { defaultStartAgent, runnerOf } from "./workSendStore";
-import { MAX_TASK_WAIT_MINUTES, busyRunRoot, endAutoRun, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
+import { runnerOf } from "./workSendStore";
+import { MAX_TASK_WAIT_MINUTES, busyRunRoot, endAutoRun, pauseAutoRun, planItems, planStartBlockedReason, resumeAutoRun, runSteps } from "./autoRun";
+import { startPlanWithPicker } from "./startActions";
 
 
 export function pauseText(t: (key: string, options?: Record<string, unknown>) => string, run: AutoRun): { reason: string; detail?: string } {
@@ -41,8 +42,8 @@ function LogLine({ entry, titles }: { entry: AutoRunLogEntry; titles: Map<string
 }
 
 /** 시작 차단 문구. 진행자가 다른 실행에 붙잡혀 있으면 그 플랜 이름을 넣는다. */
-export function blockedText(t: (key: string, options?: Record<string, unknown>) => string, code: string, root: WorkItem, items: WorkItem[]): string {
-  const busy = code === "auto-run-runner-busy" ? busyRunRoot(root, items, runnerOf(root) ?? defaultStartAgent(root)) : undefined;
+export function blockedText(t: (key: string, options?: Record<string, unknown>) => string, code: string, root: WorkItem, items: WorkItem[], runner?: string): string {
+  const busy = code === "auto-run-runner-busy" ? busyRunRoot(root, items, runner ?? runnerOf(root)) : undefined;
   return codeText(t, code, { title: busy ? workItemTitle(busy) : "" });
 }
 
@@ -52,29 +53,32 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
   const items = useWorkItemStore((s) => s.items);
   const select = useWorkItemStore((s) => s.select);
   const agents = useAppStore((s) => s.agents);
-  const observerEnabled = useAppStore((s) => s.appSettings.observerEnabled);
   const costEnabled = useAppStore((s) => s.appSettings.sessionCostEnabled);
   const run = root.autoRun;
   // 시작 전의 사용량 대기 선택. 시작하면 실행이 이 값을 쥔다.
   const [usageGuard, setUsageGuard] = useState(true);
+  // 시작 창에서 고른 뒤 시작이 막힌 이유(고르는 사이 상태가 바뀐 경우).
+  const [startError, setStartError] = useState<string | undefined>();
   // 일시정지 사유를 읽고 바로 묻는 흐름. 대화가 열리면 루트 팝업을 닫는다.
   const chat = useTaskChatButton(run?.currentId, () => { if (useWorkItemStore.getState().selectedId === root.id) select(null); });
   if (!run && !planItems(root, items).length) return null;
   const plan = runSteps(root, items);
   const titles = new Map(items.map((item) => [item.id, workItemTitle(item)]));
   const done = plan.filter((item) => item.status === "done").length;
-  // 진행자: 도는 실행은 시작할 때 고른 한 명, 시작 전이면 추천 1순위(시작 창은 앱 업무 화면 단계에서 붙는다).
-  const runnerId = run && run.state !== "finished" ? runnerOf(root) : defaultStartAgent(root);
+  // 진행자: 도는 실행은 시작할 때 고른 한 명. 시작 전이면 시작 창에서 고른다(여기서는 누가 맡든 막히는 이유만 본다).
+  const live = run && run.state !== "finished";
+  const runnerId = live ? runnerOf(root) : undefined;
   const runner = runnerId ? agents[runnerId]?.name ?? remoteName(runnerId) : undefined;
-  const blocked = run && run.state !== "finished" ? undefined : startBlockedReason(root, items, agents, observerEnabled, runnerId);
+  const blocked = live ? undefined : planStartBlockedReason(root, items);
+
   const current = run?.currentId ? items.find((item) => item.id === run.currentId) : undefined;
   const paused = run?.state === "paused" ? pauseText(t, run) : undefined;
   const usageWaiting = run?.state === "paused" && run.pauseReason === "usage-wait";
   const jobWaiting = run?.state === "paused" && run.pauseReason === "job-wait";
-  const busyRoot = blocked === "auto-run-runner-busy" ? busyRunRoot(root, items, runnerId) : undefined;
   return <section className="work-auto-run" aria-labelledby={`auto-run-${root.id}`}>
     <h3 id={`auto-run-${root.id}`}>{t("autoRun.title")}</h3>
-    {!run && <p className="work-muted">{t("autoRun.idle", { count: plan.length - done, name: runner ?? t("unassigned") })}</p>}
+    {!run && <p className="work-muted">{t("autoRun.idlePick", { count: plan.length - done })}</p>}
+    {live && runner && <p className="work-muted">{t("autoRun.runner", { name: runner })}</p>}
     {run?.state === "running" && <p>{current
       ? <>{t("autoRun.running", { title: workItemTitle(current) })} <small>{t("autoRun.followUps", { count: run.followUps, max: effectiveLimit("maxFollowUps", root, current) })}</small></>
       : t("autoRun.preparing")}</p>}
@@ -95,11 +99,11 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
       {(run?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => pauseAutoRun(root.id)}>{t("autoRun.pause")}</button>}
       {run?.state === "paused" && <button className="pixel-btn primary" onClick={() => resumeAutoRun(root.id)}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
       {(!run || run.state === "finished") && <button className="pixel-btn primary" disabled={!!blocked} aria-describedby={blocked ? `auto-run-hint-${root.id}` : undefined}
-        onClick={() => { if (run) endAutoRun(root.id); startAutoRun(root.id, { usageGuard, runner: runnerId }); }}>{t("autoRun.start")}</button>}
+        onClick={() => void startPlanWithPicker(root.id, { usageGuard }).then(setStartError)}>{t("autoRun.start")}</button>}
     </div>
     {current && chat.hint && <p id={`auto-run-chat-hint-${root.id}`} className="work-send-hint">{chat.hint}</p>}
-    {blocked && <p id={`auto-run-hint-${root.id}`} className="work-send-hint">{blockedText(t, blocked, root, items)}
-      {busyRoot && <> <button type="button" className="pixel-btn" onClick={() => select(busyRoot.id)}>{t("autoRun.openBusy")}</button></>}</p>}
+    {!blocked && startError && !live && <p className="work-send-hint" role="alert">{blockedText(t, startError, root, items)}</p>}
+    {blocked && <p id={`auto-run-hint-${root.id}`} className="work-send-hint">{blockedText(t, blocked, root, items)}</p>}
     {run && run.state !== "running" && <p className="work-muted">{t("autoRun.endHint")}</p>}
     {root.plan && <PlanMarkdownActions rootId={root.id} title={workItemTitle(root)} />}
     {run && run.log.length > 0 && <details className="work-auto-run-log">

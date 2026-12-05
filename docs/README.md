@@ -95,6 +95,10 @@
 | 등록부 저장·추가(`repo_of`로 key)·이름·삭제·층 순서 | `src-tauri/src/repo_registry/mod.rs` |
 | 첫 실행 이주(프로필 cwd → 등록부, 업무 repo 채우기, 할 일·검토 담당 → `lastAssigneeAgentId`, 백업 `*.bak-repo-split`, 표시 파일 `repo-split.version`) | `src-tauri/src/repo_registry/migrate.rs`, 기동 `lib.rs` setup |
 | 앱 IPC·렌더러 스토어·이주 알림·공유 타입 | `src-tauri/src/ipc/commands/repo_registry.rs`, `src/renderer/repoRegistry/repoRegistryStore.ts`, `src/shared/types/repoRegistry.ts` |
+| 설정 → 저장소 탭(추가·이름·빼기 경고·끌어 순서) | `src/renderer/repoRegistry/RepoRegistryTab.tsx`, 순수 `repoRegistryTabModel.ts` |
+| 상단 ‘저장소로 시작’ 검색(퍼지, 단축키 `repoStartShortcut`) | `src/renderer/repoRegistry/RepoStartPalette.tsx`, 순위 `repoSearch.ts`, 진입 `layout/TopBar.tsx`·`shortcuts/agentShortcuts.ts` |
+| 시작 창(보내기·플랜 ▶·예약/큐 켜기·저장소로 시작 공용: 후보·추천·동시 작업·재시작·CLI 덮어쓰기·첫 지시) | `src/renderer/workpanels/StartDialog.tsx`, 열기 `startDialogStore.ts`(`pickStart`), 진입 `startActions.ts`, 순수 `startDialogModel.ts` |
+| 업무 패널 저장소별 묶음·‘지금 일하는 중’ 띠·편집기 저장소 칸 | `workpanels/WorkItemsPanel.tsx`·`repoGroups.ts` `repoGroupsOf`, `WorkingStrip.tsx`·`workingRows.ts`, `WorkEditor.tsx` `WorkRepoSelect` |
 
 ### 저장소 스크립트
 
@@ -117,7 +121,7 @@
 | 원격 보기·원격 조작(오피스 층·원격 대화) | `link/share.rs`, `link/remote.rs`, 렌더러 `link/` (`linkStore.ts`, `remoteFloors.ts`, `RemoteFloorBar.tsx`, `RemoteChatDialog.tsx`), `office/world/RemoteFloor.ts`, `settings/LinkSection.tsx` |
 | 원격 업무 분배·저장소 클론 매칭·원격 토의·다른 머신 업무 보드 | `link/work.rs`, `link/board.rs`(사본 `client-board`·조작 `board-op`, IPC `link_board_list`·`link_board_op`, 타입 `RemoteBoard` `src/shared/types/link.ts`, 웹 업무 탭 `web/tasks.js` `renderBoardBar`·`boardChars`·`isHere`·`itemRepo`와 `web/dash.js` 보드별 사본 `boards`·`remoteBoardIds`),
  `link/repos.rs`, `link/discuss.rs`, 렌더러 `link/remoteWork.ts`, `link/receivedWork.ts`, `discussion/remoteDiscussion.ts`, `discussion/participants.ts` |
-| 앱 업무 패널 원격 보드·저장소별 묶기 | 렌더러 `link/remoteBoard.ts`(별도 스토어·폴링·`link_board_op`), `workpanels/` (`WorkBoardBar.tsx` 보드 고르기·묶기 토글, `RemoteBoardView.tsx`, `repoGroups.ts`, 묶기 기억 `panelLayoutStore.ts` `useWorkGroupByStore`), 원격 편집 `WorkEditor` `board`·`WorkScheduleSection` `remote`, 계약 픽스처 `src/shared/contract-fixtures/link-board.json`(대조 `webdash/board.rs` 테스트) |
+| 앱 업무 패널 원격 보드·저장소별 묶기 | 렌더러 `link/remoteBoard.ts`(별도 스토어·폴링·`link_board_op`), `workpanels/` (`WorkBoardBar.tsx` 보드 고르기, `RemoteBoardView.tsx`, `repoGroups.ts` `repoGroupsOf`), 원격 편집 `WorkEditor` `board`·`WorkScheduleSection` `remote`, 계약 픽스처 `src/shared/contract-fixtures/link-board.json`(대조 `webdash/board.rs` 테스트) |
 | 머신 간 파일 보내기(`office-file`·`ctl file`) | `files/` (`mod.rs`, `model.rs`, `manifest.rs`, `receive.rs`, `engine.rs`, `cli.rs`), `link/files.rs`, `control/files.rs`, `ipc/commands/files.rs`, 렌더러 `files/` (`filesStore.ts`, `FilesDialog.tsx`) |
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
 | 저장소 공유 메모(`office-memo`): 저장·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |

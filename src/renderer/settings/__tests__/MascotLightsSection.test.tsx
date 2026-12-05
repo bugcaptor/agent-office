@@ -91,6 +91,7 @@ function hydrate(
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      repoStartShortcut: "",
       updateCheckEnabled: true,
       skippedUpdateVersion: "",
       ...lights,

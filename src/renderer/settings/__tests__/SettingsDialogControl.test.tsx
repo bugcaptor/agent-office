@@ -80,6 +80,7 @@ function hydrate(cliEnabled: boolean, cliAutoRunEnabled = false) {
       sessionCostEnabled: true,
       agentShortcuts: {},
       notifyJumpShortcut: "",
+      repoStartShortcut: "",
       updateCheckEnabled: true,
       skippedUpdateVersion: "",
     },

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AgentProfile, RepoEntry, WorkItem, WorkRepo, WorkSendTarget } from "@shared/types";
+import type { AgentProfile, RepoEntry, WorkAgent, WorkItem, WorkRepo, WorkSendTarget } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { flushPersistence } from "../store/persist";
@@ -121,8 +121,8 @@ export interface StartWorkOptions {
 /** 시작 결과. `sessionId`가 있으면 보냈고, `error`는 업무 `lastError`와 같은 코드다. */
 export interface StartWorkResult { agentId?: string; sessionId?: string; error?: string; cancelled?: boolean }
 
-/** 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. */
-function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefined, taskId: string): string | undefined {
+/** 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. 시작 창의 재시작 표시도 쓴다. */
+export function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefined, taskId: string): string | undefined {
   const place = plannedWorkDir(repos, repo, taskId);
   return place.kind === "dir" ? place.path : place.kind === "home" ? "~" : undefined;
 }
@@ -283,6 +283,8 @@ export interface RepoSessionOptions {
   text?: string;
   /** 첫 지시를 진행 중 업무 카드로도 남긴다(그 저장소의 업무로 만들어 `startWork`로 보낸다). */
   keepAsTask?: boolean;
+  /** 첫 지시를 보낼 CLI(시작 창의 CLI 덮어쓰기). 없으면 캐릭터 기본값. */
+  agent?: WorkAgent;
   restart?: boolean;
   noPrompt?: boolean;
 }
@@ -296,8 +298,10 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
   if (!entry) return Promise.resolve({ error: "work-repo-missing" });
   const text = options.text?.trim() ? options.text : undefined;
   if (text && options.keepAsTask) {
-    const id = useWorkItemStore.getState().add({ title: "", body: text, status: "todo", repo: { key: entry.key } });
+    const id = useWorkItemStore.getState().add({ title: "", body: text, status: "todo", repo: { key: entry.key }, ...options.agent ? { agent: options.agent } : {} });
     if (!id) return Promise.resolve({ error: "work-send-save-failed" });
+    // 만들기가 고른 카드를 열지 않게 한다(터미널이 열린다).
+    useWorkItemStore.getState().select(null);
     return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt });
   }
   const agentId = options.agentId ?? recommendForStart({ repoKey: entry.key })?.agentId;
@@ -320,7 +324,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
       const { target, freshSession } = session;
       if (!text) return { agentId: agent.id, sessionId: target.sessionId };
       if (!target.sessionId) throw new Error("work-send-session-changed");
-      const result = await tauriApi.sendWorkItem({ agentId: agent.id, sessionId: target.sessionId, humanInputRevision: target.humanInputRevision, freshSession, agent: normalizeWorkAgent(agent.defaultAgent ?? { cli: "claude" }), title: "", body: text });
+      const result = await tauriApi.sendWorkItem({ agentId: agent.id, sessionId: target.sessionId, humanInputRevision: target.humanInputRevision, freshSession, agent: normalizeWorkAgent(options.agent ?? agent.defaultAgent ?? { cli: "claude" }), title: "", body: text });
       reconcileWorkMonitor(result.sessionId, result.submittedAt);
       return { agentId: agent.id, sessionId: result.sessionId };
     } catch (error) {

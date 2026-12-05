@@ -1,6 +1,7 @@
 // src/renderer/shortcuts/agentShortcuts.ts
 //
 // 설정에서 지정한 단축키로 에이전트 터미널을 바로 연다(앱 창 안에서만).
+// - ‘저장소로 시작’ 키: 저장소 검색(`RepoStartPalette`)을 연다.
 // - 에이전트별 키: 그 에이전트 터미널을 연다. 이미 앞에 열려 있으면 아무 일 없음.
 // - 알림 키: 남은 알림 중 가장 오래된 것의 에이전트로 간다. 열면 그 에이전트
 //   알림이 지워지므로 다시 누르면 그다음 오래된 알림으로 간다.
@@ -14,6 +15,7 @@ import { officeBus } from "../ipc/sessionBridge";
 import { IS_MAC } from "../shared/platform";
 import { isSideSessionId } from "@shared/types";
 import { matchesAccelerator } from "./accelerator";
+import { openRepoStartPalette } from "../repoRegistry/RepoStartPalette";
 import type { AgentProfile } from "@shared/types";
 import type { Notification } from "../store/types";
 
@@ -64,6 +66,12 @@ function onKeyDown(e: KeyboardEvent): void {
   // 모달 위에서 누르면 터미널이 모달 뒤에 열린다 — 모달이 닫힌 뒤에만.
   // 설정 창(단축키 녹화)도 모달이라 녹화 중에는 여기서 걸러진다.
   if (s.modal.kind !== "none") return;
+  if (s.appSettings.repoStartShortcut && matchesAccelerator(e, s.appSettings.repoStartShortcut, IS_MAC)) {
+    e.preventDefault();
+    e.stopPropagation();
+    openRepoStartPalette();
+    return;
+  }
   const target = resolveShortcut(
     e,
     {

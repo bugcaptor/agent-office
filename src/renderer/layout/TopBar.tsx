@@ -13,8 +13,26 @@ import { useAppStore } from "../store/appStore";
 import { useAgentCount, usePendingCount, useRunningCount } from "../store/selectors";
 import { officeBus } from "../ipc/sessionBridge";
 import { showAgentFloor } from "../link/localFloors";
+import { openRepoStartPalette } from "../repoRegistry/RepoStartPalette";
+import { formatAccelerator } from "../shortcuts/accelerator";
+import { IS_MAC } from "../shared/platform";
 
+/** 상단 줄: 터미널 다시 열기 바와 그 오른쪽의 ‘저장소로 시작’ 검색 버튼. */
 export function TopBar() {
+  const { t } = useTranslation("workpanels");
+  const shortcut = useAppStore((s) => s.appSettings.repoStartShortcut);
+  const title = shortcut ? `${t("repoStart.title")} (${formatAccelerator(shortcut, IS_MAC)})` : t("repoStart.title");
+  return (
+    <div className="top-bar-row">
+      <TerminalBar />
+      <button type="button" className="pixel-panel top-repo-start" title={title} aria-label={title} onClick={openRepoStartPalette}>
+        <span aria-hidden="true">⌕</span> {t("repoStart.button")}
+      </button>
+    </div>
+  );
+}
+
+function TerminalBar() {
   const { t } = useTranslation("common");
   const agentCount = useAgentCount();
   const runningCount = useRunningCount();

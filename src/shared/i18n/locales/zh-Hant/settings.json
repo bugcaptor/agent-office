@@ -14,7 +14,8 @@
     "tabSystem": "系統",
     "tabControl": "控制",
     "tabShell": "Shell 角色",
-    "tabLink": "機器連動"
+    "tabLink": "機器連動",
+    "tabRepos": "儲存庫"
   },
   "keys": {
     "present": "已設定",
@@ -187,7 +188,9 @@
       "terminalKey": "終端機中的 shell 或 TUI 會使用此鍵。請使用 ⌘ 或 Ctrl+Alt 組合。",
       "reserved": "應用程式或系統已在使用此鍵。",
       "taken": "已指派給「{{name}}」。"
-    }
+    },
+    "repoStartTitle": "在儲存庫中開始",
+    "repoStartHelp": "開啟搜尋框以尋找儲存庫並開始。"
   },
   "webDash": {
     "title": "網頁狀態板(tailnet・區域網路瀏覽器)",
@@ -379,6 +382,37 @@
       "link-handshake-failed": "未能完成與主機的交握。",
       "link-device-offline": "裝置未連線。",
       "link-http": "主機回應 HTTP {{code}}。"
+    }
+  },
+  "repos": {
+    "help": "本機工作所用的儲存庫列表。任務從這裡選擇儲存庫，負責角色在開始時決定。列表頂端即塔樓的頂層。拖曳或用 ▲▼ 調整順序。",
+    "add": "選擇資料夾新增",
+    "empty": "還沒有儲存庫。請選擇 git 儲存庫資料夾新增。",
+    "name": "儲存庫名稱",
+    "usage": "未完成 {{open}} · 共 {{all}} 個任務",
+    "up": "將 {{name}} 上移一層",
+    "down": "將 {{name}} 下移一層",
+    "rename": "重新命名",
+    "remove": "移除",
+    "removeTitle": "移除 {{name}}",
+    "removeBody": "要從登記中移除 {{name}} 嗎？資料夾和檔案不會被刪除。",
+    "removeInUse_one": "有 {{count}} 個未完成任務使用此儲存庫。移除後這些任務無法在本機開始。",
+    "removeInUse_other": "有 {{count}} 個未完成任務使用此儲存庫。移除後這些任務無法在本機開始。",
+    "cancel": "取消",
+    "removeConfirm": "移除",
+    "kind": {
+      "local": "無遠端的 git 儲存庫",
+      "folder": "非 git 資料夾",
+      "remote": "遠端儲存庫"
+    },
+    "errors": {
+      "repo-exists": "該儲存庫已登記。",
+      "repo-not-git": "該資料夾不是 git 儲存庫，請選擇 git 儲存庫資料夾。",
+      "repo-not-dir": "找不到該資料夾。",
+      "repo-bad-name": "名稱為空或過長。",
+      "repo-not-found": "該儲存庫已不在登記中，請重新開啟列表。",
+      "repo-reorder-mismatch": "列表已在別處變更，請重試。",
+      "other": "無法更新儲存庫登記：{{error}}"
     }
   }
 }

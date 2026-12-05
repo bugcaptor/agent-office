@@ -7,6 +7,7 @@
 import { IS_WINDOWS } from "../shared/platform";
 import type {
   AdoptedSessionInfo,
+  RepoEntry,
   AgentProfile,
   AwardsFile,
   CharacterProposal,
@@ -58,6 +59,8 @@ export interface Scenario {
   /** 작업 큐 트리거와 큐별 최근 실행(오래된 것부터, 없으면 빈 목록). */
   queueTriggers?: QueueTriggerView[];
   queueTriggerRuns?: Record<string, QueueTriggerRun[]>;
+  /** 저장소 등록부(없으면 app 하나). */
+  repos?: RepoEntry[];
 }
 
 const HOST = { machineId: "m-host", machineName: "Studio" };
@@ -194,6 +197,36 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
         work("w14", "Morning dependency audit", "review", "p1", 13, { scheduledFrom: "w13", body: "Run npm audit and cargo audit; leave a task for anything new." }),
         work("w15", "Clean build caches", "todo", "p2", 14, { schedule: { rule: { kind: "interval", minutes: 360 }, enabled: false } }),
         work("w16", "Tag release candidate", "todo", "p3", 15, { schedule: { rule: { kind: "once", at: Date.now() + 26 * 3600_000 }, enabled: true, nextAt: Date.now() + 26 * 3600_000 } }),
+      ],
+    };
+  },
+  /**
+   * 저장소 등록부와 업무 화면: 저장소 셋(위층 docs-site → kbm-server → agent-office), 업무는 저장소를 들고 담당은 시작 때 정한다.
+   * p1은 agent-office에서 일하는 중, p2는 kbm-server에서 답을 기다린다, p3은 쉰다.
+   */
+  repos: (lang) => {
+    const w = SCENARIOS.workpanels(lang);
+    const dev = IS_WINDOWS ? "C:/Users/me/dev" : "/Users/me/dev";
+    const repo = (id: string, name: string, order: number, remote?: string): RepoEntry => ({
+      id, name, order, path: `${dev}/${name}`, ...remote ? { key: remote, remoteUrl: remote, kind: "remote" as const } : { key: `local:m-host:${dev}/${name}`, kind: "local" as const },
+    });
+    const repos = [repo("r-ao", "agent-office", 0, "github.com/acme/agent-office"), repo("r-kbm", "kbm-server", 1, "github.com/acme/kbm-server"), repo("r-docs", "docs-site", 2)];
+    const ao = { key: "github.com/acme/agent-office" };
+    const kbm = { key: "github.com/acme/kbm-server" };
+    return {
+      ...w,
+      repos,
+      adopted: w.adopted.map((a, i) => ({ ...a, repoKey: [ao.key, kbm.key][i] })),
+      workItems: [
+        work("w1", "Show project in work panel", "in_progress", "p1", 0, { repo: ao, lastAssigneeAgentId: "p1" }),
+        work("w2", "Tidy session log filters", "todo", undefined, 1, { repo: ao, lastAssigneeAgentId: "p1" }),
+        work("w3", "Add GUI harness scenario", "review", undefined, 2, { repo: { ...ao, subpath: "scripts", branch: "gui" } }),
+        work("w4", "Rebuild search index", "todo", undefined, 3, { repo: kbm, dependsOn: ["w5"] }),
+        work("w5", "DB migration", "todo", undefined, 4, { repo: kbm }),
+        work("w8", "Ship search", "todo", undefined, 5, { repo: kbm, dependsOn: ["w4"], plan: true, body: "Keep the old index until the new one is verified." }),
+        work("w6", "Old chore", "done", undefined, 6, { repo: kbm, lastAssigneeAgentId: "p2" }),
+        work("w7", "", "todo", undefined, 7, { repo: { none: true }, body: "Home note: things to sort out next sprint" }),
+        work("w13", "Morning dependency audit", "todo", undefined, 8, { repo: ao, body: "Run npm audit and cargo audit.", schedule: { rule: { kind: "weekly", days: [1, 2, 3, 4, 5], time: "09:00" }, enabled: false } }),
       ],
     };
   },
