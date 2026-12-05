@@ -465,7 +465,7 @@ function renderTowerPane() {
   if (!towerBox) towerBox = el("div", { class: "rp-tower", id: "rp-tower" });
   return el("div", { class: "rp-left" }, el("div", { class: "rp-lhead" }, el("h2", { class: "rp-h", text: T.list }), viewToggle()), buildingBar(), towerBox);
 }
-/** 건물 고르기(연동 머신이 있을 때): 이 머신 · 머신마다. 좁은 화면은 옆 건물이 그려지지 않아 이것으로만 옮겨 간다. */
+/** 건물 고르기(연동 머신이 있을 때): 이 머신 · 머신마다. 타워 옆에 작은 건물을 세우지 않아 이것으로만 옮겨 간다. */
 function buildingBar() {
   const list = (D.getMachines && D.getMachines()) || [];
   if (!list.length) return el("div", { id: "rp-bldg", hidden: true });
@@ -508,7 +508,6 @@ function towerControls() {
       } catch (e) { toast(errText(e)); pushTower(); }
     },
     openCharacter: (id) => D.openAgent(id),
-    openBuilding: (id) => { towerBuilding = id; paintBuildings(); },
     hover: (id) => {
       if (!towerBox) return;
       const c = id && D.charOf(id);
@@ -545,7 +544,7 @@ async function mountTower() {
       state: { ...towerData(), text: T.tower, building: towerBuilding || undefined },
       controls: towerControls(),
       theme: towerTheme,
-      startFar: !D.WIDE.matches,
+      startFar: !D.WIDE.matches, // 기억한 보기가 없는 건물의 첫 보기만(폰은 멀리 보기)
     });
     towerState = "ready";
     towerBox.towerApi = towerApi; // 화면 확인 스크립트(dash-tower-shot.mjs)가 간판 위치를 묻는다.

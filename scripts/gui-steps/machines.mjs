@@ -1,5 +1,5 @@
-// 머신 연동 호스트: 타워 옆 건물(붙은 머신 · 끊긴 머신은 어둡게), 옆 건물 누르기 → 그 건물로, 건물 고르기 탭(이 머신 ·
-// 붙은 머신 · 끊긴 머신), 원격 캐릭터 대화 보기(입력·권한 답·세션 단추는 그 머신에 넘긴다).
+// 머신 연동 호스트: 타워 옆에 작은 건물을 세우지 않는다. 건물 고르기 탭(이 머신 · 붙은 머신 · 끊긴 머신)으로 크게 볼 건물을
+// 바꾸고, 원격 캐릭터 대화 보기(입력·권한 답·세션 단추는 그 머신에 넘긴다).
 //   npm run gui:shot -- --scenario machines --script scripts/gui-steps/machines.mjs
 import assert from "node:assert/strict";
 
@@ -13,19 +13,20 @@ export default async ({ page, shot, harness }) => {
     }
     throw new Error(`machines step: ${what}`);
   };
-  // 타워 오른쪽 옆 건물: studio-pc(붙음)·laptop(끊김, 어둡게).
-  const start = await waitFor((i) => i.street.length === 2, "two side buildings");
-  assert.deepEqual(start.street.map((b) => [b.id, b.online]), [["d-5e6f7a8b", false], ["d-1a2b3c4d", true]]);
-  assert.equal(start.building, "@here");
+  const start = await waitFor((i) => i.building === "@here", "this machine's building");
+  assert.equal(start.street, undefined, "옆 건물은 그리지 않는다");
+  // 건물 고르기 탭은 '세션 시간' 창과 겹치지 않는다.
+  const bar = await page.locator(".remote-floor-tabs").boundingBox();
+  const timeline = await page.locator(".session-time-panel").first().boundingBox().catch(() => null);
+  if (bar && timeline) {
+    const overlap = bar.x < timeline.x + timeline.width && timeline.x < bar.x + bar.width && bar.y < timeline.y + timeline.height && timeline.y < bar.y + bar.height;
+    assert.ok(!overlap, `건물 고르기 탭이 세션 시간 창과 겹친다 ${JSON.stringify({ bar, timeline })}`);
+  }
   await page.waitForTimeout(300);
   await shot("machines-local");
-  // 옆 건물을 누르면 그 건물로(건물 탭도 따라온다), 이 머신은 왼쪽 옆 건물이 된다.
-  const studio = start.street.find((b) => b.id === "d-1a2b3c4d");
-  const box = await page.locator(".tower-canvas canvas").boundingBox();
-  await page.mouse.click(box.x + studio.x, box.y + studio.y);
-  const moved = await waitFor((i) => i.building === "d-1a2b3c4d" && i.street.length === 2, "clicking studio-pc opens its building");
-  // 거리 순서는 이 머신 · laptop · studio-pc — studio-pc를 크게 보면 앞의 둘은 왼쪽에 선다.
-  assert.deepEqual(moved.street.map((b) => b.id), ["@here", "d-5e6f7a8b"]);
+  // 탭을 누르면 그 건물로. 배율은 그 건물의 기억한 보기(처음이면 한 번 맞춤)다.
+  await page.getByRole("tab", { name: /studio-pc/ }).click();
+  const moved = await waitFor((i) => i.building === "d-1a2b3c4d", "studio-pc tab opens its building");
   assert.equal(await page.locator('[role=tab][data-floor="d-1a2b3c4d"]').getAttribute("aria-selected"), "true");
   // 그 머신 등록부 층(notes·app)과 캐릭터(Ada는 app 층에서 답 대기).
   assert.equal(moved.floors, 5, "서버실·로비·회의실 + 그 머신 저장소 2층");

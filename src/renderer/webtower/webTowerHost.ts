@@ -19,8 +19,6 @@ export interface WebTowerControls {
   /** 간판을 끌어 층 순서를 바꿨다(아래층부터 모든 저장소 id). */
   reorderFloors(idsBottomUp: string[]): void;
   openCharacter(agentId: string): void;
-  /** 옆 건물을 골랐다(호스트가 기억한다). */
-  openBuilding?(id: string): void;
   /** 캐릭터 위에 마우스를 올렸다(null = 벗어남). */
   hover?(agentId: string | null): void;
 }
@@ -129,11 +127,6 @@ export function createWebTowerHost(controls: WebTowerControls, initial: WebTower
     reorderFloors: (ids) => controls.reorderFloors(ids),
     openCharacter: (id) => controls.openCharacter(id),
     reducedMotion: () => state.reducedMotion === true,
-    openBuilding(id) {
-      state = { ...state, building: id };
-      controls.openBuilding?.(id);
-      notify();
-    },
   };
 
   fetchImages();

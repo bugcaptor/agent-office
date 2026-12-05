@@ -102,14 +102,15 @@ export interface TowerHost {
   openCharacter(agentId: string): void;
   /** 동작 줄이기(엘리베이터 대신 순간이동). 바뀌면 `subscribe`로 알린다. 없으면 false. */
   reducedMotion?(): boolean;
-  /** 옆 건물을 눌렀다: 그 건물을 크게 보이게 `building`을 바꾼다(`HERE_BUILDING`이면 이 건물로). */
-  openBuilding?(id: string): void;
 }
 
 /** 화면 확인 스크립트·진단용 카메라·엘리베이터 상태. */
 export interface TowerDebugInfo {
   far: boolean;
+  /** 지금 보이는 배율(화면 폭에 맞춰 잘린 값, 멀리 보기는 0.5). */
   zoom: number;
+  /** 사람이 고른 배율(희망 배율). 화면이 좁으면 `zoom`보다 클 수 있다. */
+  wantZoom: number;
   scale: number;
   floors: number;
   /** 화면에 걸친 층(가까이 보기). */
@@ -121,8 +122,6 @@ export interface TowerDebugInfo {
   agents: Record<string, { floor: string | null; state: string | null }>;
   /** 크게 보는 건물 id. */
   building: string;
-  /** 화면에 그린 옆 건물(id·끊김·가운데 캔버스 좌표). */
-  street: { id: string; online: boolean; x: number; y: number }[];
   /** 그리기(티커)가 돌고 있다(`setPaused`·문서 숨김이면 false). */
   running: boolean;
   /** 터치로 고른 로비 캐릭터. */
@@ -138,13 +137,12 @@ export interface TowerHandle {
   locateSign(floorId: string): { x: number; y: number } | null;
   /** 씬 밖에서 캐릭터를 골랐다 — 그 캐릭터의 층으로 카메라를 옮긴다(그리기 전이면 그린 뒤). */
   focusAgent(agentId: string): void;
+  /** 층으로 카메라를 옮긴다(배율은 그대로). */
   focusFloor(floorId: string): void;
   /** 배율 한 단계(+1 키우기, -1 줄이기 — 1보다 작아지면 멀리 보기). */
   zoomBy(dir: 1 | -1): void;
-  /** 로비와 일하는 층이 보이게 맞춘다. */
+  /** 로비와 일하는 층이 보이게 지금 맞춘다(◎). */
   fit(): void;
-  /** 옆 건물 가운데의 캔버스 좌표(CSS px). 그리지 않았으면 null — 화면 확인 스크립트용. */
-  locateBuilding(id: string): { x: number; y: number } | null;
   /** 캐릭터 몸 가운데의 캔버스 좌표(CSS px). 멀리 보기·그리기 전이면 null — 화면 확인 스크립트용. */
   locateAgent(agentId: string): { x: number; y: number } | null;
   debugInfo(): TowerDebugInfo | null;

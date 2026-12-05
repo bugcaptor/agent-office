@@ -61,13 +61,11 @@ const text: TowerText = { lobby: "L", meeting: "M", server: "S", vacation: "V", 
 
 describe("webTowerHost", () => {
   const state = (): WebTowerState => ({ repos: [], chars: chars.slice(0, 3), machines: [], text });
-  const controls = () => ({ openFloor: vi.fn(), requestStart: vi.fn(), reorderFloors: vi.fn(), openCharacter: vi.fn(), openBuilding: vi.fn(), hover: vi.fn() });
+  const controls = () => ({ openFloor: vi.fn(), requestStart: vi.fn(), reorderFloors: vi.fn(), openCharacter: vi.fn(), hover: vi.fn() });
 
-  it("동작은 상태판 함수로, 옆 건물 고르기는 스냅샷 building을 바꾼다", () => {
+  it("동작은 상태판 함수로 넘긴다", () => {
     const c = controls();
     const web = createWebTowerHost(c, state(), { decodeSheet: () => new Promise(() => {}) });
-    const seen = vi.fn();
-    web.host.subscribe(seen);
     web.host.openFloor("r-1");
     web.host.requestStart("r-1", "c");
     web.host.reorderFloors(["r-2", "r-1"]);
@@ -77,10 +75,6 @@ describe("webTowerHost", () => {
     expect(c.reorderFloors).toHaveBeenCalledWith(["r-2", "r-1"]);
     expect(c.openCharacter).toHaveBeenCalledWith("a");
     expect(web.host.snapshot().building).toBe("@here");
-    web.host.openBuilding?.("m1");
-    expect(c.openBuilding).toHaveBeenCalledWith("m1");
-    expect(web.host.snapshot().building).toBe("m1");
-    expect(seen).toHaveBeenCalled();
     web.host.bus.emitAgentHoverChanged("a", 1, 2);
     expect(c.hover).toHaveBeenCalledWith("a");
   });

@@ -9,16 +9,17 @@
 // 줄·라운지·공용 책상, 회의실(토의 연출·회의록 보드 자리), 수상자 트로피. 앱 테마는 시간대(낮·노을·밤·단색 화면)만 고른다.
 // 조작: 간판 누르기 → 저장소 상세, 간판 끌기 → 층 순서, 쉬는 캐릭터를 층으로 끌기 → 그 캐릭터로 시작, 빈 책상 누르기 →
 // 쉬는 캐릭터 고르기, 휠·빈 곳 끌기 → 세로로 굴리기, Ctrl/⌘+휠(트랙패드 오므리기)·확대 단추 → 배율.
-// 카메라(`towerCamera`): 처음에는 로비와 일하는 층이 보이게 맞추고(사람이 카메라를 만지기 전까지 잠깐 따라 맞춘다), 화면 밖 층은
-// 그리지 않는다(층마다 구운 바닥과 그 층 물건의 visible). 배율이 1보다 작으면 멀리 보기 — 타일 대신 층마다 얇은 띠(간판 이름·
+// 카메라(`towerCamera`): 건물마다 사람이 마지막으로 본 보기(배율·높이)를 기억해(`towerViewMemory`) 그 보기로 연다. 기억이 없으면
+// 그 건물 데이터가 들어온 첫 순간에 한 번만 로비와 일하는 층이 보이게 맞춘다. 그 밖에는 카메라가 혼자 배율을 바꾸지 않는다(데이터가
+// 바뀌어도, 건물을 바꿔도, 화면 폭이 줄었다 늘어도 — 좁아 잘린 배율은 화면이 넓어지면 돌아온다). 씬 밖에서 캐릭터·층을 고르면
+// 위치만 옮긴다. 화면 밖 층은 그리지 않는다(층마다 구운 바닥과 그 층 물건의 visible). 배율이 1보다 작으면 멀리 보기 — 타일 대신 층마다 얇은 띠(간판 이름·
 // 불빛·사람 점, 답 대기 깜박임)를 화면 px로 그리고, 띠를 누르면 그 층 상세를 열며 그 층으로 들어간다.
 // 층 사이 이동은 엘리베이터(`world/elevator.ts`)를 탄다. 호스트가 동작 줄이기를 알리면 순간이동한다.
 // 터치(폰·태블릿): 두 손가락 오므리기·벌리기 → 배율, 한 손가락 끌기 → 굴리기. 끌어 시작 대신 로비의 쉬는 캐릭터를 눌러 고르고
 // (호스트에 `onPickChanged`로 알린다) 층·간판·빈 책상·멀리 보기 띠를 누르면 그 저장소에서 시작한다. 같은 캐릭터를 다시 누르면 연다.
 // 호스트가 숨기라고 하거나(`setPaused`) 문서가 숨으면 그리기(티커)를 멈춘다.
-// 옆 건물(`towerStreet.ts`): 스냅샷에 연동 머신 건물이 있으면 크게 보는 건물 양옆에 작은 건물(멀리 보기 띠)을 세우고, 누르면
-// 호스트가 그 건물을 크게 보게 바꾼다(가로로 미끄러지며 옮겨 간다). 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로
-// 세우되 상태는 스냅샷에서 가짜 버스로 넣고(`RemoteFloor`와 같은 방식), 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
+// 연동 머신 건물(`towerStreet.ts`): 호스트가 크게 볼 건물을 고르면(건물 고르기 탭) 그 건물로 바꾼다(가로로 미끄러지며 옮겨 간다).
+// 옆에 작은 건물을 늘 세우지는 않는다. 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로 세우되 상태는 스냅샷에서 가짜 버스로 넣고(`RemoteFloor`와 같은 방식), 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
 // 서버 랙)은 막는다. 끊긴 머신 건물은 어둡게 그린다.
 //
 // 파기 안전: init()은 비동기라 그 전에 destroy()가 올 수 있다 — OfficeScene과 같은 규칙(`started` 가드)을 쓴다.
@@ -30,19 +31,8 @@ import { SKY, STATE_COLORS, TowerArt, repoWallTint, timeOfDay, type TimeOfDay, W
 import { SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
 import { createMockOfficeBus, type LabelAnchor, type MockOfficeBus, type OfficeAwardee, type OfficeBus, type ScreenRect } from "../bus";
 import { OFFLINE_ALPHA } from "../world/RemoteFloor";
-import {
-  MINI_GAP,
-  MINI_LABEL,
-  MINI_ROOF,
-  MINI_W,
-  miniTower,
-  sideReserve,
-  sideSlots,
-  streetOrder,
-  streetSplit,
-  subjectOf,
-  type StreetBuilding,
-} from "./towerStreet";
+import { streetOrder, streetSplit, subjectOf, type StreetBuilding } from "./towerStreet";
+import { TowerViewMemory, defaultViewStorage, type ViewStorage } from "./towerViewMemory";
 import { TrophyOverlay } from "../entities/TrophyOverlay";
 import { resolveAwardeeSeat } from "../awardee";
 import { bindHoverGate, worldToScreen } from "../sceneUtil";
@@ -66,6 +56,7 @@ import {
   FAR_ROOF,
   FAR_ZOOM,
   buildFarBands,
+  centerFloorView,
   farBandAt,
   farYOfWorld,
   fitView,
@@ -101,12 +92,12 @@ const SIGN_X = S + 3;
 const SIGN_DY = SLAB_PX + 3;
 const SIGN_W = 62;
 const SIGN_H = 11;
-/** 처음 맞춤을 따라 하는 시간(ms) — 세션·등록부가 늦게 들어와도 맞추되, 그 뒤로는 카메라가 혼자 움직이지 않는다. */
-const AUTO_FIT_MS = 5000;
 /** 트랙패드 오므리기(Ctrl+휠)를 배율 한 단계로 모으는 양. */
 const WHEEL_ZOOM_STEP = 60;
 /** 멀리 보기 사람 점 색: 쉼. */
 const DOT_IDLE = 0xc9d2e3;
+/** 보기를 저장하기 전 기다림(ms) — 휠·끌기 중에는 모아서 한 번. */
+const SAVE_VIEW_MS = 400;
 /** 오므리기·벌리기를 배율 한 단계로 모으는 손가락 거리 비. */
 const PINCH_STEP = 1.3;
 /** 다른 건물로 옮겨 갈 때 미끄러지는 시간(ms). */
@@ -149,8 +140,10 @@ export interface TowerSceneOptions {
   canvas: HTMLCanvasElement;
   host: TowerHost;
   theme?: ThemeDef;
-  /** 처음 맞춤을 멀리 보기 배율로(폰). 맞춤 단추·사람이 만진 뒤에는 보통 맞춤이다. */
+  /** 기억한 보기가 없는 건물의 첫 보기를 멀리 보기로(폰). ◎ 맞춤은 보통 맞춤이다. */
   startFar?: boolean;
+  /** 건물별 보기 기억 저장소. 없으면 창의 localStorage, null이면 기억하지 않는다. */
+  viewStorage?: ViewStorage | null;
   /** 터치로 로비 캐릭터를 골랐다·풀었다(null). 호스트가 ‘층을 누르면 시작’ 안내를 띄운다. */
   onPickChanged?: (agentId: string | null) => void;
 }
@@ -175,31 +168,25 @@ export class TowerScene {
   private bus: OfficeBus;
   private world: OfficeWorld;
   private snap: TowerSnapshot;
-  /** 크게 보는 건물(이 머신 또는 연동 머신)과 그 양옆 건물. */
+  /** 크게 보는 건물(이 머신 또는 연동 머신). */
   private subjectId = HERE_BUILDING;
   private sub: StreetBuilding;
-  private street: { left: StreetBuilding[]; right: StreetBuilding[] } = { left: [], right: [] };
   /** 다른 머신 건물을 볼 때 그 캐릭터 상태를 넣는 가짜 버스(이 머신 건물이면 null). */
   private worldMock: MockOfficeBus | null = null;
-  private streetLayer = new Container();
-  private streetG = new Graphics();
-  private streetLabels = new Map<string, Text>();
-  private streetHits = new Map<string, Container>();
-  private streetDrawn: { id: string; online: boolean; x: number; y: number }[] = [];
-  /** 옆 건물 자리(화면 px, 왼쪽·오른쪽). */
-  private sideL = 0;
-  private sideR = 0;
   private slideMs = 0;
   private slideFrom = 0;
   private layout: TowerLayout;
   /** 직전 책상 배정(층 안 순번) — 같은 층이면 자리를 지킨다. */
   private seats = new Map<string, { floorId: string; slot: number }>();
   private workers: TowerWorker[] = [];
+  /** 희망 보기(사람이 고른 배율·높이). 화면에 맞춰 잘린 값은 `camera.view`에만 있다 — 이 값을 덮어쓰지 않는다. */
   private view: TowerView = { zoom: 2, fromBottom: 0 };
   private camera: TowerCamera = { far: false, scale: 1, x: 0, y: 0, width: 0, scrollable: false, view: { zoom: 2, fromBottom: 0 } };
-  /** 사람이 카메라를 만지기 전(그리고 AUTO_FIT_MS 안)에는 스냅샷이 바뀔 때마다 다시 맞춘다. */
-  private autoFit = true;
-  private elapsedMs = 0;
+  /** 건물별 보기 기억. */
+  private memory: TowerViewMemory;
+  /** 이 건물은 기억한 보기가 없어 데이터가 들어오면 한 번 맞춘다(사람이 먼저 카메라를 만지면 취소). */
+  private pendingFit = true;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private wheelZoomAcc = 0;
   /** init 전에 들어온 캐릭터 초점. */
   private pendingFocus: string | null = null;
@@ -261,6 +248,7 @@ export class TowerScene {
         opts.host.bus.emitAgentHoverChanged(id, x + rect.left, y + rect.top);
       },
     };
+    this.memory = new TowerViewMemory(opts.viewStorage === undefined ? defaultViewStorage() : opts.viewStorage);
     this.snap = opts.host.snapshot();
     this.sub = this.pickSubject(this.snap);
     this.workers = this.computeWorkers();
@@ -272,11 +260,10 @@ export class TowerScene {
     this.dropLabel.anchor.set(0.5, 1);
   }
 
-  /** 스냅샷에서 크게 볼 건물을 고르고 양옆 건물을 정한다. */
+  /** 스냅샷에서 크게 볼 건물을 고른다. */
   private pickSubject(snap: TowerSnapshot): StreetBuilding {
     const split = streetSplit(streetOrder(snap), subjectOf(snap));
     this.subjectId = split.subject.id;
-    this.street = { left: split.left, right: split.right };
     return split.subject;
   }
 
@@ -361,9 +348,7 @@ export class TowerScene {
     this.worldContainer.addChild(this.outsideLayer, this.floorLayer, this.sortableLayer, this.overlayLayer);
     this.farLayer.addChild(this.farBg, this.farDyn);
     this.farLayer.visible = false;
-    this.streetLayer.addChild(this.streetG);
-    // 옆 건물은 크게 보는 건물의 하늘·땅 위에 선다(바깥 풍경이 화면 폭 전체를 덮는다).
-    this.app.stage.addChild(this.worldContainer, this.farLayer, this.streetLayer);
+    this.app.stage.addChild(this.worldContainer, this.farLayer);
     this.overlayLayer.addChild(this.dropMark, this.dropLabel);
     this.dropMark.visible = false;
     this.dropLabel.visible = false;
@@ -372,7 +357,7 @@ export class TowerScene {
     this.started = true;
     this.world.syncAgents(this.sub.characters.map((c) => c.profile));
     this.applyRemoteStates();
-    this.fitNow();
+    this.openView();
     this.updateLights();
     if (this.pendingFocus) {
       const id = this.pendingFocus;
@@ -395,7 +380,6 @@ export class TowerScene {
 
     this.tickerCallback = (ticker) => {
       const dt = ticker.deltaMS;
-      this.elapsedMs += dt;
       if (this.slideMs > 0) {
         this.slideMs = Math.max(0, this.slideMs - dt);
         this.applyCamera();
@@ -418,7 +402,6 @@ export class TowerScene {
       // 창이 밀도가 다른 화면으로 옮겨 갔다(크기는 그대로일 수 있다).
       if (deviceResolution() !== this.app.renderer.resolution) this.applyCamera();
       if (farDirty && this.camera.far) this.drawFarDynamic();
-      if (farDirty && this.streetDrawn.length) this.drawStreet();
       this.publishLabelAnchors();
     };
     this.app.ticker.add(this.tickerCallback);
@@ -489,12 +472,12 @@ export class TowerScene {
     this.updateDeskHits();
     this.updateLights();
     this.farKey = ""; // 이름·층이 바뀌었을 수 있다
-    if (this.autoFit && this.elapsedMs < AUTO_FIT_MS) this.fitNow();
-    else this.applyCamera();
+    // 데이터가 바뀌어도 배율·높이는 그대로다. 기억한 보기가 없는 건물만 데이터가 처음 들어올 때 한 번 맞춘다.
+    if (!this.firstFit()) this.applyCamera();
   }
 
   /**
-   * 크게 보는 건물이 바뀌었다: 맵·캐릭터 세계를 새로 짓고 그 건물을 맞춤 배율로 본다. `dir`은 거리에서 옮겨 간 쪽(양수 = 오른쪽
+   * 크게 보는 건물이 바뀌었다: 맵·캐릭터 세계를 새로 짓고 그 건물의 기억한 보기로 본다(없으면 한 번 맞춘다). `dir`은 거리에서 옮겨 간 쪽(양수 = 오른쪽
    * 건물로) — 새 건물이 그쪽에서 미끄러져 들어온다(동작 줄이기면 바로).
    */
   private switchBuilding(next: TowerLayout, dir: number): void {
@@ -517,8 +500,7 @@ export class TowerScene {
     const f = this.frame();
     this.slideFrom = reduced || !dir ? 0 : Math.sign(dir) * Math.min(260, Math.round(f.viewW / 3));
     this.slideMs = this.slideFrom ? SLIDE_MS : 0;
-    this.autoFit = false;
-    this.fitNow();
+    this.openView();
   }
 
   setTheme(theme: ThemeDef): void {
@@ -896,8 +878,7 @@ export class TowerScene {
       }
       if (!this.camera.scrollable) return;
       e.preventDefault();
-      this.autoFit = false;
-      this.setView(scrollView(this.frame(), this.camera, e.deltaY));
+      this.setView(scrollView(this.frame(), this.camera, e.deltaY), true);
     };
     this.opts.canvas.addEventListener("wheel", this.onWheel, { passive: false });
     this.bindTouch();
@@ -995,8 +976,7 @@ export class TowerScene {
       d.lastY = e.global.y;
       this.opts.canvas.style.cursor = "grabbing";
       if (!this.camera.scrollable || dy === 0) return;
-      this.autoFit = false;
-      this.setView(scrollView(this.frame(), this.camera, -dy));
+      this.setView(scrollView(this.frame(), this.camera, -dy), true);
       return;
     }
     const w = this.toWorld(e.global.x, e.global.y);
@@ -1110,27 +1090,27 @@ export class TowerScene {
     if (floor) this.focusFloor(floor);
   }
 
+  /** 층 하나를 가운데로 옮긴다. 배율은 바꾸지 않는다(멀리 보기면 그 띠를 가운데로). */
   focusFloor(floorId: string): void {
     const floor = this.layout.floors.find((f) => f.id === floorId);
     if (!floor || !this.started) return;
-    this.autoFit = false;
-    this.setView(focusFloorView(this.frame(), this.view, floor, S));
+    this.setView(centerFloorView(this.frame(), this.camera.view, floor, S), true);
   }
 
   /** 배율 한 단계(+1 키우기, -1 줄이기). `sy`(캔버스 y)에 있던 점을 그 자리에 둔다(없으면 가운데). */
   zoomBy(dir: 1 | -1, sy?: number): void {
     if (!this.started) return;
     const f = this.frame();
-    const next = stepZoom(this.view.zoom, dir, maxZoom(f.viewW, f.mapPxW));
-    if (next === this.view.zoom) return;
-    this.autoFit = false;
-    this.setView(zoomViewAt(f, this.camera, next, sy ?? f.viewH / 2));
+    // 지금 보이는(화면에 맞춰 잘린) 배율에서 한 단계.
+    const shown = this.camera.view.zoom;
+    const next = stepZoom(shown, dir, maxZoom(f.viewW, f.mapPxW));
+    if (next === shown) return;
+    this.setView(zoomViewAt(f, this.camera, next, sy ?? f.viewH / 2), true);
   }
 
-  /** 로비와 일하는 층이 보이게 맞춘다. */
+  /** 로비와 일하는 층이 보이게 지금 맞춘다(◎). 그 보기를 기억한다. */
   fit(): void {
-    this.autoFit = false;
-    this.fitNow();
+    this.fitNow(false);
   }
 
   debugInfo(): TowerDebugInfo {
@@ -1140,7 +1120,8 @@ export class TowerScene {
       : this.layout.floors.filter((f) => rows && f.y + f.h > rows.top && f.y < rows.bottom).map((f) => f.id);
     return {
       far: this.camera.far,
-      zoom: this.view.zoom,
+      zoom: this.camera.view.zoom,
+      wantZoom: this.view.zoom,
       scale: this.camera.scale,
       floors: this.layout.floors.length,
       visibleFloors,
@@ -1148,7 +1129,6 @@ export class TowerScene {
       lift: this.world.liftCar(),
       agents: Object.fromEntries(this.sub.characters.map((c) => [c.id, this.agentFloorDebug(c.id)])),
       building: this.subjectId,
-      street: this.streetDrawn.map((b) => ({ ...b })),
       running: this.started && this.app.ticker.started,
       picked: this.picked,
     };
@@ -1161,12 +1141,6 @@ export class TowerScene {
     if (!p) return null;
     const { scale, x, y } = this.camera;
     return { x: x + p.x * scale, y: y + (p.y - 7) * scale };
-  }
-
-  /** 옆 건물 가운데의 캔버스 좌표(그리지 않았으면 null). */
-  locateBuilding(id: string): { x: number; y: number } | null {
-    const b = this.streetDrawn.find((x) => x.id === id);
-    return b ? { x: b.x, y: b.y } : null;
   }
 
   private agentFloorDebug(id: string): { floor: string | null; state: string | null } {
@@ -1188,14 +1162,11 @@ export class TowerScene {
     return LOBBY_ID;
   }
 
-  /** 카메라 틀: 화면 폭에서 옆 건물 자리를 뺀 가운데 폭(건물은 그 안 가운데에 선다). */
+  /** 카메라 틀: 캔버스 크기(건물은 가운데에 선다). */
   private frame(): TowerFrame {
     const parent = this.opts.canvas.parentElement;
-    const fullW = parent?.clientWidth ?? 0;
-    this.sideL = sideReserve(this.street.left.length, fullW);
-    this.sideR = sideReserve(this.street.right.length, fullW);
     return {
-      viewW: Math.max(0, fullW - this.sideL - this.sideR),
+      viewW: Math.max(0, parent?.clientWidth ?? 0),
       viewH: parent?.clientHeight ?? 0,
       mapPxW: this.layout.map.width * S,
       mapPxH: this.layout.map.height * S,
@@ -1203,19 +1174,47 @@ export class TowerScene {
     };
   }
 
-  private fitNow(): void {
-    if (!this.started) return;
+  /** 로비와 일하는 층이 보이게 맞춰 기억한다. `first`면(그 건물 첫 보기) 폰은 멀리 보기로 연다. 그렸으면 true. */
+  private fitNow(first: boolean): boolean {
+    if (!this.started) return false;
     const f = this.frame();
-    if (f.viewW <= 0 || f.viewH <= 0) return;
+    if (f.viewW <= 0 || f.viewH <= 0) return false;
     const focus = new Set<string>([LOBBY_ID]);
     for (const r of this.sub.repos) if (r.workers > 0 || r.state === "human" || r.state === "working") focus.add(r.id);
     const view = fitView(f, this.layout.floors, focus, S);
     // 폰은 처음에 멀리 보기로 연다(층 전체가 한 화면에, 띠를 누르면 들어간다).
-    this.setView(this.opts.startFar && this.autoFit ? { zoom: FAR_ZOOM, fromBottom: view.fromBottom } : view);
+    this.setView(first && this.opts.startFar ? { zoom: FAR_ZOOM, fromBottom: view.fromBottom } : view, true);
+    return true;
   }
 
-  private setView(view: TowerView): void {
+  /** 크게 보는 건물을 연다: 기억한 보기가 있으면 그것, 없으면 데이터가 들어오는 대로 한 번 맞춘다. */
+  private openView(): void {
+    const saved = this.memory.load(this.subjectId);
+    this.pendingFit = !saved;
+    if (saved) this.setView(saved, false);
+    else if (!this.firstFit()) this.applyCamera();
+  }
+
+  /** 기억한 보기가 없는 건물의 첫 맞춤: 층·캐릭터가 들어왔으면 한 번 맞춘다. 맞췄으면 true. */
+  private firstFit(): boolean {
+    if (!this.pendingFit || (!this.sub.repos.length && !this.sub.characters.length)) return false;
+    if (!this.fitNow(true)) return false;
+    this.pendingFit = false;
+    return true;
+  }
+
+  /** 희망 보기를 바꾼다. `remember`면(사람이 고른 보기) 그 건물 보기로 기억하고, 첫 맞춤은 더 하지 않는다. */
+  private setView(view: TowerView, remember: boolean): void {
     this.view = view;
+    if (remember) {
+      this.pendingFit = false;
+      const building = this.subjectId;
+      if (this.saveTimer) clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(() => {
+        this.saveTimer = null;
+        this.memory.save(building, view);
+      }, SAVE_VIEW_MS);
+    }
     this.applyCamera();
   }
 
@@ -1229,7 +1228,9 @@ export class TowerScene {
       return;
     }
     if (this.here && (band.kind === "repo" || band.kind === "lobby")) this.host.openFloor(band.id);
-    this.focusFloor(band.id);
+    // 띠를 눌렀다 = 그 층으로 들어간다(사람이 고른 배율 변경).
+    const floor = this.layout.floors.find((f) => f.id === band.id);
+    if (floor) this.setView(focusFloorView(this.frame(), this.camera.view, floor, S), true);
   }
 
   private applyCamera(): void {
@@ -1237,17 +1238,16 @@ export class TowerScene {
     const f = this.frame();
     if (f.viewW <= 0 || f.viewH <= 0) return;
     const view = this.app.renderer;
-    const fullW = f.viewW + this.sideL + this.sideR;
     const res = deviceResolution();
-    if (view.width !== fullW || view.height !== f.viewH || view.resolution !== res) view.resize(fullW, f.viewH, res);
+    if (view.width !== f.viewW || view.height !== f.viewH || view.resolution !== res) view.resize(f.viewW, f.viewH, res);
     const prevScale = this.camera.scale;
     const wasFar = this.camera.far;
+    // 희망 보기를 화면에 맞춰 자른 카메라. 잘린 값은 희망 보기에 쓰지 않는다(화면이 넓어지면 고른 배율로 돌아온다).
     const cam = towerCamera(f, this.view);
-    // 옆 건물 자리만큼 옮기고, 다른 건물로 옮겨 가는 중이면 미끄러지는 만큼 더한다.
+    // 다른 건물로 옮겨 가는 중이면 미끄러지는 만큼 더한다.
     const t = this.slideMs / SLIDE_MS;
     const slide = Math.round(this.slideFrom * t * t);
-    this.camera = { ...cam, x: cam.x + this.sideL + slide };
-    this.view = this.camera.view;
+    this.camera = { ...cam, x: cam.x + slide };
     const far = this.camera.far;
     this.worldContainer.visible = !far;
     this.farLayer.visible = far;
@@ -1263,110 +1263,7 @@ export class TowerScene {
       this.applyCull(f.viewH);
     }
     this.updateCar();
-    this.drawStreet();
     this.publishLabelAnchors();
-  }
-
-  // ── 옆 건물 ──────────────────────────────────────────────────────
-
-  /** 크게 보는 건물의 땅(로비 바닥) 화면 y. */
-  private groundY(): number {
-    const lobby = this.layout.floors.find((f) => f.kind === "lobby");
-    const row = lobby ? lobby.y + lobby.h : this.layout.map.height;
-    if (this.camera.far) return this.camera.y + farYOfWorld(this.far, row * S);
-    return this.camera.y + row * S * this.camera.scale;
-  }
-
-  /** 양옆 작은 건물(멀리 보기 띠). 자리에 다 못 들어가면 가까운 것부터 보인다(나머지는 건물 고르기 탭으로). */
-  private drawStreet(): void {
-    if (!this.started) return;
-    const g = this.streetG.clear();
-    const drawn: typeof this.streetDrawn = [];
-    const ground = Math.round(this.groundY());
-    const maxAbove = Math.max(24, ground - MINI_ROOF - MINI_LABEL - 6);
-    const mainL = this.camera.x;
-    const mainR = this.camera.x + this.camera.width;
-    const right = this.street.right.slice(0, sideSlots(this.sideR));
-    const leftSlots = sideSlots(this.sideL);
-    const left = leftSlots ? this.street.left.slice(-leftSlots) : [];
-    right.forEach((b, i) => drawn.push(this.drawMini(g, b, mainR + MINI_GAP + i * (MINI_W + MINI_GAP), ground, maxAbove)));
-    left.forEach((b, i) => drawn.push(this.drawMini(g, b, mainL - (left.length - i) * (MINI_W + MINI_GAP), ground, maxAbove)));
-    const keep = new Set(drawn.map((d) => d.id));
-    for (const [id, label] of this.streetLabels) {
-      if (keep.has(id)) continue;
-      label.destroy();
-      this.streetLabels.delete(id);
-    }
-    for (const [id, hit] of this.streetHits) {
-      if (keep.has(id)) continue;
-      hit.destroy();
-      this.streetHits.delete(id);
-    }
-    this.streetDrawn = drawn;
-  }
-
-  /** 작은 건물 하나(왼쪽 x, 땅 y). 그린 자리의 가운데를 돌려준다. */
-  private drawMini(g: Graphics, b: StreetBuilding, x: number, ground: number, maxAbove: number): { id: string; online: boolean; x: number; y: number } {
-    const time = this.time;
-    const sky = SKY[time];
-    const tower = miniTower(b, maxAbove);
-    const brick = mulColor(0xa4503a, sky.shade);
-    const top = ground - tower.above - MINI_ROOF;
-    // 길과 지붕 난간.
-    g.rect(x - 6, ground, MINI_W + 12, 2).fill(mulColor(0x4a4c56, sky.shade));
-    g.rect(x, top, MINI_W, MINI_ROOF).fill(brick);
-    g.rect(x, top, MINI_W, 1).fill(mulColor(0xd88a64, sky.shade));
-    for (const band of tower.bands) {
-      const y = ground + band.y;
-      g.rect(x, y, MINI_W, band.h).fill(brick);
-      const wall = band.kind === "repo" ? repoWallTint(band.repoKey ?? band.id) : band.kind === "lobby" ? WALL_TINT.lobby : band.kind === "server" ? WALL_TINT.server : WALL_TINT.meeting;
-      if (band.h >= 3) g.rect(x + 3, y + 1, MINI_W - 14, band.h - 1).fill(mulColor(wall, roomShade(time, band.lit)));
-      g.rect(x + MINI_W - 9, y, 6, band.h).fill(0x1a1e28); // 승강로
-      if (band.kind === "repo" && band.h >= 3 && band.light !== "dark") {
-        const color = band.light === "alert" && !this.blinkOn ? LIGHT_COLORS.dim : LIGHT_COLORS[band.light];
-        g.rect(x + MINI_W - 16, y + 1, 5, band.h - 2).fill(color);
-      }
-      const dot = Math.min(3, band.h - 2);
-      if (dot >= 2) {
-        const room = Math.max(0, Math.floor((MINI_W - 26) / (dot + 1)));
-        band.people.slice(0, room).forEach((p, n) => {
-          const color = p === "waiting" ? (this.blinkOn ? LIGHT_COLORS.alert : LIGHT_COLORS.dim) : p === "working" ? LIGHT_COLORS.lit : DOT_IDLE;
-          g.rect(x + 5 + n * (dot + 1), y + band.h - dot - 1, dot, dot).fill(color);
-        });
-      }
-    }
-    const height = MINI_ROOF + tower.above + tower.below;
-    if (!b.online) g.rect(x, top, MINI_W, height).fill({ color: 0x05070c, alpha: 0.5 });
-    let label = this.streetLabels.get(b.id);
-    if (!label) {
-      label = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: 10, fill: 0xffffff, stroke: { color: 0x10131a, width: 3 } } });
-      label.anchor.set(0.5, 1);
-      this.streetLayer.addChild(label);
-      this.streetLabels.set(b.id, label);
-    }
-    if (label.text !== b.name) {
-      label.text = b.name;
-      let cut = b.name;
-      while (cut.length > 1 && label.width > MINI_W + 12) {
-        cut = cut.slice(0, -1);
-        label.text = `${cut}…`;
-      }
-    }
-    label.position.set(x + MINI_W / 2, top - 2);
-    label.alpha = b.online ? 1 : 0.6;
-    let hit = this.streetHits.get(b.id);
-    if (!hit) {
-      const id = b.id;
-      hit = new Container();
-      hit.eventMode = "static";
-      hit.cursor = "pointer";
-      hit.on("pointerdown", (e: FederatedPointerEvent) => e.stopPropagation());
-      hit.on("pointertap", () => this.host.openBuilding?.(id));
-      this.streetLayer.addChild(hit);
-      this.streetHits.set(b.id, hit);
-    }
-    hit.hitArea = new Rectangle(x - 4, top - MINI_LABEL, MINI_W + 8, height + MINI_LABEL);
-    return { id: b.id, online: b.online, x: x + MINI_W / 2, y: top + height / 2 };
   }
 
   /** 화면 밖 층의 바닥·물건을 숨긴다(한 줄 여유). */
@@ -1526,9 +1423,11 @@ export class TowerScene {
     this.trophy = undefined;
     for (const t of this.farLabels) t.destroy();
     this.farLabels = [];
-    for (const t of this.streetLabels.values()) t.destroy();
-    this.streetLabels.clear();
-    this.streetHits.clear();
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+      this.memory.save(this.subjectId, this.view);
+    }
     this.world.destroy();
     const art = this.art;
     this.art = null;

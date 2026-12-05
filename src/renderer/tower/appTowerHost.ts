@@ -14,7 +14,7 @@ import { startRepoWithPicker } from "../workpanels/startActions";
 import { LOBBY_ID } from "../office/tower/towerLayout";
 import { HERE_BUILDING, type TowerHost, type TowerSnapshot, type TowerText } from "../office/tower/towerTypes";
 import type { OfficeBus } from "../office/bus";
-import { findRemote, openRemoteChat, selectFloor, setRemoteHover, useRemoteFloors } from "../link/remoteFloors";
+import { findRemote, openRemoteChat, setRemoteHover, useRemoteFloors } from "../link/remoteFloors";
 import { buildTowerSnapshot, remoteBuilding } from "./towerSnapshot";
 import { HOME_REPO, openRepoDetail } from "./rightPanelStore";
 
@@ -125,9 +125,6 @@ export function createAppTowerHost(): TowerHost {
     openCharacter(agentId) {
       if (isRemote(agentId)) openRemoteChat(agentId);
       else officeBus.emitAgentClicked(agentId);
-    },
-    openBuilding(id) {
-      selectFloor(id === HERE_BUILDING ? null : id);
     },
     reducedMotion() {
       return reducedMotionQuery()?.matches ?? false;

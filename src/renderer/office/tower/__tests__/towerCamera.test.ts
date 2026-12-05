@@ -4,12 +4,14 @@ import {
   FAR_ZOOM,
   ROOF_PX,
   buildFarBands,
+  centerFloorView,
   farBandAt,
   farYOfWorld,
   fitView,
   focusFloorView,
   isFar,
   maxZoom,
+  parseSavedView,
   scrollView,
   stepZoom,
   towerCamera,
@@ -153,5 +155,35 @@ describe("맞춤과 초점", () => {
     expect(v.zoom).toBe(3);
     expect(v.fromBottom).toBe(MAP_H - (16 + 4.5) * S);
     expect(focusFloorView(f, { zoom: 2, fromBottom: 0 }, lobby, S).zoom).toBe(2);
+  });
+});
+
+describe("희망 보기와 잘린 보기", () => {
+  it("화면이 좁아 잘린 배율은 희망 보기를 바꾸지 않아, 화면이 넓어지면 고른 배율로 돌아온다", () => {
+    const want = { zoom: 3, fromBottom: 200 };
+    const narrow = towerCamera(frame(700, 600), want);
+    expect(narrow.scale).toBe(2); // 업무 패널을 펼쳐 좁아졌다
+    expect(want).toEqual({ zoom: 3, fromBottom: 200 });
+    expect(towerCamera(frame(1000, 600), want).scale).toBe(3);
+  });
+
+  it("배율 단계는 지금 보이는 배율에서 센다(희망 배율이 커도 한 번에 줄어든다)", () => {
+    const shown = towerCamera(frame(700, 600), { zoom: 5, fromBottom: 0 }).view.zoom;
+    expect(stepZoom(shown, -1, maxZoom(700, 320))).toBe(1);
+  });
+
+  it("층 가운데로 옮기기는 배율을 바꾸지 않는다(멀리 보기도 그대로)", () => {
+    const lobby = FLOORS[4];
+    expect(centerFloorView({ mapPxH: MAP_H }, { zoom: 2, fromBottom: 0 }, lobby, S)).toEqual({ zoom: 2, fromBottom: MAP_H - (16 + 4.5) * S });
+    expect(centerFloorView({ mapPxH: MAP_H }, { zoom: FAR_ZOOM, fromBottom: 0 }, lobby, S).zoom).toBe(FAR_ZOOM);
+  });
+
+  it("저장해 둔 보기는 모양이 맞을 때만 쓴다", () => {
+    expect(parseSavedView({ zoom: 3, fromBottom: 120.5 })).toEqual({ zoom: 3, fromBottom: 120.5 });
+    expect(parseSavedView({ zoom: 0.3, fromBottom: 0 })).toEqual({ zoom: FAR_ZOOM, fromBottom: 0 });
+    expect(parseSavedView({ zoom: 99, fromBottom: 0 })).toBeNull();
+    expect(parseSavedView({ zoom: "2", fromBottom: 0 })).toBeNull();
+    expect(parseSavedView({ zoom: 2, fromBottom: Number.NaN })).toBeNull();
+    expect(parseSavedView(null)).toBeNull();
   });
 });

@@ -6,9 +6,9 @@
 // 확인하는 것:
 // - 페이지는 실제 상태판과 같은 CSP(`script-src 'self'`, eval 없음)로 서빙하고, `/tower.js`는 저장소 탭을 열 때만 한 번 받는다.
 // - 넓은 화면: 왼쪽 타워(기본) + 오른쪽 상세, 간판 누르기 → 그 저장소 상세(#repo-<id>), 로비 캐릭터를 층으로 끌기 → 시작 창(그 캐릭터 미리
-//   고름), 간판 끌기 → `POST /api/repos/order`(아래층부터), 어둠 테마 → 밤, 옆 건물(연동 머신) 누르기 → 그 건물, 목록 보기 전환(기억),
+//   고름), 간판 끌기 → `POST /api/repos/order`(아래층부터), 어둠 테마 → 밤, 옆 건물은 그리지 않고 건물 고르기 칩 → 그 건물, 목록 보기 전환(기억),
 //   다른 탭으로 가면 그리기 멈춤, 올린 캐릭터 시트(`/api/agents/:id/sprite`)를 받아 그린다.
-// - 폰: 멀리 보기로 시작, 두 손가락 벌리기 → 가까이 보기, 로비 얼굴 누르기 → 안내 → 층 누르기 → 시작 창, 간판 누르기 → 상세 화면(그리기 멈춤) → 뒤로.
+// - 폰: 처음(기억한 보기 없음) 멀리 보기로 시작, 두 손가락 벌리기 → 가까이 보기, 로비 얼굴 누르기 → 안내 → 층 누르기 → 시작 창, 간판 누르기 → 상세 화면(그리기 멈춤) → 뒤로.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -205,7 +205,7 @@ const settle = async (p, id) => {
   let d = await info(p);
   assert.equal(d.floors, 7, "서버실·로비·회의실 + 저장소 4층");
   assert.ok(d.running, "보이는 동안 그린다");
-  assert.equal(d.street.length, 1, "연동 머신 옆 건물 하나");
+  assert.equal(d.street, undefined, "옆 건물은 그리지 않는다");
   assert.ok(requests.some((r) => r === "/api/agents/c/sprite?v=5"), "올린 캐릭터 시트를 받는다");
 
   // 간판 누르기 → 그 저장소 상세.
@@ -249,17 +249,14 @@ const settle = async (p, id) => {
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${outDir}/tower-desktop-dark.png` });
 
-  // 옆 건물(연동 머신) 누르기 → 그 건물을 크게.
-  const street = (await info(p)).street[0];
-  const box = await canvasBox(p);
-  await p.mouse.click(box.x + street.x, box.y + street.y);
+  // 건물 고르기 칩(연동 머신) → 그 건물을 크게.
+  await p.locator(".rp-bchip").filter({ hasText: "ZOMENDESK" }).click();
   for (let i = 0; i < 30 && (await info(p)).building !== "m-2"; i++) await p.waitForTimeout(100);
   assert.equal((await info(p)).building, "m-2");
-  assert.equal(await p.locator(".rp-bchip.on").textContent(), "ZOMENDESK", "옆 건물을 누르면 건물 고르기도 따라간다");
+  assert.equal(await p.locator(".rp-bchip.on").textContent(), "ZOMENDESK");
   await p.waitForTimeout(700);
   await p.screenshot({ path: `${outDir}/tower-desktop-remote.png` });
-  const back = (await info(p)).street.find((b) => b.id === "@here");
-  await p.mouse.click(box.x + back.x, box.y + back.y);
+  await p.locator(".rp-bchip").filter({ hasText: "이 머신" }).click();
   for (let i = 0; i < 30 && (await info(p)).building !== "@here"; i++) await p.waitForTimeout(100);
 
   // 목록 보기 전환(기억) → 다시 타워.
@@ -330,8 +327,7 @@ const settle = async (p, id) => {
   await p.locator("#st-layer").waitFor({ state: "detached" });
   assert.equal(await p.locator(".tower-pick").isVisible(), false);
 
-  // 좁은 화면은 옆 건물을 그리지 않는다 — 건물 고르기 칩으로 옮겨 간다.
-  assert.equal((await info(p)).street.length, 0);
+  // 건물 고르기 칩으로 옮겨 간다.
   await p.locator(".rp-bchip").filter({ hasText: "ZOMENDESK" }).click();
   for (let i = 0; i < 30 && (await info(p)).building !== "m-2"; i++) await p.waitForTimeout(100);
   assert.equal((await info(p)).building, "m-2");

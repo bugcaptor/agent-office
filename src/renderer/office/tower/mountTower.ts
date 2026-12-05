@@ -12,7 +12,7 @@ import type { TowerHandle, TowerHost, TowerText } from "./towerTypes";
 
 export interface MountTowerOptions {
   theme?: ThemeDef;
-  /** 처음 맞춤을 멀리 보기 배율로(폰). */
+  /** 기억한 보기가 없는 건물의 첫 보기를 멀리 보기로(폰). */
   startFar?: boolean;
 }
 
@@ -100,7 +100,6 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     focusFloor: (floorId) => scene.focusFloor(floorId),
     zoomBy: (dir) => scene.zoomBy(dir),
     fit: () => scene.fit(),
-    locateBuilding: (id) => scene.locateBuilding(id),
     locateAgent: (id) => scene.locateAgent(id),
     debugInfo: () => (disposed ? null : scene.debugInfo()),
     setPaused: (paused) => scene.setPaused(paused),

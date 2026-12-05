@@ -1,5 +1,6 @@
-// 타워 카메라·멀리 보기(저장소 30개): 처음 맞춤(로비 + 일하는 층), 화면 밖 층 생략, 멀리 보기 띠(답 대기 깜박임), 띠 누르기 →
-// 그 층으로 들어감·상세, 프레임 간격(성능).
+// 타워 카메라·멀리 보기(저장소 30개): 처음 맞춤(로비 + 일하는 층, 기억한 보기가 없을 때 한 번), 화면 밖 층 생략, 멀리 보기 띠(답 대기
+// 깜박임), 띠 누르기 → 그 층으로 들어감·상세, 프레임 간격(성능), ◎ = 지금 맞춤. 카메라는 혼자 배율을 바꾸지 않는다: 데이터가 바뀌어도,
+// 씬 밖에서 층을 골라도(위치만), 화면이 좁아졌다 넓어져도(고른 배율로 돌아온다) 그대로이고, 다시 열면 기억한 보기로 연다.
 //   npm run gui:shot -- --scenario tower30 --script scripts/gui-steps/tower-camera.mjs
 export default async ({ page, shot }) => {
   const fail = (msg) => { throw new Error(`tower-camera step: ${msg}`); };
@@ -82,4 +83,45 @@ export default async ({ page, shot }) => {
   await page.waitForTimeout(200);
   const refit = await info();
   if (refit.zoom !== i0.zoom) fail(`fit zoom ${refit.zoom} != ${i0.zoom}`);
+
+  // 7) 사람이 고른 배율(가까이 2)은 데이터가 바뀌어도 그대로다(예전에는 처음 5초 동안 다시 맞췄다).
+  await call("focusFloor", "@lobby");
+  for (let i = 0; i < 6 && (await info()).zoom !== 2; i++) await call("zoomBy", (await info()).far || (await info()).zoom < 2 ? 1 : -1);
+  if ((await info()).zoom !== 2) fail(`could not set zoom 2: ${(await info()).zoom}`);
+  await page.evaluate(async () => {
+    const store = await window.__guiHarness.store();
+    store.getState().pushNotification({ id: "tc1", sessionId: "ts1", agentId: "t1", source: "hook", message: "needs input", dedupKey: "hook:tc1", at: Date.now() });
+  });
+  await page.waitForTimeout(400);
+  if ((await info()).zoom !== 2) fail(`data change moved the zoom: ${(await info()).zoom}`);
+
+  // 8) 씬 밖에서 층 고르기는 위치만 옮긴다.
+  await call("focusFloor", "r30");
+  await page.waitForTimeout(200);
+  const moved = await info();
+  if (moved.zoom !== 2 || !moved.visibleFloors.includes("r30")) fail(`focusFloor changed zoom or missed: ${JSON.stringify(moved)}`);
+
+  // 9) 화면이 좁아지면 배율이 잘리고, 다시 넓어지면 고른 배율로 돌아온다.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 820, height: size.height });
+  await page.waitForTimeout(400);
+  const narrow = await info();
+  if (narrow.zoom >= 2 || narrow.wantZoom !== 2) fail(`narrow: zoom=${narrow.zoom} want=${narrow.wantZoom}`);
+  await page.setViewportSize(size);
+  await page.waitForTimeout(400);
+  if ((await info()).zoom !== 2) fail(`zoom did not come back: ${(await info()).zoom}`);
+  await shot("tower30-kept");
+
+  // 10) 다시 열면 기억한 보기(배율 2, r30 근처)로 연다 — 처음 맞춤을 하지 않는다.
+  await page.waitForTimeout(600); // 보기 저장(모아서 한 번)
+  await page.reload({ waitUntil: "networkidle" });
+  let back = null;
+  for (let i = 0; i < 50 && !back?.floors; i++) {
+    back = await info();
+    if (!back?.floors) await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(800);
+  back = await info();
+  if (back.zoom !== 2 || !back.visibleFloors.includes("r30")) fail(`reload did not restore the view: zoom=${back.zoom} visible=${back.visibleFloors}`);
+  await shot("tower30-restored");
 };

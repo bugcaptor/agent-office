@@ -6,7 +6,10 @@
 // - 가까이 보기(zoom ≥ 1): 정수 배율로 타일을 그린다. 폭이 넘치지 않는 데까지만 키운다.
 // - 멀리 보기(zoom < FAR_THRESHOLD): 타일 대신 층마다 얇은 띠(간판 이름·불빛·사람 점)를 화면 px로 그린다. 띠 좌표는 층 단위로
 //   월드 y와 이어진다(`farYOfWorld`/`worldYOfFar`) — 배율을 바꿔도 보던 층이 가운데에 남는다.
-// - 맞춤(`fitView`): 로비와 일하는 층이 다 보이는 가장 큰 배율, 다 안 들어가면 멀리 보기.
+// - 맞춤(`fitView`): 로비와 일하는 층이 다 보이는 가장 큰 배율, 다 안 들어가면 멀리 보기. 저절로 부르지 않는다 — 건물을 처음 볼 때
+//   한 번(기억한 보기가 없을 때)과 ◎ 단추에서만.
+// - 보기 상태는 사람이 고른 값(희망 보기)이다. 화면이 좁아 배율이 잘려도(`towerCamera`가 돌려주는 `view`) 희망 보기를 덮어쓰지
+//   않는다 — 화면이 다시 넓어지면 고른 배율로 돌아온다. 조작(굴리기·배율 단계)은 지금 보이는(잘린) 보기에서 계산해 희망 보기로 쓴다.
 // 그림(띠 높이·색)은 다음 단계(타워 그림 제로베이스)에서 바뀔 수 있어 띠 높이는 상수 하나로 둔다.
 
 /** 지붕 장식이 맵 위로 나오는 높이(월드 px). */
@@ -222,6 +225,20 @@ export function fitView(f: TowerFrame, floors: readonly FitFloor[], focus: Reado
   const fromBottom = f.mapPxH - (topPx + bottom) / 2;
   for (let z = maxZoom(f.viewW, f.mapPxW); z >= 1; z--) if (h * z <= f.viewH) return { zoom: z, fromBottom };
   return { zoom: FAR_ZOOM, fromBottom };
+}
+
+/** 층 하나를 가운데로 옮긴다. 배율은 그대로(멀리 보기면 멀리 보기 그대로 그 층 띠를 가운데로). */
+export function centerFloorView(f: Pick<TowerFrame, "mapPxH">, view: TowerView, floor: FitFloor, tile: number): TowerView {
+  return { zoom: view.zoom, fromBottom: f.mapPxH - (floor.y + floor.h / 2) * tile };
+}
+
+/** 저장해 둔 보기(JSON에서 읽은 값)를 믿을 수 있을 때만 보기 상태로. */
+export function parseSavedView(raw: unknown): TowerView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { zoom, fromBottom } = raw as Record<string, unknown>;
+  if (typeof zoom !== "number" || typeof fromBottom !== "number" || !Number.isFinite(zoom) || !Number.isFinite(fromBottom)) return null;
+  if (zoom <= 0 || zoom > MAX_ZOOM) return null;
+  return { zoom: isFar(zoom) ? FAR_ZOOM : Math.round(zoom), fromBottom };
 }
 
 /** 층 하나를 가운데로. 멀리 보기였으면 가까이 보기로 들어간다(그 층이 들어가는 배율, 상한 FOCUS_ZOOM). */
