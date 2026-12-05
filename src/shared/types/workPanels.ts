@@ -416,7 +416,7 @@ export interface InboxRejection { fileName: string; reason: "duplicate-id" | "un
 export interface InboxWarning {
   fileName: string;
   taskId: string;
-  code: "unknown-assignee" | "ambiguous-assignee" | "unknown-prerequisite" | "self-prerequisite" | "cyclic-prerequisite";
+  code: "assignee-ignored" | "unknown-prerequisite" | "self-prerequisite" | "cyclic-prerequisite";
   detail: string;
 }
 export interface InboxEntry {
@@ -424,7 +424,10 @@ export interface InboxEntry {
   key: string;
   title: string;
   body: string;
+  /** 예전 담당 키. 담당은 시작할 때 정하므로 경고만 남기고 무시한다. */
   assignee?: string;
+  /** 업무 저장소: 등록부 key 또는 `none`. 없으면 저장소 없음. */
+  repo?: string;
   /** 생산자가 정한 업무 id(`office-task`가 출력). 없으면 `inbox-<key>`. */
   id?: string;
   /** 선행 업무 id. */
@@ -480,13 +483,13 @@ export interface InboxPlanImport {
 export interface PlanIssue { code: string; line?: number; value?: string; message: string }
 /** 플랜 가져오기로 새로 만들 업무. */
 export interface PlanNewItem {
-  id: string; title: string; body: string; assigneeAgentId?: string; agent?: WorkAgent; dependsOn: string[]; plan: boolean;
+  id: string; title: string; body: string; repo?: WorkRepo; agent?: WorkAgent; dependsOn: string[]; plan: boolean;
   maxFollowUps?: number; permissionWaitMinutes?: number;
 }
-/** 플랜 가져오기로 고칠 업무. `patch`의 null은 지우기다. `fields`는 문서 키 이름(title·body·to·cli·after·한도). */
+/** 플랜 가져오기로 고칠 업무. `patch`의 null은 지우기다. `fields`는 문서 키 이름(title·body·repo·cli·after·한도). */
 export interface PlanItemUpdate {
   id: string; title: string; fields: string[];
-  patch: { title?: string; body?: string; assigneeAgentId?: string | null; agent?: WorkAgent | null; dependsOn?: string[]; maxFollowUps?: number | null; permissionWaitMinutes?: number | null };
+  patch: { title?: string; body?: string; repo?: WorkRepo | null; agent?: WorkAgent | null; dependsOn?: string[]; maxFollowUps?: number | null; permissionWaitMinutes?: number | null };
 }
 /** 플랜 마크다운을 보드에 맞춘 결과(Rust `plan_md::PlanChange`). */
 export interface PlanChange {
@@ -500,8 +503,10 @@ export interface InboxEdit {
   id: string;
   title?: string;
   body?: string;
-  /** 담당 캐릭터의 프로필 id 또는 이름. 빈 문자열이면 미배정. */
+  /** 예전 담당 키. 경고만 남기고 무시한다. */
   assignee?: string;
+  /** 업무 저장소를 바꾼다: 등록부 key 또는 `none`. */
+  repo?: string;
   /** 선행 업무 전체를 이 목록으로 바꾼다. 비면 모두 뺀다. */
   after?: string[];
   addAfter?: string[];

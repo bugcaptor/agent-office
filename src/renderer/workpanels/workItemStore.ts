@@ -16,7 +16,7 @@ let saving: Promise<void> | undefined;
 let loading: Promise<void> | undefined;
 let refreshing: Promise<boolean> | undefined;
 let revision = 0;
-export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "assigneeAgentId" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & {
+export type InboxImport = Pick<WorkItem, "id" | "title" | "body" | "repo" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes"> & {
   scheduleRule?: WorkScheduleRule; queue?: InboxQueue;
   /** 꺼진 작업 큐 루트로 만든다(`office-task add --make-queue`). `usageGuard`가 없으면 기본(켜짐). */
   makeQueue?: { usageGuard?: boolean; usageLimits?: WorkQueueUsageLimits; timeLimit?: QueueTimeLimitPatch };
@@ -38,11 +38,11 @@ export type InboxImportResult =
   | { kind: "rejected"; reason: "not-queue-root" | "retry-limit" };
 /** CLI가 재시도 한도를 넘겨 받지 않은 작업 큐 요청(`queue-rejected: retry-limit`). */
 export type QueueRejectionNote = { root: string; title: string; queue: InboxQueue };
-/** 수신함의 기존 업무 변경 요청. 수정의 `assigneeAgentId: null`은 미배정이다. */
+/** 수신함의 기존 업무 변경 요청. 수정의 `assigneeAgentId: null`은 미배정이다. `repo`는 업무 저장소를 통째로 바꾼다. */
 export type InboxRequest =
   | { kind: "done"; ids: string[] }
   | { kind: "delete"; ids: string[] }
-  | { kind: "edit"; id: string; patch: Partial<Pick<WorkItem, "title" | "body" | "status" | "plan">> & { assigneeAgentId?: string | null; maxFollowUps?: number | null; permissionWaitMinutes?: number | null; dependsOn?: string[]; addDependsOn?: string[]; removeDependsOn?: string[]; scheduleRule?: WorkScheduleRule | null }; queue?: InboxQueuePatch };
+  | { kind: "edit"; id: string; patch: Partial<Pick<WorkItem, "title" | "body" | "status" | "plan" | "repo">> & { assigneeAgentId?: string | null; maxFollowUps?: number | null; permissionWaitMinutes?: number | null; dependsOn?: string[]; addDependsOn?: string[]; removeDependsOn?: string[]; scheduleRule?: WorkScheduleRule | null }; queue?: InboxQueuePatch };
 /**
  * 변경 요청 하나의 결과. `unknown`이 있거나 `empty`면 반영하지 않았다.
  * `dropped`는 수정에서 요청했지만 버린 선행 작업이다.
@@ -335,6 +335,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
       if (patch.title !== undefined) next.title = patch.title.trim();
       if (patch.body !== undefined) next.body = patch.body;
       if (patch.assigneeAgentId !== undefined) next.assigneeAgentId = patch.assigneeAgentId ?? undefined;
+      if (patch.repo !== undefined) next.repo = patch.repo;
       if (patch.status && patch.status !== item.status) { next.status = patch.status; next.order = nextOrder(patch.status); }
       if (patch.maxFollowUps !== undefined) next.maxFollowUps = patch.maxFollowUps ?? undefined;
       if (patch.permissionWaitMinutes !== undefined) next.permissionWaitMinutes = patch.permissionWaitMinutes ?? undefined;
@@ -383,7 +384,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
       const next: WorkItem = { ...item, updatedAt: at };
       if (patch.title !== undefined) next.title = patch.title.trim();
       if (patch.body !== undefined) next.body = patch.body;
-      if (patch.assigneeAgentId !== undefined) next.assigneeAgentId = patch.assigneeAgentId ?? undefined;
+      if (patch.repo !== undefined) { if (patch.repo) next.repo = patch.repo; else delete next.repo; }
       if (patch.agent !== undefined) next.agent = patch.agent ?? undefined;
       if (patch.dependsOn !== undefined) next.dependsOn = patch.dependsOn.length ? patch.dependsOn : undefined;
       if (patch.maxFollowUps !== undefined) next.maxFollowUps = patch.maxFollowUps ?? undefined;
@@ -394,7 +395,7 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     const known = new Set(items.map((item) => item.id));
     let order = Math.max(-1, ...items.filter((item) => item.status === "todo").map((item) => item.order)) + 1;
     const created: WorkItem[] = change.creates.filter((c) => !known.has(c.id)).map((c) => ({
-      id: c.id, title: c.title.trim(), body: c.body, assigneeAgentId: c.assigneeAgentId, agent: c.agent, status: "todo" as const,
+      id: c.id, title: c.title.trim(), body: c.body, ...c.repo ? { repo: c.repo } : {}, agent: c.agent, status: "todo" as const,
       order: order++, sessionIds: [], dependsOn: c.dependsOn.length ? c.dependsOn : undefined, plan: c.plan || undefined,
       maxFollowUps: c.maxFollowUps, permissionWaitMinutes: c.permissionWaitMinutes, createdAt: at, updatedAt: at,
     }));

@@ -415,7 +415,7 @@ export const tauriApi: AgentOfficeApi = {
   },
 
   async planMdResolve(request) { return await invoke(Commands.planMdResolve, { request }); },
-  async planMdExport(rootId, items, members) { return await invoke(Commands.planMdExport, { rootId, items, members }); },
+  async planMdExport(rootId, items, repos) { return await invoke(Commands.planMdExport, { rootId, items, repos }); },
   async planMdTemplate(lang) { return await invoke(Commands.planMdTemplate, { lang }); },
   async savePlanMdFile(defaultName, filterName, content) { return await invoke(Commands.savePlanMdFile, { defaultName, filterName, content }); },
   async openPlanMdFile(filterName) { return await invoke(Commands.openPlanMdFile, { filterName }); },

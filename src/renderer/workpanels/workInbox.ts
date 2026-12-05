@@ -1,30 +1,24 @@
-import type { AgentProfile, InboxEntry, InboxQueueTimeLimit, InboxRejection, InboxWarning } from "@shared/types";
+import type { InboxEntry, InboxQueueTimeLimit, InboxRejection, InboxWarning, WorkRepo } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
-import { useAppStore } from "../store/appStore";
 import { useWorkItemStore, type InboxRequest } from "./workItemStore";
 import { parseScheduleSpec } from "./workSchedule";
 import type { QueueTimeLimitPatch } from "./workQueue";
 import { receiveDiscussionInbox, receiveRoleInbox } from "../discussion/discussionInbox";
-import { useRemoteFloors } from "../link/remoteFloors";
 import { resolvePlanMarkdown } from "./planMarkdown";
 
-/** 머신 연동 호스트: 붙은 머신 캐릭터들(담당 해석용). */
-function remoteMembers(): Pick<AgentProfile, "id" | "name">[] {
-  return useRemoteFloors.getState().office.machines.flatMap((m) => m.characters.map((c) => ({ id: c.id, name: c.name })));
+/**
+ * 수신함 `repo:` 값을 업무 저장소로. `office-task`는 이름을 등록부 key로 풀어 쓰므로 key 또는 `none`만 온다.
+ * 이 머신 등록부에 없는 key도 그대로 둔다(보낼 때 `work-repo-missing`으로 알린다).
+ */
+export function inboxRepo(raw: string | undefined): WorkRepo | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  return value.toLowerCase() === "none" ? { none: true } : { key: value };
 }
 
-export function resolveAssignee(raw: string | undefined, profiles: Pick<AgentProfile, "id" | "name">[]): string | undefined {
-  if (!raw) return;
-  const idMatch = profiles.find((profile) => profile.id === raw);
-  if (idMatch) return idMatch.id;
-  const matches = profiles.filter((profile) => profile.name.trim() === raw.trim());
-  return matches.length === 1 ? matches[0].id : undefined;
-}
-
-/** 담당 값이 있는데 배정하지 못한 이유. 미배정으로 받되 경고를 남긴다. */
-export function assigneeIssue(raw: string | undefined, profiles: Pick<AgentProfile, "id" | "name">[]): "unknown-assignee" | "ambiguous-assignee" | undefined {
-  if (!raw?.trim() || resolveAssignee(raw, profiles)) return;
-  return profiles.some((profile) => profile.name.trim() === raw.trim()) ? "ambiguous-assignee" : "unknown-assignee";
+/** 예전 `assignee:` 키는 받지 않는다(담당은 시작할 때 정한다). 값이 있으면 경고를 남긴다. */
+function assigneeWarning(fileName: string, taskId: string, raw: string | undefined): InboxWarning | undefined {
+  return raw?.trim() ? { fileName, taskId, code: "assignee-ignored", detail: raw.trim() } : undefined;
 }
 
 const DROPPED_CODE = { self: "self-prerequisite", unknown: "unknown-prerequisite", cycle: "cyclic-prerequisite" } as const;
@@ -32,14 +26,13 @@ const DROPPED_CODE = { self: "self-prerequisite", unknown: "unknown-prerequisite
 /** `office-task`가 정해 출력한 id를 그대로 쓴다. 그래야 `--after`로 이을 수 있다. */
 export function inboxItemId(entry: Pick<InboxEntry, "id" | "key">): string { return entry.id ?? `inbox-${entry.key}`; }
 
-/** 수신함 변경 요청 파일을 저장소 요청으로. 담당을 찾지 못한 수정은 담당을 그대로 둔다(경고). */
-function toRequest(entry: InboxEntry, profiles: Pick<AgentProfile, "id" | "name">[]): InboxRequest {
+/** 수신함 변경 요청 파일을 저장소 요청으로. 담당(`assignee`)은 바꾸지 않는다(경고). */
+function toRequest(entry: InboxEntry): InboxRequest {
   if (entry.done?.length) return { kind: "done", ids: entry.done };
   if (entry.delete?.length) return { kind: "delete", ids: entry.delete };
   const edit = entry.edit!;
-  const assigneeAgentId = edit.assignee === undefined ? undefined : edit.assignee.trim() ? resolveAssignee(edit.assignee, profiles) : null;
   return { kind: "edit", id: edit.id, patch: {
-    title: edit.title, body: edit.body, status: edit.status, assigneeAgentId,
+    title: edit.title, body: edit.body, status: edit.status, ...edit.repo !== undefined ? { repo: inboxRepo(edit.repo) } : {},
     dependsOn: edit.after, addDependsOn: edit.addAfter, removeDependsOn: edit.removeAfter, plan: edit.plan,
     maxFollowUps: edit.maxFollowUps, permissionWaitMinutes: edit.permissionWaitMinutes,
     scheduleRule: edit.schedule === undefined ? undefined : parseScheduleSpec(edit.schedule) ?? (edit.schedule.trim() === "none" ? null : undefined),
@@ -72,8 +65,6 @@ async function receive(epoch: number): Promise<void> {
     if (epoch !== generation || !timer) return;
     // 지난 저장 실패가 남아 있으면 먼저 재시도해 오류를 풀고 같은 주기에 가져온다.
     if (useWorkItemStore.getState().error === "save") await useWorkItemStore.getState().flush();
-    // 다른 머신 캐릭터(`기기id:캐릭터id`)도 담당이 된다. 그 머신의 받은 업무 세션은 자기 원격 id로 남긴다.
-    const profiles = [...Object.values(useAppStore.getState().agents), ...remoteMembers()];
     // 완료·삭제·수정 요청은 같은 주기의 추가를 먼저 반영한 뒤 파일 이름(시각) 순으로 적용해
     // 방금 남긴 업무도 대상으로 삼을 수 있다.
     const isRequest = (entry: InboxEntry) => !!(entry.done?.length || entry.delete?.length || entry.edit);
@@ -84,7 +75,7 @@ async function receive(epoch: number): Promise<void> {
     const additions = entries.filter((entry) => !entry.planImport && !entry.queue?.rejected && !isRequest(entry));
     const imported = useWorkItemStore.getState().importInbox(additions.map((entry) => ({
       id: inboxItemId(entry), title: entry.title, body: entry.body,
-      assigneeAgentId: resolveAssignee(entry.assignee, profiles), dependsOn: entry.after, plan: entry.plan || undefined,
+      ...entry.queue ? {} : { repo: inboxRepo(entry.repo) }, dependsOn: entry.after, plan: entry.plan || undefined,
       maxFollowUps: entry.maxFollowUps ?? undefined, permissionWaitMinutes: entry.permissionWaitMinutes ?? undefined,
       scheduleRule: entry.schedule ? parseScheduleSpec(entry.schedule) ?? undefined : undefined,
       queue: entry.queue,
@@ -93,7 +84,7 @@ async function receive(epoch: number): Promise<void> {
     const noted = queueRejects.length
       ? useWorkItemStore.getState().noteQueueRejections(queueRejects.map((entry) => ({ root: entry.queue!.root, title: entry.title, queue: entry.queue! })))
       : [];
-    const applied = requests.length ? useWorkItemStore.getState().applyInbox(requests.map((entry) => toRequest(entry, profiles))) : [];
+    const applied = requests.length ? useWorkItemStore.getState().applyInbox(requests.map((entry) => toRequest(entry))) : [];
     // 플랜 가져오기는 지금 보드와 다시 맞춰 한 번에 적용한다. CLI가 검사한 뒤 보드가 바뀌어 맞지 않으면 거부한다.
     const planResults: (string | null)[] = [];
     for (const entry of plans) {
@@ -118,8 +109,8 @@ async function receive(epoch: number): Promise<void> {
       if (result.kind === "rejected") { rejections.push({ fileName: entry.fileName, reason: result.reason, detail: entry.queue?.root }); return; }
       ack.push(entry.fileName);
       if (result.kind !== "added") return;
-      const issue = assigneeIssue(entry.assignee, profiles);
-      if (issue) warnings.push({ fileName: entry.fileName, taskId, code: issue, detail: entry.assignee!.trim() });
+      const ignored = assigneeWarning(entry.fileName, taskId, entry.assignee);
+      if (ignored) warnings.push(ignored);
       for (const dropped of result.dropped) warnings.push({ fileName: entry.fileName, taskId, code: DROPPED_CODE[dropped.reason], detail: dropped.id });
     });
     requests.forEach((entry, n) => {
@@ -131,8 +122,8 @@ async function receive(epoch: number): Promise<void> {
       ack.push(entry.fileName);
       const edit = entry.edit;
       if (!edit) return;
-      const issue = assigneeIssue(edit.assignee, profiles);
-      if (issue) warnings.push({ fileName: entry.fileName, taskId: edit.id, code: issue, detail: edit.assignee!.trim() });
+      const ignored = assigneeWarning(entry.fileName, edit.id, edit.assignee);
+      if (ignored) warnings.push(ignored);
       for (const dropped of result.dropped) warnings.push({ fileName: entry.fileName, taskId: edit.id, code: DROPPED_CODE[dropped.reason], detail: dropped.id });
     });
     queueRejects.forEach((entry, n) => {

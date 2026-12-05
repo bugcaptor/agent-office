@@ -21,18 +21,34 @@ fn board() -> Vec<WorkItem> {
     root.plan = true;
     root.order = 4.0;
     root.body = "Plan memo".into();
+    root.repo = Some(json!({ "key": "github.com/acme/app" }));
     vec![a, b, c, root, item("t-other", "Other", &[], WorkStatus::Todo)]
 }
 
-fn members() -> Vec<(String, String)> {
-    vec![("a1".into(), "Builder".into()), ("a2".into(), "Twin".into()), ("a3".into(), "Twin".into())]
+fn repos() -> Vec<crate::repo_registry::RepoEntry> {
+    let entry = |id: &str, key: &str, name: &str| crate::repo_registry::RepoEntry {
+        id: id.into(), key: key.into(), name: name.into(), path: format!("/w/{id}"), remote_url: None,
+        kind: crate::repo_registry::RepoKind::Remote, order: 0.0, last_used_at: None,
+    };
+    vec![entry("r-app", "github.com/acme/app", "app"), entry("r-site", "github.com/acme/site", "site"), entry("r-t1", "github.com/a/twin", "twin"), entry("r-t2", "github.com/b/twin", "twin")]
 }
 
-fn run(text: &str, items: &[WorkItem], force: bool) -> Result<PlanChange, Vec<Issue>> {
-    let doc = parse(text)?;
-    let m = members();
+/// 문서 그대로 맞춘다(CLI가 `github.com/acme/app` 폴더에서 가져온 것처럼 `.`을 채운다).
+fn run_strict(text: &str, items: &[WorkItem], force: bool) -> Result<PlanChange, Vec<Issue>> {
+    let mut doc = parse(text)?;
+    fill_dot_repo(&mut doc, Some("github.com/acme/app"));
+    let r = repos();
     let empty = HashSet::new();
-    resolve(&doc, items, &ResolveOpts { members: &m, accept_remote_ids: false, force, new_ids: &empty, pending: &empty })
+    resolve(&doc, items, &ResolveOpts { repos: &r, force, new_ids: &empty, pending: &empty })
+}
+
+/// 단계·선행 검사 테스트용: 루트에 저장소가 없으면 `app`을 채운다(저장소 규칙은 `repo_is_required_on_the_root_and_to_is_ignored`).
+fn run(text: &str, items: &[WorkItem], force: bool) -> Result<PlanChange, Vec<Issue>> {
+    let mut doc = parse(text)?;
+    if doc.root.repo.is_none() { doc.root.repo = Some("app".into()); }
+    let r = repos();
+    let empty = HashSet::new();
+    resolve(&doc, items, &ResolveOpts { repos: &r, force, new_ids: &empty, pending: &empty })
 }
 
 fn codes(issues: &[Issue]) -> Vec<&str> {
@@ -42,8 +58,9 @@ fn codes(issues: &[Issue]) -> Vec<&str> {
 #[test]
 fn template_parses_and_creates_a_plan() {
     for lang in ["ko", "en", "ja", "fr", "zh-Hans", "zh-Hant"] {
-        let change = run(&template(lang), &[], false).unwrap_or_else(|e| panic!("{lang}: {e:?}"));
+        let change = run_strict(&template(lang), &[], false).unwrap_or_else(|e| panic!("{lang}: {e:?}"));
         assert!(change.created_plan);
+        assert_eq!(change.creates.last().unwrap().repo, Some(json!({ "key": "github.com/acme/app" })), "repo: . 은 부른 폴더의 저장소");
         assert_eq!(change.creates.len(), 4);
         let ids: Vec<&str> = change.creates.iter().map(|c| c.id.as_str()).collect();
         // 둘째 단계는 첫 단계, 셋째(갈래)도 첫 단계를 기다리고 루트는 끝 단계 둘을 기다린다.
@@ -118,37 +135,61 @@ fn rejects_cycles_and_self_waits() {
 }
 
 #[test]
-fn assignees_resolve_by_name_or_id() {
-    let text = "# P\n\n```plan\nto: Builder\n```\n\nm\n\n## A\n\n```step\nto: Twin\n```\n\n## B\n\n```step\nto: Nobody\n```\n";
-    let issues = run(text, &[], false).unwrap_err();
-    assert_eq!(codes(&issues), vec!["ambiguous-assignee", "unknown-assignee"]);
-    let text = text.replace("to: Twin", "to: a2").replace("to: Nobody", "to:");
-    let change = run(&text, &[], false).unwrap();
-    assert_eq!(change.creates[0].assignee_agent_id.as_deref(), Some("a2"));
-    assert_eq!(change.creates[1].assignee_agent_id, None);
-    assert_eq!(change.creates[2].assignee_agent_id.as_deref(), Some("a1"));
+fn repo_is_required_on_the_root_and_to_is_ignored() {
+    let issues = run_strict("# P\n\nm\n\n## A\n", &[], false).unwrap_err();
+    assert_eq!((codes(&issues), issues[0].line), (vec!["missing-repo"], Some(1)));
+    let text = "# P\n\n```plan\nrepo: nope\nto: Builder\n```\n\nm\n\n## A\n\n```step\nrepo: twin\n```\n";
+    let issues = run_strict(text, &[], false).unwrap_err();
+    assert_eq!(codes(&issues), vec!["unknown-repo", "ambiguous-repo"]);
+    assert_eq!(issues[0].line, Some(4));
+    // 이름·원격 주소·none. 단계 저장소는 선택(없으면 루트 것을 물려받는다). to는 경고만 남기고 무시한다.
+    let text = text.replace("repo: nope", "repo: app").replace("repo: twin", "repo: git@github.com:acme/site.git");
+    let change = run_strict(&format!("{text}\n## B\n"), &[], false).unwrap();
+    assert_eq!(change.creates[0].repo, Some(json!({ "key": "github.com/acme/site" })));
+    assert_eq!(change.creates[1].repo, None);
+    assert_eq!(change.creates[2].repo, Some(json!({ "key": "github.com/acme/app" })));
+    assert_eq!(codes(&change.warnings), vec!["to-ignored"]);
+    assert!(summary_lines(&change).iter().any(|l| l.contains("to: Builder is ignored")));
+    let change = run_strict("# P\n\n```plan\nrepo: none\n```\n\nm\n\n## A\n", &[], false).unwrap();
+    assert_eq!(change.creates.last().unwrap().repo, Some(json!({ "none": true })));
+    // `.`을 채우지 못하면(앱 가져오기) 이름을 쓰라고 알린다.
+    let doc = parse("# P\n\n```plan\nrepo: .\n```\n\nm\n\n## A\n").unwrap();
+    let (r, empty) = (repos(), HashSet::new());
+    let issues = resolve(&doc, &[], &ResolveOpts { repos: &r, force: false, new_ids: &empty, pending: &empty }).unwrap_err();
+    assert_eq!(codes(&issues), vec!["repo-dot"]);
+    // 저장소만 바꾸면 루트 고치기. 같은 key면(브랜치 등은 문서에 없다) 바뀐 것이 아니다.
+    let mut items = board();
+    items[3].repo = Some(json!({ "url": "https://github.com/acme/app.git", "branch": "work" }));
+    let text = export("t-root", &items, &r).unwrap();
+    assert!(run_strict(&text, &items, false).unwrap().is_noop());
+    let change = run_strict(&text.replace("repo: app", "repo: site"), &items, false).unwrap();
+    let root = change.updates.iter().find(|u| u.id == "t-root").unwrap();
+    assert_eq!((root.fields.clone(), root.patch["repo"].clone()), (vec!["repo".to_string()], json!({ "key": "github.com/acme/site" })));
 }
 
 #[test]
 fn export_round_trips_without_changes() {
     let mut items = board();
     items[2].assignee_agent_id = Some("a1".into());
+    items[2].repo = Some(json!({ "key": "github.com/b/twin" }));
     items[2].agent = Some(WorkAgent { cli: WorkCli::Codex, model: Some("gpt".into()), effort: None });
     items[1].body = "## heading in body\n<!-- kept -->\nline".into();
-    let text = export("t-root", &items, &members()).unwrap();
-    assert!(text.contains("to: Builder"));
+    let text = export("t-root", &items, &repos()).unwrap();
+    assert!(text.contains("repo: app\n"), "{text}");
+    assert!(text.contains("repo: github.com/b/twin\n"), "이름이 겹치면 key");
+    assert!(!text.contains("to:"), "담당은 내보내지 않는다");
     assert!(text.contains("status: done"));
     assert!(text.contains("\\## heading in body"));
     let change = run(&text, &items, false).unwrap();
     assert!(change.is_noop(), "{change:?}");
     assert_eq!(change.unchanged, 4);
-    assert_eq!(export("t-other", &items, &members()).unwrap_err().code, "not-a-plan");
+    assert_eq!(export("t-other", &items, &repos()).unwrap_err().code, "not-a-plan");
 }
 
 #[test]
 fn update_edits_adds_and_deletes_todo_steps() {
     let items = board();
-    let text = export("t-root", &items, &members()).unwrap();
+    let text = export("t-root", &items, &repos()).unwrap();
     // C를 빼고 B 본문을 고치고 새 단계를 붙인다.
     let cut = text.find("## C").unwrap();
     let mut edited = text[..cut].replace("B body", "B changed");
@@ -167,7 +208,7 @@ fn update_edits_adds_and_deletes_todo_steps() {
 #[test]
 fn history_steps_need_force_and_running_step_is_locked() {
     let mut items = board();
-    let text = export("t-root", &items, &members()).unwrap();
+    let text = export("t-root", &items, &repos()).unwrap();
     let edited = text.replace("A body", "A changed");
     assert_eq!(codes(&run(&edited, &items, false).unwrap_err()), vec!["history-step"]);
     assert!(run(&edited, &items, true).is_ok());
@@ -198,14 +239,17 @@ fn ids_must_belong_to_the_plan() {
 #[test]
 fn inbox_request_keeps_cli_ids_and_replays_as_noop() {
     let doc = parse(&template("en")).unwrap();
-    let change = run(&template("en"), &[], false).unwrap();
+    let mut doc = doc;
+    fill_dot_repo(&mut doc, Some("github.com/acme/app"));
+    let change = run_strict(&template("en"), &[], false).unwrap();
     let request = inbox_request(&doc, &change, false);
+    assert!(request.contains("repo: github.com/acme/app\n"), "`.`은 key로 바꿔 쓴다");
     let (head, body) = request.split_once("---\n# ").map(|(h, b)| (h, format!("# {b}"))).unwrap();
     assert!(head.contains(&format!("plan-import: {}", change.root_id)));
     let new: HashSet<String> = change.creates.iter().map(|c| c.id.clone()).collect();
-    let m = members();
+    let r = repos();
     let empty = HashSet::new();
-    let opts = ResolveOpts { members: &m, accept_remote_ids: false, force: false, new_ids: &new, pending: &empty };
+    let opts = ResolveOpts { repos: &r, force: false, new_ids: &new, pending: &empty };
     let again = resolve(&parse(&body).unwrap(), &[], &opts).unwrap();
     let ids = |c: &PlanChange| c.creates.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
     assert_eq!(ids(&again), ids(&change));

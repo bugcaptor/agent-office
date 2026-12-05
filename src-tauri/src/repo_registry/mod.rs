@@ -365,6 +365,98 @@ pub fn inherited_repo<'a>(items: &'a [crate::types::WorkItem], item: &'a crate::
     }).and_then(|root| root.repo.as_ref())
 }
 
+// ── 저장소 지정(`office-task --repo`, 플랜 문서 `repo:`) ──
+
+/// `--repo` 값이 가리키는 것.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RepoSpec<'a> {
+    /// 등록부 항목.
+    Entry(&'a RepoEntry),
+    /// 저장소 없음(`none`, 홈에서 연다).
+    None,
+}
+
+impl RepoSpec<'_> {
+    /// 업무 `repo` 값: `{key}` 또는 `{none:true}`.
+    pub fn value(&self) -> serde_json::Value {
+        match self {
+            Self::Entry(e) => serde_json::json!({ "key": e.key }),
+            Self::None => serde_json::json!({ "none": true }),
+        }
+    }
+    /// 수신함·문서에 쓰는 값: key 또는 `none`.
+    pub fn wire(&self) -> String {
+        match self {
+            Self::Entry(e) => e.key.clone(),
+            Self::None => "none".into(),
+        }
+    }
+}
+
+/// 저장소 지정 하나를 등록부에서 찾는다(순수). 받는 모양: `none`, `.`(= `cwd`를 품은 등록 저장소), 등록부 id(`r-…`),
+/// key, 원격 주소(정규형이 key와 같은 것), 이름(같은 이름이 하나뿐일 때, 대소문자 무시는 정확히 맞는 것이 없을 때만).
+/// 실패하면 오류 코드: `repo-unknown`, `repo-ambiguous`, `repo-cwd-unknown`(`.`인데 그 폴더가 등록되지 않음), `repo-empty`.
+pub fn resolve_spec<'a>(repos: &'a [RepoEntry], spec: &str, cwd: Option<&Path>) -> Result<RepoSpec<'a>, &'static str> {
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return Err("repo-empty");
+    }
+    if spec.eq_ignore_ascii_case("none") {
+        return Ok(RepoSpec::None);
+    }
+    if spec == "." {
+        return cwd.and_then(|dir| entry_for_dir(repos, dir)).map(RepoSpec::Entry).ok_or("repo-cwd-unknown");
+    }
+    if let Some(e) = repos.iter().find(|r| r.id == spec || r.key == spec) {
+        return Ok(RepoSpec::Entry(e));
+    }
+    let named = |exact: bool| -> Vec<&'a RepoEntry> {
+        repos.iter().filter(|r| if exact { r.name.trim() == spec } else { r.name.trim().to_lowercase() == spec.to_lowercase() }).collect()
+    };
+    for exact in [true, false] {
+        match named(exact).as_slice() {
+            [one] => return Ok(RepoSpec::Entry(one)),
+            [] => {}
+            _ => return Err("repo-ambiguous"),
+        }
+    }
+    if let Some(key) = repos::normalize_remote(spec) {
+        if let Some(e) = repos.iter().find(|r| r.key == key || r.remote_url.as_deref() == Some(key.as_str())) {
+            return Ok(RepoSpec::Entry(e));
+        }
+    }
+    // 폴더 경로로 준 것: 그 폴더를 품은 등록 저장소.
+    let path = Path::new(spec);
+    if path.is_absolute() {
+        if let Some(e) = entry_for_dir(repos, path) {
+            return Ok(RepoSpec::Entry(e));
+        }
+    }
+    Err("repo-unknown")
+}
+
+/// 업무 `repo` 값이 가리키는 key(`{key}` 또는 `{url}`의 정규형). 저장소 없음·모양이 다르면 None.
+pub fn repo_value_key(repo: &serde_json::Value) -> Option<String> {
+    if repo.get("none").and_then(|v| v.as_bool()) == Some(true) {
+        return None;
+    }
+    match (repo.get("key").and_then(|v| v.as_str()), repo.get("url").and_then(|v| v.as_str())) {
+        (Some(k), _) if !k.is_empty() => Some(k.to_string()),
+        (_, Some(url)) => repos::normalize_remote(url),
+        _ => None,
+    }
+}
+
+/// 사람에게 보일 저장소 이름: 등록부 이름, 없으면 key의 짧은 이름. 저장소 없음은 None(`{none:true}`·값 없음).
+pub fn repo_label(repos: &[RepoEntry], repo: Option<&serde_json::Value>) -> Option<String> {
+    let key = repo_value_key(repo?)?;
+    Some(match repos.iter().find(|r| r.key == key) {
+        Some(e) => e.name.clone(),
+        None if key.starts_with("local:") || key.starts_with("folder:") => folder_name(key.rsplit(':').next().unwrap_or(&key)),
+        None => repos::remote_name(&key),
+    })
+}
+
 /// 두 폴더가 같은 곳인가. 끝 구분자·심볼릭 링크 차이는 무시한다(없는 경로는 글자로 비교).
 pub fn same_dir(a: &str, b: &str) -> bool {
     let norm = |p: &str| {
@@ -418,6 +510,39 @@ mod tests {
 
     fn entry(id: &str, key: &str, path: &str, kind: RepoKind) -> RepoEntry {
         RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None }
+    }
+
+    #[test]
+    fn resolve_spec_accepts_names_keys_urls_dot_and_none() {
+        let mut app = entry("r-app00001", "github.com/acme/app", "/w/app", RepoKind::Remote);
+        app.name = "app".into();
+        app.remote_url = Some("github.com/acme/app".into());
+        let mut docs = entry("r-docs0001", "local:m1:/w/docs", "/w/docs", RepoKind::Local);
+        docs.name = "Docs".into();
+        let mut twin = entry("r-twin0001", "local:m1:/x/docs", "/x/docs", RepoKind::Local);
+        twin.name = "twin".into();
+        let repos = vec![app, docs, twin];
+        let id = |s: Result<RepoSpec, &str>| match s { Ok(RepoSpec::Entry(e)) => e.id.clone(), Ok(RepoSpec::None) => "none".into(), Err(c) => c.into() };
+        assert_eq!(id(resolve_spec(&repos, "app", None)), "r-app00001");
+        assert_eq!(id(resolve_spec(&repos, "docs", None)), "r-docs0001", "대소문자 무시");
+        assert_eq!(id(resolve_spec(&repos, "r-twin0001", None)), "r-twin0001");
+        assert_eq!(id(resolve_spec(&repos, "local:m1:/w/docs", None)), "r-docs0001");
+        assert_eq!(id(resolve_spec(&repos, "git@github.com:acme/app.git", None)), "r-app00001");
+        assert_eq!(id(resolve_spec(&repos, "https://github.com/acme/app", None)), "r-app00001");
+        assert_eq!(id(resolve_spec(&repos, ".", Some(Path::new("/w/app/src")))), "r-app00001");
+        assert_eq!(id(resolve_spec(&repos, ".", Some(Path::new("/elsewhere")))), "repo-cwd-unknown");
+        assert_eq!(id(resolve_spec(&repos, "/w/docs/a", None)), "r-docs0001");
+        assert_eq!(id(resolve_spec(&repos, "NONE", None)), "none");
+        assert_eq!(id(resolve_spec(&repos, "nope", None)), "repo-unknown");
+        assert_eq!(id(resolve_spec(&repos, " ", None)), "repo-empty");
+        let mut dup = repos.clone();
+        dup[2].name = "Docs".into();
+        assert_eq!(id(resolve_spec(&dup, "Docs", None)), "repo-ambiguous");
+        assert_eq!(RepoSpec::Entry(&repos[0]).value(), serde_json::json!({ "key": "github.com/acme/app" }));
+        assert_eq!(RepoSpec::None.wire(), "none");
+        assert_eq!(repo_label(&repos, Some(&serde_json::json!({ "url": "git@github.com:acme/app.git" }))).as_deref(), Some("app"));
+        assert_eq!(repo_label(&repos, Some(&serde_json::json!({ "key": "github.com/other/site" }))).as_deref(), Some("other/site"));
+        assert_eq!(repo_label(&repos, Some(&serde_json::json!({ "none": true }))), None);
     }
 
     #[test]

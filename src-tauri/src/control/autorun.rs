@@ -253,6 +253,11 @@ impl AutoRunBridge {
 
     /// 요청 본문(`payload`, 객체)에 `requestId`를 붙여 보내고 답을 기다린다. 토의 다리도 같은 방식을 쓴다.
     pub async fn send(&self, payload: Value) -> Result<Value, String> {
+        self.send_with_timeout(payload, BRIDGE_TIMEOUT).await
+    }
+
+    /// `send`와 같고 답을 `timeout`까지 기다린다(업무 시작처럼 오래 걸리는 일).
+    pub async fn send_with_timeout(&self, payload: Value, timeout: Duration) -> Result<Value, String> {
         let request_id = uuid::Uuid::new_v4().to_string();
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(request_id.clone(), tx);
@@ -262,7 +267,7 @@ impl AutoRunBridge {
             self.pending.lock().unwrap().remove(&request_id);
             return Err(format!("renderer-unavailable: {e}"));
         }
-        match tokio::time::timeout(BRIDGE_TIMEOUT, rx).await {
+        match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(result)) => result,
             _ => {
                 self.pending.lock().unwrap().remove(&request_id);

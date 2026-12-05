@@ -425,7 +425,7 @@ const impl: Partial<AgentOfficeApi> = {
     const root = workItems.find((i) => i.id === rootId);
     return `# ${root?.title ?? "Plan"}\n\n\`\`\`plan\nid: ${rootId}\nstatus: todo\n\`\`\`\n\n${root?.body ?? ""}\n\n## Step\n\nDo it.\n`;
   },
-  async planMdTemplate() { return "<!--\nTemplate\n-->\n\n# Plan title\n\n\`\`\`plan\nto:\n\`\`\`\n\nGoal and context.\n\n## First step\n\nWhat to do.\n\n## Second step\n\nNext.\n"; },
+  async planMdTemplate() { return "<!--\nTemplate\n-->\n\n# Plan title\n\n\`\`\`plan\nrepo: .\n\`\`\`\n\nGoal and context.\n\n## First step\n\nWhat to do.\n\n## Second step\n\nNext.\n"; },
   async savePlanMdFile(defaultName) { return `/tmp/${defaultName}`; },
   async openPlanMdFile() { return null; },
   async scanDiscussionInbox() { return []; },

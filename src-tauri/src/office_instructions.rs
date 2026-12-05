@@ -77,6 +77,7 @@ pub fn guide(g: &Guide) -> Option<String> {
     }
     if g.task.is_some() {
         out.push_str("- See the shared task board → `office-task list`, `office-task show <id>`. Leave a follow-up for later or schedule a run → `office-task add` (only `add` creates a task). Split work into a plan or change one → `office-task import` (read `office-task import --help` first).\n");
+        out.push_str("- Have a character work on a task now → `office-task start <id> --to <character>` (a plan root starts its auto-run). The registered repositories and who works in each → `office-task repos list`.\n");
     }
     if g.file.is_some() {
         out.push_str(&format!(
@@ -94,7 +95,8 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str(
             r#"
 ## Task board rules
-- Leave a task only when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up per task, written so someone without this conversation can act on it; yours unless `--to <colleague>`. Tell the user in one line.
+- Leave a task only when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up per task, written so someone without this conversation can act on it. Tell the user in one line.
+- A task belongs to a repository, not a person: `add` uses the repository of the folder you run it in; give another with `--repo <name>` (or `--repo none`). Nobody works on it until it is started: `office-task start <id> --to <character>` (`--restart` to replace a running CLI session).
 - `done` and `delete` only on the user's instruction.
 "#,
         );

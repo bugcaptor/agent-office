@@ -332,7 +332,13 @@ export interface WebDashControlRequest {
     /** 머신 연동 클라이언트: 호스트가 보낸 업무를 받은 업무로 넣고 보낸다. */
     | "link-work-receive"
     /** 웹 상태판 캐릭터 설정 제안 적용·거절. */
-    | "proposal-apply" | "proposal-reject";
+    | "proposal-apply" | "proposal-reject"
+    /** `office-task start`(네이티브 `task_control`): `itemId`를 `to`에게 시작하고 결과를 기다린다. 플랜 루트면 자동 진행. */
+    | "work-start";
+  /** work-start의 캐릭터(id·이름·`기기:캐릭터`). */
+  to?: string;
+  /** work-start를 부른 에이전트(있으면). */
+  fromAgent?: string | null;
   /** 업무 시작(work-send·work-create send)·예약 켜기의 담당. 없으면 앱이 추천 규칙으로 고른다. */
   agentId?: string;
   /** autorun-start의 진행자. 없으면 앱이 추천 규칙으로 고른다. */

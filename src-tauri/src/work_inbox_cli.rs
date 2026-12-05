@@ -7,14 +7,17 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
-       office-task add [--to <name|id> | --unassigned] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
+       office-task add [--repo <repo>] [--after <id>]... [--plan] [--at <when> | --every <rule>] <title> [body | -]
+       office-task add [--repo <repo>] --start --to <name> [--restart] <title> [body | -]
        office-task add --queue <queue root id> [--retry-of <id>] <title> [body | -]
-       office-task add --make-queue [--to <name|id> | --unassigned] [--usage-guard on|off]
+       office-task add --make-queue [--repo <repo>] [--usage-guard on|off]
                    [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>]
                    [--time-limit <5-1440 minutes>] [--handoff-before <minutes>] <title> [body | -]
+       office-task start <id> --to <name | machine:name> [--restart]
+       office-task repos list | repos show <repo>
        office-task list [--all]
        office-task show <id> [--json]
-       office-task edit <id> [--title <title>] [--body <body | ->] [--to <name|id> | --unassigned]
+       office-task edit <id> [--title <title>] [--body <body | ->] [--repo <repo>]
                    [--status todo|in_progress|review|done] [--plan | --no-plan]
                    [--after <id>... | --no-after | --add-after <id>... --remove-after <id>...]
                    [--at <when> | --every <rule> | --no-schedule]
@@ -32,6 +35,18 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
        office-task trigger <queue root id> set|show|off|test [options]
 Only add creates a task; any other first word that is not a command is an error, so a mistyped command
 never creates one. add prints the new task id. Pass it to --after to make a later task wait for this one.
+A task belongs to a repository and has no assignee: who works on it is chosen when it starts.
+--repo <repo> is a registered repository's name, key or git remote URL, . (the repository of the folder you
+run this in) or none (no repository: it starts in the home folder). Without --repo, add uses the repository
+of the folder you run it in, or none with a warning when that folder is not registered (repos list shows them;
+a person registers repositories in the app). Steps and queue requests inherit their plan's or queue's repository.
+start <id> --to <name> starts a task now: the app opens that character's session in the task's repository
+and sends the task. A plan root starts its auto-run with that character as the runner (when the app allows
+auto-run from the CLI). If the character's CLI is already running, start refuses unless you add --restart,
+which ends that session and starts a fresh one; it always refuses while a person's unsent input is in the
+terminal. It warns when another character works in the same repository. add --start --to does both at once.
+start needs the app running and is fine on your own judgment when the user or the task asks for the work.
+repos list shows the registered repositories; repos show <repo> shows who works there, its open tasks and memo.
 edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
 --plan makes the task a plan root: it holds only the plan memo, and auto-run runs the tasks it
 waits on, never the root itself. It needs --after. A root without --plan is run as the last step.
@@ -43,10 +58,12 @@ set the auto-run limits. A task inherits unspecified limits from the running pla
 --at \"YYYY-MM-DD HH:MM\" schedules one run of the task at that local time. --every <rule> makes the
 task a recurring template that is copied and run each time: 30m, 2h or 1d (interval), daily@HH:MM, or
 mon,wed@HH:MM (also weekdays@HH:MM). A plan root template runs its whole plan with auto-run.
-Schedules made here start turned off; a person turns them on in the app. Changing one turns it off.
---make-queue makes a work queue root: its body is the standing instruction and its character (--to) runs
-the requests. On add it makes a new one; on edit it turns an existing task into one (not a done, plan,
-scheduled or received task). A queue you make starts turned off; only a person turns it on in the app. You can make, configure and turn off queues: edit the body, assignee (--to) and --usage-guard (wait for
+Schedules made here start turned off; a person turns them on in the app and picks who runs them. Changing one
+turns it off.
+--make-queue makes a work queue root: its body is the standing instruction for the requests. On add it makes a
+new one; on edit it turns an existing task into one (not a done, plan, scheduled or received task). A queue you
+make starts turned off; only a person turns it on in the app and picks the character that runs its requests.
+You can make, configure and turn off queues: edit the body, --repo and --usage-guard (wait for
 the subscription limit window, on by default), --queue-off, and --remove-queue (turned off, no requests).
 --usage-limit-5h and --usage-limit-week set where the usage guard stops: when the window's usage plus the
 next request would cross that percentage, the queue waits for the reset (default 95; 5h also covers
@@ -58,8 +75,8 @@ handoff attached. A --retry-of request starts with the previous try's report. Ne
 --queue <id> adds a request to a work queue: its character runs the requests one by one in arrival order,
 each in a fresh session, and records you as the requester. The result always comes back to your session: the worker's report when it is done, the reason
 when it fails (show <id> shows a failure too); fix a failed one and add it again with --retry-of <failed id>. A request is tried at most 3 times; a fourth is refused and a person is told.
---queue takes no --to, --after, --plan, schedule or limits. Changing a turned-on queue root's body or
-assignee here turns it off; tell the user it waits for them to turn it on again.
+--queue takes no --repo, --after, --plan, --start, schedule or limits. Changing a turned-on queue root's body or
+repository here turns it off; tell the user it waits for them to turn it on again.
 trigger attaches a script to a work queue that the app runs on a schedule; its output becomes requests
 (office-task trigger --help).
 report leaves the auto-run report for a task; writing it again replaces it.
@@ -69,7 +86,7 @@ discuss creates a ready team discussion that a person starts in the app (office-
 roles lists the discussion roles; role-add, role-edit and role-delete change them (office-task roles --help).
 --host first uses the board of the Agent Office host this machine is linked to (as a client); --local
 first uses this machine's board. In a session running a task received from the host, the host's board is
-the default; otherwise use --host only when the user asks.
+the default; otherwise use --host only when the user asks. start and repos always use this machine's app.
 Leave a task when the user asks you to note something for later, or for follow-up outside the current scope.
 done and delete only on the user's instruction. When an auto-run prompt asks for a report, write it with
 report before your turn ends.
@@ -84,9 +101,10 @@ A plan is one Markdown document. Start from `office-task template`, or `office-t
   # <title>      the plan root. Its text is the plan memo: every step gets it, so write the goal, context and
                  when it is done. It holds no work and cannot be empty.
   ## <title>     a step (at least one). Each step waits on the step before it, in document order.
-  ```plan / ```step right under a title: key: value lines, all optional.
+  ```plan / ```step right under a title: key: value lines (only repo on the root is required).
     id                    present: update that task (export writes it); leave it out for new tasks
-    to                    character name or id; empty: auto-run gives the step to its runner (the root's to)
+    repo                  (root: required) the plan's repository: a registered repository's name, key or git
+                          remote URL, . (the folder you import from) or none; (steps) only to work elsewhere
     cli, model, effort    claude, codex, agy, kilo or pi; model and effort need cli
     max-follow-ups        0..99, or inherit
     permission-wait-minutes  1..1440, or inherit
@@ -102,9 +120,10 @@ before going on. Each step should end in a state its handoff can describe in a f
 import checks everything first: every problem is listed with its line and nothing is written. --dry-run only
 checks and prints what would change. A document with ids updates that plan: steps it leaves out are deleted,
 steps that already ran (sent before) need --force to change or remove, and the step auto-run is running now is
-never changed (use office-task edit or report, or pause the plan). Repository and schedule are not in the
-document; set them with office-task edit, and an update keeps them. import waits up to 15 s for the app to
-apply it and says whether it was applied or rejected.
+never changed (use office-task edit or report, or pause the plan). A plan has no assignee: one runner, picked
+when it starts (office-task start <root id> --to <name>, or the app), runs every step; a to key is ignored with
+a warning. Schedule is not in the document; set it with office-task edit, and an update keeps it. import waits
+up to 15 s for the app to apply it and says whether it was applied or rejected.
 ";
 
 /// 실행 환경. 테스트가 프로세스 env를 건드리지 않도록 값으로 받는다.
@@ -123,6 +142,10 @@ pub struct TaskEnv {
     pub machine_name: Option<String>,
     /// 큐 트리거가 요청을 넣을 때 그 큐 이름(요청자 `트리거 · <이름>`). 앱 안에서만 채운다(`add_trigger_request`).
     pub trigger_label: Option<String>,
+    /// 명령을 부른 폴더(`--repo` 생략·`.`의 기준).
+    pub cwd: Option<PathBuf>,
+    /// 이 머신의 앱 데이터 폴더(저장소 등록부·`start` 요청). 호스트 보드를 써도 이 머신 것이다. None이면 `data_dir`.
+    pub local_data: Option<PathBuf>,
 }
 impl TaskEnv {
     fn from_process() -> Self {
@@ -138,11 +161,23 @@ impl TaskEnv {
             home: None,
             machine_name: None,
             trigger_label: None,
+            cwd: std::env::current_dir().ok(),
+            local_data: None,
         }.with_home()
     }
     fn with_home(mut self) -> Self {
         self.home = self.data_dir().zip(self.agent_id.clone());
+        self.local_data = self.data_dir();
         self
+    }
+    /// 이 머신의 앱 데이터 폴더(등록부·앱 요청).
+    fn local_dir(&self) -> Option<PathBuf> {
+        self.local_data.clone().or_else(|| self.data_dir())
+    }
+    /// 이 머신의 저장소 등록부(층 순서). 앱 데이터를 모르거나 읽지 못하면 Err.
+    fn repos(&self) -> Result<Vec<crate::repo_registry::RepoEntry>, String> {
+        let dir = self.local_dir().ok_or("AGENT_OFFICE_APP_DATA is not set")?;
+        crate::repo_registry::RepoStore::new(&dir).list()
     }
     /// 큐 요청자 표시 `캐릭터@머신`. 이름을 모르면 None.
     fn requester_label(&self) -> Option<String> {
@@ -168,6 +203,8 @@ impl TaskEnv {
             home: self.home.clone(),
             machine_name: self.machine_name.clone(),
             trigger_label: None,
+            cwd: self.cwd.clone(),
+            local_data: self.local_dir(),
         })
     }
     /// 이 세션이 호스트에서 받은 업무를 실행하는가(`link-received.json`).
@@ -186,7 +223,6 @@ impl TaskEnv {
     }
 }
 
-enum Assignee { Default, To(String), Unassigned }
 
 pub fn run(args: Vec<String>) -> i32 {
     let now = chrono::Utc::now();
@@ -221,8 +257,11 @@ pub fn run_with(
     let mut args = rest;
     take_board(&mut args);
     if command == "help" { let _ = out.write_all(USAGE.as_bytes()); return 0; }
-    // 트리거는 이 머신에만 저장하고 이 머신 보드의 큐에만 붙는다.
-    let board_command = !matches!(command, "discuss" | "roles" | "role-add" | "role-edit" | "role-delete" | "trigger");
+    // 트리거는 이 머신에만 저장하고 이 머신 보드의 큐에만 붙는다. 시작·저장소는 이 머신 앱에 묻는다.
+    let board_command = !matches!(command, "discuss" | "roles" | "role-add" | "role-edit" | "role-delete" | "trigger" | "start" | "repos");
+    if choice == Some(true) && matches!(command, "start" | "repos") {
+        return usage_error(err, &format!("{command} uses this machine's app and its repositories; drop --host"));
+    }
     let host = match choice {
         Some(true) => match env.host_board() {
             Some(host) => Some(host),
@@ -245,6 +284,8 @@ pub fn run_with(
     }
     match command {
         "add" => add(args, env, stdin, out, err, now),
+        "start" => start(args, env, out, err),
+        "repos" => repos(args, env, out, err),
         "list" => match args {
             [] => list(env, false, out, err),
             [all] if all == "--all" => list(env, true, out, err),
@@ -288,13 +329,18 @@ fn command_name(arg: &str) -> Option<&'static str> {
     COMMANDS.iter().copied().find(|c| *c == name).filter(|c| !legacy || *c != "add")
 }
 
-const COMMANDS: [&str; 17] = ["add", "list", "show", "edit", "done", "delete", "report", "import", "export", "template", "discuss", "roles", "role-add", "role-edit", "role-delete", "trigger", "help"];
+const COMMANDS: [&str; 19] = ["add", "start", "repos", "list", "show", "edit", "done", "delete", "report", "import", "export", "template", "discuss", "roles", "role-add", "role-edit", "role-delete", "trigger", "help"];
 /// 예전 만들기 옵션. 명령 없이 쓰면 `add`를 앞에 두라고 알린다.
-const ADD_FLAGS: [&str; 11] = ["--to", "--unassigned", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--queue", "--retry-of", "--"];
+const ADD_FLAGS: [&str; 13] = ["--to", "--unassigned", "--repo", "--start", "--after", "--plan", "--at", "--every", "--max-follow-ups", "--permission-wait-minutes", "--queue", "--retry-of", "--"];
 
-/// `add`: 새 업무 파일 하나를 수신함에 쓰고 id를 출력한다.
+/// 업무에 담당 칸이 없다는 안내(`--to`·`--unassigned`를 거절할 때).
+const NO_ASSIGNEE: &str = "a task has no assignee: who works on it is chosen when it starts. Start it with office-task start <id> --to <name>, or add and start at once with office-task add --start --to <name> <title> [body | -]";
+
+/// `add`: 새 업무 파일 하나를 수신함에 쓰고 id를 출력한다. `--start`면 앱이 가져간 뒤 바로 시작한다.
 fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write, now: chrono::DateTime<chrono::Utc>) -> i32 {
-    let mut assignee = Assignee::Default;
+    let mut to: Option<String> = None;
+    let (mut start, mut restart) = (false, false);
+    let mut repo_spec: Option<String> = None;
     let mut after: Vec<String> = vec![];
     let mut plan = false;
     let mut limits = RunLimitsPatch::default();
@@ -320,10 +366,17 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
                 }
             }
             "--to" if positional.is_empty() => match iter.next() {
-                Some(value) => assignee = Assignee::To(value.clone()),
-                None => return usage_error(err, "--to requires a value"),
+                Some(value) if value.contains(['\n', '\r']) => return usage_error(err, "--to must be a single line"),
+                Some(value) if !value.trim().is_empty() => to = Some(value.trim().to_string()),
+                _ => return usage_error(err, "--to requires a character name"),
             },
-            "--unassigned" if positional.is_empty() => assignee = Assignee::Unassigned,
+            "--unassigned" if positional.is_empty() => return usage_error(err, &format!("--unassigned: {NO_ASSIGNEE}")),
+            "--repo" if positional.is_empty() => match iter.next() {
+                Some(value) if !value.trim().is_empty() && !value.contains(['\n', '\r']) => repo_spec = Some(value.trim().to_string()),
+                _ => return usage_error(err, "--repo requires a repository name, key, remote URL, . or none"),
+            },
+            "--start" if positional.is_empty() => start = true,
+            "--restart" if positional.is_empty() => restart = true,
             "--after" if positional.is_empty() => if let Err(code) = push_ids(&mut after, iter.next(), "--after", err) { return code; },
             "--max-follow-ups" | "--permission-wait-minutes" if positional.is_empty() => {
                 if let Err(code) = set_limit(&mut limits, arg, iter.next(), err) { return code; }
@@ -338,6 +391,9 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
         }
     }
     if positional.is_empty() || positional.len() > 2 { return usage_error(err, "expected <title> [body | -]"); }
+    if to.is_some() && !start { return usage_error(err, &format!("--to is only for --start: {NO_ASSIGNEE}")); }
+    if start && to.is_none() { return usage_error(err, "--start needs --to <name>: the character that works on it"); }
+    if restart && !start { return usage_error(err, "--restart is only for --start (or office-task start <id> --to <name> --restart)"); }
     // 플랜 루트는 단계를 먼저 만들고 그 단계를 기다리게 만든다. 기다릴 것이 없으면 플랜이 아니다.
     if plan && after.is_empty() { return usage_error(err, "--plan needs --after: create the step tasks first, then the plan root that waits on them"); }
     if retry_of.is_some() && queue.is_none() { return usage_error(err, "--retry-of needs --queue: retries are counted only for work queue requests"); }
@@ -351,8 +407,11 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if make_queue && (queue.is_some() || !after.is_empty() || plan || schedule.is_some()) {
         return usage_error(err, "--make-queue takes no --queue, --after, --plan, --at or --every: a queue root is a standing instruction that its requests run under");
     }
-    if queue.is_some() && (!matches!(assignee, Assignee::Default) || !after.is_empty() || plan || schedule.is_some() || limits != RunLimitsPatch::default()) {
-        return usage_error(err, "--queue takes no --to, --unassigned, --after, --plan, --at, --every or auto-run limits: the queue's character runs requests in arrival order");
+    if start && (make_queue || schedule.is_some()) {
+        return usage_error(err, "--start cannot be combined with --make-queue, --at or --every: a person turns queues and schedules on in the app");
+    }
+    if queue.is_some() && (start || repo_spec.is_some() || !after.is_empty() || plan || schedule.is_some() || limits != RunLimitsPatch::default()) {
+        return usage_error(err, "--queue takes no --repo, --start, --after, --plan, --at, --every or auto-run limits: requests work in the queue's repository and its character runs them in arrival order");
     }
     let title = positional[0].split_whitespace().collect::<Vec<_>>().join(" ");
     let body = match positional.get(1) {
@@ -367,21 +426,11 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if let Some(root) = &queue {
         return add_queued(root, retry_of.as_deref(), &title, body.trim_matches('\n'), env, out, err, now);
     }
-    let explicit = matches!(assignee, Assignee::To(_));
-    let assignee = match assignee {
-        Assignee::To(value) if value.contains(['\n', '\r']) => return usage_error(err, "--to must be a single line"),
-        Assignee::To(value) => Some(value.trim().to_string()).filter(|v| !v.is_empty()),
-        Assignee::Unassigned => None,
-        Assignee::Default => {
-            let id = env.agent_id.as_deref().map(|id| id.split_whitespace().collect::<String>()).filter(|id| !id.is_empty());
-            if id.is_none() { let _ = writeln!(err, "office-task: AGENT_OFFICE_AGENT_ID is not set; leaving the task unassigned"); }
-            id
-        }
-    };
-    warn_unknown_references(env, assignee.as_deref().filter(|_| explicit), &after, err);
+    let repo = match task_repo(env, repo_spec.as_deref(), err) { Ok(repo) => repo, Err(code) => return code };
+    warn_unknown_references(env, &after, err);
     let random = uuid::Uuid::new_v4().simple().to_string();
     let id = format!("t-{}", &random[..8]);
-    let mut content = render(&id, &title, body.trim_matches('\n'), assignee.as_deref(), &after, plan, &limits, schedule.as_deref(), None);
+    let mut content = render(&id, &title, body.trim_matches('\n'), Some(&repo), &after, plan, &limits, schedule.as_deref(), None);
     if make_queue {
         let mut head = String::from("queue-root: true\n");
         if let Some(on) = usage_guard { head.push_str(&format!("queue-usage-guard: {on}\n")); }
@@ -392,18 +441,58 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
     if content.len() > MAX_BYTES { return fail(err, &format!("task exceeds {MAX_BYTES} bytes")); }
     let Some(inbox) = env.inbox() else { return fail(err, "AGENT_OFFICE_WORK_INBOX and AGENT_OFFICE_APP_DATA are not set"); };
     let name = format!("{}-{}.md", now.format("%Y%m%dT%H%M%S%3fZ"), &random[8..16]);
-    match write(&inbox, &name, content.as_bytes()) {
-        // 다음 명령의 `--after "$(…)"`에 그대로 쓰도록 id만 출력한다.
-        Ok(_) => {
-            if schedule.is_some() { let _ = writeln!(err, "office-task: the schedule starts turned off; a person must turn it on in the app"); }
-            if make_queue {
-                if assignee.is_none() { let _ = writeln!(err, "office-task: the queue has no character yet; set one with office-task edit {id} --to <name|id>"); }
-                let _ = writeln!(err, "office-task: the queue starts turned off; a person must turn it on in the app (add a trigger with office-task trigger {id} set)");
-            }
-            let _ = writeln!(out, "{id}");
-            0
+    if let Err(e) = write(&inbox, &name, content.as_bytes()) { return fail(err, &format!("failed to write {}: {e}", inbox.display())); }
+    if schedule.is_some() { let _ = writeln!(err, "office-task: the schedule starts turned off; a person must turn it on in the app"); }
+    if make_queue {
+        let _ = writeln!(err, "office-task: the queue starts turned off; a person turns it on in the app and picks its character (add a trigger with office-task trigger {id} set)");
+    }
+    // 다음 명령의 `--after "$(…)"`에 그대로 쓰도록 id만 출력한다. 시작 결과는 stderr로 알린다.
+    let _ = writeln!(out, "{id}");
+    let Some(to) = to.filter(|_| start) else { return 0 };
+    if !wait_picked_up(&inbox, &name, env.apply_wait_ms) {
+        return fail(err, &format!("{id} was written, but the app has not taken it onto the board yet, so it was not started; start it later with office-task start {id} --to {to}"));
+    }
+    let _ = out.flush();
+    // 시작 결과는 stderr로(stdout은 id 한 줄).
+    let mut started = vec![];
+    let code = start_task(&id, &to, restart, env, &mut started, err);
+    let _ = err.write_all(&started);
+    code
+}
+
+/// 앱이 수신함 파일을 가져가길 기다린다(가져갔거나 거부했으면 true, 시간 안에 안 가져가면 false).
+fn wait_picked_up(inbox: &Path, name: &str, wait_ms: u64) -> bool {
+    let started = std::time::Instant::now();
+    loop {
+        if !inbox.join(name).exists() { return true; }
+        if started.elapsed().as_millis() >= wait_ms as u128 { return false; }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
+/// `--repo` 값(없으면 부른 폴더의 저장소)을 수신함 `repo:` 값(등록부 key 또는 `none`)으로. 지정한 저장소를 찾지 못하면 1.
+fn task_repo(env: &TaskEnv, spec: Option<&str>, err: &mut dyn Write) -> Result<String, i32> {
+    use crate::repo_registry::{entry_for_dir, resolve_spec};
+    let repos = env.repos();
+    let Some(spec) = spec else {
+        let found = repos.as_ref().ok().zip(env.cwd.as_deref()).and_then(|(repos, cwd)| entry_for_dir(repos, cwd));
+        if let Some(entry) = found { return Ok(entry.key.clone()); }
+        // 부른 폴더를 모르면(앱 안) 조용히 저장소 없음이다.
+        if let Some(place) = env.cwd.as_deref() {
+            let _ = writeln!(err, "office-task: warning: {} is not in a registered repository, so the task has no repository and starts in the home folder; set one with --repo <name> (office-task repos list)", place.display());
         }
-        Err(e) => fail(err, &format!("failed to write {}: {e}", inbox.display())),
+        return Ok("none".into());
+    };
+    let repos = repos.map_err(|e| fail(err, &format!("--repo: cannot read the repository registry: {e}")))?;
+    resolve_spec(&repos, spec, env.cwd.as_deref()).map(|r| r.wire()).map_err(|code| fail(err, &repo_spec_error(code, spec, env.cwd.as_deref())))
+}
+
+/// `resolve_spec` 오류 코드의 안내 문구.
+fn repo_spec_error(code: &str, spec: &str, cwd: Option<&Path>) -> String {
+    match code {
+        "repo-ambiguous" => format!("--repo {spec:?}: several registered repositories have this name; use its key (office-task repos list)"),
+        "repo-cwd-unknown" => format!("--repo .: {} is not in a registered repository (office-task repos list); use --repo <name> or --repo none", cwd.map(|d| d.display().to_string()).unwrap_or_else(|| "this folder".into())),
+        _ => format!("--repo {spec:?}: no registered repository has this name, key or remote URL (office-task repos list shows them; a person registers repositories in the app), or use --repo none"),
     }
 }
 
@@ -524,14 +613,14 @@ fn write_limit_fields(text: &mut String, limits: &RunLimitsPatch) {
 
 /// 제목 줄은 항상 `# `로 시작해 본문이나 빈 제목이 frontmatter·제목으로 잘못 읽히지 않는다.
 #[allow(clippy::too_many_arguments)]
-fn render(id: &str, title: &str, body: &str, assignee: Option<&str>, after: &[String], plan: bool, limits: &RunLimitsPatch, schedule: Option<&str>, queue: Option<&QueueRequest>) -> String {
+fn render(id: &str, title: &str, body: &str, repo: Option<&str>, after: &[String], plan: bool, limits: &RunLimitsPatch, schedule: Option<&str>, queue: Option<&QueueRequest>) -> String {
     let mut text = format!("---\nid: {id}\n");
     if let Some(q) = queue {
         text.push_str(&format!("queue: {}\nattempt: {}\n", q.root, q.attempt));
         let fields = [("retry-of", &q.retry_of), ("requester", &q.requester), ("requester-session", &q.requester_session), ("requester-label", &q.requester_label), ("requester-kind", &q.requester_kind), ("queue-rejected", &q.rejected)];
         for (key, value) in fields { if let Some(value) = value { text.push_str(&format!("{key}: {value}\n")); } }
     }
-    if let Some(assignee) = assignee { text.push_str(&format!("assignee: {assignee}\n")); }
+    if let Some(repo) = repo { text.push_str(&format!("repo: {repo}\n")); }
     if !after.is_empty() { text.push_str(&format!("after: {}\n", after.join(", "))); }
     write_limit_fields(&mut text, limits);
     if plan { text.push_str("plan: true\n"); }
@@ -575,16 +664,10 @@ fn pending_ids(inbox: &Path) -> Vec<String> {
         .collect()).unwrap_or_default()
 }
 
-/// 앱은 모르는 담당을 미배정으로, 없는 선행을 빼고 받는다. 에이전트가 바로 고칠 수 있게
-/// 쓰기 전에 stderr로 알린다. 업무는 그대로 쓴다(rc 0). 앱 데이터를 읽지 못하면 확인하지 않는다.
-fn warn_unknown_references(env: &TaskEnv, to: Option<&str>, after: &[String], err: &mut dyn Write) {
+/// 앱은 없는 선행을 빼고 받는다. 에이전트가 바로 고칠 수 있게 쓰기 전에 stderr로 알린다.
+/// 업무는 그대로 쓴다(rc 0). 앱 데이터를 읽지 못하면 확인하지 않는다.
+fn warn_unknown_references(env: &TaskEnv, after: &[String], err: &mut dyn Write) {
     let Some(dir) = env.data_dir() else { return };
-    if let (Some(to), Some(profiles)) = (to, load_profiles(&dir)) {
-        if let Err(named) = member_id(to, profiles.iter().map(|(id, name)| (id.as_str(), name.as_str()))) {
-            let why = if named == 0 { "no character has this name or id" } else { "several characters share this name; use the id" };
-            let _ = writeln!(err, "office-task: warning: --to {to:?}: {why}; the task will be unassigned");
-        }
-    }
     if after.is_empty() { return; }
     let Ok(items) = load_items(&dir) else { return };
     let pending = env.inbox().map(|inbox| pending_ids(&inbox)).unwrap_or_default();
@@ -639,6 +722,222 @@ fn write_request(board: &Board, content: &str, now: chrono::DateTime<chrono::Utc
     let random = uuid::Uuid::new_v4().simple().to_string();
     let name = format!("{}-{}.md", now.format("%Y%m%dT%H%M%S%3fZ"), &random[..8]);
     write(&board.inbox, &name, content.as_bytes()).map(|_| ()).map_err(|e| fail(err, &format!("failed to write {}: {e}", board.inbox.display())))
+}
+
+// ── 시작 ─────────────────────────────────────────────────────────────
+
+/// `start <id> --to <이름> [--restart]`: 실행 중인 앱에 시작을 부탁하고 결과를 기다린다.
+fn start(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (mut id, mut to, mut restart) = (None::<String>, None::<String>, false);
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--to" => match iter.next() {
+                Some(value) if !value.trim().is_empty() && !value.contains(['\n', '\r']) => to = Some(value.trim().to_string()),
+                _ => return usage_error(err, "--to requires a character name"),
+            },
+            "--restart" => restart = true,
+            other if id.is_none() && valid_task_id(other) => id = Some(other.to_string()),
+            other => return usage_error(err, &format!("unknown argument for start: {other:?}")),
+        }
+    }
+    let Some(id) = id else { return usage_error(err, "start requires a task id") };
+    let Some(to) = to else { return usage_error(err, "start needs --to <name>: the character that works on the task (office-peer agents lists them)") };
+    // 방금 남긴 업무는 앱이 보드에 올릴 때까지 기다린다.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(env.apply_wait_ms);
+    loop {
+        let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
+        if board.item(&id).is_some() { break; }
+        if !board.pending.iter().any(|p| *p == id) { return fail(err, &format!("no such task: {id} (see office-task list)")); }
+        if std::time::Instant::now() >= deadline { return fail(err, &format!("{id} is in the inbox and not on the board yet; try again in a few seconds")); }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    start_task(&id, &to, restart, env, out, err)
+}
+
+/// 앱에 시작 요청을 보내고 결과를 알린다. 시작했으면 0, 거절·실패면 1.
+fn start_task(id: &str, to: &str, restart: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let Some(data) = env.local_dir() else { return fail(err, "AGENT_OFFICE_APP_DATA is not set") };
+    let body = serde_json::json!({ "op": "start", "itemId": id, "to": to, "restart": restart, "fromAgent": env.agent_id });
+    let pickup = std::time::Duration::from_millis(env.apply_wait_ms.min(6_000));
+    let result = crate::task_control::request(&data, body, pickup, crate::task_control::START_TIMEOUT);
+    let text = |v: &serde_json::Value, key: &str| v.get(key).and_then(|x| x.as_str()).map(escape_controls);
+    match result {
+        Ok(v) => {
+            let name = text(&v, "agentName").unwrap_or_else(|| to.to_string());
+            let place = text(&v, "cwd").or_else(|| text(&v, "repo")).unwrap_or_else(|| "~".into());
+            if v.get("plan").and_then(|p| p.as_bool()) == Some(true) {
+                let _ = writeln!(out, "auto-run started · runner {name} · {place}");
+            } else {
+                let _ = writeln!(out, "started · {name} · {place}");
+            }
+            let others: Vec<String> = v.get("concurrent").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|n| n.as_str().map(escape_controls)).collect()).unwrap_or_default();
+            if !others.is_empty() {
+                let _ = writeln!(err, "office-task: warning: {} also work(s) in this repository right now, in the same folder", others.join(", "));
+            }
+            0
+        }
+        Err(code) => fail(err, &start_error(&code, id, to)),
+    }
+}
+
+/// 시작 거절 코드의 안내.
+fn start_error(code: &str, id: &str, to: &str) -> String {
+    let (code, detail) = code.split_once(": ").unwrap_or((code, ""));
+    let hint = match code {
+        "app-not-running" => "Agent Office did not pick up the request; start needs the app running".into(),
+        "app-no-answer" | "renderer-unavailable" => "the app did not answer in time; check its window (the task may still be starting)".into(),
+        "work-send-restart-required" => format!("{to}'s CLI is already running{}; add --restart to end that session and start {id} in a fresh one", if detail.is_empty() { String::new() } else { format!(" in {detail}") }),
+        "work-send-human-input" => format!("{to}'s terminal holds a person's unsent input, so {id} was not started; ask the user or try later"),
+        "work-send-busy" => format!("{to} is being started for another task right now; try again in a moment"),
+        "start-unknown-agent" => format!("--to {to:?}: no character has this name or id (office-peer agents lists them)"),
+        "start-ambiguous-agent" => format!("--to {to:?}: several characters share this name; use the id or machine:name"),
+        "task-not-found" | "work-send-item-missing" => format!("no such task: {id} (see office-task list)"),
+        "work-send-queue-root" => format!("{id} is a work queue root; add requests with office-task add --queue {id} (a person turns the queue on)"),
+        "work-send-queue-request" => format!("{id} is a work queue request; its queue runs it"),
+        "work-send-schedule-template" => format!("{id} is a recurring schedule; a person turns its schedule on in the app"),
+        "work-send-blocked" => format!("{id} waits on unfinished prerequisites (office-task show {id})"),
+        "work-repo-missing" => format!("{id}'s repository is not registered on this machine (office-task repos list); change it with office-task edit {id} --repo <name>"),
+        "cli-auto-run-disabled" => format!("{id} is a plan root, and starting auto-run from the CLI is turned off; ask the user to start it in the app (or to allow it in Settings)"),
+        "auto-run-already-running" => format!("{id}'s auto-run is already running"),
+        "auto-run-no-steps" | "auto-run-no-plan" => format!("{id} has no step to run"),
+        "work-send-shell-agent" | "work-send-startup-command" | "work-send-agent-missing" => format!("{to} cannot take tasks ({code})"),
+        "cancelled" | "work-send-cancelled" => "the start was cancelled".into(),
+        "start-done" => format!("{id} is already done; reopen it first (office-task edit {id} --status todo)"),
+        _ => format!("not started ({code}{})", if detail.is_empty() { String::new() } else { format!(": {detail}") }),
+    };
+    escape_controls(&hint)
+}
+
+// ── 저장소 ───────────────────────────────────────────────────────────
+
+/// 앱에 물은 '지금 세션을 띄운 캐릭터'. 앱이 꺼져 있으면 None.
+fn live_workers(env: &TaskEnv) -> Option<Vec<serde_json::Value>> {
+    let data = env.local_dir()?;
+    let pickup = std::time::Duration::from_millis(env.apply_wait_ms.min(2_000));
+    let v = crate::task_control::request(&data, serde_json::json!({ "op": "repo-workers" }), pickup, std::time::Duration::from_secs(5)).ok()?;
+    Some(v.get("workers")?.as_array()?.clone())
+}
+
+/// 그 저장소(key)에서 지금 일하는 캐릭터들 `이름 (상태)`.
+fn workers_in(workers: &[serde_json::Value], key: &str) -> Vec<String> {
+    workers.iter().filter(|w| w.get("repoKey").and_then(|k| k.as_str()) == Some(key)).map(|w| {
+        let name = w.get("name").and_then(|n| n.as_str()).unwrap_or("?");
+        let state = match (w.get("phase").and_then(|p| p.as_str()), w.get("cli").and_then(|c| c.as_str())) {
+            (Some("working"), _) => "working",
+            (Some("waiting"), _) => "waiting for a person",
+            (_, Some(_)) => "idle",
+            _ => "terminal open",
+        };
+        format!("{} ({state})", escape_controls(name))
+    }).collect()
+}
+
+/// 업무가 일할 저장소 값(자기 것 → 큐 루트 → 그 업무를 품은 플랜 루트). `repo_registry::inherited_repo`와 같은 규칙을
+/// 저장된 JSON 그대로 따른다(모르는 필드가 빠져 있어도 읽는다).
+fn json_repo<'a>(items: &'a [serde_json::Value], item: &'a serde_json::Value) -> Option<&'a serde_json::Value> {
+    let get = |v: &'a serde_json::Value, key: &str| v.get(key).filter(|x| !x.is_null());
+    let id_of = |v: &'a serde_json::Value| v.get("id").and_then(|x| x.as_str()).unwrap_or("");
+    if let Some(repo) = get(item, "repo") { return Some(repo); }
+    if let Some(root) = item.get("queueRoot").and_then(|v| v.as_str()) {
+        return items.iter().find(|i| id_of(i) == root).and_then(|r| get(r, "repo"));
+    }
+    let me = id_of(item);
+    let deps = |v: &'a serde_json::Value| v.get("dependsOn").and_then(|d| d.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default();
+    items.iter().filter(|r| r.get("plan").and_then(|p| p.as_bool()) == Some(true) && id_of(r) != me && get(r, "repo").is_some()).find(|root| {
+        let mut seen = std::collections::HashSet::new();
+        let mut stack = deps(root);
+        while let Some(id) = stack.pop() {
+            if id == me { return true; }
+            if id == id_of(root) || !seen.insert(id) { continue; }
+            if let Some(dep) = items.iter().find(|i| id_of(i) == id) { stack.extend(deps(dep)); }
+        }
+        false
+    }).and_then(|root| get(root, "repo"))
+}
+
+/// 업무가 일하는 저장소 key. 저장소 없음이면 None.
+fn item_repo_key(items: &[serde_json::Value], item: &serde_json::Value) -> Option<String> {
+    json_repo(items, item).and_then(crate::repo_registry::repo_value_key)
+}
+
+/// `repos list` / `repos show <repo>`.
+fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let list = match env.repos() { Ok(list) => list, Err(e) => return fail(err, &format!("cannot read the repository registry: {e}")) };
+    let board = Board::load(env, err).ok();
+    let items = board.map(|b| b.items).unwrap_or_default();
+    let open: Vec<&serde_json::Value> = items.iter()
+        .filter(|i| i.get("status").and_then(|v| v.as_str()) != Some("done") && i.get("plan").and_then(|v| v.as_bool()) != Some(true)).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] | ["list"] => {
+            if list.is_empty() {
+                let _ = writeln!(out, "(no repositories registered; a person adds them in the app)");
+                return 0;
+            }
+            let workers = live_workers(env);
+            // 타워처럼 맨 위층부터.
+            for entry in list.iter().rev() {
+                let tasks = open.iter().filter(|i| item_repo_key(&items, i).as_deref() == Some(entry.key.as_str())).count();
+                let mut line = format!("{}  {}  tasks: {tasks}", entry.name, entry.path);
+                if let Some(workers) = &workers {
+                    let here = workers_in(workers, &entry.key);
+                    if !here.is_empty() { line.push_str(&format!("  working: {}", here.join(", "))); }
+                }
+                let _ = writeln!(out, "{}", escape_controls(&line));
+            }
+            let homeless = open.iter().filter(|i| item_repo_key(&items, i).is_none()).count();
+            if homeless > 0 { let _ = writeln!(out, "(no repository: {homeless} open task(s), started in the home folder)"); }
+            if workers.is_none() { let _ = writeln!(out, "(the app is not running, so who works where is unknown)"); }
+            0
+        }
+        ["show", spec] => {
+            let entry = match crate::repo_registry::resolve_spec(&list, spec, env.cwd.as_deref()) {
+                Ok(crate::repo_registry::RepoSpec::Entry(entry)) => entry,
+                Ok(crate::repo_registry::RepoSpec::None) => return fail(err, "none is not a repository; office-task list shows the tasks without one"),
+                Err(code) => return fail(err, &repo_spec_error(code, spec, env.cwd.as_deref()).replacen("--repo ", "", 1)),
+            };
+            let kind = match entry.kind { crate::repo_registry::RepoKind::Remote => "remote", crate::repo_registry::RepoKind::Local => "local", crate::repo_registry::RepoKind::Folder => "folder" };
+            let mut lines = vec![format!("name: {}", entry.name), format!("key: {}", entry.key), format!("kind: {kind}"), format!("path: {}", entry.path)];
+            if let Some(url) = &entry.remote_url { lines.push(format!("remote: {url}")); }
+            if let Some(at) = entry.last_used_at.and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64)) {
+                lines.push(format!("last used: {}", at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M")));
+            }
+            lines.push(match live_workers(env) {
+                Some(workers) => match workers_in(&workers, &entry.key) {
+                    here if here.is_empty() => "working: nobody".into(),
+                    here => format!("working: {}", here.join(", ")),
+                },
+                None => "working: unknown (the app is not running)".into(),
+            });
+            let names: std::collections::HashMap<String, String> = env.data_dir().and_then(|d| load_profiles(&d)).unwrap_or_default().into_iter().collect();
+            let here: Vec<&&serde_json::Value> = open.iter().filter(|i| item_repo_key(&items, i).as_deref() == Some(entry.key.as_str())).collect();
+            lines.push(format!("open tasks: {}", here.len()));
+            let text = |v: &serde_json::Value, key: &str| v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            for item in here {
+                let who = assignee_note(Some(&text(item, "assigneeAgentId")), Some(&text(item, "lastAssigneeAgentId")), &names);
+                lines.push(format!("  {}  [{}]{}  {}", text(item, "id"), text(item, "status"), who, list_title(item)));
+            }
+            for line in lines { let _ = writeln!(out, "{}", escape_controls(&line)); }
+            if entry.kind != crate::repo_registry::RepoKind::Folder {
+                let id = crate::link::repos::RepoId { key: entry.key.clone(), name: entry.name.clone(), kind };
+                if let Some(block) = env.local_dir().and_then(|d| crate::repo_memo::index_block_for(&d, &id)) {
+                    let _ = writeln!(out, "\n{block}");
+                }
+            }
+            0
+        }
+        _ => usage_error(err, "repos takes list, or show <repo>"),
+    }
+}
+
+/// 목록·저장소 보기의 담당 표시: `  @이름`(지금), `  last @이름`(지난), 없으면 빈 문자열.
+fn assignee_note(current: Option<&str>, last: Option<&str>, names: &std::collections::HashMap<String, String>) -> String {
+    let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_string());
+    match (current.filter(|c| !c.is_empty()), last.filter(|l| !l.is_empty())) {
+        (Some(id), _) => format!("  @{}", name(id)),
+        (None, Some(id)) => format!("  last @{}", name(id)),
+        _ => String::new(),
+    }
 }
 
 /// 자동 진행 보고. 수신함 요청이 아니라 `reports/<id>.md`
@@ -710,7 +1009,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     if !valid_task_id(id) { return usage_error(err, &format!("invalid task id for edit: {id:?}")); }
     let mut title: Option<String> = None;
     let mut body: Option<String> = None;
-    let mut assignee: Option<Option<String>> = None;
+    let mut repo_spec: Option<String> = None;
     let mut status: Option<String> = None;
     let mut plan: Option<bool> = None;
     let mut limits = RunLimitsPatch::default();
@@ -738,13 +1037,11 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
                 Some(value) => read_body(value, stdin, err).map(|text| body = Some(text.trim_matches('\n').to_string())),
                 None => Err(usage_error(err, "--body requires a value or -")),
             },
-            "--to" => match iter.next() {
-                Some(value) if value.contains(['\n', '\r']) => Err(usage_error(err, "--to must be a single line")),
-                Some(value) if value.trim().is_empty() => Err(usage_error(err, "--to requires a value; use --unassigned to clear")),
-                Some(value) => { assignee = Some(Some(value.trim().to_string())); Ok(()) }
-                None => Err(usage_error(err, "--to requires a value")),
+            "--to" | "--unassigned" => Err(usage_error(err, &format!("{arg}: {NO_ASSIGNEE}"))),
+            "--repo" => match iter.next() {
+                Some(value) if !value.trim().is_empty() && !value.contains(['\n', '\r']) => { repo_spec = Some(value.trim().to_string()); Ok(()) }
+                _ => Err(usage_error(err, "--repo requires a repository name, key, remote URL, . or none")),
             },
-            "--unassigned" => { assignee = Some(None); Ok(()) }
             "--status" => match iter.next() {
                 Some(value) if STATUSES.contains(&value.as_str()) => { status = Some(value.clone()); Ok(()) }
                 Some(value) => Err(usage_error(err, &format!("invalid --status {value:?}; use one of {}", STATUSES.join(", ")))),
@@ -775,7 +1072,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     if after.is_some() && !(add.is_empty() && remove.is_empty()) {
         return usage_error(err, "--after/--no-after replace all prerequisites; do not combine them with --add-after/--remove-after");
     }
-    if title.is_none() && body.is_none() && assignee.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty()
+    if title.is_none() && body.is_none() && repo_spec.is_none() && status.is_none() && plan.is_none() && limits == RunLimitsPatch::default() && schedule.is_none() && after.is_none() && add.is_empty() && remove.is_empty()
         && queue_root.is_none() && !queue_off && usage_guard.is_none() && usage_limits.is_none() && time_limit.is_none() {
         return usage_error(err, "edit needs at least one change");
     }
@@ -793,7 +1090,14 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     }
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     if !board.unknown(std::slice::from_ref(id)).is_empty() { return fail(err, &format!("no such task: {id} (see office-task list)")); }
+    let repo = match repo_spec.as_deref() {
+        Some(spec) => match task_repo(env, Some(spec), err) { Ok(repo) => Some(repo), Err(code) => return code },
+        None => None,
+    };
     if let Some(item) = board.item(id) {
+        if repo.is_some() && item.get("queueRoot").and_then(|v| v.as_str()).is_some() {
+            return fail(err, &format!("{id} is a work queue request; it works in its queue's repository (change the queue root's --repo)"));
+        }
         if let Err(message) = check_queue_edit(&board, id, item, queue_root, queue_off, usage_guard.is_some() || usage_limits.is_some() || time_limit.is_some()) { return fail(err, &message); }
         // 제한이 없는 큐에 인계 시점만 바꾸면 앱이 무시한다. 미리 알린다.
         if let Some(QueueTimeLimit { minutes: None, handoff_minutes: Some(handoff) }) = time_limit {
@@ -809,13 +1113,13 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
         if next_title.trim().is_empty() && next_body.trim().is_empty() { return fail(err, "the task would have no title and no body"); }
     }
     // 켜진 예약의 실행 내용을 바꾸면 앱이 예약을 끈다. 사람이 다시 켜야 하므로 미리 알린다.
-    let changes_run = title.is_some() || body.is_some() || assignee.is_some() || plan.is_some() || limits != RunLimitsPatch::default()
+    let changes_run = title.is_some() || body.is_some() || repo.is_some() || plan.is_some() || limits != RunLimitsPatch::default()
         || schedule.as_deref().is_some_and(|s| s != "none") || after.is_some() || !add.is_empty() || !remove.is_empty();
     let queue_on = board.item(id).is_some_and(|item| item.pointer("/queue/enabled").and_then(|v| v.as_bool()) == Some(true));
     if queue_off && queue_on {
         let _ = writeln!(err, "office-task: the queue will be turned off; a request it is running now is still judged, and a person turns it on again in the app");
-    } else if queue_on && (body.is_some() || assignee.is_some()) {
-        let _ = writeln!(err, "office-task: changing a turned-on queue's body or assignee turns it off; a person must turn it on again in the app");
+    } else if queue_on && (body.is_some() || repo.is_some()) {
+        let _ = writeln!(err, "office-task: changing a turned-on queue's body or repository turns it off; a person must turn it on again in the app");
     }
     if queue_root == Some(true) { let _ = writeln!(err, "office-task: the queue starts turned off; a person must turn it on in the app"); }
     if changes_run && board.item(id).is_some_and(|item| item.pointer("/schedule/enabled").and_then(|v| v.as_bool()) == Some(true)) {
@@ -825,10 +1129,10 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
     }
     let linked: Vec<String> = after.iter().flatten().chain(&add).cloned().collect();
     if linked.contains(id) { return usage_error(err, &format!("{id} cannot wait on itself")); }
-    warn_unknown_references(env, assignee.as_ref().and_then(|a| a.as_deref()), &linked, err);
+    warn_unknown_references(env, &linked, err);
     let mut text = format!("---\nedit: {id}\n");
     if let Some(title) = &title { text.push_str(&format!("title: {title}\n")); }
-    if let Some(assignee) = &assignee { text.push_str(&format!("assignee: {}\n", assignee.as_deref().unwrap_or(""))); }
+    if let Some(repo) = &repo { text.push_str(&format!("repo: {repo}\n")); }
     if let Some(status) = &status { text.push_str(&format!("status: {status}\n")); }
     write_limit_fields(&mut text, &limits);
     if let Some(plan) = plan { text.push_str(&format!("plan: {plan}\n")); }
@@ -976,13 +1280,16 @@ fn import(args: &[String], env: &TaskEnv, via_host: bool, stdin: &mut dyn Read, 
         for i in issues { let _ = writeln!(err, "  {}", escape_controls(&crate::plan_md::issue_line(i))); }
         1
     };
-    let doc = match crate::plan_md::parse(&text) { Ok(doc) => doc, Err(issues) => return report(&issues, err) };
+    let mut doc = match crate::plan_md::parse(&text) { Ok(doc) => doc, Err(issues) => return report(&issues, err) };
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let items = typed_items(&board);
-    let members = env.data_dir().and_then(|d| load_profiles(&d)).unwrap_or_default();
+    let repos = env.repos().unwrap_or_default();
+    // `repo: .`은 부른 폴더의 저장소다. 앱은 다시 맞출 때 폴더를 모르므로 key로 바꿔 쓴다.
+    let here = env.cwd.as_deref().and_then(|cwd| crate::repo_registry::entry_for_dir(&repos, cwd)).map(|e| e.key.clone());
+    crate::plan_md::fill_dot_repo(&mut doc, here.as_deref());
     let pending: std::collections::HashSet<String> = board.pending.iter().cloned().collect();
     let new_ids = std::collections::HashSet::new();
-    let opts = crate::plan_md::ResolveOpts { members: &members, accept_remote_ids: true, force, new_ids: &new_ids, pending: &pending };
+    let opts = crate::plan_md::ResolveOpts { repos: &repos, force, new_ids: &new_ids, pending: &pending };
     let change = match crate::plan_md::resolve(&doc, &items, &opts) { Ok(c) => c, Err(issues) => return report(&issues, err) };
     let lines = crate::plan_md::summary_lines(&change);
     if change.is_noop() {
@@ -1044,8 +1351,8 @@ fn export(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Wri
     let Some(id) = id else { return usage_error(err, "export requires the plan root id") };
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let items = typed_items(&board);
-    let members = env.data_dir().and_then(|d| load_profiles(&d)).unwrap_or_default();
-    let text = match crate::plan_md::export(&id, &items, &members) {
+    let repos = env.repos().unwrap_or_default();
+    let text = match crate::plan_md::export(&id, &items, &repos) {
         Ok(text) => text,
         Err(issue) => return fail(err, &issue.message),
     };
@@ -1069,6 +1376,21 @@ fn template(env: &TaskEnv, out: &mut dyn Write) -> i32 {
     0
 }
 
+/// `show`의 저장소 줄: 이름(key), 물려받았으면 어디서 왔는지, 저장소 없음이면 홈.
+fn repo_line(env: &TaskEnv, board: &Board, item: &serde_json::Value) -> String {
+    let Some(repo) = json_repo(&board.items, item) else { return "none (starts in the home folder)".into() };
+    let Some(key) = crate::repo_registry::repo_value_key(repo) else { return "none (starts in the home folder)".into() };
+    let registry = env.repos().unwrap_or_default();
+    let name = crate::repo_registry::repo_label(&registry, Some(repo)).unwrap_or_else(|| key.clone());
+    let mut line = if name == key { key.clone() } else { format!("{name} ({key})") };
+    if item.get("repo").is_none_or(|r| r.is_null()) { line.push_str(if item.get("queueRoot").and_then(|v| v.as_str()).is_some() { ", from its queue" } else { ", from its plan" }); }
+    if !registry.iter().any(|r| r.key == key) { line.push_str(" — not registered on this machine"); }
+    if let Some(sub) = repo.get("subpath").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", folder {sub}")); }
+    if let Some(branch) = repo.get("branch").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", branch {branch}")); }
+    if repo.get("worktree").and_then(|v| v.as_bool()) == Some(true) { line.push_str(", own worktree"); }
+    line
+}
+
 /// 업무 하나를 본문까지 모두 보여 준다. 수신함에만 있는 업무는 앱이 가져간 뒤에 볼 수 있다.
 fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
@@ -1086,11 +1408,13 @@ fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn 
     let dir = env.data_dir().unwrap_or_default();
     let names: std::collections::HashMap<String, String> = load_profiles(&dir).unwrap_or_default().into_iter().collect();
     let field = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let assignee = match field("assigneeAgentId") {
-        id if id.is_empty() => "unassigned".to_string(),
-        id => match names.get(&id) { Some(name) => format!("{name} ({id})"), None => format!("{id} (no such character)") },
-    };
-    let mut lines = vec![format!("id: {id}"), format!("status: {}", field("status")), format!("assignee: {assignee}"), format!("title: {}", field("title"))];
+    let who = |id: String| match names.get(&id) { Some(name) => format!("{name} ({id})"), None => format!("{id} (not a character on this machine)") };
+    let mut lines = vec![format!("id: {id}"), format!("status: {}", field("status")), format!("repository: {}", repo_line(env, &board, item)), format!("title: {}", field("title"))];
+    match (field("assigneeAgentId"), field("lastAssigneeAgentId")) {
+        (current, _) if !current.is_empty() => lines.insert(3, format!("assignee: {}", who(current))),
+        (_, last) if !last.is_empty() => lines.insert(3, format!("last assignee: {} (chosen again when it starts)", who(last))),
+        _ => lines.insert(3, "assignee: none yet (chosen when it starts: office-task start <id> --to <name>)".replace("<id>", id)),
+    }
     let after: Vec<String> = item.get("dependsOn").and_then(|v| v.as_array()).map(|ids| ids.iter().filter_map(|id| id.as_str())
         .map(|d| format!("{d} [{}]", board.status(d).unwrap_or_else(|| "deleted".into()))).collect()).unwrap_or_default();
     if !after.is_empty() { lines.push(format!("after: {}", after.join(", "))); }
@@ -1118,26 +1442,33 @@ fn show(id: &str, json: bool, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn 
 
 const LIST_STATUS_ORDER: [&str; 4] = ["review", "in_progress", "todo", "done"];
 
+/// 목록 한 줄의 제목(비었으면 본문 앞 40자).
+fn list_title(item: &serde_json::Value) -> String {
+    let field = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    match field("title").trim() {
+        "" => field("body").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect(),
+        title => title.to_string(),
+    }
+}
+
 /// 저장된 업무 목록을 한 줄씩 보여준다. 앱이 아직 가져가지 않은 수신함 파일은 개수만 알린다.
 fn list(env: &TaskEnv, all: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(dir) = env.data_dir() else { return fail(err, "AGENT_OFFICE_WORK_INBOX and AGENT_OFFICE_APP_DATA are not set"); };
     let items = match load_items(&dir) { Ok(items) => items, Err(e) => return fail(err, &e) };
     let names: std::collections::HashMap<String, String> = load_profiles(&dir).unwrap_or_default().into_iter().collect();
     let field = |item: &serde_json::Value, key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let registry = env.repos().unwrap_or_default();
+    let repo_of = |item: &serde_json::Value| -> String {
+        crate::repo_registry::repo_label(&registry, json_repo(&items, item)).unwrap_or_else(|| "no repo".into())
+    };
     let status_of: std::collections::HashMap<String, String> = items.iter().map(|item| (field(item, "id"), field(item, "status"))).collect();
     let mut shown: Vec<&serde_json::Value> = items.iter().filter(|item| all || field(item, "status") != "done").collect();
     let rank = |item: &serde_json::Value| LIST_STATUS_ORDER.iter().position(|s| *s == field(item, "status")).unwrap_or(LIST_STATUS_ORDER.len());
     shown.sort_by(|a, b| rank(a).cmp(&rank(b)).then(a.get("order").and_then(|v| v.as_f64()).unwrap_or(0.0).total_cmp(&b.get("order").and_then(|v| v.as_f64()).unwrap_or(0.0))));
     for item in &shown {
-        let title = match field(item, "title").trim() {
-            "" => { let body = field(item, "body").split_whitespace().collect::<Vec<_>>().join(" "); body.chars().take(40).collect() }
-            title => title.to_string(),
-        };
-        let assignee = match field(item, "assigneeAgentId") {
-            id if id.is_empty() => "unassigned".to_string(),
-            id => names.get(&id).cloned().unwrap_or(id),
-        };
-        let mut line = format!("{}  [{}]  @{}  {}", field(item, "id"), field(item, "status"), assignee, title);
+        let title = list_title(item);
+        let who = assignee_note(Some(field(item, "assigneeAgentId").as_str()), Some(field(item, "lastAssigneeAgentId").as_str()), &names);
+        let mut line = format!("{}  [{}]  [{}]{}  {}", field(item, "id"), field(item, "status"), repo_of(item), who, title);
         if item.get("plan").and_then(|v| v.as_bool()) == Some(true) { line.push_str("  (plan root)"); }
         if let Some(schedule) = describe_schedule(item) { line.push_str(&format!("  (schedule: {schedule})")); }
         match (item.get("queue").and_then(|q| q.get("enabled")).and_then(|v| v.as_bool()), item.get("queueRoot").and_then(|v| v.as_str())) {
@@ -1339,7 +1670,7 @@ mod tests {
         (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
     }
     fn env(dir: &Path, agent: Option<&str>) -> TaskEnv {
-        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None }
+        TaskEnv { work_inbox: Some(dir.to_path_buf()), app_data: None, agent_id: agent.map(Into::into), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None }
     }
     fn written(dir: &Path) -> Vec<(String, Parsed)> {
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap()).filter(|e| e.path().is_file()).map(|e| e.file_name().into_string().unwrap()).collect();
@@ -1390,7 +1721,7 @@ mod tests {
     fn host_flag_and_received_sessions_use_the_host_board_copy() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path();
-        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: Some("s-recv".into()), apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         // 호스트 보드를 받기 전에는 --host가 실패하고 아무것도 쓰지 않는다.
         let (code, _, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!(code, 1);
@@ -1406,7 +1737,7 @@ mod tests {
         let (code, out, err) = call(&["--host", "add", "Up"], &env, "");
         assert_eq!((code, err.as_str()), (0, ""));
         let (_, parsed) = written(&host_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
-        assert_eq!(parsed.assignee.as_deref(), Some("d-7:a1"));
+        assert_eq!((parsed.assignee, parsed.repo.as_deref()), (None, Some("none")));
         assert!(!local_inbox.exists());
         // 호스트 보드 사본으로 목록·대상 확인을 한다.
         assert!(call(&["--host", "list"], &env, "").1.contains("On host"));
@@ -1419,42 +1750,186 @@ mod tests {
         assert!(!crate::auto_run::reports_dir(&local_inbox).join("t-host.md").exists());
         let (code, out, _) = call(&["--local", "add", "Here"], &env, "");
         assert_eq!(code, 0);
-        let (_, parsed) = written(&local_inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap();
-        assert_eq!(parsed.assignee.as_deref(), Some("a1"));
+        assert!(written(&local_inbox).into_iter().any(|(_, p)| p.id.as_deref() == Some(out.trim())));
+        // 시작·저장소는 이 머신 앱에 묻는다.
+        assert_eq!(call(&["--host", "start", "t-host", "--to", "Ada"], &env, "").0, 2);
         // 다른 세션은 이 머신 보드.
-        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None } };
+        let other = TaskEnv { session_id: Some("s-other".into()), ..TaskEnv { work_inbox: None, app_data: Some(app.into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None } };
         assert_eq!(call(&["report", "t-x", "status: done"], &other, "").0, 0);
         assert!(crate::auto_run::reports_dir(&local_inbox).join("t-x.md").exists());
     }
 
     #[test]
-    fn assigns_to_flag_unassigned_or_session_agent() {
+    fn tasks_have_no_assignee_and_point_to_start() {
         let dir = tempfile::tempdir().unwrap();
         let env = env(dir.path(), Some("agent-1"));
-        assert_eq!(call(&["add", "Mine"], &env, "").0, 0);
-        assert_eq!(call(&["add", "--to", " 하나 ", "Theirs"], &env, "").0, 0);
-        assert_eq!(call(&["add", "--unassigned", "Nobody"], &env, "").0, 0);
-        let mut got: Vec<_> = written(dir.path()).into_iter().map(|(_, p)| (p.title, p.assignee)).collect();
-        got.sort();
-        assert_eq!(got, vec![("Mine".into(), Some("agent-1".into())), ("Nobody".into(), None), ("Theirs".into(), Some("하나".into()))]);
+        let (code, out, err) = call(&["add", "Mine"], &env, "");
+        assert_eq!((code, err.as_str()), (0, ""));
+        let (_, parsed) = written(dir.path()).remove(0);
+        assert_eq!((parsed.id.as_deref(), parsed.assignee, parsed.repo.as_deref()), (Some(out.trim()), None, Some("none")));
+        for (args, needle) in [
+            (vec!["add", "--to", "하나", "Theirs"], "--to is only for --start"),
+            (vec!["add", "--unassigned", "Nobody"], "office-task start <id> --to <name>"),
+            (vec!["add", "--start", "Who"], "--start needs --to"),
+            (vec!["add", "--restart", "x"], "--restart is only for --start"),
+            (vec!["add", "--start", "--to", "a", "--every", "1d", "x"], "--start cannot be combined"),
+            (vec!["add", "--repo", "", "x"], "--repo requires"),
+        ] {
+            let (code, _, err) = call(&args, &env, "");
+            assert!(code == 2 && err.contains(needle), "{args:?}: {err}");
+        }
+        assert_eq!(written(dir.path()).len(), 1);
+    }
+
+    /// 등록부(`app`·`docs` 둘)와 보드가 있는 앱 데이터. `cwd`는 부른 폴더.
+    fn repo_board(items: &str, cwd: Option<&str>) -> (tempfile::TempDir, TaskEnv) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        std::fs::write(root.join("profiles.json"), r#"{"agents":[{"id":"a1","name":"하나"},{"id":"a2","name":"둘"}]}"#).unwrap();
+        std::fs::write(root.join("work-items.json"), items).unwrap();
+        std::fs::write(root.join("repos.json"), serde_json::json!({ "version": 1, "repos": [
+            { "id": "r-app", "key": "github.com/acme/app", "name": "app", "path": root.join("w/app"), "remoteUrl": "github.com/acme/app", "kind": "remote", "order": 0 },
+            { "id": "r-docs", "key": "local:m1:/w/docs", "name": "docs", "path": root.join("w/docs"), "kind": "local", "order": 1 },
+        ] }).to_string()).unwrap();
+        let env = TaskEnv { work_inbox: None, app_data: Some(root.clone()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: cwd.map(|c| root.join(c)), local_data: None };
+        (dir, env)
     }
 
     #[test]
-    fn missing_agent_id_warns_and_writes_unassigned() {
-        let dir = tempfile::tempdir().unwrap();
-        let (code, out, err) = call(&["add", "Task"], &env(dir.path(), None), "");
+    fn repo_comes_from_the_flag_or_the_calling_folder() {
+        let (dir, env) = repo_board("[]", Some("w/app/src"));
+        let inbox = dir.path().join("work-inbox");
+        let repo_of = |out: &str| written(&inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap().1.repo;
+        // 생략하면 부른 폴더의 저장소, 이름·원격 주소·.·none도 받는다.
+        for (args, want) in [
+            (vec!["add", "Here"], "github.com/acme/app"), (vec!["add", "--repo", "docs", "D"], "local:m1:/w/docs"),
+            (vec!["add", "--repo", "git@github.com:acme/app.git", "U"], "github.com/acme/app"), (vec!["add", "--repo", ".", "Dot"], "github.com/acme/app"),
+            (vec!["add", "--repo", "none", "Home"], "none"),
+        ] {
+            let (code, out, err) = call(&args, &env, "");
+            assert_eq!((code, err.as_str()), (0, ""), "{args:?}");
+            assert_eq!(repo_of(&out).as_deref(), Some(want), "{args:?}");
+        }
+        let (code, _, err) = call(&["add", "--repo", "nope", "x"], &env, "");
+        assert!(code == 1 && err.contains("office-task repos list"), "{err}");
+        // 등록되지 않은 폴더에서 부르면 저장소 없음으로 쓰고 알린다.
+        let outside = TaskEnv { cwd: Some(dir.path().join("elsewhere")), ..repo_board("[]", None).1 };
+        let outside = TaskEnv { app_data: Some(dir.path().into()), ..outside };
+        let (code, out, err) = call(&["add", "Loose"], &outside, "");
+        assert!(code == 0 && err.contains("is not in a registered repository") && err.contains("--repo"), "{err}");
+        assert_eq!(repo_of(&out).as_deref(), Some("none"));
+        let (code, _, err) = call(&["add", "--repo", ".", "x"], &outside, "");
+        assert!(code == 1 && err.contains("--repo ."), "{err}");
+        // 고치기: 저장소를 바꾸고, 큐 요청은 거절한다.
+        std::fs::write(dir.path().join("work-items.json"), r#"[
+            {"id":"w1","title":"A","body":"","status":"todo","order":0},
+            {"id":"q1","title":"Q","body":"","status":"todo","order":1,"queue":{"enabled":true},"repo":{"key":"github.com/acme/app"}},
+            {"id":"r1","title":"R","body":"","status":"todo","order":2,"queueRoot":"q1","attempt":1}
+        ]"#).unwrap();
+        std::fs::remove_dir_all(&inbox).unwrap();
+        assert_eq!(call(&["edit", "w1", "--repo", "docs"], &env, "").0, 0);
+        assert_eq!(written(&inbox).remove(0).1.edit.unwrap().repo.as_deref(), Some("local:m1:/w/docs"));
+        let (code, _, err) = call(&["edit", "q1", "--repo", "none"], &env, "");
+        assert!(code == 0 && err.contains("turns it off"), "{err}");
+        let (code, _, err) = call(&["edit", "r1", "--repo", "docs"], &env, "");
+        assert!(code == 1 && err.contains("queue request"), "{err}");
+    }
+
+    /// 앱 대신 `task-requests/`에 답한다. `answer`는 요청 본문을 받아 답을 만든다.
+    fn fake_app(data: PathBuf, answer: impl Fn(&serde_json::Value) -> serde_json::Value + Send + 'static) -> std::thread::JoinHandle<serde_json::Value> {
+        std::thread::spawn(move || loop {
+            let dir = data.join(crate::task_control::REQUESTS_DIR);
+            let found = std::fs::read_dir(&dir).ok().and_then(|mut it| it.find_map(|e| {
+                let name = e.ok()?.file_name().to_string_lossy().into_owned();
+                (name.ends_with(".json") && !name.ends_with(".result.json") && !name.starts_with('.')).then_some(name)
+            }));
+            if let Some(name) = found {
+                let body: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join(&name)).unwrap()).unwrap();
+                std::fs::remove_file(dir.join(&name)).unwrap();
+                crate::persistence::durable::write_atomic(&dir.join(format!("{}.result.json", name.trim_end_matches(".json"))), answer(&body).to_string().as_bytes()).unwrap();
+                return body;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        })
+    }
+
+    #[test]
+    fn start_asks_the_app_and_explains_refusals() {
+        let (dir, env) = repo_board(r#"[{"id":"w1","title":"A","body":"","status":"todo","order":0,"repo":{"key":"github.com/acme/app"}}]"#, None);
+        // 앱이 꺼져 있으면 실패로 알린다. 인자 오류는 2.
+        let (code, _, err) = call(&["start", "w1", "--to", "하나"], &env, "");
+        assert!(code == 1 && err.contains("start needs the app running"), "{err}");
+        assert_eq!(call(&["start", "w1"], &env, "").0, 2);
+        assert_eq!(call(&["start", "--to", "하나"], &env, "").0, 2);
+        assert_eq!(call(&["start", "nope", "--to", "하나"], &env, "").0, 1);
+        let env = TaskEnv { apply_wait_ms: 3_000, ..env };
+        let app = fake_app(dir.path().into(), |_| serde_json::json!({ "agentName": "하나", "cwd": "/w/app", "concurrent": ["둘"] }));
+        let (code, out, err) = call(&["start", "w1", "--to", "하나", "--restart"], &env, "");
+        let asked = app.join().unwrap();
+        assert_eq!((code, out.as_str()), (0, "started · 하나 · /w/app\n"), "{err}");
+        assert!(err.contains("둘 also work(s) in this repository"), "{err}");
+        assert_eq!(asked, serde_json::json!({ "op": "start", "itemId": "w1", "to": "하나", "restart": true, "fromAgent": "a1" }));
+        let app = fake_app(dir.path().into(), |_| serde_json::json!({ "error": "work-send-restart-required: /w/other" }));
+        let (code, _, err) = call(&["start", "w1", "--to", "하나"], &env, "");
+        app.join().unwrap();
+        assert!(code == 1 && err.contains("already running in /w/other") && err.contains("--restart"), "{err}");
+        let app = fake_app(dir.path().into(), |_| serde_json::json!({ "plan": true, "agentName": "둘", "repo": "app" }));
+        let (code, out, _) = call(&["start", "w1", "--to", "둘"], &env, "");
+        app.join().unwrap();
+        assert_eq!((code, out.as_str()), (0, "auto-run started · runner 둘 · app\n"));
+        // add --start: 앱이 수신함 파일을 가져가면 시작한다. id는 stdout, 결과는 stderr.
+        let inbox = dir.path().join("work-inbox");
+        let picker = {
+            let inbox = inbox.clone();
+            std::thread::spawn(move || loop {
+                if let Some(e) = std::fs::read_dir(&inbox).ok().and_then(|mut it| it.find_map(|e| e.ok().filter(|e| e.file_name().to_string_lossy().ends_with(".md")))) {
+                    std::fs::remove_file(e.path()).unwrap();
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            })
+        };
+        let app = fake_app(dir.path().into(), |body| serde_json::json!({ "agentName": body["to"], "cwd": "/w/app" }));
+        let (code, out, err) = call(&["add", "--repo", "app", "--start", "--to", "하나", "Now"], &env, "");
+        picker.join().unwrap();
+        let asked = app.join().unwrap();
+        assert!(code == 0 && out.starts_with("t-") && out.lines().count() == 1 && err.contains("started · 하나"), "{out}{err}");
+        assert_eq!(asked["itemId"], out.trim());
+    }
+
+    #[test]
+    fn repos_list_and_show_registered_repositories() {
+        let (dir, env) = repo_board(r#"[
+            {"id":"w1","title":"Fix","body":"","status":"todo","order":0,"repo":{"key":"github.com/acme/app"},"lastAssigneeAgentId":"a2"},
+            {"id":"w2","title":"Old","body":"","status":"done","order":1,"repo":{"key":"github.com/acme/app"}},
+            {"id":"s1","title":"Step","body":"","status":"in_progress","order":2,"assigneeAgentId":"a1"},
+            {"id":"p1","title":"Plan","body":"memo","status":"todo","order":3,"plan":true,"dependsOn":["s1"],"repo":{"key":"github.com/acme/app"}},
+            {"id":"h1","title":"Home","body":"","status":"todo","order":4,"repo":{"none":true}}
+        ]"#, Some("w/app"));
+        let (code, out, _) = call(&["repos", "list"], &env, "");
         assert_eq!(code, 0);
-        assert!(err.contains("AGENT_OFFICE_AGENT_ID"));
-        let (name, parsed) = written(dir.path()).remove(0);
-        assert_eq!(Some(out.trim()), parsed.id.as_deref());
-        assert!(name.starts_with("20261012T091500123Z-") && name.ends_with(".md"));
-        assert_eq!(parsed.assignee, None);
+        let docs = dir.path().join("w/docs").display().to_string();
+        let app = dir.path().join("w/app").display().to_string();
+        assert_eq!(out, format!("docs  {docs}  tasks: 0\napp  {app}  tasks: 2\n(no repository: 1 open task(s), started in the home folder)\n(the app is not running, so who works where is unknown)\n"));
+        let (code, out, _) = call(&["repos", "show", "."], &env, "");
+        assert_eq!(code, 0);
+        assert!(out.contains("name: app\nkey: github.com/acme/app\nkind: remote\n"), "{out}");
+        assert!(out.contains("working: unknown (the app is not running)\nopen tasks: 2\n  w1  [todo]  last @둘  Fix\n  s1  [in_progress]  @하나  Step\n"), "{out}");
+        assert!(out.contains("## Repository memo: app"), "{out}");
+        // 앱이 켜져 있으면 그 저장소에서 일하는 캐릭터를 보인다.
+        let env = TaskEnv { apply_wait_ms: 3_000, ..env };
+        let fake = fake_app(dir.path().into(), |_| serde_json::json!({ "workers": [{ "agentId": "a1", "name": "하나", "repoKey": "github.com/acme/app", "phase": "working" }] }));
+        let (_, out, _) = call(&["repos", "show", "app"], &env, "");
+        fake.join().unwrap();
+        assert!(out.contains("working: 하나 (working)"), "{out}");
+        assert_eq!(call(&["repos", "show", "nope"], &env, "").0, 1);
+        assert_eq!(call(&["repos", "bogus"], &env, "").0, 2);
     }
 
     #[test]
     fn inbox_falls_back_to_app_data_and_fails_without_either() {
         let dir = tempfile::tempdir().unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         assert_eq!(call(&["add", "Task"], &env, "").0, 0);
         assert_eq!(written(&dir.path().join("work-inbox")).len(), 1);
         let (code, _, err) = call(&["add", "Task"], &TaskEnv::default(), "");
@@ -1499,7 +1974,7 @@ mod tests {
         let env = env(dir.path(), Some("a"));
         assert_eq!(call(&["add", "--", "--to", "--unassigned"], &env, "").0, 0);
         let (_, parsed) = written(dir.path()).remove(0);
-        assert_eq!((parsed.title.as_str(), parsed.body.as_str(), parsed.assignee.as_deref()), ("--to", "--unassigned", Some("a")));
+        assert_eq!((parsed.title.as_str(), parsed.body.as_str(), parsed.assignee.as_deref()), ("--to", "--unassigned", None));
     }
 
     #[test]
@@ -1546,46 +2021,40 @@ mod tests {
     fn list_shows_open_tasks_with_names_and_blocked_prerequisites() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"하나"}]}"#).unwrap();
+        std::fs::write(dir.path().join("repos.json"), r#"{"version":1,"repos":[{"id":"r-app","key":"github.com/acme/app","name":"app","path":"/w/app","kind":"remote","order":0}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[
-            {"id":"w1","title":"Design","body":"","status":"todo","order":0,"assigneeAgentId":"a1"},
-            {"id":"w2","title":"","body":"Build   the\nthing","status":"todo","order":1,"dependsOn":["w1"]},
+            {"id":"w1","title":"Design","body":"","status":"todo","order":0,"assigneeAgentId":"a1","repo":{"key":"github.com/acme/app"}},
+            {"id":"w2","title":"","body":"Build   the\nthing","status":"todo","order":1,"dependsOn":["w1"],"lastAssigneeAgentId":"a1","repo":{"key":"github.com/x/other"}},
             {"id":"w0","title":"Old","body":"","status":"done","order":0},
             {"id":"w3","title":"Ship","body":"","status":"review","order":0,"dependsOn":["w0"],"plan":true}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         assert_eq!(call(&["add", "Pending"], &env, "").0, 0);
         let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
-        assert_eq!(out, "w3  [review]  @unassigned  Ship  (plan root)  after: w0\nw1  [todo]  @하나  Design\nw2  [todo]  @unassigned  Build the thing  after: w1 (blocked)\n(1 inbox request(s) are not applied to the board yet)\n");
+        assert_eq!(out, "w3  [review]  [no repo]  Ship  (plan root)  after: w0\nw1  [todo]  [app]  @하나  Design\nw2  [todo]  [x/other]  last @하나  Build the thing  after: w1 (blocked)\n(1 inbox request(s) are not applied to the board yet)\n");
         assert!(call(&["list", "--all"], &env, "").1.contains("w0  [done]"));
         assert_eq!(call(&["list", "x"], &env, "").0, 2);
         let empty = tempfile::tempdir().unwrap();
         std::fs::write(empty.path().join("work-items.json"), r#"[{"id":"w1","title":"a\u001b]52;c;aGk=\u0007b\tc\u009b","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
-        assert_eq!(call(&["list"], &env, "").1, "w1  [todo]  @unassigned  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
+        let env = TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
+        assert_eq!(call(&["list"], &env, "").1, "w1  [todo]  [no repo]  a\\x1b]52;c;aGk=\\x07b\\x09c\\x9b\n");
         std::fs::remove_file(empty.path().join("work-items.json")).unwrap();
-        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None }, "").1, "(no tasks)\n");
+        assert_eq!(call(&["list"], &TaskEnv { work_inbox: None, app_data: Some(empty.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None }, "").1, "(no tasks)\n");
     }
 
     #[test]
-    fn warns_about_unknown_assignee_and_prerequisites_but_still_writes() {
+    fn warns_about_unknown_prerequisites_but_still_writes() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"p1","name":"하나"},{"id":"p2","name":"둘"},{"id":"p3","name":"둘"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), r#"[{"id":"w1","title":"A","body":"","status":"todo","order":0}]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("p1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         let (_, pending, _) = call(&["add", "Pending"], &env, "");
-        // 아는 담당(id·유일한 이름)과 보드·수신함에 있는 선행은 조용하다. 기본 담당은 확인하지 않는다.
-        for args in [vec!["add", "--to", "p2", "x"], vec!["add", "--to", " 하나 ", "x"], vec!["add", "--after", &format!("w1,{}", pending.trim()), "x"], vec!["add", "x"]] {
-            let (code, _, err) = call(&args, &env, "");
-            assert_eq!((code, err.as_str()), (0, ""), "{args:?}");
-        }
-        let (code, out, err) = call(&["add", "--to", "없는사람", "x"], &env, "");
-        assert!(code == 0 && out.starts_with("t-") && err.contains("--to \"없는사람\": no character") && err.contains("unassigned"), "{err}");
-        let (code, _, err) = call(&["add", "--to", "둘", "x"], &env, "");
-        assert!(code == 0 && err.contains("several characters"), "{err}");
+        // 보드·수신함에 있는 선행은 조용하다.
+        let (code, _, err) = call(&["add", "--after", &format!("w1,{}", pending.trim()), "x"], &env, "");
+        assert_eq!((code, err.as_str()), (0, ""));
         let (code, _, err) = call(&["add", "--after", "w1", "--after", "t-ghost0000", "x"], &env, "");
         assert!(code == 0 && err.contains("--after t-ghost0000: no such task") && !err.contains("w1"), "{err}");
-        assert_eq!(std::fs::read_dir(dir.path().join("work-inbox")).unwrap().count(), 8);
+        assert_eq!(std::fs::read_dir(dir.path().join("work-inbox")).unwrap().count(), 3);
     }
 
     #[test]
@@ -1601,7 +2070,7 @@ mod tests {
             {"id":"t-other","title":"Other","body":"","status":"done","order":0,"sessionIds":[],"queueRoot":"q-off","attempt":1,"createdAt":1,"updatedAt":1},
         ]);
         std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: Some("s-123".into()), apply_wait_ms: 0, home: Some((dir.path().into(), "a1".into())), machine_name: Some("ZBOOK".into()), trigger_label: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: Some("s-123".into()), apply_wait_ms: 0, home: Some((dir.path().into(), "a1".into())), machine_name: Some("ZBOOK".into()), trigger_label: None, cwd: None, local_data: None };
         let inbox = dir.path().join("work-inbox");
         let (code, out, err) = call(&["add", "--queue", "q-root", "Update the CLI page", "Add --queue."], &env, "");
         assert_eq!((code, err.as_str()), (0, ""));
@@ -1629,7 +2098,7 @@ mod tests {
             (vec!["add", "--queue", "q-root", "--retry-of", "t-other", "x"], 1, "was a request to the queue q-off"),
             (vec!["add", "--queue", "q-root", "--retry-of", "t-gone", "x"], 1, "no such task"),
             (vec!["add", "--retry-of", "t-fail1", "x"], 2, "--retry-of needs --queue"),
-            (vec!["add", "--queue", "q-root", "--to", "Ada", "x"], 2, "--queue takes no"),
+            (vec!["add", "--queue", "q-root", "--repo", "none", "x"], 2, "--queue takes no"),
             (vec!["add", "--queue", "q-root", "--after", "t-plain", "x"], 2, "--queue takes no"),
             (vec!["add", "--queue", "bad/id", "x"], 2, "invalid task id"),
             (vec!["edit", "t-plain", "--queue", "q-root"], 2, "cannot be moved into or out of a queue's requests"),
@@ -1694,7 +2163,7 @@ mod tests {
             {"id":"t-c","title":"C","body":"","status":"review","order":0,"sessionIds":[],"queueRoot":"q-root","attempt":3,"createdAt":1,"updatedAt":1},
         ]);
         std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         // 가장 최근 실패 보고를 보이고, 여러 줄 이유는 한 줄로 편다.
         let (_, out, _) = call(&["show", "t-a"], &env, "");
         assert!(out.contains("failed: the worker reported failed") && out.contains("failure reason: no such page fix the link"), "{out}");
@@ -1714,7 +2183,10 @@ mod tests {
     fn import_checks_the_plan_and_writes_one_inbox_request() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"Builder"}]}"#).unwrap();
-        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let app = dir.path().join("app");
+        std::fs::write(dir.path().join("repos.json"), serde_json::json!({ "version": 1, "repos": [{ "id": "r-app", "key": "github.com/acme/app", "name": "app", "path": app, "kind": "remote", "order": 0 }] }).to_string()).unwrap();
+        // 템플릿의 `repo: .`은 부른 폴더(등록된 저장소 안)다.
+        let env = TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: Some(app.join("src")), local_data: None };
         let inbox = dir.path().join("work-inbox");
         // 필수값이 없으면 줄 번호와 함께 모두 알리고 쓰지 않는다.
         let (code, _, err) = call(&["import", "-"], &env, "# \n\n## Step\n\n```step\nto: Nobody\n```\n");
@@ -1740,16 +2212,22 @@ mod tests {
         let doc = crate::plan_md::parse(&plan.markdown).unwrap();
         let empty = std::collections::HashSet::new();
         let new: std::collections::HashSet<String> = plan.new_ids.iter().cloned().collect();
-        let members = vec![("a1".to_string(), "Builder".to_string())];
-        let change = crate::plan_md::resolve(&doc, &[], &crate::plan_md::ResolveOpts { members: &members, accept_remote_ids: false, force: false, new_ids: &new, pending: &empty }).unwrap();
+        let repos = env.repos().unwrap();
+        assert!(plan.markdown.contains("repo: github.com/acme/app"), "`.`을 key로 바꿔 쓴다");
+        let change = crate::plan_md::resolve(&doc, &[], &crate::plan_md::ResolveOpts { repos: &repos, force: false, new_ids: &new, pending: &empty }).unwrap();
         let items: Vec<serde_json::Value> = change.creates.iter().enumerate().map(|(n, c)| serde_json::json!({
             "id": c.id, "title": c.title, "body": c.body, "status": "todo", "order": n, "sessionIds": [], "dependsOn": c.depends_on,
-            "plan": c.plan, "createdAt": 0, "updatedAt": 0,
+            "plan": c.plan, "repo": c.repo, "createdAt": 0, "updatedAt": 0,
         })).collect();
         std::fs::write(dir.path().join("work-items.json"), serde_json::to_vec(&items).unwrap()).unwrap();
         std::fs::remove_dir_all(&inbox).unwrap();
         let (code, exported, err) = call(&["export", &root], &env, "");
         assert_eq!(code, 0, "{err}");
+        assert!(exported.contains("repo: app\n"), "{exported}");
+        // 다른 폴더(등록되지 않음)에서는 `repo: .`을 풀지 못한다.
+        let elsewhere = TaskEnv { cwd: Some(dir.path().join("elsewhere")), ..TaskEnv { work_inbox: None, app_data: Some(dir.path().into()), agent_id: None, session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None } };
+        let (code, _, err) = call(&["import", "--dry-run", "-"], &elsewhere, &template);
+        assert!(code == 1 && err.contains("repo: . (this folder)"), "{err}");
         let (code, out, _) = call(&["import", "-"], &env, &exported);
         assert!(code == 0 && out.contains("nothing to change"), "{out}");
         assert_eq!(call(&["export", "t-nope"], &env, "").0, 1);
@@ -1765,7 +2243,7 @@ mod tests {
             {"id":"w1","title":"A","body":"","status":"in_progress","order":0},
             {"id":"w0","title":"Old","body":"","status":"done","order":0}
         ]"#).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         let (code, _, err) = call(&["done", "w1", "nope"], &env, "");
         assert_eq!(code, 1);
         assert!(err.contains("no such task: nope"));
@@ -1792,7 +2270,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("profiles.json"), r#"{"agents":[{"id":"a1","name":"하나"}]}"#).unwrap();
         std::fs::write(dir.path().join("work-items.json"), items).unwrap();
-        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None };
+        let env = TaskEnv { work_inbox: Some(dir.path().join("work-inbox")), app_data: None, agent_id: Some("a1".into()), session_id: None, apply_wait_ms: 0, home: None, machine_name: None, trigger_label: None, cwd: None, local_data: None };
         (dir, env)
     }
     fn requests(dir: &Path) -> Vec<Parsed> {
@@ -1811,12 +2289,13 @@ mod tests {
             {"id":"r1","title":"Req","body":"","status":"todo","order":5,"queueRoot":"q-busy","attempt":1}
         ]"#);
         let clear = || { let _ = std::fs::remove_dir_all(dir.path().join("work-inbox")); };
-        // 새 큐: 꺼진 채로, 담당·사용량 대기를 함께 정한다.
-        let (code, out, err) = call(&["add", "--make-queue", "--to", "하나", "--usage-guard", "off", "Site", "Keep the site current"], &env, "");
+        // 새 큐: 꺼진 채로, 사용량 대기를 함께 정한다. 담당은 사람이 켤 때 고른다.
+        let (code, out, err) = call(&["add", "--make-queue", "--repo", "none", "--usage-guard", "off", "Site", "Keep the site current"], &env, "");
         assert_eq!(code, 0, "{err}");
-        assert!(err.contains("starts turned off") && err.contains("office-task trigger"), "{err}");
+        assert!(err.contains("starts turned off") && err.contains("picks its character") && err.contains("office-task trigger"), "{err}");
         let p = requests(dir.path()).remove(0);
-        assert_eq!((p.make_queue, p.queue_usage_guard, p.assignee.as_deref(), p.id.as_deref()), (true, Some(false), Some("하나"), Some(out.trim())));
+        assert_eq!((p.make_queue, p.queue_usage_guard, p.assignee.as_deref(), p.repo.as_deref(), p.id.as_deref()), (true, Some(false), None, Some("none"), Some(out.trim())));
+        assert_eq!(call(&["add", "--make-queue", "--to", "하나", "x"], &env, "").0, 2);
         clear();
         for bad in [vec!["add", "--make-queue", "--after", "w1", "x"], vec!["add", "--make-queue", "--plan", "x"], vec!["add", "--make-queue", "--every", "1d", "x"],
                     vec!["add", "--make-queue", "--queue", "q-off", "x"], vec!["add", "--usage-guard", "on", "x"], vec!["add", "--make-queue", "--usage-guard", "maybe", "x"]] {
@@ -1930,7 +2409,7 @@ mod tests {
         ]"#);
         let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
-        assert!(out.contains("w1  [todo]  @unassigned  A  (schedule: daily 09:00 (on, next "), "{out}");
+        assert!(out.contains("w1  [todo]  [no repo]  A  (schedule: daily 09:00 (on, next "), "{out}");
         let (_, out, _) = call(&["show", "w2"], &env, "");
         assert!(out.contains("scheduled run of: w1"), "{out}");
         // 켜진 예약의 실행 내용을 바꾸면 꺼진다고 알린다. 상태만 바꾸면 알리지 않는다.
@@ -1987,18 +2466,18 @@ mod tests {
             {"id":"w0","title":"Z","body":"","status":"todo","order":1},
             {"id":"w3","title":"","body":"only body","status":"todo","order":2}
         ]"#);
-        let (code, out, err) = call(&["edit", "w1", "--title", " New   title ", "--to", "하나", "--status", "review", "--add-after", "w3", "--remove-after", "w0", "--body", "-"], &env, "# heading\r\n  kept\n");
+        let (code, out, err) = call(&["edit", "w1", "--title", " New   title ", "--repo", "none", "--status", "review", "--add-after", "w3", "--remove-after", "w0", "--body", "-"], &env, "# heading\r\n  kept\n");
         assert_eq!((code, out.as_str(), err.as_str()), (0, "w1\n", ""));
         let edit = requests(dir.path()).remove(0).edit.unwrap();
         assert_eq!(edit, crate::persistence::work_inbox::Edit {
-            id: "w1".into(), title: Some("New title".into()), body: Some("# heading\n  kept".into()), assignee: Some("하나".into()),
+            id: "w1".into(), title: Some("New title".into()), body: Some("# heading\n  kept".into()), assignee: None,
             after: None, add_after: vec!["w3".into()], remove_after: vec!["w0".into()], status: Some("review".into()), plan: None, limits: Default::default(), schedule: None,
-            queue_root: None, queue_off: false, queue_usage_guard: None, queue_usage_limits: None, queue_time_limit: None,
+            queue_root: None, queue_off: false, queue_usage_guard: None, queue_usage_limits: None, queue_time_limit: None, repo: Some("none".into()),
         });
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
-        assert_eq!(call(&["edit", "w1", "--unassigned", "--no-after"], &env, "").0, 0);
+        assert_eq!(call(&["edit", "w1", "--no-after"], &env, "").0, 0);
         let edit = requests(dir.path()).remove(0).edit.unwrap();
-        assert_eq!((edit.assignee.as_deref(), edit.after, edit.title, edit.body), (Some(""), Some(vec![]), None, None));
+        assert_eq!((edit.assignee.as_deref(), edit.after, edit.title, edit.body), (None, Some(vec![]), None, None));
         std::fs::remove_dir_all(dir.path().join("work-inbox")).unwrap();
         assert_eq!(call(&["edit", "w1", "--plan"], &env, "").0, 0);
         assert_eq!(requests(dir.path()).remove(0).edit.unwrap().plan, Some(true));
@@ -2011,7 +2490,8 @@ mod tests {
             (vec!["edit", "w1"], 2), (vec!["edit"], 2), (vec!["edit", "w1", "--status", "later"], 2),
             (vec!["edit", "w1", "--after", "w0", "--no-after"], 2), (vec!["edit", "w1", "--after", "w0", "--add-after", "w3"], 2),
             (vec!["edit", "w1", "--after", "w1"], 2), (vec!["edit", "w1", "--bogus"], 2), (vec!["edit", "w1", "--to", " "], 2),
-            (vec!["edit", "w1", "--plan", "--no-plan"], 2),
+            (vec!["edit", "w1", "--plan", "--no-plan"], 2), (vec!["edit", "w1", "--to", "하나"], 2), (vec!["edit", "w1", "--unassigned"], 2),
+            (vec!["edit", "w1", "--repo", "nope"], 1),
             (vec!["edit", "nope", "--title", "x"], 1), (vec!["edit", "w3", "--body", ""], 1), (vec!["edit", "w1", "--title", "a\u{1b}b"], 1),
         ] {
             assert_eq!(call(&args, &env, "").0, code, "{args:?}");
@@ -2019,8 +2499,8 @@ mod tests {
         assert!(!dir.path().join("work-inbox").exists());
         // 모르는 담당·선행은 알리되 쓴다. 수신함에만 있는 업무도 고칠 수 있다.
         let (_, pending, _) = call(&["add", "Fresh"], &env, "");
-        let (code, _, err) = call(&["edit", pending.trim(), "--to", "없는사람", "--add-after", "t-ghost"], &env, "");
-        assert!(code == 0 && err.contains("no character") && err.contains("t-ghost"), "{err}");
+        let (code, _, err) = call(&["edit", pending.trim(), "--add-after", "t-ghost"], &env, "");
+        assert!(code == 0 && err.contains("t-ghost"), "{err}");
     }
 
     #[test]
@@ -2032,9 +2512,9 @@ mod tests {
         ]"#);
         let (code, out, _) = call(&["show", "w1"], &env, "");
         assert_eq!(code, 0);
-        assert_eq!(out, "id: w1\nstatus: todo\nassignee: 하나 (a1)\ntitle: A\nafter: w0 [done], gone [deleted]\nwaited on by: w2\n\nline 1\n\tline 2\\x1b[8m\n");
+        assert_eq!(out, "id: w1\nstatus: todo\nrepository: none (starts in the home folder)\nassignee: 하나 (a1)\ntitle: A\nafter: w0 [done], gone [deleted]\nwaited on by: w2\n\nline 1\n\tline 2\\x1b[8m\n");
         assert!(call(&["show", "w2"], &env, "").1.contains("after: w1 [todo]\nplan root: yes"));
-        assert_eq!(call(&["show", "w0"], &env, "").1, "id: w0\nstatus: done\nassignee: unassigned\ntitle: Z\nwaited on by: w1\n");
+        assert_eq!(call(&["show", "w0"], &env, "").1, "id: w0\nstatus: done\nrepository: none (starts in the home folder)\nassignee: none yet (chosen when it starts: office-task start w0 --to <name>)\ntitle: Z\nwaited on by: w1\n");
         assert_eq!(call(&["show", "nope"], &env, "").0, 1);
         let (_, pending, _) = call(&["add", "Fresh"], &env, "");
         let (code, _, err) = call(&["show", pending.trim()], &env, "");

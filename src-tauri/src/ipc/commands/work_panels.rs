@@ -184,9 +184,8 @@ pub fn plan_md_resolve(request: crate::plan_md::ResolveRequest) -> serde_json::V
 }
 /// 플랜 하나를 마크다운으로. 실패하면 `{code, message, value}` 문제 하나.
 #[tauri::command(rename_all = "camelCase")]
-pub fn plan_md_export(root_id: String, items: Vec<crate::types::WorkItem>, members: Vec<crate::plan_md::Member>) -> Result<String, crate::plan_md::Issue> {
-    let members: Vec<(String, String)> = members.into_iter().map(|m| (m.id, m.name)).collect();
-    crate::plan_md::export(&root_id, &items, &members)
+pub fn plan_md_export(root_id: String, items: Vec<crate::types::WorkItem>, repos: Vec<crate::repo_registry::RepoEntry>) -> Result<String, crate::plan_md::Issue> {
+    crate::plan_md::export(&root_id, &items, &repos)
 }
 /// 채워 쓸 플랜 템플릿. `lang`은 UI 언어 코드.
 #[tauri::command]

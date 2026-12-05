@@ -117,7 +117,7 @@ fn with_rev(mut status: serde_json::Value) -> serde_json::Value {
 }
 
 /// 문자열로 직렬화되는 enum의 serde 이름. 아니면 빈 문자열.
-fn enum_str<T: serde::Serialize>(value: &T) -> String {
+pub(crate) fn enum_str<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_value(value).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
 }
 

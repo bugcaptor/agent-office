@@ -13,6 +13,8 @@ mod work_send;
 mod chat_queue;
 mod turn_halt;
 mod task_chat;
+/// `office-task start`·`repos`가 실행 중인 앱에 묻는 요청 폴더.
+mod task_control;
 mod office_agent;
 mod discussion_session;
 mod discussion_cli;
@@ -866,6 +868,8 @@ pub fn run() {
             let peer = crate::peer::PeerState::new(Some(data_dir.clone()), link.machine_id().to_string());
             peer.attach(&link, control_ctx.clone(), web_dash.clone());
             crate::peer::cli::spawn_request_watcher(peer.clone());
+            // `office-task start`·`repos`: 업무 시작은 웹 상태판과 같은 렌더러 다리로 넘긴다.
+            crate::task_control::spawn_watcher(data_dir.clone(), control_ctx.clone(), web_dash.bridge.clone());
             link.start();
             if web_dash.config().enabled {
                 tauri::async_runtime::block_on(web_dash.reconcile(control_ctx.clone(), web_dash.clone()));

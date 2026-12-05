@@ -50,10 +50,12 @@
 
 왼쪽 **업무 목록**과 오른쪽 **세션 기록**은 각 패널 머리에서 접거나 펼칠 수 있습니다. 앱이 띄운 에이전트 세션에는 `office-task` 안내가 덧붙습니다.
 
-- **할 일 남기기**: 에이전트에게 "이건 다음 할 일로 남겨 줘"라고 하면 업무 목록에 카드가 생깁니다(기본 담당은 그 캐릭터). 보내기는 직접 누르거나 [예약](#예약)을 겁니다.
+- **할 일 남기기**: 에이전트에게 "이건 다음 할 일로 남겨 줘"라고 하면 업무 목록에 카드가 생깁니다. 업무에는 담당이 아니라 **저장소**가 붙습니다 — `office-task add`는 부른 폴더의 저장소를 쓰고(등록부에 없으면 저장소 없음으로 만들고 경고), `--repo <이름|key|원격 주소|.|none>`으로 바꿉니다. 일을 시키려면 `office-task start <id> --to <캐릭터|기기:캐릭터> [--restart]`(또는 `add … --start --to <캐릭터>`)로 시작합니다. 보내기는 직접 누르거나 [예약](#예약)을 겁니다.
+- **시작(`office-task start`)**: 수신함이 아니라 실행 중인 앱에 요청(`task-requests/`)하고 결과(시작함·거절 이유)를 기다립니다. 앱이 꺼져 있으면 실패합니다. 플랜 루트면 그 캐릭터를 진행자로 자동 진행을 시작합니다(승인 뒤 **CLI 자동 진행 허용**이 켜져 있어야 함). 큐 루트·예약 템플릿은 거절하고(사람이 앱에서 켬), 그 캐릭터 터미널에 다른 폴더의 CLI가 떠 있으면 `--restart`를 요구하며, 사람 입력이 남은 세션은 거절합니다. 같은 저장소에서 다른 캐릭터가 일하고 있으면 경고만 냅니다.
+- **저장소 보기**: `office-task repos list`(등록된 저장소·열린 업무 수·일하는 캐릭터), `office-task repos show <이름|.>`(경로·원격·열린 업무·일하는 캐릭터·저장소 메모 목차). `list`·`show`에도 `[저장소]`와 맡은(`@이름`)·지난(`last @이름`) 담당이 보입니다.
 - **단계 나누기**: "이 작업을 단계별 태스크로 나눠 줘"라고 하면 에이전트가 플랜을 마크다운 한 장으로 써서 `office-task import`로 한 번에 만듭니다([마크다운으로 플랜 만들기·고치기](#마크다운으로-플랜-만들기고치기)). 단계는 순서대로 앞 단계를 기다리고(선행 작업), 목표와 플랜 메모만 담은 플랜 루트가 생깁니다. 카드 상세에서 **수정**을 누른 뒤 **선행 작업**을 직접 걸거나 뺄 수도 있으며, 선행 작업이 모두 완료되기 전에는 보내기가 막힙니다([업무 보드](guide.md#업무-보드)).
 - **묶기·다른 머신 보드**: 업무 패널 머리의 `담당자별 | 저장소별` 토글로 카드를 캐릭터별이나 저장소별로 묶습니다. 머신 연동 호스트면 옆의 보드 고르기로 연동된 머신의 보드를 열어 그 머신에서 조작합니다([앱에서 다른 머신 보드 쓰기](remote-and-link.md#다른-머신에-업무-맡기기)).
-- **완료·수정·삭제**: 에이전트에게 지시하면 제목·본문·담당·상태·선행 작업을 바꾸거나 완료·삭제할 수 있습니다. 에이전트는 지시받았을 때만 완료·삭제하며, 스스로 완료하지 않습니다. 지운 태스크를 기다리던 후속 태스크는 그 선행만 풀립니다.
+- **완료·수정·삭제**: 에이전트에게 지시하면 제목·본문·저장소(`edit --repo`)·상태·선행 작업을 바꾸거나 완료·삭제할 수 있습니다. 에이전트는 지시받았을 때만 완료·삭제하며, 스스로 완료하지 않습니다. 지운 태스크를 기다리던 후속 태스크는 그 선행만 풀립니다.
 
 ### 자동 진행
 
@@ -103,9 +105,9 @@ cli: codex
 ~~~~
 
 - **규칙**: `# 제목`이 플랜 루트(본문이 플랜 메모, 비울 수 없음), `## 제목`이 단계(하나 이상)입니다. 단계는 문서 순서대로 앞 단계를 기다리고, 갈래는 `after:`로 정합니다(문서 안 단계 `key`·`id`, 보드의 다른 업무 id, 기다리지 않으면 `none`). 루트는 아무도 기다리지 않는 끝 단계들을 기다립니다.
-- **메타데이터**: 제목 바로 아래 ```` ```plan ````(루트)·```` ```step ````(단계) 블록에 `키: 값`을 씁니다. 키는 영어 고정이고 모두 선택입니다 — `id`, `to`(담당 이름이나 id, 비우면 자동 진행이 진행자에게 맡김), `cli`·`model`·`effort`, `max-follow-ups`, `permission-wait-minutes`, 단계만 `key`·`after`. 문서를 가져온 뒤 저장소는 업무 상세에서 **수정**을 눌러 정하고, 예약은 **예약** 영역이나 `office-task edit`으로 정합니다. 플랜 마크다운으로 고칠 때도 이 설정은 보존됩니다.
+- **메타데이터**: 제목 바로 아래 ```` ```plan ````(루트)·```` ```step ````(단계) 블록에 `키: 값`을 씁니다. 키는 영어 고정이고 루트의 `repo`만 필수입니다 — `repo`(저장소 이름·key·원격 주소·`none`, CLI에서는 `.`이 부른 폴더의 저장소; 단계는 선택이고 없으면 루트 것), `id`, `cli`·`model`·`effort`, `max-follow-ups`, `permission-wait-minutes`, 단계만 `key`·`after`. `to`는 경고 후 무시하고 내보낼 때 쓰지 않습니다(진행자는 시작할 때 한 명 고름). 예약은 **예약** 영역이나 `office-task edit`으로 정합니다. 플랜 마크다운으로 고칠 때도 이 설정은 보존됩니다.
 - **본문**: `###` 이하 제목·목록·코드 블록은 그대로 씁니다. `#`·`##`로 시작하는 줄을 본문에 두려면 앞에 `\`를 붙입니다(내보내기가 알아서 붙이고, 가져올 때 하나 뺍니다). 코드 블록 밖의 `<!-- -->` HTML 주석은 가져올 때 버립니다(템플릿 설명용).
-- **거부**: 필수 값이 없거나(제목·플랜 메모·단계), 모르는 키·잘못된 값·없는 담당·없는 선행·순환이 있으면 **문제를 줄 번호와 함께 모두 알리고 아무것도 만들지 않습니다**.
+- **거부**: 필수 값이 없거나(제목·플랜 메모·단계), 모르는 키·잘못된 값·모르거나 겹치는 저장소·없는 선행·순환이 있으면 **문제를 줄 번호와 함께 모두 알리고 아무것도 만들지 않습니다**.
 - **고치기**: `id`가 있는 문서(내보내기 결과)는 그 플랜을 고칩니다. 문서에서 뺀 단계는 지우고, 새 `##` 단계는 만듭니다. 진행 이력이 있는 단계(보낸 적 있거나 할 일이 아닌 상태)를 고치거나 빼려면 `--force`(앱·웹은 **이미 진행한 단계도 고치기**)가 필요합니다. 자동 진행이 **지금 진행 중인 단계**는 `--force`로도 바꾸지 않습니다 — `office-task edit`·`report`를 쓰거나 플랜을 먼저 멈추세요. 대기 단계와 루트 메모는 진행 중에도 고칠 수 있습니다.
 - **내보내기**: 정의에 더해 단계별 `status`, 루트의 `auto-run`, 단계 인계 메모(```` ```handoff ````)를 읽기용 주석으로 붙입니다. 가져올 때는 무시합니다.
 - **CLI**: `office-task template`(앱 언어로 설명이 붙은 템플릿), `office-task import [--force] [--dry-run] <file.md | ->`(검사만 하려면 `--dry-run`; 쓰고 나면 앱이 반영할 때까지 잠시 기다려 결과를 알림), `office-task export <루트 id> [--out <file.md>]`. 수신함을 거치므로 앱이 꺼져 있어도 남길 수 있고, 그사이 보드가 바뀌어 맞지 않으면 앱이 `work-inbox/rejected/`로 옮깁니다.
@@ -156,11 +158,11 @@ cli: codex
 
 작업 큐는 여러 캐릭터가 같은 담당 캐릭터에게 일을 맡기는 업무 타입입니다(예: 문서 사이트 갱신). **큐 루트**의 본문은 상시 지시이고, 다른 캐릭터가 넣은 **요청**(하위 작업)을 담당이 들어온 순서대로 하나씩 처리합니다.
 
-- **요청 넣기**: 에이전트는 `office-task add --queue <큐 루트 id> <제목> [본문 | -]`으로 넣습니다. 보낸 캐릭터(다른 머신이면 `기기id:캐릭터id`)와 세션, 표시 이름 `캐릭터@머신`이 요청에 남습니다. 에이전트 세션 밖에서 넣으면 사람의 요청으로 남습니다. 요청에는 담당·선행·플랜·예약·자동 진행 한도를 줄 수 없습니다(`--to`·`--after`·`--plan`·`--at`·`--every`를 함께 쓰면 거절).
+- **요청 넣기**: 에이전트는 `office-task add --queue <큐 루트 id> <제목> [본문 | -]`으로 넣습니다. 보낸 캐릭터(다른 머신이면 `기기id:캐릭터id`)와 세션, 표시 이름 `캐릭터@머신`이 요청에 남습니다. 에이전트 세션 밖에서 넣으면 사람의 요청으로 남습니다. 요청에는 저장소(큐 루트 것을 씀)·선행·플랜·예약·자동 진행 한도를 줄 수 없습니다(`--repo`·`--start`·`--after`·`--plan`·`--at`·`--every`를 함께 쓰면 거절).
 - **다시 넣기와 재시도 한도**: 실패한 요청을 고쳐 다시 넣을 때는 `--retry-of <실패한 요청 id>`를 붙입니다. 시도 횟수는 앞 시도에서 이어 세고, 한 요청은 **3회**까지 받습니다. 4번째는 큐에 넣지 않고 이유를 출력하며(exit 1), 이때만 거절 기록을 남겨 큐 루트에 쌓고 사람에게 알립니다. 큐는 계속 돕니다. `--retry-of`로 다시 넣은 요청에는 새 세션 맥락에 앞 시도의 보고(인계 메모 포함, 보고가 없으면 실패 이유; 최대 6,000자)가 자동으로 붙습니다(시간 제한 외 실패도 같으며, 루트의 최근 실패 기록 20개 안에서 찾습니다).
 - **거절되는 요청**: 큐 루트가 아닌 업무, 없는 업무, 다른 큐의 요청이나 큐 요청이 아닌 업무를 잇는 `--retry-of`는 쓰지 않고 이유를 출력합니다(exit 1). 앱도 수신함에서 같은 검사를 다시 해, 맞지 않는 파일은 `rejected/`(`not-queue-root`·`retry-limit`)로 옮깁니다.
 - **켜기는 앱에서만**: 에이전트도 큐를 만들고 구성하고 끌 수 있지만, 새로 만들거나 일반 업무에서 바꾼 큐는 늘 꺼진 채이며 켜기만 사람이 앱에서 합니다(예약 켜기와 같은 모델).
-  - **만들기·구성·끄기·해제**: 새 큐 루트는 `office-task add --make-queue [--to <이름|id> | --unassigned] [--usage-guard on|off] [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>] [--time-limit <5-1440>] [--handoff-before <분>] <제목> [본문 | -]`, 기존 업무를 큐 루트로 바꾸기는 `office-task edit <id> --make-queue`로 합니다(완료·플랜·예약·받은 업무·큐 요청은 불가, 앱과 같은 규칙). `office-task edit <id>`의 `--usage-guard on|off`로 사용량 대기를, `--usage-limit-5h <50-100|default>`·`--usage-limit-week <50-100|default>`로 5시간·주간 한계선을, `--time-limit <5-1440|off>`(`90m`처럼 `m` 접미 허용)·`--handoff-before <분>`으로 처리 시간 제한과 인계 지시 시점을 바꾸고, `--queue-off`로 끄며, `--remove-queue`로 해제합니다(꺼져 있고 처리 중·붙은 요청이 없을 때; `--queue-off`와 함께 쓰면 끄고 해제). `--usage-limit-5h`·`--usage-limit-week`·`--time-limit`·`--handoff-before`는 `--usage-guard`와 마찬가지로 `--remove-queue`와 함께 쓸 수 없고, 큐가 아닌 업무에 쓰면 거절됩니다. 제한이 없는 큐에 `--handoff-before`만 주거나(`add --make-queue`에 `--time-limit` 없이 주거나 `--time-limit off`와 함께 줄 때도 같음), 인계 시점이 제한보다 짧지 않으면 거절됩니다.
+  - **만들기·구성·끄기·해제**: 새 큐 루트는 `office-task add --make-queue [--repo <이름>] [--usage-guard on|off] [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>] [--time-limit <5-1440>] [--handoff-before <분>] <제목> [본문 | -]`, 기존 업무를 큐 루트로 바꾸기는 `office-task edit <id> --make-queue`로 합니다(완료·플랜·예약·받은 업무·큐 요청은 불가, 앱과 같은 규칙). `office-task edit <id>`의 `--usage-guard on|off`로 사용량 대기를, `--usage-limit-5h <50-100|default>`·`--usage-limit-week <50-100|default>`로 5시간·주간 한계선을, `--time-limit <5-1440|off>`(`90m`처럼 `m` 접미 허용)·`--handoff-before <분>`으로 처리 시간 제한과 인계 지시 시점을 바꾸고, `--queue-off`로 끄며, `--remove-queue`로 해제합니다(꺼져 있고 처리 중·붙은 요청이 없을 때; `--queue-off`와 함께 쓰면 끄고 해제). `--usage-limit-5h`·`--usage-limit-week`·`--time-limit`·`--handoff-before`는 `--usage-guard`와 마찬가지로 `--remove-queue`와 함께 쓸 수 없고, 큐가 아닌 업무에 쓰면 거절됩니다. 제한이 없는 큐에 `--handoff-before`만 주거나(`add --make-queue`에 `--time-limit` 없이 주거나 `--time-limit off`와 함께 줄 때도 같음), 인계 시점이 제한보다 짧지 않으면 거절됩니다.
   - **거절·제한**: 켜는 옵션(`edit --enable-queue`·`--queue-on`·`--queue-enabled`)과 기존 업무를 큐 요청으로 옮기기(`edit --queue …`)는 사용 오류입니다. 수신함에서는 새 업무의 `queue-root: true`(선택 `queue-usage-guard: true|false`, `queue-usage-limit-5h`·`queue-usage-limit-week`: 50–100 정수 또는 `default`, `queue-time-limit`: 5–1440 정수·`m` 접미 허용 또는 `off`/`none`/`0`, `queue-handoff-before`: 1–1439 정수·`m` 접미 허용)와 수정의 `queue-root: true|false`·`queue-enabled: false`·`queue-usage-guard: true|false`·`queue-usage-limit-5h`·`queue-usage-limit-week`·`queue-time-limit`·`queue-handoff-before`만 받으며, `queue-enabled: true`·`queue-on`과 수정 요청의 `queue` 키는 `queue-app-only`로 거절합니다. 앱이 반영하지 못하면 수정 전체를 버리고 `rejected/`에 `queue-blocked`(상세: `<id>: plan|done|schedule|received|request|not-queue|already-queue|queue-busy`)로 옮깁니다. 파일 직접 수정으로 만들거나 바꾼 큐는 무시되고, 새로 넣으며 켠 큐는 꺼진 채로 받습니다.
 - **밖에서 바뀌면 꺼짐**: 켜진 큐 루트의 본문·담당·CLI·저장소를 CLI·수신함·파일 직접 수정·플랜 가져오기·웹 상태판·다른 머신 보드에서 바꾸면 큐가 꺼집니다. 제목·정렬·사용량 대기 설정(켜기·끄기·한계선)·처리 시간 제한(제한·인계 지시)만 바꾸면 그대로입니다. 앱에서 사람이 고치면 켜진 채로 두고, 루트를 완료로 옮기면 꺼집니다. 이 켜짐 경계가 유일한 보안 경계이며 담당의 권한은 따로 제한하지 않습니다.
 - **조회**: `office-task show`가 큐 루트의 켜짐(`work queue: on|off`)과 요청의 `queued in`·`attempt N of 3`·`requested by`를, `office-task list`가 `(work queue: on|off)`·`(queued in <id>)`를 보여 줍니다.
@@ -224,18 +226,18 @@ cron이나 외부 스크립트도 수신함 폴더에 파일을 넣어 할 일�
 | Windows | `%APPDATA%\com.bugcaptor.agent-office\work-inbox\` |
 
 - 파일 하나가 할 일 하나입니다(UTF-8 `.md`, 최대 64 KiB). 첫 줄(`# ` 생략 가능)이 제목, 나머지가 본문입니다.
-- 선택 frontmatter 키: `assignee`(담당 이름/id), `id`(업무 id), `after`(쉼표 구분 선행 id), `schedule`(`at 2026-11-20 09:00`·`every 30m`·`daily 09:00`·`weekly mon,wed 09:00`, 꺼진 채로 생성). `done: <업무 id>`만 담은 파일은 완료 처리입니다.
+- 선택 frontmatter 키: `repo`(저장소 key 또는 `none`; 없으면 저장소 없음), `id`(업무 id), `after`(쉼표 구분 선행 id), `schedule`(`at 2026-11-20 09:00`·`every 30m`·`daily 09:00`·`weekly mon,wed 09:00`, 꺼진 채로 생성). `done: <업무 id>`만 담은 파일은 완료 처리입니다. 예전 `assignee` 키는 경고를 남기고 무시합니다(담당은 시작할 때 정함).
 - [작업 큐](#작업-큐) 요청은 `queue: <큐 루트 id>`와 선택 키 `attempt`(1~3), `retry-of`, `requester`(보드 id, 없으면 사람), `requester-session`, `requester-label`로 씁니다. 트리거가 만든 요청은 `requester-kind: trigger`와 `requester-label`(큐 이름)을 씁니다. `queue-rejected: retry-limit`이 있으면 업무가 아니라 재시도 한도 거절 기록입니다.
 - 쓰다 만 파일을 읽지 않도록 `.`으로 시작하는 임시 파일로 쓴 뒤 `.md`로 이름을 바꾸세요.
 
 ```bash
 inbox="$HOME/Library/Application Support/com.bugcaptor.agent-office/work-inbox"
 name="$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM.md"
-printf -- '---\nassignee: 하나\n---\n# 로그인 회귀 테스트 추가\n세션 만료 뒤 재로그인 흐름이 없다.\n' > "$inbox/.$name.tmp"
+printf -- '---\nrepo: github.com/acme/app\n---\n# 로그인 회귀 테스트 추가\n세션 만료 뒤 재로그인 흐름이 없다.\n' > "$inbox/.$name.tmp"
 mv "$inbox/.$name.tmp" "$inbox/$name"
 ```
 
-앱이 실행 중이면 수신함을 확인해 카드로 반영하고 처리한 파일을 지웁니다. 형식이 틀리거나 반영할 수 없는 파일은 `work-inbox/rejected/`로 옮겨지며 옆 `.error` 파일에 사유가 남습니다. 모르는 담당이나 없는 선행 작업은 제외하고 만든 뒤 `work-inbox/warnings.log`에 기록합니다.
+앱이 실행 중이면 수신함을 확인해 카드로 반영하고 처리한 파일을 지웁니다. 형식이 틀리거나 반영할 수 없는 파일은 `work-inbox/rejected/`로 옮겨지며 옆 `.error` 파일에 사유가 남습니다. 없는 선행 작업은 제외하고 만든 뒤 `work-inbox/warnings.log`에 기록합니다.
 
 ## 팀 토의
 
@@ -314,11 +316,11 @@ A=$(agent-office task add "원인 파악" - <<'EOF'
 로그인 세션 만료 뒤 재로그인이 실패한다.
 EOF
 )
-R=$(agent-office task add --plan --after "$A" --to 하나 "로그인 회귀 수정" - <<'EOF'
+R=$(agent-office task add --plan --after "$A" "로그인 회귀 수정" - <<'EOF'
 목표·제약·완료 기준
 EOF
 )
-agent-office ctl autorun start "$R"
+agent-office task start "$R" --to 하나   # 하나를 진행자로 자동 진행 시작
 agent-office ctl autorun status "$R" --wait --timeout 3600 --json > status.json
 case $? in
   0)  echo "끝남" ;;            # steps[].report 에 단계별 보고

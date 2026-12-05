@@ -192,7 +192,7 @@ describe("작업 큐 통합", () => {
     const plain = (id: string, extra: Partial<WorkItem> = {}): WorkItem => ({ id, title: id, body: `${id} body`, status: "todo", order: 1, sessionIds: [], createdAt: 1, updatedAt: 1, ...extra });
     await boot([plain("w1"), plain("w2", { dependsOn: ["w1"] }), plain("done", { status: "done" })]);
     // add --make-queue: 꺼진 큐 루트로 생긴다. 요청을 넣어도 사람이 켜기 전에는 보내지 않는다.
-    expect(importInbox({ id: "q", title: "Docs site", body: "Keep it current", assigneeAgentId: "w", makeQueue: { usageGuard: false, usageLimits: { weekly: 70 } } })).toEqual([{ kind: "added", dropped: [] }]);
+    expect(importInbox({ id: "q", title: "Docs site", body: "Keep it current", makeQueue: { usageGuard: false, usageLimits: { weekly: 70 } } })).toEqual([{ kind: "added", dropped: [] }]);
     expect(get("q")?.queue).toEqual({ enabled: false, usageGuard: false, usageLimits: { weekly: 70 } });
     importInbox(request("t-a", "ada"));
     await settled();
@@ -219,8 +219,8 @@ describe("작업 큐 통합", () => {
     expect(get("q")?.queue).toEqual({ enabled: false, timeLimit: { minutes: 30, handoffMinutes: 5 } });
     expect(apply("q", { timeLimit: { minutes: null } }).queueBlocked).toBeUndefined();
     expect(get("q")?.queue).toEqual({ enabled: false });
-    // 사람이 켜면 돈다. 에이전트가 끄면 멈춘다.
-    useWorkItemStore.getState().setQueue("q", enabledQueue(get("q")!.queue));
+    // 사람이 켜면(켤 때 담당을 고른다) 돈다. 에이전트가 끄면 멈춘다.
+    useWorkItemStore.getState().setQueue("q", enabledQueue(get("q")!.queue, "w"));
     finish("t-a", await sentTo("t-a"), "status: done");
     await vi.waitFor(() => expect(get("t-a")?.status).toBe("done"));
     expect(apply("q", { off: true }).queueBlocked).toBeUndefined();

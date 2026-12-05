@@ -443,10 +443,10 @@ export interface AgentOfficeApi {
   exportWorkItemsFile(defaultName: string, filterName: string, content: string): Promise<string | null>;
   /** 업무 목록 가져오기 — 열기 다이얼로그로 고른 파일 텍스트. 취소 시 null. */
   importWorkItemsFile(filterName: string): Promise<string | null>;
-  /** 플랜 마크다운을 주어진 보드와 맞춘다(쓰지 않는다). `members`는 담당 해석용 (id, 이름). */
-  planMdResolve(request: { markdown: string; items: WorkItem[]; members: { id: string; name: string }[]; force: boolean; newIds?: string[] }): Promise<PlanResolveResult>;
-  /** 플랜 하나를 마크다운으로. 실패하면 `PlanIssue`로 거절한다. */
-  planMdExport(rootId: string, items: WorkItem[], members: { id: string; name: string }[]): Promise<string>;
+  /** 플랜 마크다운을 주어진 보드와 맞춘다(쓰지 않는다). `repos`는 `repo:` 이름 풀기용 이 머신 등록부. */
+  planMdResolve(request: { markdown: string; items: WorkItem[]; repos: RepoEntry[]; force: boolean; newIds?: string[] }): Promise<PlanResolveResult>;
+  /** 플랜 하나를 마크다운으로(`repo:`는 등록부 이름, 겹치면 key). 실패하면 `PlanIssue`로 거절한다. */
+  planMdExport(rootId: string, items: WorkItem[], repos: RepoEntry[]): Promise<string>;
   /** 채워 쓸 플랜 템플릿(설명은 `lang`). */
   planMdTemplate(lang: string): Promise<string>;
   /** 플랜 마크다운 저장(.md). 저장한 경로, 취소 시 null. */

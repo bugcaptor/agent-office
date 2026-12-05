@@ -9,7 +9,7 @@
 //!
 //! 본문에서 `#`·`##` 제목 줄과 `<!--`로 시작하는 줄은 앞에 `\`를 붙여 쓴다(가져올 때 하나 뺀다).
 //! 코드 펜스 안은 그대로다. 펜스 밖의 HTML 주석 줄은 가져올 때 버린다(템플릿 설명용).
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -73,8 +73,11 @@ fn issue(code: &str, line: Option<usize>, value: Option<&str>) -> Issue {
         "after-root" => "a step cannot wait on the plan root".into(),
         "after-removed" => format!("after: {v} is a step of this plan that the document removes"),
         "cycle" => format!("the prerequisites form a cycle through {v}"),
-        "unknown-assignee" => format!("no character has the name or id {v:?}"),
-        "ambiguous-assignee" => format!("several characters are named {v:?}; use the id"),
+        "missing-repo" => "the plan root needs `repo: <name>` in its ```plan block: a registered repository's name, key or git remote URL, or none (no repository; it starts in the home folder)".into(),
+        "unknown-repo" => format!("repo: no registered repository has the name, key or remote URL {v:?} (office-task repos list)"),
+        "ambiguous-repo" => format!("repo: several registered repositories are named {v:?}; use its key"),
+        "repo-dot" => "repo: . (this folder) works only with office-task import run inside a registered repository; write the repository's name".into(),
+        "to-ignored" => format!("to: {v} is ignored: a plan has one runner, picked when it starts (office-task start <root id> --to <name> or the app)"),
         "unknown-id" => format!("no task {v} on the board; remove the id line to create a new task"),
         "not-plan-root" => format!("{v} is on the board but is not a plan root"),
         "not-in-plan" => format!("{v} is on the board but is not a step of this plan"),
@@ -120,6 +123,9 @@ pub struct Node {
     pub id: Option<String>,
     pub key: Option<String>,
     pub after: After,
+    /// `repo:` 값(이름·key·원격 주소·`.`·`none`). 루트는 필수, 단계는 선택(없으면 루트 것을 물려받는다).
+    pub repo: Option<String>,
+    /// 예전 담당 키. 읽기만 하고(경고) 쓰지 않는다.
     pub to: Option<String>,
     pub agent: Option<WorkAgent>,
     pub max_follow_ups: Option<u32>,
@@ -144,8 +150,8 @@ pub struct PlanDoc {
     pub steps: Vec<Node>,
 }
 
-const ROOT_KEYS: &[&str] = &["id", "to", "cli", "model", "effort", "max-follow-ups", "permission-wait-minutes", "status", "auto-run"];
-const STEP_KEYS: &[&str] = &["id", "key", "after", "to", "cli", "model", "effort", "max-follow-ups", "permission-wait-minutes", "status"];
+const ROOT_KEYS: &[&str] = &["id", "repo", "to", "cli", "model", "effort", "max-follow-ups", "permission-wait-minutes", "status", "auto-run"];
+const STEP_KEYS: &[&str] = &["id", "key", "after", "repo", "to", "cli", "model", "effort", "max-follow-ups", "permission-wait-minutes", "status"];
 
 fn static_key(key: &str) -> Option<&'static str> {
     ROOT_KEYS.iter().chain(STEP_KEYS).copied().find(|k| *k == key)
@@ -297,6 +303,7 @@ fn read_meta(node: &mut Node, is_root: bool, lines: &[(usize, &str)], issues: &m
                 };
             }
             "to" => node.to = Some(value.to_string()).filter(|v| !v.is_empty()),
+            "repo" => node.repo = Some(value.to_string()).filter(|v| !v.is_empty()),
             "cli" if value.is_empty() => {}
             "cli" => cli = Some((value.to_ascii_lowercase(), no)),
             "model" => model = Some(value.to_string()).filter(|v| !v.is_empty()),
@@ -521,7 +528,7 @@ fn render_node(out: &mut String, node: &Node, is_root: bool) {
         After::None => meta.push(("after", "none".into())),
         After::Refs(refs) => meta.push(("after", refs.join(", "))),
     }
-    if let Some(to) = &node.to { meta.push(("to", to.clone())); }
+    if let Some(repo) = &node.repo { meta.push(("repo", repo.clone())); }
     if let Some(agent) = &node.agent {
         meta.push(("cli", cli_name(&agent.cli).into()));
         if let Some(m) = &agent.model { meta.push(("model", m.clone())); }
@@ -597,8 +604,9 @@ pub struct NewItem {
     pub id: String,
     pub title: String,
     pub body: String,
+    /// 업무 저장소(`{key}`·`{none:true}`). 단계는 없을 수 있다(루트 것을 물려받는다).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assignee_agent_id: Option<String>,
+    pub repo: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<WorkAgent>,
     #[serde(default)]
@@ -611,7 +619,7 @@ pub struct NewItem {
     pub permission_wait_minutes: Option<u32>,
 }
 
-/// 기존 업무 고치기. `patch`는 바뀐 필드만(`assigneeAgentId`·`agent`·한도의 null은 지우기).
+/// 기존 업무 고치기. `patch`는 바뀐 필드만(`repo`·`agent`·한도의 null은 지우기).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemUpdate {
@@ -653,10 +661,8 @@ impl PlanChange {
 }
 
 pub struct ResolveOpts<'a> {
-    /// (id, 이름). 담당 해석용.
-    pub members: &'a [(String, String)],
-    /// 모르는 `기기id:캐릭터id` 담당을 그대로 받는다(CLI: 다른 머신 캐릭터 목록이 없다).
-    pub accept_remote_ids: bool,
+    /// 이 머신 저장소 등록부. `repo:` 이름 풀기용.
+    pub repos: &'a [crate::repo_registry::RepoEntry],
     pub force: bool,
     /// 보드에 없으면 이 id로 새로 만든다(CLI가 미리 정해 수신함에 쓴 id).
     pub new_ids: &'a HashSet<String>,
@@ -672,12 +678,27 @@ fn new_task_id(taken: &HashSet<String>) -> String {
     }
 }
 
-fn resolve_assignee(value: &str, opts: &ResolveOpts) -> Result<String, &'static str> {
-    match crate::work_inbox_cli::member_id(value, opts.members.iter().map(|(id, name)| (id.as_str(), name.as_str()))) {
-        Ok(id) => Ok(id.to_string()),
-        Err(_) if opts.accept_remote_ids && value.contains(':') && valid_task_id(&value.replace(':', "")) => Ok(value.trim().to_string()),
-        Err(0) => Err("unknown-assignee"),
-        Err(_) => Err("ambiguous-assignee"),
+/// `repo:` 값 → 업무 `repo`(`{key}`·`{none:true}`). `.`은 CLI가 미리 key로 바꿔 둔다.
+fn resolve_repo(value: &str, opts: &ResolveOpts) -> Result<Value, &'static str> {
+    match crate::repo_registry::resolve_spec(opts.repos, value, None) {
+        Ok(spec) => Ok(spec.value()),
+        Err("repo-ambiguous") => Err("ambiguous-repo"),
+        Err("repo-cwd-unknown") => Err("repo-dot"),
+        Err(_) => Err("unknown-repo"),
+    }
+}
+
+/// 같은 저장소인가: 저장소 없음끼리, 또는 같은 key(브랜치·워크트리·하위 경로는 문서에 없어 비교하지 않는다).
+fn same_repo(item: Option<&Value>, wanted: Option<&Value>) -> bool {
+    let shape = |r: Option<&Value>| r.map(|r| (r.get("none").and_then(Value::as_bool) == Some(true), crate::repo_registry::repo_value_key(r)));
+    shape(item) == shape(wanted)
+}
+
+/// 문서의 `repo: .`을 그 key로 바꾼다(CLI가 부른 폴더 기준으로 쓰기 전에). `key`가 None이면 그대로 둔다(검사가 알린다).
+pub fn fill_dot_repo(doc: &mut PlanDoc, key: Option<&str>) {
+    let Some(key) = key else { return };
+    for node in std::iter::once(&mut doc.root).chain(doc.steps.iter_mut()) {
+        if node.repo.as_deref() == Some(".") { node.repo = Some(key.to_string()); }
     }
 }
 
@@ -700,7 +721,7 @@ fn norm(text: &str) -> String {
 struct Wanted {
     title: String,
     body: String,
-    assignee: Option<String>,
+    repo: Option<Value>,
     agent: Option<WorkAgent>,
     depends_on: Vec<String>,
     max_follow_ups: Option<u32>,
@@ -714,7 +735,7 @@ fn diff(item: &WorkItem, w: &Wanted) -> (Vec<String>, serde_json::Map<String, Va
     let shown = if item.title.trim().is_empty() { item.body.lines().next().unwrap_or("").trim() } else { item.title.trim() };
     if shown != w.title { fields.push("title".into()); patch.insert("title".into(), json!(w.title)); }
     if norm(&item.body) != norm(&w.body) { fields.push("body".into()); patch.insert("body".into(), json!(w.body)); }
-    if item.assignee_agent_id != w.assignee { fields.push("to".into()); patch.insert("assigneeAgentId".into(), json!(w.assignee)); }
+    if !same_repo(item.repo.as_ref(), w.repo.as_ref()) { fields.push("repo".into()); patch.insert("repo".into(), json!(w.repo)); }
     if item.agent != w.agent { fields.push("cli".into()); patch.insert("agent".into(), json!(w.agent)); }
     let same_deps = item.depends_on.len() == w.depends_on.len() && item.depends_on.iter().all(|d| w.depends_on.contains(d));
     if !same_deps { fields.push("after".into()); patch.insert("dependsOn".into(), json!(w.depends_on)); }
@@ -825,30 +846,33 @@ pub fn resolve(doc: &PlanDoc, items: &[WorkItem], opts: &ResolveOpts) -> Result<
     // 루트는 어느 단계도 기다리지 않는 단계(끝)들을 기다린다.
     let waited: HashSet<&str> = deps.iter().flatten().map(String::as_str).collect();
     let root_deps: Vec<String> = step_ids.iter().filter(|id| !waited.contains(id.as_str())).cloned().collect();
-    // 담당.
-    let assignee = |node: &Node, issues: &mut Vec<Issue>| -> Option<String> {
-        let value = node.to.as_deref()?;
-        match resolve_assignee(value, opts) {
-            Ok(id) => Some(id),
-            Err(code) => { issues.push(issue(code, Some(node.line_of("to")), Some(value))); None }
+    // 저장소. 루트는 필수, 단계는 선택. 담당(`to`)은 받지 않고 경고만 한다.
+    let repo = |node: &Node, issues: &mut Vec<Issue>| -> Option<Value> {
+        let value = node.repo.as_deref()?;
+        match resolve_repo(value, opts) {
+            Ok(repo) => Some(repo),
+            Err(code) => { issues.push(issue(code, Some(node.line_of("repo")), Some(value))); None }
         }
     };
-    let root_assignee = assignee(&doc.root, &mut issues);
-    let step_assignees: Vec<Option<String>> = doc.steps.iter().map(|s| assignee(s, &mut issues)).collect();
+    if doc.root.repo.is_none() { issues.push(issue("missing-repo", Some(doc.root.line), None)); }
+    let root_repo = repo(&doc.root, &mut issues);
+    let step_repos: Vec<Option<Value>> = doc.steps.iter().map(|s| repo(s, &mut issues)).collect();
+    let ignored_to: Vec<Issue> = std::iter::once(&doc.root).chain(&doc.steps)
+        .filter_map(|n| n.to.as_deref().map(|to| issue("to-ignored", Some(n.line_of("to")), Some(to)))).collect();
     if !issues.is_empty() { sort_issues(&mut issues); return Err(issues); }
 
     // 바뀔 것.
     let running = existing_root.and_then(running_step);
     let mut change = PlanChange {
         root_id: root_id.clone(), root_title: doc.root.title.clone(), created_plan: existing_root.is_none(),
-        creates: vec![], updates: vec![], deletes: vec![], unchanged: 0, warnings: vec![],
+        creates: vec![], updates: vec![], deletes: vec![], unchanged: 0, warnings: ignored_to,
     };
-    let wanted = |node: &Node, assignee: Option<String>, depends_on: Vec<String>| Wanted {
-        title: node.title.clone(), body: node.body.clone(), assignee, agent: node.agent.clone(), depends_on,
+    let wanted = |node: &Node, repo: Option<Value>, depends_on: Vec<String>| Wanted {
+        title: node.title.clone(), body: node.body.clone(), repo, agent: node.agent.clone(), depends_on,
         max_follow_ups: node.max_follow_ups, permission_wait_minutes: node.permission_wait_minutes,
     };
     for (n, step) in doc.steps.iter().enumerate() {
-        let w = wanted(step, step_assignees[n].clone(), deps[n].clone());
+        let w = wanted(step, step_repos[n].clone(), deps[n].clone());
         match by_id.get(step_ids[n].as_str()) {
             Some(item) => {
                 let (fields, patch) = diff(item, &w);
@@ -861,12 +885,12 @@ pub fn resolve(doc: &PlanDoc, items: &[WorkItem], opts: &ResolveOpts) -> Result<
                 change.updates.push(ItemUpdate { id: item.id.clone(), title: step.title.clone(), fields, patch });
             }
             None => change.creates.push(NewItem {
-                id: step_ids[n].clone(), title: w.title, body: w.body, assignee_agent_id: w.assignee, agent: w.agent,
+                id: step_ids[n].clone(), title: w.title, body: w.body, repo: w.repo, agent: w.agent,
                 depends_on: w.depends_on, plan: false, max_follow_ups: w.max_follow_ups, permission_wait_minutes: w.permission_wait_minutes,
             }),
         }
     }
-    let w = wanted(&doc.root, root_assignee, root_deps);
+    let w = wanted(&doc.root, root_repo, root_deps);
     match existing_root {
         Some(item) => {
             let (fields, patch) = diff(item, &w);
@@ -875,7 +899,7 @@ pub fn resolve(doc: &PlanDoc, items: &[WorkItem], opts: &ResolveOpts) -> Result<
             }
         }
         None => change.creates.push(NewItem {
-            id: root_id.clone(), title: w.title, body: w.body, assignee_agent_id: w.assignee, agent: w.agent,
+            id: root_id.clone(), title: w.title, body: w.body, repo: w.repo, agent: w.agent,
             depends_on: w.depends_on, plan: true, max_follow_ups: w.max_follow_ups, permission_wait_minutes: w.permission_wait_minutes,
         }),
     }
@@ -915,17 +939,21 @@ fn status_name(s: &WorkStatus) -> &'static str {
     }
 }
 
-/// 담당을 문서에 쓸 값: 하나뿐인 이름이면 이름, 아니면 id.
-fn assignee_label(id: &str, members: &[(String, String)]) -> String {
-    let name = members.iter().find(|(m, _)| m == id).map(|(_, n)| n.trim());
-    match name {
-        Some(name) if !name.is_empty() && !name.contains(['\n', ':']) && members.iter().filter(|(_, n)| n.trim() == name).count() == 1 => name.to_string(),
-        _ => id.to_string(),
-    }
+/// 업무 저장소를 문서에 쓸 값: `none`, 등록부에서 하나뿐인 이름이면 이름, 아니면 key. 값이 없으면 None.
+fn repo_text(repo: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) -> Option<String> {
+    let repo = repo?;
+    if repo.get("none").and_then(Value::as_bool) == Some(true) { return Some("none".into()); }
+    let key = crate::repo_registry::repo_value_key(repo)?;
+    let name = repos.iter().find(|r| r.key == key).map(|r| r.name.trim());
+    Some(match name {
+        Some(name) if !name.is_empty() && !name.eq_ignore_ascii_case("none") && name != "." && !name.contains(['\n'])
+            && repos.iter().filter(|r| r.name.trim().eq_ignore_ascii_case(name)).count() == 1 => name.to_string(),
+        _ => key,
+    })
 }
 
 /// 보드의 플랜 하나를 마크다운으로. 단계는 진행 순서이고, 상태·인계 메모는 읽기용 주석이다.
-pub fn export(root_id: &str, items: &[WorkItem], members: &[(String, String)]) -> Result<String, Issue> {
+pub fn export(root_id: &str, items: &[WorkItem], repos: &[crate::repo_registry::RepoEntry]) -> Result<String, Issue> {
     let root = items.iter().find(|i| i.id == root_id).ok_or_else(|| issue("not-found", None, Some(root_id)))?;
     if !root.plan || root.depends_on.is_empty() { return Err(issue("not-a-plan", None, Some(root_id))); }
     let steps = plan_items(root, items);
@@ -939,7 +967,7 @@ pub fn export(root_id: &str, items: &[WorkItem], members: &[(String, String)]) -
         title: if item.title.trim().is_empty() { item.body.lines().next().unwrap_or("").trim().to_string() } else { item.title.trim().to_string() },
         body: norm(&item.body),
         id: Some(item.id.clone()),
-        to: item.assignee_agent_id.as_deref().map(|a| assignee_label(a, members)),
+        repo: repo_text(item.repo.as_ref(), repos),
         agent: item.agent.clone(),
         max_follow_ups: item.max_follow_ups,
         permission_wait_minutes: item.permission_wait_minutes,
@@ -1009,13 +1037,14 @@ fn template_text(lang: &str) -> TemplateText {
             head: "Agent Office 자동화 플랜 템플릿.
 - `# 제목`은 플랜 루트(플랜 메모)입니다. 그 아래 본문이 플랜 메모이고 모든 단계가 받습니다. 비워 둘 수 없습니다.
 - `## 제목`이 단계입니다. 하나 이상 필요하고, 문서 순서대로 앞 단계를 기다립니다.
-- 제목 바로 아래 ```plan / ```step 블록에 `키: 값`을 씁니다. 모두 선택입니다.
-  id(있으면 그 업무를 고침, 새 플랜이면 쓰지 않음) · to(담당 캐릭터 이름이나 id, 비우면 자동 진행이 진행자에게 맡김) ·
+- 제목 바로 아래 ```plan / ```step 블록에 `키: 값`을 씁니다. 루트의 repo만 필수입니다.
+  repo(저장소 이름·key·원격 주소, 가져오는 폴더의 저장소는 ., 저장소 없이 홈에서 하려면 none. 단계는 다른 저장소에서 할 때만) ·
+  id(있으면 그 업무를 고침, 새 플랜이면 쓰지 않음) ·
   cli(claude·codex·agy·kilo·pi) · model · effort · max-follow-ups(0~99) · permission-wait-minutes(1~1440) ·
   단계만: key(다른 단계가 가리킬 이름) · after(기다릴 단계 key·id 또는 보드 업무 id, 쉼표로, 기다리지 않으면 none)
 - status·auto-run·handoff는 내보내기의 읽기용 주석이라 가져올 때 무시합니다.
 - 본문에서 #·## 로 시작하는 줄을 쓰려면 앞에 \\ 를 붙이세요(### 이하는 그대로). 이 안내 같은 HTML 주석은 가져올 때 버립니다.
-- 저장소·예약 같은 나머지 설정은 가져온 뒤 office-task edit 이나 앱에서 정합니다.",
+- 담당은 없습니다. 진행자 한 명을 시작할 때 고릅니다(office-task start <루트 id> --to <이름> 또는 앱). 예약은 가져온 뒤 office-task edit 이나 앱에서 정합니다.",
             title: "플랜 제목",
             memo: "목표: 이 플랜으로 이루려는 것.\n\n맥락: 단계들이 알아야 할 배경·제약·완료 기준.",
             step1: "첫 단계",
@@ -1029,13 +1058,14 @@ fn template_text(lang: &str) -> TemplateText {
             head: "Agent Office 自動化プランのテンプレート。
 - `# タイトル` がプランルート(プランメモ)です。その下の本文がプランメモで、すべてのステップに渡されます。空にはできません。
 - `## タイトル` がステップです。1つ以上必要で、文書の順に前のステップを待ちます。
-- タイトル直下の ```plan / ```step ブロックに `キー: 値` を書きます。すべて任意です。
-  id(あればそのタスクを更新、新しいプランでは書かない) · to(担当キャラクターの名前か id、空なら自動進行が進行役に任せる) ·
+- タイトル直下の ```plan / ```step ブロックに `キー: 値` を書きます。必須はルートの repo だけです。
+  repo(リポジトリの名前・key・リモート URL、取り込むフォルダのリポジトリは .、リポジトリなしでホームで作業するなら none。ステップは別のリポジトリで作業するときだけ) ·
+  id(あればそのタスクを更新、新しいプランでは書かない) ·
   cli(claude・codex・agy・kilo・pi) · model · effort · max-follow-ups(0〜99) · permission-wait-minutes(1〜1440) ·
   ステップのみ: key(他のステップが指す名前) · after(待つステップの key・id またはボードのタスク id、カンマ区切り、待たないなら none)
 - status・auto-run・handoff はエクスポートの読み取り専用の注記で、インポート時は無視します。
 - 本文で # や ## で始まる行を書くには先頭に \\ を付けてください(### 以下はそのまま)。この案内のような HTML コメントはインポート時に捨てます。
-- リポジトリや予約などの残りの設定は、インポート後に office-task edit かアプリで設定します。",
+- 担当はありません。進行役を1人、開始するときに選びます(office-task start <ルート id> --to <名前> またはアプリ)。予約はインポート後に office-task edit かアプリで設定します。",
             title: "プランのタイトル",
             memo: "目標: このプランで達成したいこと。\n\n背景: ステップが知っておくべき前提・制約・完了基準。",
             step1: "最初のステップ",
@@ -1049,13 +1079,14 @@ fn template_text(lang: &str) -> TemplateText {
             head: "Modèle de plan d'automatisation Agent Office.
 - `# Titre` est la racine du plan (le mémo du plan). Le texte en dessous est le mémo, transmis à chaque étape. Il ne peut pas être vide.
 - `## Titre` est une étape. Il en faut au moins une ; chaque étape attend la précédente dans l'ordre du document.
-- Juste sous un titre, un bloc ```plan / ```step contient des lignes `clé: valeur`, toutes facultatives :
-  id (présent : met à jour cette tâche ; absent pour un nouveau plan) · to (nom ou id du personnage ; vide : l'auto-exécution confie l'étape à son meneur) ·
+- Juste sous un titre, un bloc ```plan / ```step contient des lignes `clé: valeur` ; seul repo est obligatoire sur la racine :
+  repo (nom, clé ou URL distante d'un dépôt enregistré ; . pour le dépôt du dossier d'import ; none pour travailler sans dépôt, dans le dossier personnel ; sur une étape, seulement pour travailler ailleurs) ·
+  id (présent : met à jour cette tâche ; absent pour un nouveau plan) ·
   cli (claude, codex, agy, kilo, pi) · model · effort · max-follow-ups (0–99) · permission-wait-minutes (1–1440) ·
   étapes seulement : key (nom que d'autres étapes citent) · after (clés ou id des étapes attendues, ou id de tâches du tableau, séparés par des virgules ; none pour n'attendre rien)
 - status, auto-run et handoff sont des notes en lecture seule de l'export ; l'import les ignore.
 - Pour écrire dans un texte une ligne qui commence par # ou ##, faites-la précéder de \\ (### et au-delà restent tels quels). Les commentaires HTML comme ce guide sont ignorés à l'import.
-- Les autres réglages (dépôt, planification) se font après l'import avec office-task edit ou dans l'app.",
+- Pas d'assigné : un seul meneur est choisi au démarrage (office-task start <id racine> --to <nom> ou l'app). La planification se règle après l'import avec office-task edit ou dans l'app.",
             title: "Titre du plan",
             memo: "Objectif : ce que ce plan doit accomplir.\n\nContexte : ce que les étapes doivent savoir (contraintes, critère de fin).",
             step1: "Première étape",
@@ -1069,13 +1100,14 @@ fn template_text(lang: &str) -> TemplateText {
             head: "Agent Office 自动化计划模板。
 - `# 标题` 是计划根(计划备忘)。其下正文就是计划备忘,每个步骤都会收到,不能为空。
 - `## 标题` 是步骤。至少需要一个,按文档顺序等待前一步骤。
-- 标题正下方的 ```plan / ```step 块里写 `键: 值`,全部可选:
-  id(有则更新该任务,新计划不写) · to(负责角色的名字或 id,留空则由自动执行交给主持者) ·
+- 标题正下方的 ```plan / ```step 块里写 `键: 值`,只有根的 repo 必填:
+  repo(仓库名称、key 或远程地址;导入所在文件夹的仓库写 .;不用仓库、在主目录工作写 none;步骤只在换仓库时写) ·
+  id(有则更新该任务,新计划不写) ·
   cli(claude·codex·agy·kilo·pi) · model · effort · max-follow-ups(0~99) · permission-wait-minutes(1~1440) ·
   仅步骤: key(供其他步骤引用的名字) · after(要等待的步骤 key·id 或看板任务 id,用逗号分隔,不等待写 none)
 - status·auto-run·handoff 是导出时的只读注释,导入时忽略。
 - 正文中要写以 # 或 ## 开头的行,请在前面加 \\(### 及以下照常)。像这段说明一样的 HTML 注释导入时会被丢弃。
-- 仓库、定时等其余设置,导入后用 office-task edit 或在应用中设置。",
+- 没有负责人。开始时选一位主持者(office-task start <根 id> --to <名字> 或在应用中)。定时在导入后用 office-task edit 或在应用中设置。",
             title: "计划标题",
             memo: "目标:这个计划要达成什么。\n\n背景:各步骤需要知道的前提、限制和完成标准。",
             step1: "第一步",
@@ -1089,13 +1121,14 @@ fn template_text(lang: &str) -> TemplateText {
             head: "Agent Office 自動化計畫範本。
 - `# 標題` 是計畫根(計畫備忘)。其下內文就是計畫備忘,每個步驟都會收到,不能留空。
 - `## 標題` 是步驟。至少需要一個,依文件順序等待前一步驟。
-- 標題正下方的 ```plan / ```step 區塊寫 `鍵: 值`,全部可選:
-  id(有則更新該任務,新計畫不寫) · to(負責角色的名稱或 id,留空則由自動進行交給主持者) ·
+- 標題正下方的 ```plan / ```step 區塊寫 `鍵: 值`,只有根的 repo 必填:
+  repo(儲存庫名稱、key 或遠端位址;匯入所在資料夾的儲存庫寫 .;不用儲存庫、在家目錄工作寫 none;步驟只在換儲存庫時寫) ·
+  id(有則更新該任務,新計畫不寫) ·
   cli(claude·codex·agy·kilo·pi) · model · effort · max-follow-ups(0~99) · permission-wait-minutes(1~1440) ·
   僅步驟: key(供其他步驟引用的名稱) · after(要等待的步驟 key·id 或看板任務 id,以逗號分隔,不等待寫 none)
 - status·auto-run·handoff 是匯出時的唯讀註記,匯入時忽略。
 - 內文中要寫以 # 或 ## 開頭的行,請在前面加 \\(### 以下照常)。像這段說明一樣的 HTML 註解匯入時會被捨棄。
-- 儲存庫、排程等其餘設定,匯入後用 office-task edit 或在 App 中設定。",
+- 沒有負責人。開始時選一位主持者(office-task start <根 id> --to <名稱> 或在 App 中)。排程在匯入後用 office-task edit 或在 App 中設定。",
             title: "計畫標題",
             memo: "目標:這個計畫要達成什麼。\n\n背景:各步驟需要知道的前提、限制與完成標準。",
             step1: "第一步",
@@ -1109,13 +1142,14 @@ fn template_text(lang: &str) -> TemplateText {
             head: "Agent Office automation plan template.
 - `# Title` is the plan root (the plan memo). The text under it is the plan memo, given to every step. It cannot be empty.
 - `## Title` is a step. A plan needs at least one; each step waits on the one before it, in document order.
-- Right under a title, a ```plan / ```step block holds `key: value` lines, all optional:
-  id (present: updates that task; leave it out for a new plan) · to (character name or id; empty: auto-run gives the step to its runner) ·
+- Right under a title, a ```plan / ```step block holds `key: value` lines; only repo on the root is required:
+  repo (a registered repository's name, key or remote URL; . for the repository of the folder you import from; none to work without one, in the home folder; on a step only to work elsewhere) ·
+  id (present: updates that task; leave it out for a new plan) ·
   cli (claude, codex, agy, kilo, pi) · model · effort · max-follow-ups (0-99) · permission-wait-minutes (1-1440) ·
   steps only: key (a name other steps refer to) · after (keys or ids of the steps to wait on, or board task ids, comma separated; none to wait on nothing)
 - status, auto-run and handoff are read-only notes in an export; import ignores them.
 - To write a line starting with # or ## in a text, put \\ in front of it (### and deeper stay as they are). HTML comments like this guide are dropped on import.
-- Set the rest (repository, schedule) after the import with office-task edit or in the app.",
+- There is no assignee: one runner is picked when the plan starts (office-task start <root id> --to <name>, or the app). Set a schedule after the import with office-task edit or in the app.",
             title: "Plan title",
             memo: "Goal: what this plan should achieve.\n\nContext: what the steps need to know (background, constraints, when it is done).",
             step1: "First step",
@@ -1152,7 +1186,7 @@ pub fn template_lang_for_setting(setting: &str) -> &'static str {
 pub fn template(lang: &str) -> String {
     let t = template_text(template_lang(lang));
     format!(
-        "<!--\n{head}\n-->\n\n# {title}\n\n```plan\nto:\n```\n\n{memo}\n\n## {s1}\n\n```step\nkey: first\n```\n\n{b1}\n\n## {s2}\n\n{b2}\n\n## {s3}\n\n```step\nafter: first\n```\n\n{b3}\n",
+        "<!--\n{head}\n-->\n\n# {title}\n\n```plan\nrepo: .\n```\n\n{memo}\n\n## {s1}\n\n```step\nkey: first\n```\n\n{b1}\n\n## {s2}\n\n{b2}\n\n## {s3}\n\n```step\nafter: first\n```\n\n{b3}\n",
         head = t.head, title = t.title, memo = t.memo, s1 = t.step1, b1 = t.step1_body, s2 = t.step2, b2 = t.step2_body, s3 = t.step3, b3 = t.step3_body,
     )
 }
@@ -1177,19 +1211,15 @@ pub fn summary_lines(change: &PlanChange) -> Vec<String> {
 pub struct ResolveRequest {
     pub markdown: String,
     pub items: Vec<WorkItem>,
+    /// 이 머신 저장소 등록부(`repo:` 이름 풀기).
     #[serde(default)]
-    pub members: Vec<Member>,
+    pub repos: Vec<crate::repo_registry::RepoEntry>,
     #[serde(default)]
     pub force: bool,
     #[serde(default)]
     pub new_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct Member {
-    pub id: String,
-    pub name: String,
-}
 
 /// `{ok: true, change}` 또는 `{ok: false, issues}`.
 pub fn resolve_request(req: ResolveRequest) -> Value {
@@ -1197,10 +1227,9 @@ pub fn resolve_request(req: ResolveRequest) -> Value {
         Ok(doc) => doc,
         Err(issues) => return json!({ "ok": false, "issues": issues }),
     };
-    let members: Vec<(String, String)> = req.members.into_iter().map(|m| (m.id, m.name)).collect();
     let new_ids: HashSet<String> = req.new_ids.into_iter().collect();
     let pending = HashSet::new();
-    let opts = ResolveOpts { members: &members, accept_remote_ids: false, force: req.force, new_ids: &new_ids, pending: &pending };
+    let opts = ResolveOpts { repos: &req.repos, force: req.force, new_ids: &new_ids, pending: &pending };
     match resolve(&doc, &req.items, &opts) {
         Ok(change) => json!({ "ok": true, "change": change }),
         Err(issues) => json!({ "ok": false, "issues": issues }),
@@ -1218,10 +1247,6 @@ pub fn inbox_request(doc: &PlanDoc, change: &PlanChange, force: bool) -> String 
     format!("{head}{}", render(&filled))
 }
 
-/// 내보내기의 담당 목록 모양 맞추기.
-pub fn members_of(names: &BTreeMap<String, String>) -> Vec<(String, String)> {
-    names.iter().map(|(id, name)| (id.clone(), name.clone())).collect()
-}
 
 #[cfg(test)]
 mod tests;

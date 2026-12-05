@@ -188,6 +188,11 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       fireAndForget("work send", startWork(item.id, { agentId, restart: request.restartConfirmed === true }));
       return {};
     }
+    case "work-start": {
+      if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };
+      const { handleWorkStart } = await import("../workpanels/workStartControl");
+      return { data: await handleWorkStart(request) };
+    }
     case "work-done": {
       if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };
       const work = useWorkItemStore.getState();

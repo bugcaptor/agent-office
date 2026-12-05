@@ -560,9 +560,8 @@ async fn plan_import(ctx: &Dash, p: PlanImportOp) -> Result<Value, String> {
 
 fn plan_export(ctx: &Dash, id: &str) -> Result<Value, String> {
     let items = ctx.ctl.work_panels.load_work_items()?;
-    // 다른 머신 캐릭터는 이름 대신 id로 쓴다(이름 뒤에 머신 이름이 붙어 다시 읽지 못한다).
-    let members: Vec<(String, String)> = ctx.ctl.store.load().agents.into_iter().map(|a| (a.id, a.name)).collect();
-    let text = crate::plan_md::export(id, &items, &members).map_err(|i| match i.code.as_str() {
+    let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
+    let text = crate::plan_md::export(id, &items, &repos).map_err(|i| match i.code.as_str() {
         "not-found" => "task-not-found".to_string(),
         code => format!("plan-{code}"),
     })?;

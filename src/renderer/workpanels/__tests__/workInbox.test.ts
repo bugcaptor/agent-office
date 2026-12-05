@@ -7,7 +7,7 @@ vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
 import { planLayout } from "../workPlans";
-import { assigneeIssue, resolveAssignee, startWorkInbox, stopWorkInbox, hasPendingWorkInbox } from "../workInbox";
+import { inboxRepo, startWorkInbox, stopWorkInbox, hasPendingWorkInbox } from "../workInbox";
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
 const profile = (id: string, name: string): AgentProfile => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
 const entry = (fileName: string, title: string, extra: Partial<InboxEntry> = {}): InboxEntry => ({ fileName, key: fileName.padEnd(16, "0"), title, body: "", ...extra });
@@ -24,23 +24,12 @@ beforeEach(() => {
 });
 afterEach(async () => { await stopWorkInbox(); vi.useRealTimers(); });
 
-describe("resolveAssignee", () => {
-  const profiles = [profile("a", "하나"), profile("b", "둘"), profile("c", "둘"), profile("d", " 넷 ")];
-  it("id 일치를 우선하고 이름은 단일 일치일 때만 배정한다", () => {
-    expect(resolveAssignee("a", profiles)).toBe("a");
-    expect(resolveAssignee(" 하나 ", profiles)).toBe("a");
-    expect(resolveAssignee("넷", profiles)).toBe("d");
-    expect(resolveAssignee("둘", profiles)).toBeUndefined();
-    expect(resolveAssignee("없음", profiles)).toBeUndefined();
-    expect(resolveAssignee(undefined, profiles)).toBeUndefined();
-    expect(resolveAssignee("", profiles)).toBeUndefined();
-  });
-  it("배정하지 못한 담당 값의 이유를 알려준다", () => {
-    expect(assigneeIssue("a", profiles)).toBeUndefined();
-    expect(assigneeIssue(undefined, profiles)).toBeUndefined();
-    expect(assigneeIssue(" ", profiles)).toBeUndefined();
-    expect(assigneeIssue(" 둘", profiles)).toBe("ambiguous-assignee");
-    expect(assigneeIssue("없음", profiles)).toBe("unknown-assignee");
+describe("inboxRepo", () => {
+  it("등록부 key와 none을 업무 저장소로 바꾸고 비면 저장소를 두지 않는다", () => {
+    expect(inboxRepo("github.com/acme/app")).toEqual({ key: "github.com/acme/app" });
+    expect(inboxRepo(" None ")).toEqual({ none: true });
+    expect(inboxRepo(" ")).toBeUndefined();
+    expect(inboxRepo(undefined)).toBeUndefined();
   });
 });
 
@@ -165,17 +154,20 @@ describe("receive loop", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(find("t-1")?.schedule).toBeUndefined();
   });
-  it("저장 뒤 건너뛴 파일까지 ack하고 담당을 판정한다", async () => {
+  it("저장 뒤 건너뛴 파일까지 ack하고 저장소를 붙이며 담당 키는 경고만 남기고 무시한다", async () => {
     useWorkItemStore.getState().importInbox([{ id: `inbox-${entry("old.md", "").key}`, title: "Old", body: "" }]);
-    api.scanWorkInbox.mockResolvedValueOnce([entry("new.md", "New", { assignee: "하나" }), entry("old.md", "Old"), entry("dup.md", "Dup", { assignee: "둘" })]);
+    api.scanWorkInbox.mockResolvedValueOnce([
+      entry("new.md", "New", { repo: "github.com/acme/app" }), entry("old.md", "Old", { assignee: "하나" }), entry("dup.md", "Dup", { assignee: "둘", repo: "none" }),
+    ]);
     startWorkInbox(); await vi.advanceTimersByTimeAsync(3000);
     expect(api.saveWorkItems).toHaveBeenCalled();
     expect(api.ackWorkInbox).toHaveBeenCalledWith(["new.md", "old.md", "dup.md"]);
     // 재수신(old.md)은 경고를 다시 남기지 않는다.
-    expect(api.warnWorkInbox).toHaveBeenCalledWith([{ fileName: "dup.md", taskId: `inbox-${entry("dup.md", "").key}`, code: "ambiguous-assignee", detail: "둘" }]);
+    expect(api.warnWorkInbox).toHaveBeenCalledWith([{ fileName: "dup.md", taskId: `inbox-${entry("dup.md", "").key}`, code: "assignee-ignored", detail: "둘" }]);
     const items = useWorkItemStore.getState().items;
-    expect(items.find((i) => i.title === "New")?.assigneeAgentId).toBe("a");
-    expect(items.find((i) => i.title === "Dup")?.assigneeAgentId).toBeUndefined();
+    expect(items.find((i) => i.title === "New")?.repo).toEqual({ key: "github.com/acme/app" });
+    expect(items.find((i) => i.title === "Dup")?.repo).toEqual({ none: true });
+    expect(items.some((i) => i.assigneeAgentId)).toBe(false);
   });
   it("id 충돌과 없는 업무 완료 요청은 반영하지 않고 rejected로 보낸다", async () => {
     const keep = useWorkItemStore.getState().add("Keep")!;
@@ -192,13 +184,14 @@ describe("receive loop", () => {
       { fileName: "1.md", reason: "duplicate-id", detail: "t-old" },
       { fileName: "3.md", reason: "unknown-task", detail: "t-nothere1" },
     ]);
-    expect(api.warnWorkInbox).toHaveBeenCalledWith([{ fileName: "2.md", taskId: "t-new", code: "unknown-assignee", detail: "없는사람" }]);
+    expect(api.warnWorkInbox).toHaveBeenCalledWith([{ fileName: "2.md", taskId: "t-new", code: "assignee-ignored", detail: "없는사람" }]);
     const items = useWorkItemStore.getState().items;
     expect(items.find((i) => i.id === "t-old")?.title).toBe("Old");
     expect(items.find((i) => i.id === keep)?.status).toBe("todo");
-    expect(items.find((i) => i.id === "t-new")).toMatchObject({ status: "done", assigneeAgentId: undefined });
+    expect(items.find((i) => i.id === "t-new")?.status).toBe("done");
+    expect(items.find((i) => i.id === "t-new")?.assigneeAgentId).toBeUndefined();
   });
-  it("수정·삭제 요청을 파일 순서대로 적용하고 버린 선행·모르는 담당은 경고로 남긴다", async () => {
+  it("수정·삭제 요청을 파일 순서대로 적용하고 버린 선행·담당 키는 경고로 남긴다", async () => {
     const store = useWorkItemStore.getState();
     const a = store.add({ title: "A", body: "old", status: "todo", assigneeAgentId: "a" })!;
     const b = store.add({ title: "B", body: "", status: "todo", dependsOn: [a] })!;
@@ -206,7 +199,7 @@ describe("receive loop", () => {
     store.select(c);
     api.scanWorkInbox.mockResolvedValueOnce([
       entry("1.md", "", { edit: { id: b, title: " B2 ", body: "new", status: "review", removeAfter: [a], addAfter: ["t-fresh", c, "t-ghost"] } }),
-      entry("2.md", "", { edit: { id: a, assignee: "" } }),
+      entry("2.md", "", { edit: { id: a, assignee: "", repo: "github.com/acme/app" } }),
       entry("3.md", "", { edit: { id: a, assignee: "없는사람", after: [] } }),
       entry("4.md", "", { delete: [c] }),
       entry("5.md", "", { edit: { id: c, title: "gone" } }),
@@ -222,13 +215,13 @@ describe("receive loop", () => {
     expect(api.warnWorkInbox).toHaveBeenCalledWith([
       { fileName: "1.md", taskId: b, code: "cyclic-prerequisite", detail: c },
       { fileName: "1.md", taskId: b, code: "unknown-prerequisite", detail: "t-ghost" },
-      { fileName: "3.md", taskId: a, code: "unknown-assignee", detail: "없는사람" },
+      { fileName: "3.md", taskId: a, code: "assignee-ignored", detail: "없는사람" },
     ]);
     const state = useWorkItemStore.getState();
     // 같은 주기에 추가된 업무를 선행으로 잇고, 순환을 만드는 선행은 뺀다.
     expect(state.items.find((i) => i.id === b)).toMatchObject({ title: "B2", body: "new", status: "review", dependsOn: ["t-fresh"] });
-    // 미배정으로 바꾼 뒤 모르는 담당은 담당을 그대로 둔다.
-    expect(state.items.find((i) => i.id === a)).toMatchObject({ title: "A", body: "old", assigneeAgentId: undefined, dependsOn: undefined });
+    // 수신함은 담당을 바꾸지 않는다(시작할 때 정한다). 저장소는 바꾼다.
+    expect(state.items.find((i) => i.id === a)).toMatchObject({ title: "A", body: "old", assigneeAgentId: "a", repo: { key: "github.com/acme/app" }, dependsOn: undefined });
     expect(state.items.find((i) => i.id === c)).toBeUndefined();
     expect(state.selectedId).toBeNull();
   });
@@ -283,8 +276,8 @@ describe("플랜 마크다운 가져오기", () => {
   const change = (extra: Partial<PlanChange> = {}): PlanChange => ({
     rootId: "t-root", rootTitle: "Plan", createdPlan: true, unchanged: 0, warnings: [], updates: [], deletes: [],
     creates: [
-      { id: "t-s1", title: "Step 1", body: "do", dependsOn: [], plan: false, assigneeAgentId: "a" },
-      { id: "t-root", title: "Plan", body: "memo", dependsOn: ["t-s1"], plan: true },
+      { id: "t-s1", title: "Step 1", body: "do", dependsOn: [], plan: false, repo: { key: "github.com/acme/site" } },
+      { id: "t-root", title: "Plan", body: "memo", dependsOn: ["t-s1"], plan: true, repo: { key: "github.com/acme/app" } },
     ],
     ...extra,
   });
@@ -293,17 +286,17 @@ describe("플랜 마크다운 가져오기", () => {
     expect(store.applyPlanChange(change())).toBe(true);
     let items = useWorkItemStore.getState().items;
     expect(items.find((i) => i.id === "t-root")).toMatchObject({ plan: true, dependsOn: ["t-s1"], status: "todo" });
-    expect(items.find((i) => i.id === "t-s1")?.assigneeAgentId).toBe("a");
+    expect(items.find((i) => i.id === "t-s1")?.repo).toEqual({ key: "github.com/acme/site" });
     useWorkItemStore.getState().setSchedule("t-root", { rule: { kind: "daily", time: "09:00" }, enabled: true, nextAt: 1 });
     store.applyPlanChange(change({
       createdPlan: false, creates: [{ id: "t-s2", title: "Step 2", body: "", dependsOn: [], plan: false }],
-      updates: [{ id: "t-root", title: "Plan", fields: ["after", "to"], patch: { dependsOn: ["t-s2"], assigneeAgentId: null } }],
+      updates: [{ id: "t-root", title: "Plan", fields: ["after", "repo"], patch: { dependsOn: ["t-s2"], repo: { none: true } } }],
       deletes: [{ id: "t-s1", title: "Step 1" }],
     }));
     items = useWorkItemStore.getState().items;
     expect(items.map((i) => i.id).sort()).toEqual(["t-root", "t-s2"]);
     const root = items.find((i) => i.id === "t-root")!;
-    expect(root).toMatchObject({ dependsOn: ["t-s2"], assigneeAgentId: undefined });
+    expect(root).toMatchObject({ dependsOn: ["t-s2"], repo: { none: true } });
     expect(root.schedule?.enabled).toBe(false);
   });
   it("수신함 요청을 지금 보드와 다시 맞춰 적용하고, 맞지 않으면 사유와 함께 거부한다", async () => {
