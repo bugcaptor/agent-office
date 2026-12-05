@@ -29,16 +29,19 @@ export class MeetingAvatar {
     readonly agentId: string,
     private assets: CharacterAssets,
     readonly seat: MeetingSeat,
+    /** 몸 겉보기 배율(CharacterEntity와 같다). */
+    bodyScale = 1,
   ) {
-    const scale = APPARENT_CELL / assets.cellSize;
+    const scale = (APPARENT_CELL / assets.cellSize) * bodyScale;
+    const lift = Math.round(16 * (bodyScale - 1));
     this.sprite = new Sprite(assets.idle[0]);
     this.sprite.anchor.set(0.5, 1);
     this.sprite.scale.set(seat.facing === "left" ? -scale : scale, scale);
     this.sprite.alpha = MEETING_AVATAR_ALPHA;
     this.root.addChild(this.sprite);
-    this.speech.root.position.set(SPEECH_BUBBLE_MEETING_POS.x, SPEECH_BUBBLE_MEETING_POS.y);
+    this.speech.root.position.set(SPEECH_BUBBLE_MEETING_POS.x, SPEECH_BUBBLE_MEETING_POS.y - lift);
     this.root.addChild(this.speech.root);
-    this.badge.root.position.set(MODERATOR_BADGE_POS.x, MODERATOR_BADGE_POS.y);
+    this.badge.root.position.set(MODERATOR_BADGE_POS.x, MODERATOR_BADGE_POS.y - lift);
     this.root.addChild(this.badge.root);
 
     const feet = meetingSeatFeetPx(seat);

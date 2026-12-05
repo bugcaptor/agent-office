@@ -37,6 +37,7 @@ import { TrophyOverlay } from "../entities/TrophyOverlay";
 import { resolveAwardeeSeat } from "../awardee";
 import { bindHoverGate, worldToScreen } from "../sceneUtil";
 import {
+  CHARACTER_SCALE,
   LOBBY_ID,
   assignTowerDesks,
   buildTower,
@@ -295,6 +296,7 @@ export class TowerScene {
       queueMoreText: this.snap.text.queueMore,
       // 답 대기 캐릭터는 로비 줄 대신 자기 층 책상(책상이 다 찼으면 그 층 선 자리)에서 기다린다.
       queue: false,
+      characterScale: CHARACTER_SCALE,
     });
   }
 
@@ -1140,7 +1142,7 @@ export class TowerScene {
     const p = this.world.positionOf(agentId);
     if (!p) return null;
     const { scale, x, y } = this.camera;
-    return { x: x + p.x * scale, y: y + (p.y - 7) * scale };
+    return { x: x + p.x * scale, y: y + (p.y - 7 * CHARACTER_SCALE) * scale };
   }
 
   private agentFloorDebug(id: string): { floor: string | null; state: string | null } {

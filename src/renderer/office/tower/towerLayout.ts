@@ -23,6 +23,11 @@ export const LOBBY_DESKS_MAX = 4;
 export const ELEVATOR_TX = 18;
 /** 사이드뷰 착석: 발을 바닥선보다 이만큼 올린다(의자 위). 앞의 책상·탁자(높이 13)가 허리 아래를 가린다. */
 export const SEAT_LIFT_PX = 9;
+/**
+ * 캐릭터 몸 겉보기 배율(16px 캐릭터 → 16 × 이 값). 가구·층에 비해 캐릭터가 작아 키운다. 머리 위 `!`·말풍선·이름표 자리·누르는 영역은
+ * 모두 이 값을 따른다(`OfficeWorld` 옵션 `characterScale`). 정수가 아니면 nearest로 그릴 때 원본 픽셀 폭이 고르지 않을 수 있다.
+ */
+export const CHARACTER_SCALE = 1.75;
 /** 층 높이(타일). */
 export const FLOOR_H = 3;
 export const LOBBY_H = 4;

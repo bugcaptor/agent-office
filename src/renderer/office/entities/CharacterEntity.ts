@@ -138,33 +138,36 @@ export class CharacterEntity {
     // 서브에이전트 미니미 전용 커스텀 픽셀아트. null/미주입이면 현행대로
     // 부모 idle0 축소판을 쓴다. 이 엔티티가 소유(교체·파괴 시 dispose).
     private minimi: MinimiAssets | null = null,
+    // 몸 겉보기 배율(1 = 16px). 저장소 타워는 가구에 비해 캐릭터를 크게 그린다. 머리 위 표시는 그만큼 올린다.
+    private bodyScale = 1,
   ) {
     this.sprite = new Sprite(assets.idle[0]);
-    this.spriteScale = APPARENT_CELL / this.assets.cellSize;
+    this.spriteScale = (APPARENT_CELL / this.assets.cellSize) * bodyScale;
     this.sprite.scale.set(this.spriteScale); // 텍스처 셀 N -> 겉보기 16px
     this.sprite.anchor.set(0.5, 1); // feet-aligned, for y-sort
     this.root.addChild(this.sprite);
 
     this.overlay = new ExclamationOverlay();
-    this.overlay.root.position.set(0, -TILE_SIZE); // above the head
+    const lift = this.headLift;
+    this.overlay.root.position.set(0, -TILE_SIZE - lift); // above the head
     this.root.addChild(this.overlay.root);
     this.overlay.setVisible(false);
 
     this.thinkOverlay = new ThinkingOverlay();
-    this.thinkOverlay.root.position.set(0, -TILE_SIZE - 2); // a couple px higher than the "!" badge
+    this.thinkOverlay.root.position.set(0, -TILE_SIZE - 2 - lift); // a couple px higher than the "!" badge
     this.root.addChild(this.thinkOverlay.root);
     this.thinkOverlay.setVisible(false);
 
     this.miniOverlay = new MiniAgentsOverlay(this.assets.idle[0], this.spriteScale);
     if (this.minimi) this.miniOverlay.setCustomBase(this.minimi.texture, this.minimi.scale);
-    this.miniOverlay.root.position.set(0, -TILE_SIZE); // 머리 위(기존 오버레이와 동일 높이)
+    this.miniOverlay.root.position.set(0, -TILE_SIZE - lift); // 머리 위(기존 오버레이와 동일 높이)
     this.root.addChild(this.miniOverlay.root);
 
     this.speechOverlay = new SpeechOverlay();
-    this.speechOverlay.root.position.set(SPEECH_BUBBLE_POS.x, SPEECH_BUBBLE_POS.y);
+    this.speechOverlay.root.position.set(SPEECH_BUBBLE_POS.x, SPEECH_BUBBLE_POS.y - lift);
     this.root.addChild(this.speechOverlay.root);
     this.moderatorBadge = new ModeratorBadge();
-    this.moderatorBadge.root.position.set(MODERATOR_BADGE_POS.x, MODERATOR_BADGE_POS.y);
+    this.moderatorBadge.root.position.set(MODERATOR_BADGE_POS.x, MODERATOR_BADGE_POS.y - lift);
     this.root.addChild(this.moderatorBadge.root);
 
     if (seat) {
@@ -191,6 +194,11 @@ export class CharacterEntity {
     this.sprite.eventMode = "static";
     this.sprite.cursor = "pointer";
     this.sprite.hitArea = new Rectangle(-n / 2, -n, n, n);
+  }
+
+  /** 몸이 16px보다 커진 만큼 머리 위 표시를 올리는 높이(월드 px). */
+  private get headLift(): number {
+    return Math.round(TILE_SIZE * (this.bodyScale - 1));
   }
 
   /** 책상이 없다(핫데스킹으로 자리를 못 받음). */
@@ -240,7 +248,7 @@ export class CharacterEntity {
   replaceAssets(next: CharacterAssets): void {
     const prev = this.assets;
     this.assets = next;
-    this.spriteScale = APPARENT_CELL / next.cellSize;
+    this.spriteScale = (APPARENT_CELL / next.cellSize) * this.bodyScale;
     const flip = this.sprite.scale.x < 0 ? -1 : 1;
     this.sprite.scale.set(flip * this.spriteScale, this.spriteScale);
     // 진행 중이던 상태의 현재 프레임을 새 텍스처 셋에서 다시 집는다.
@@ -423,7 +431,7 @@ export class CharacterEntity {
     this.overlay.update(dt);
     this.miniOverlay.update(dt);
     const bubble = this.state === "meeting" ? SPEECH_BUBBLE_MEETING_POS : SPEECH_BUBBLE_POS;
-    this.speechOverlay.root.position.set(bubble.x, bubble.y);
+    this.speechOverlay.root.position.set(bubble.x, bubble.y - this.headLift);
     this.speechOverlay.update(dt);
 
     // Belt-and-suspenders: never let a character leave the map rect.

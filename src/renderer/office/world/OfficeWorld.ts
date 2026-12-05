@@ -70,6 +70,8 @@ export interface OfficeWorldOptions {
    * (`assignDesks`)이 답 대기 캐릭터에게도 자리를 주고, 캐릭터는 그 자리에서 `!`를 띄운다.
    */
   queue?: boolean;
+  /** 캐릭터 몸 겉보기 배율(1 = 16px 타일 하나). 머리 위 표시·이름표 자리도 따라 올라간다. 기본 1. */
+  characterScale?: number;
 }
 
 /** 엘리베이터 칸의 지금 모습(그리기용). */
@@ -287,7 +289,7 @@ export class OfficeWorld {
         avatar = undefined;
       }
       if (!avatar) {
-        avatar = new MeetingAvatar(id, createCharacterAssets(p, this.renderScale), seat);
+        avatar = new MeetingAvatar(id, createCharacterAssets(p, this.renderScale), seat, this.o.characterScale ?? 1);
         avatar.onClicked((agentId) => this.o.bus.emitAgentClicked(agentId));
         avatar.onHover((agentId, x, y) => this.o.bus.emitAgentHoverChanged(agentId, x, y));
         this.o.characterLayer.addChild(avatar.root);
@@ -467,6 +469,7 @@ export class OfficeWorld {
         rand,
         this.breakReservations,
         minimi,
+        this.o.characterScale ?? 1,
       );
       entity.setLift(this.elevator);
       entity.setSessionActive(this.atWork(p.id));
@@ -570,8 +573,10 @@ export class OfficeWorld {
   collectLabelAnchors(out: Map<string, LabelAnchor>): void {
     out.clear();
     if (this.hidden) return;
+    // 몸이 커진 만큼 이름표도 올린다.
+    const offset = LABEL_ANCHOR_OFFSET_Y + Math.round(TILE_SIZE * ((this.o.characterScale ?? 1) - 1));
     for (const [id, e] of this.entities) {
-      out.set(id, { x: e.root.x, y: e.root.y - LABEL_ANCHOR_OFFSET_Y });
+      out.set(id, { x: e.root.x, y: e.root.y - offset });
     }
   }
 
