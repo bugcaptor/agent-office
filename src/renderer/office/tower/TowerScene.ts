@@ -1260,7 +1260,7 @@ export class TowerScene {
     } else {
       this.worldContainer.scale.set(this.camera.scale);
       this.worldContainer.position.set(this.camera.x, this.camera.y);
-      this.world.setRenderScale(this.camera.scale);
+      this.world.setRenderScale(this.camera.scale, res);
       if (prevScale !== this.camera.scale || wasFar || this.signs.some((s) => s.label.scale.x !== 1 / this.camera.scale)) this.updateSignTexts();
       this.applyCull(f.viewH);
     }

@@ -141,8 +141,9 @@ export class OfficeWorld {
   private profiles = new Map<string, AgentProfile>();
   // 모든 캐릭터(다른 층 포함) — 회의실 분신은 다른 층 참가자도 그린다.
   private allProfiles = new Map<string, AgentProfile>();
-  // 카메라 정수 스케일 S. 커스텀 시트를 D=min(N,16·S)로 프리필터하는 기준.
-  private renderScale = DEFAULT_RENDER_SCALE;
+  // 프리필터 배율 P = 카메라 정수 스케일 S × 몸 배율 × 기기 픽셀 비율. 커스텀 시트는 D=min(N,16·P)로
+  // 프리필터한다 — 화면(기기 픽셀)에 그려지는 크기와 같아야 텍셀이 1:1이다.
+  private detailScale: number;
   // 탕비실 타일 예약(tileKey) — 전 엔티티 공유. 쉬는 캐릭터가 같은 타일에
   // 겹쳐 서지 않게 한다. 엔티티가 예약/해제하고(destroy 포함) 여기서는 소유만.
   private breakReservations = new Set<string>();
@@ -169,6 +170,7 @@ export class OfficeWorld {
 
   constructor(private o: OfficeWorldOptions) {
     this.liftEnabled = o.lift !== false;
+    this.detailScale = this.detailScaleOf(DEFAULT_RENDER_SCALE, 1);
     this.queueMore = new QueueOverflowOverlay(o.queueMoreText);
     this.elevator = this.makeElevator();
     o.overlayLayer.addChild(this.queueMore.root);
@@ -291,7 +293,7 @@ export class OfficeWorld {
         avatar = undefined;
       }
       if (!avatar) {
-        avatar = new MeetingAvatar(id, createCharacterAssets(p, this.renderScale), seat, this.o.characterScale ?? 1);
+        avatar = new MeetingAvatar(id, createCharacterAssets(p, this.detailScale), seat, this.o.characterScale ?? 1);
         avatar.onClicked((agentId) => this.o.bus.emitAgentClicked(agentId));
         avatar.onHover((agentId, x, y) => this.o.bus.emitAgentHoverChanged(agentId, x, y));
         this.o.characterLayer.addChild(avatar.root);
@@ -460,8 +462,8 @@ export class OfficeWorld {
 
     for (const p of present) {
       if (this.entities.has(p.id)) continue;
-      const assets = createCharacterAssets(p, this.renderScale);
-      const minimi = createMinimiAssets(p.id, this.renderScale);
+      const assets = createCharacterAssets(p, this.detailScale);
+      const minimi = createMinimiAssets(p.id, this.detailScale);
       const rand = mulberry32(hashStringToSeed(p.id) ^ MOVEMENT_RNG_SALT);
       const entity = new CharacterEntity(
         p.id,
@@ -525,18 +527,22 @@ export class OfficeWorld {
 
   /**
    * 카메라 정수 스케일 S 반영(이슈 #47). 커스텀 고해상 시트를 가진 엔티티만
-   * D=min(N,16·S)로 재프리필터해 텍스처를 교체한다(FSM/이동 상태는 보존).
+   * D=min(N,16·P)로 재프리필터해 텍스처를 교체한다(FSM/이동 상태는 보존).
+   * P = S × 몸 배율(`characterScale`) × 기기 픽셀 비율(`pixelRatio`) — 캐릭터가 실제로
+   * 그려지는 기기 픽셀 크기다. 이 셋 중 하나라도 빠지면 작게 줄인 텍스처를 다시
+   * nearest로 늘려 그려 흐릿해진다.
    * 절차 생성 스프라이트(항상 16px)와 목표 해상도 D가 그대로인 엔티티는 건너뛴다.
    *
-   * 커스텀 미니미는 겉보기 크기가 8px이라 D=min(N,8·S)로 **따로** 판단한다 —
+   * 커스텀 미니미는 겉보기 크기가 8px이라 D=min(N,8·P)로 **따로** 판단한다 —
    * 부모가 절차 생성(비커스텀)이어도 미니미만 커스텀일 수 있으므로, 두 갈래를
    * 독립적으로 검사한다.
    */
-  setRenderScale(scale: number): void {
+  setRenderScale(scale: number, pixelRatio = 1): void {
     const s = Math.max(1, Math.round(scale));
     this.queueMore.setTextScale(1 / s); // 글씨는 월드 배율을 상쇄한다(휴가 팻말과 같은 규칙)
-    if (s === this.renderScale) return;
-    this.renderScale = s;
+    const d = this.detailScaleOf(s, pixelRatio);
+    if (d === this.detailScale) return;
+    this.detailScale = d;
     for (const [id, entity] of this.entities) {
       const p = this.profiles.get(id);
       if (!p) continue;
@@ -544,25 +550,30 @@ export class OfficeWorld {
       if (override) {
         const n = (override as { height?: number }).height ?? CELL;
         // 목표 해상도가 그대로면 교체 불필요.
-        if (detailCellSize(n, s) !== entity.cellSize) entity.replaceAssets(createCharacterAssets(p, s));
+        if (detailCellSize(n, d) !== entity.cellSize) entity.replaceAssets(createCharacterAssets(p, d));
       }
       const minimi = getMinimiOverride(id);
       if (minimi) {
         const n = (minimi as { height?: number }).height ?? CELL;
-        if (minimiDetailCellSize(n, s) !== entity.minimiCellSize) {
-          entity.replaceMinimi(createMinimiAssets(id, s));
+        if (minimiDetailCellSize(n, d) !== entity.minimiCellSize) {
+          entity.replaceMinimi(createMinimiAssets(id, d));
         }
       }
     }
     // 커스텀 시트 분신은 새 해상도로 다시 만든다(키를 지우면 syncMeetingAvatars가 다시 만든다). 절차 생성
-    // 스프라이트는 S와 무관해 그대로다.
+    // 스프라이트는 P와 무관해 그대로다.
     for (const [id, avatar] of this.avatars) {
       const override = getSpriteOverride(id);
       if (!override) continue;
       const n = (override as { height?: number }).height ?? CELL;
-      if (detailCellSize(n, s) !== avatar.cellSize) this.avatarKeys.delete(id);
+      if (detailCellSize(n, d) !== avatar.cellSize) this.avatarKeys.delete(id);
     }
     this.syncMeetingAvatars();
+  }
+
+  /** 프리필터 배율 P = S × 몸 배율 × 기기 픽셀 비율(정수, 최소 1). */
+  private detailScaleOf(s: number, pixelRatio: number): number {
+    return Math.max(1, Math.round(s * (this.o.characterScale ?? 1) * (pixelRatio || 1)));
   }
 
   private destroyAvatars(): void {

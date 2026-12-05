@@ -101,11 +101,11 @@ const tap = (sprite: { emit(event: string, ...args: unknown[]): boolean }): bool
 /** 호스트가 넣는 "+N" 문구(앱은 i18n, 웹은 상태판 문구). */
 const queueMore = (count: number): string => t("office:queue.more", { count });
 
-function makeWorld(map: OfficeMap = makeMap()) {
+function makeWorld(map: OfficeMap = makeMap(), characterScale?: number) {
   const bus = createMockOfficeBus();
   const characterLayer = new Container();
   const overlayLayer = new Container();
-  const world = new OfficeWorld({ bus, characterLayer, overlayLayer, map, queueMoreText: queueMore });
+  const world = new OfficeWorld({ bus, characterLayer, overlayLayer, map, queueMoreText: queueMore, characterScale });
   return { bus, characterLayer, overlayLayer, world };
 }
 
@@ -481,6 +481,19 @@ describe("OfficeWorld.setRenderScale (이슈 #47)", () => {
     world.setRenderScale(1); // detailCellSize(256,1)=16 == entity.cellSize(16)
 
     expect(hoisted.createCharacterAssetsSpy).not.toHaveBeenCalled();
+  });
+
+  it("몸 배율과 기기 픽셀 비율까지 곱한 배율로 프리필터한다(크게·레티나로 그려도 흐리지 않게)", () => {
+    const { world } = makeWorld(makeMap(), 2);
+    setSpriteOverride("a", { height: 256 } as unknown as CanvasImageSource);
+    world.syncAgents([profile("a")]);
+    // 처음 만들 때: 기본 S=3 × 몸 배율 2.
+    expect(hoisted.createCharacterAssetsSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), 6);
+    hoisted.createCharacterAssetsSpy.mockClear();
+
+    world.setRenderScale(3, 2); // S=3 × 몸 2 × dpr 2
+
+    expect(hoisted.createCharacterAssetsSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), 12);
   });
 });
 
