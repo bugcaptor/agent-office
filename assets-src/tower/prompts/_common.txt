@@ -1,7 +1,0 @@
-Use your image generation tool to create ONE image and save it in the current directory as ./OUT (copy the generated file there). Do not draw it with code.
-
-The attached image is the style reference: an original side-view pixel-art office building (brick walls, warm wooden floors, soft pixel shading, warm lamp light). Draw new parts in EXACTLY that pixel-art style, palette and pixel size.
-
-Make a SPRITE SHEET on a perfectly flat, solid pure magenta background (#FF00FF) — no gradient, no shadow on the background, no ground line, no border, no grid lines, no text, no labels, no numbers. Lay the objects out in a loose grid with at least 60 image pixels of empty magenta between any two objects; no object may touch another or the image edge. Every object is a separate standalone sprite shown in a flat orthographic FRONT/SIDE elevation (no perspective, no top-down view), lit from the top-left, with crisp pixels and no anti-aliasing. Do not use magenta or pink anywhere inside the objects. Scale: an office worker would be 16 art pixels tall; size every object relative to that.
-
-Objects, in this order, left to right, top to bottom:

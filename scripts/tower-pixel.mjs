@@ -5,10 +5,8 @@
 //   node scripts/tower-pixel.mjs preview [이름…]  — out/pixel/preview.png(부품별 8배, 체크무늬 바탕)와 out/pixel/<이름>.png(1배)
 //   node scripts/tower-pixel.mjs tile [이름…]     — out/pixel/tile.png: 타일 부품을 3×3(가로 띠는 4×2)으로 이어 붙여 4배로 — 이음매·반복 무늬 점검.
 //       이름을 안 주면 TILES 전부.
-//   node scripts/tower-pixel.mjs build            — 런타임 아틀라스 src/renderer/office/tower/art/towerPixelAtlas.generated.ts.
-//       직접 작화 부품 + 아직 안 그린 부품은 임시로 예전 생성 아틀라스(art/towerAtlas.generated.ts, tower-art.mjs 출력 — 런타임에서
-//       쓰지 않는다)의 프레임을 정수 2배(nearest)로 키워 같은 밀도에 둔다. 어느 부품이 임시인지 out/pixel/report.txt에 남긴다.
-//       타워에서 안 쓰는 예전 부품(DROPPED)은 빼 둔다.
+//   node scripts/tower-pixel.mjs build            — 런타임 아틀라스 src/renderer/office/tower/art/towerPixelAtlas.generated.ts
+//       (pixel/*.txt 전부를 한 장에 묶음)와 out/pixel/atlas.png·report.txt(부품 목록과 크기, 팔레트 색 수).
 //   node scripts/tower-pixel.mjs mock [시트.png…]  — out/pixel/mock.png: 책상·의자 뒤에 캐릭터 64px(커스텀 시트 256→64, 4:1 면적
 //       평균 + 반투명 문턱, 엔진과 같은 규칙)를 앉혀 4배로. 시트를 안 주면 앱 sprites 폴더에서 몇 개 고른다.
 //
@@ -154,21 +152,7 @@ function tilePreview(parts, scale = 4) {
   return encodePng(W, H, img);
 }
 
-/** 예전 생성 아틀라스(임시 부품 출처). */
-const LEGACY = path.join(ROOT, "src/renderer/office/tower/art/towerAtlas.generated.ts");
 const GEN = path.join(ROOT, "src/renderer/office/tower/art/towerPixelAtlas.generated.ts");
-/** 타워에서 쓰지 않아 뺀 예전 부품(아틀라스에 넣지 않는다). 3단계 결정: 로비 줄 칸이 공용 책상과 겹쳐 줄 기둥·줄(stanchion·rope)을
- * 둘 자리가 없고, 라운지(문~소파 사이)에 1인 소파(armchair)를 둘 폭이 없다. */
-const DROPPED = new Set(["armchair", "rope", "stanchion"]);
-/** 임시 부품 배율(예전 아틀라스 1px = 월드 1px → 그림 2px). */
-const TEMP_SCALE = 2;
-
-async function loadLegacy() {
-  const src = fs.readFileSync(LEGACY, "utf8");
-  const frames = JSON.parse(src.match(/TOWER_ATLAS_FRAMES = (\{[\s\S]*?\n\}) as const/)[1]);
-  const png = src.match(/TOWER_ATLAS_PNG = "data:image\/png;base64,([^"]+)"/)[1];
-  return { frames, img: await readPng(Buffer.from(png, "base64")) };
-}
 
 /** 선반 채우기(높이 내림차순, 부품 사이 1px). */
 function pack(items, maxW = 512) {
@@ -184,23 +168,8 @@ function pack(items, maxW = 512) {
 }
 
 async function build(parts) {
-  const legacy = await loadLegacy();
-  const hand = new Map(parts.map((p) => [p.name, p]));
-  const items = [];
-  const report = [];
-  for (const [name, f] of Object.entries(legacy.frames)) {
-    if (DROPPED.has(name)) { report.push(`뺌 ${name} (타워에서 안 씀)`); continue; }
-    const p = hand.get(name);
-    if (p) {
-      items.push(p);
-      const same = p.w === f.w * TEMP_SCALE && p.h === f.h * TEMP_SCALE;
-      report.push(`직접 ${name} ${p.w}x${p.h}${same ? "" : ` (예전 2배 ${f.w * TEMP_SCALE}x${f.h * TEMP_SCALE}와 다름)`}`);
-    } else {
-      items.push({ name, ...crop(legacy.img, f.x, f.y, f.w, f.h, TEMP_SCALE), temp: true });
-      report.push(`임시 ${name} ${f.w * TEMP_SCALE}x${f.h * TEMP_SCALE} (예전 ${f.w}x${f.h} 2배)`);
-    }
-  }
-  for (const p of parts) if (!(p.name in legacy.frames)) { items.push(p); report.push(`직접 ${p.name} ${p.w}x${p.h} (새 부품)`); }
+  const items = parts;
+  const report = parts.map((p) => `${p.name} ${p.w}x${p.h}`);
   const { at, W, H } = pack(items);
   const img = new Uint8Array(W * H * 4);
   const frames = {};
@@ -209,20 +178,17 @@ async function build(parts) {
     blit(img, W, H, it, x, y);
     frames[it.name] = { x, y, w: it.w, h: it.h };
   }
-  const temp = items.filter((i) => i.temp).map((i) => i.name).sort();
   const png = encodePng(W, H, img).toString("base64");
   fs.writeFileSync(GEN, `// 생성 파일 — 직접 고치지 않는다. scripts/tower-pixel.mjs build 가 assets-src/tower/pixel/에서 만든다.
-// 타워 그림 아틀라스(그림 px, 그림 1px = 월드 1/ART_DENSITY px). 직접 작화 부품 + 아직 안 그린 부품은 예전 아틀라스 2배(임시).
+// 타워 그림 아틀라스(그림 px, 그림 1px = 월드 1/ART_DENSITY px). 부품은 모두 목표 해상도로 직접 찍은 격자다.
 export const TOWER_ATLAS_SIZE = { w: ${W}, h: ${H} } as const;
 export const TOWER_ATLAS_FRAMES = ${JSON.stringify(frames, null, 2)} as const;
 export type TowerArtName = keyof typeof TOWER_ATLAS_FRAMES;
-/** 아직 직접 그리지 않은 임시 부품(예전 아틀라스 2배). */
-export const TOWER_ATLAS_TEMP: readonly TowerArtName[] = ${JSON.stringify(temp)};
 export const TOWER_ATLAS_PNG = "data:image/png;base64,${png}";
 `);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "atlas.png"), encodePng(W, H, img));
-  const head = `타워 그림 아틀라스 ${W}x${H}, 부품 ${items.length}개 — 직접 ${items.length - temp.length}, 임시 ${temp.length}\n`;
+  const head = `타워 그림 아틀라스 ${W}x${H}, 부품 ${items.length}개(모두 직접 작화), 팔레트 ${loadPalette().size - 1}색\n`;
   fs.writeFileSync(path.join(OUT, "report.txt"), head + report.sort().join("\n") + "\n");
   console.log(head.trim());
   console.log(`→ ${path.relative(ROOT, GEN)}, ${path.relative(ROOT, path.join(OUT, "report.txt"))}`);

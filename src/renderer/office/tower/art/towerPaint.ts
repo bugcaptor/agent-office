@@ -335,14 +335,13 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   art.fill(back, "brick", 0, y0, S, yB - y0, brick);
   art.fill(back, "brick", IN_X1 + S, y0, S, yB - y0, brick);
   if (f.kind === "lobby") art.stand("door", 14, yB, back, exterior);
-  if (index === 0) paintRoof(art, back, layout, exterior);
+  if (index === 0) paintRoof(art, back, layout, exterior, time);
   if (index === layout.floors.length - 1) {
     // 기초.
     const fy = yB;
     art.fill(back, "slab", 0, fy, layout.map.width * S, SLAB_PX, mulColor(exterior, 0xb0b0b8));
-    const g = new Graphics();
-    g.rect(0, fy + SLAB_PX, layout.map.width * S, S - SLAB_PX).fill(mulColor(0x4a4c56, exterior));
-    back.addChild(g);
+    // 슬래브 아래 기초 벽: 외벽 벽돌을 땅속 쪽으로 더 어둡게(민 회색 판 대신 — 건물이 땅에 박힌 느낌).
+    art.fill(back, "brick", 0, fy + SLAB_PX, layout.map.width * S, S - SLAB_PX, mulColor(exterior, 0x6e6a74));
   }
 
   // 앞 물건.
@@ -371,13 +370,26 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   return fp;
 }
 
-function paintRoof(art: TowerArt, back: Container, layout: TowerLayout, shade: number): void {
+function paintRoof(art: TowerArt, back: Container, layout: TowerLayout, shade: number, time: TimeOfDay): void {
   const W = layout.map.width * S;
   // 물건 바닥은 난간 위 끝보다 2px 아래(발만 난간 뒤에 숨는다).
   art.stand("water_tank", 58, -ROOF_BASE, back, shade);
   art.stand("vent", 150, -ROOF_BASE, back, shade);
   art.stand("condenser", 200, -ROOF_BASE, back, shade);
-  art.stand("antenna", 270, -ROOF_BASE, back, shade);
+  const antenna = art.stand("antenna", 270, -ROOF_BASE, back, shade);
+  // 해가 지면 항공등(그림 x 5..8, y 1..3)을 색조 없이 다시 칠하고 둘레에 옅은 빨간 빛 — 색조 곱하기로 어둡게 남지 않게.
+  if (time !== "day") {
+    const px = 1 / ART_DENSITY;
+    const lit = time === "crt" ? [0xd8ffe0, 0x8dffb0] : [0xff8a70, 0xe0604e];
+    const cx = antenna.x + 7 * px, cy = antenna.y + 2.5 * px;
+    const glow = new Graphics();
+    pixelDisc(glow, cx, cy, 4, lit[1]);
+    glow.alpha = time === "dusk" ? 0.12 : 0.2;
+    const lamp = new Graphics();
+    lamp.rect(antenna.x + 5 * px, antenna.y + 1 * px, 4 * px, 1 * px).fill(lit[0]);
+    lamp.rect(antenna.x + 5 * px, antenna.y + 2 * px, 4 * px, 2 * px).fill(lit[1]);
+    back.addChild(glow, lamp);
+  }
   art.fill(back, "parapet", 0, -art.size("parapet").h, W, art.size("parapet").h, shade);
 }
 
