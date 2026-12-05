@@ -25,9 +25,9 @@ export const ELEVATOR_TX = 18;
 export const SEAT_LIFT_PX = 9;
 /**
  * 캐릭터 몸 겉보기 배율(16px 캐릭터 → 16 × 이 값). 가구·층에 비해 캐릭터가 작아 키운다. 머리 위 `!`·말풍선·이름표 자리·누르는 영역은
- * 모두 이 값을 따른다(`OfficeWorld` 옵션 `characterScale`). 정수가 아니면 nearest로 그릴 때 원본 픽셀 폭이 고르지 않을 수 있다.
+ * 모두 이 값을 따른다(`OfficeWorld` 옵션 `characterScale`). 정수로 둔다 — 1.75 같은 값은 nearest로 그릴 때 원본 픽셀 폭이 고르지 않다.
  */
-export const CHARACTER_SCALE = 1.75;
+export const CHARACTER_SCALE = 2;
 /** 층 높이(타일). */
 export const FLOOR_H = 3;
 export const LOBBY_H = 4;
