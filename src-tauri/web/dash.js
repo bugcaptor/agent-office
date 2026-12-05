@@ -1928,7 +1928,7 @@ function paintTitle() {
 }
 // ── 머리 대기 줄 ──
 // 머리 아래에 답을 기다리는(권한·선택지·사람 대기) 에이전트와 턴을 끝내고 입력을 기다리는 에이전트를 단추로 늘어놓는다.
-// 누르면 그 캐릭터 상세로 간다. 답 대기가 앞, 같은 무리 안에서는 그 상태가 된 지 최근인 순. 꺼진 머신의 캐릭터는 뺀다.
+// 이름 아래 한 줄로 무슨 일인지(`attnWhat`) 보인다. 누르면 그 캐릭터 상세로 간다. 답 대기가 앞, 같은 무리 안에서는 그 상태가 된 지 최근인 순. 꺼진 머신의 캐릭터는 뺀다.
 let attnKey = null;
 function attnList() {
   const out = [];
@@ -1940,23 +1940,27 @@ function attnList() {
   }
   return out.sort((a, b) => (b.human - a.human) || (b.since - a.since));
 }
+/** 대기 줄 단추의 둘째 줄: 답 대기면 무엇에 답할지, 아니면 진행 중 업무 → 목표 → 작업 폴더 이름. */
+function attnWhat(c, human) {
+  return (human && waitingMessage(c)) || (!c.office && c.work && c.work.title) || goalOf(c) || leaf(cwdOf(c)) || "";
+}
 function paintAttn() {
   const box = document.getElementById("attn");
   if (!box) return;
   const list = unauthorized ? [] : attnList();
-  const key = JSON.stringify([view.tab === "chars" ? view.agent : null, list.map(({ c, human }) => [c.agentId, c.name, c.portrait, human, unseenDone.has(c.agentId), c.machine && c.machine.name, human ? waitingMessage(c) : ""])]);
+  const key = JSON.stringify([view.tab === "chars" ? view.agent : null, list.map(({ c, human }) => [c.agentId, c.name, c.portrait, human, unseenDone.has(c.agentId), c.machine && c.machine.name, attnWhat(c, human)])]);
   if (key === attnKey) return;
   attnKey = key;
   box.hidden = !list.length;
   box.replaceChildren(...list.map(({ c, human }) => {
     const fresh = !human && unseenDone.has(c.agentId);
     const state = human ? S.attn.human : fresh ? S.attn.fresh : S.attn.idle;
-    const why = human ? waitingMessage(c) : null;
-    const title = [charName(c), state, why].filter(Boolean).join(" · ");
+    const what = attnWhat(c, human);
+    const title = [charName(c), state, what].filter(Boolean).join(" · ");
     const current = view.tab === "chars" && view.agent === c.agentId;
     return el("button", { type: "button", class: "attn-b " + (human ? "human" : "idle") + (fresh ? " fresh" : ""), title, "aria-label": title,
       "aria-current": current ? "page" : null, onclick: () => openAgent(c.agentId) },
-      avatar(c), el("span", { class: "attn-n", text: c.name }));
+      avatar(c), el("span", { class: "attn-t" }, el("span", { class: "attn-n", text: c.name }), what && el("span", { class: "attn-w", text: what })));
   }));
   box.setAttribute("aria-label", S.attn.label);
   setHeaderVar();
