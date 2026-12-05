@@ -40,6 +40,7 @@ import { TrophyOverlay } from "./entities/TrophyOverlay";
 import { AwardFrameOverlay, awardPhotoSlotPx } from "./entities/AwardFrameOverlay";
 import { awardPortraitTexture, loadAwardPortraitSource } from "./gen/awardPortraitTexture";
 import { tauriApi } from "../ipc/tauriApi";
+import { bindHoverGate, computeIntegerScale, worldToScreen } from "./sceneUtil";
 
 export interface OfficeSceneOptions {
   canvas: HTMLCanvasElement;
@@ -68,16 +69,7 @@ export class OfficeScene {
   /** 다른 머신 층(머신 연동 호스트). 보일 때는 이 머신 캐릭터·책상 클릭을 숨긴다. */
   private remote: RemoteFloor;
   private remoteView: RemoteFloorView | null = null;
-  /**
-   * 이 머신 2층 이상(층 나누기). 1층(`world`)과 같은 버스를 받아 클릭·hover·터미널 열기·책상 지정·대기 줄이 똑같이
-   * 동작한다. 보스 책상(휴가)·토의 회의실·트로피는 1층에만 있다. 보고 있는 층의 캐릭터만 세운다.
-   */
-  private upper: OfficeWorld;
-  /** 이 머신 캐릭터 → 층 번호(없으면 1층). */
-  private floorOf: ReadonlyMap<string, number> = new Map();
-  /** 보고 있는 이 머신 층(1 = 1층). 다른 머신 층을 보는 동안에는 무시한다. */
-  private localView = 1;
-  /** 마지막으로 받은 이 머신 프로필(층을 바꿀 때 다시 나눠 세운다). */
+  /** 마지막으로 받은 이 머신 프로필. */
   private profiles: readonly AgentProfile[] = [];
   private tickerCallback?: (ticker: Ticker) => void;
   private labelAnchorsWorld = new Map<string, LabelAnchor>();
@@ -155,14 +147,6 @@ export class OfficeScene {
       map: this.scene.map,
       onDesksChanged: () => this.updateTrophy(), // 핫데스킹으로 수상자 책상이 바뀌면 트로피도 옮긴다
     });
-    this.upper = new OfficeWorld({
-      bus: this.opts.bus,
-      characterLayer: this.sortableLayer,
-      overlayLayer: this.overlayLayer,
-      map: this.scene.map,
-      upperFloor: true,
-    });
-    this.upper.setHidden(true);
     this.remote = new RemoteFloor({
       characterLayer: this.sortableLayer,
       overlayLayer: this.overlayLayer,
@@ -186,34 +170,13 @@ export class OfficeScene {
     this.applyFloor();
   }
 
-  /**
-   * 층 나누기: 이 머신 캐릭터의 층(`floorOf`, 없으면 1층)과 보고 있는 이 머신 층(1부터). 다른 머신 층을 보는
-   * 동안에는 값만 둔다. init 전에 불려도 값만 둔다.
-   */
-  setLocalFloors(floorOf: ReadonlyMap<string, number>, view: number): void {
-    if (floorOf === this.floorOf && view === this.localView) return;
-    this.floorOf = floorOf;
-    this.localView = Math.max(1, view);
-    if (!this.started) return;
-    this.applyFloor();
-  }
-
-  /** 이 머신 1층을 보고 있다(다른 머신 층도, 이 머신 위층도 아님). */
+  /** 이 머신 층을 보고 있다(다른 머신 층이 아님). */
   private get onGroundFloor(): boolean {
-    return this.remoteView === null && this.localView <= 1;
+    return this.remoteView === null;
   }
 
-  /** 보고 있는 이 머신 위층 번호(위층이 아니면 0). */
-  private get upperView(): number {
-    return this.remoteView === null && this.localView > 1 ? this.localView : 0;
-  }
-
-  /** 1층 월드에는 1층 캐릭터를, 위층 월드에는 보고 있는 위층 캐릭터를 세운다(안 보는 위층은 비운다). */
   private syncFloors(): void {
-    const floorOf = this.floorOf;
-    this.world.syncAgents(this.profiles, (id) => (floorOf.get(id) ?? 1) === 1);
-    const upper = this.upperView;
-    this.upper.syncAgents(this.profiles, (id) => upper > 1 && floorOf.get(id) === upper);
+    this.world.syncAgents(this.profiles);
   }
 
   private applyFloor(): void {
@@ -222,7 +185,6 @@ export class OfficeScene {
     this.syncFloors();
     this.remote.show(this.remoteView);
     this.world.setHidden(!ground);
-    this.upper.setHidden(this.upperView === 0);
     // 저장소 점검은 이 머신 층이면 어느 층이든, 보스 책상(휴가)은 1층에서만.
     const mode = remote ? "none" : "static";
     if (this.bossHit) this.bossHit.eventMode = ground ? "static" : "none";
@@ -280,7 +242,6 @@ export class OfficeScene {
     // and consistent with the rest of this subsystem's determinism rules).
     this.tickerCallback = (ticker) => {
       this.world.update(ticker.deltaMS);
-      if (this.upperView) this.upper.update(ticker.deltaMS);
       this.remote.update(ticker.deltaMS);
       this.publishLabelAnchors();
     };
@@ -579,7 +540,6 @@ export class OfficeScene {
     // 월드는 Pixi 렌더러에 의존하지 않으므로 init 전에도 안전하게 전파한다
     // (init 전이면 엔티티가 없어 사실상 맵 참조 교체뿐).
     this.world.setMap(scene.map);
-    this.upper.setMap(scene.map);
     this.remote.setMap(scene.map);
     if (!this.started) return;
     // 파기 → 재도색 → 재구축 순서. 먼저 파기해야 repaint가 곧 버릴 팻말을
@@ -691,7 +651,6 @@ export class OfficeScene {
     // 커스텀 고해상 시트를 이 정수 스케일에 맞춰 프리필터(이슈 #47). S가 바뀔
     // 때만 커스텀 엔티티 텍스처를 재생성한다(내부에서 no-op 가드).
     this.world.setRenderScale(scale);
-    this.upper.setRenderScale(scale);
     this.remote.setRenderScale(scale);
     this.setAwardRenderScale(scale); // 벽 폴라로이드 초상도 같은 S로 프리필터(내부 no-op 가드)
     this.bossSignLabel?.scale.set(1 / scale);
@@ -726,7 +685,7 @@ export class OfficeScene {
   private publishLabelAnchors(): void {
     // 다른 머신 층을 보는 동안 이 머신 캐릭터의 작업 라벨은 내지 않는다(숨긴 월드는 앵커를 비운다). 이 머신 위층을
     // 보면 그 층 캐릭터의 라벨을 낸다.
-    (this.upperView ? this.upper : this.world).collectLabelAnchors(this.labelAnchorsWorld);
+    this.world.collectLabelAnchors(this.labelAnchorsWorld);
     this.labelAnchorsScreen.clear();
     const scale = this.worldContainer.scale.x;
     const ox = this.worldContainer.position.x;
@@ -774,7 +733,6 @@ export class OfficeScene {
     this.disposePortraitTexture();
     this.offHoverGate?.();
     this.world.destroy(); // unconditional: only unsubscribes bus + destroys entities, no Pixi dependency
-    this.upper.destroy();
     this.remote.destroy();
     if (!this.started) return; // init() never completed -> nothing else to tear down yet
     this.started = false;
@@ -783,47 +741,4 @@ export class OfficeScene {
   }
 }
 
-/**
- * Pixi v8 EventSystem은 pointermove를 캔버스가 아닌 document(캡처)에 등록하므로,
- * 캔버스를 덮은 DOM(터미널 오버레이·다이얼로그 등) 위에서 마우스를 움직여도
- * 씬 히트테스트가 계속 돌아 뒤의 캐릭터에 pointerover가 발화한다. 포인터가
- * 실제로 캔버스 위에 있을 때만 `features.move`를 켜서 이를 차단한다.
- * EventsTicker의 합성 pointermove(정지 커서 밑으로 캐릭터가 걸어올 때)도 같은
- * `features.move` 게이트를 지나므로 함께 정리된다. 캔버스 pointerleave 처리는
- * `features.click` 게이트라 계속 살아 있어, 커서가 오버레이로 넘어가는 순간
- * 기존 hover 상태는 정상 해제된다. 초기값은 false — 첫 pointerenter 전에는
- * 포인터 위치를 모르니 안전하게 차단해 두면, 캔버스 위에서의 첫 이동이 바로
- * enter를 발화해 스스로 풀린다.
- */
-export function bindHoverGate(features: { move: boolean }, canvas: HTMLElement): () => void {
-  const enter = () => {
-    features.move = true;
-  };
-  const leave = () => {
-    features.move = false;
-  };
-  features.move = false;
-  canvas.addEventListener("pointerenter", enter);
-  canvas.addEventListener("pointerleave", leave);
-  return () => {
-    canvas.removeEventListener("pointerenter", enter);
-    canvas.removeEventListener("pointerleave", leave);
-  };
-}
-
-/** 월드좌표 → 화면좌표(캔버스 px): 카메라 정수 스케일 + 센터링 오프셋. */
-export function worldToScreen(
-  wx: number,
-  wy: number,
-  scale: number,
-  offsetX: number,
-  offsetY: number
-): { x: number; y: number } {
-  return { x: offsetX + wx * scale, y: offsetY + wy * scale };
-}
-
-/** Largest integer scale that fits the map into the viewport. Minimum 1. */
-export function computeIntegerScale(viewW: number, viewH: number, mapPxW: number, mapPxH: number): number {
-  const s = Math.floor(Math.min(viewW / mapPxW, viewH / mapPxH));
-  return Math.max(1, s);
-}
+export { bindHoverGate, computeIntegerScale, worldToScreen } from "./sceneUtil";

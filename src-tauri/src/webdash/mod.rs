@@ -36,7 +36,7 @@ mod routes;
 mod files_routes;
 mod memo_routes;
 mod proposal_routes;
-mod repo_routes;
+pub(crate) mod repo_routes;
 mod script_routes;
 pub(crate) mod snapshot;
 mod work_progress;

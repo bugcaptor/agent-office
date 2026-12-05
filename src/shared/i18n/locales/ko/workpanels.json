@@ -896,5 +896,39 @@
     "empty": "등록된 저장소가 없습니다.",
     "openSettings": "설정 → 저장소에서 추가",
     "noMatch": "맞는 저장소가 없습니다."
+  },
+  "rightTabs": {
+    "aria": "오른쪽 패널",
+    "repo": "저장소",
+    "history": "세션 기록"
+  },
+  "repoDetail": {
+    "pickHint": "타워에서 층 간판을 누르면 그 저장소가 여기 보입니다.",
+    "home": "저장소 없음(홈) 업무는 로비 공용 책상에서 합니다.",
+    "missing": "등록부에 없는 저장소입니다.",
+    "start": "저장소로 시작",
+    "newWork": "새 업무",
+    "memo": "메모",
+    "working": "일하는 중",
+    "nobody": "지금 이 저장소에서 일하는 캐릭터가 없습니다.",
+    "idle": "세션만 열림",
+    "tasks": "업무",
+    "noTasks": "업무가 없습니다.",
+    "doneRecent": "완료 · 최근",
+    "tabMemo": "메모",
+    "tabHistory": "기록",
+    "tabChanges": "변경",
+    "memoOff": "저장소 메모가 꺼져 있습니다.",
+    "memoNone": "이 저장소는 메모를 쓰지 않습니다(git 아님).",
+    "memoEmpty": "메모가 없습니다.",
+    "scripts": "스크립트 {{enabled}}/{{total}} 켜짐",
+    "noSessions": "이 저장소에서 연 세션이 없습니다.",
+    "noGit": "git 저장소가 아닙니다.",
+    "clean": "바뀐 파일이 없습니다.",
+    "changes": "바뀐 파일 {{count}}개",
+    "commits": "최근 커밋",
+    "loading": "불러오는 중…",
+    "loadError": "상세를 불러오지 못했습니다.",
+    "refresh": "새로 고침"
   }
 }

@@ -11,6 +11,8 @@ import { usePanelLayoutStore } from "./panelLayoutStore";
 import { buildSessionRows, filterSessionRows, folderName, type SessionRow } from "./sessionRows";
 import { WorkPanelFrame } from "./WorkPanelFrame";
 import { AgentFace } from "./AgentFace";
+import { RepoDetailPanel } from "../tower/RepoDetailPanel";
+import { setRightTab, useRightPanel } from "../tower/rightPanelStore";
 
 function SessionDetails({ row }: { row: SessionRow }) {
   const { t } = useTranslation("workpanels");
@@ -57,7 +59,8 @@ function SessionDetails({ row }: { row: SessionRow }) {
     }}>{t("viewTranscript")}</button>}
   </div>;
 }
-export function SessionHistoryPanel() {
+/** 세션 기록 탭 내용(필터·목록). 탭을 보고 있을 때만 마운트돼 그동안만 기록을 읽어 온다. */
+function SessionHistoryContent() {
   const { t } = useTranslation("workpanels");
   const { summaries, liveIds, error: summaryError } = useSessionSummaryStore();
   const items = useWorkItemStore((s) => s.items);
@@ -104,7 +107,7 @@ export function SessionHistoryPanel() {
   const visible = filterSessionRows(rows, { query, agentIds, cwds, fromAt });
   const emptyCount = filterSessionRows(allRows.filter((r) => r.empty), { query, agentIds, cwds, fromAt }).length;
   function toggle(list: string[], value: string) { return list.includes(value) ? list.filter((v) => v !== value) : [...list, value]; }
-  return <WorkPanelFrame side="right" title={t("historyTitle")}>
+  return <>
     <div className="session-history-filters">
       <input aria-label={t("search")} placeholder={t("search")} value={query} onChange={(e) => setQuery(e.target.value)} />
       <label>{t("period")}<select value={period} onChange={(e) => { setPeriod(e.target.value); setCwds([]); }}>
@@ -133,5 +136,19 @@ export function SessionHistoryPanel() {
     </article>)}
     {emptyCount > 0 && <label className="work-muted"><input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} />{t("showEmpty", { count: emptyCount })}</label>}
     <small className="work-muted">{t("costHint")}</small>
+  </>;
+}
+
+/** 오른쪽 패널: 저장소 상세(타워 층 간판에서 연다)와 세션 기록 탭. */
+export function SessionHistoryPanel() {
+  const { t } = useTranslation("workpanels");
+  const tab = useRightPanel((s) => s.tab);
+  const repoId = useRightPanel((s) => s.repoId);
+  return <WorkPanelFrame side="right" title={tab === "repo" ? t("rightTabs.repo") : t("historyTitle")}>
+    <div className="right-panel-tabs" role="tablist" aria-label={t("rightTabs.aria")}>
+      {(["repo", "history"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`pixel-btn${tab === id ? " active" : ""}`}
+        onClick={() => setRightTab(id)}>{t(`rightTabs.${id}`)}</button>)}
+    </div>
+    {tab === "repo" ? <RepoDetailPanel repoId={repoId} /> : <SessionHistoryContent />}
   </WorkPanelFrame>;
 }

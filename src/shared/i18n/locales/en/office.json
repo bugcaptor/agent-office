@@ -75,5 +75,11 @@
       "off": "Off",
       "offline": "Offline"
     }
+  },
+  "tower": {
+    "lobby": "Lobby",
+    "meeting": "Meeting room",
+    "server": "Server room",
+    "dropStart": "Start in {{name}}"
   }
 }

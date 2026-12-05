@@ -896,5 +896,39 @@
     "empty": "No repositories are registered.",
     "openSettings": "Add in Settings → Repositories",
     "noMatch": "No matching repository."
+  },
+  "rightTabs": {
+    "aria": "Right panel",
+    "repo": "Repository",
+    "history": "Session history"
+  },
+  "repoDetail": {
+    "pickHint": "Click a floor sign in the tower to see that repository here.",
+    "home": "No-repository (home) tasks run at the shared desks in the lobby.",
+    "missing": "This repository is not in the registry.",
+    "start": "Start in repository",
+    "newWork": "New task",
+    "memo": "Memo",
+    "working": "Working now",
+    "nobody": "Nobody is working in this repository right now.",
+    "idle": "Session open",
+    "tasks": "Tasks",
+    "noTasks": "No tasks.",
+    "doneRecent": "Done · recent",
+    "tabMemo": "Memo",
+    "tabHistory": "History",
+    "tabChanges": "Changes",
+    "memoOff": "Repository memos are turned off.",
+    "memoNone": "This repository has no memo (not git).",
+    "memoEmpty": "No memo entries.",
+    "scripts": "Scripts {{enabled}}/{{total}} on",
+    "noSessions": "No sessions were opened in this repository.",
+    "noGit": "Not a git repository.",
+    "clean": "No changed files.",
+    "changes": "{{count}} changed files",
+    "commits": "Recent commits",
+    "loading": "Loading…",
+    "loadError": "Could not load the details.",
+    "refresh": "Refresh"
   }
 }

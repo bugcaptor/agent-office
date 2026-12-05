@@ -716,6 +716,24 @@ const impl: Partial<AgentOfficeApi> = {
     return repoState.map((r) => ({ ...r }));
   },
   async repoMigrationNotice() { return null; },
+  async repoDetailExtra(id) {
+    const entry = repoState.find((r) => r.id === id);
+    if (!entry) throw "repo-not-found";
+    const now = Date.now();
+    return {
+      memo: { enabled: true, available: entry.kind !== "folder", entries: entry.kind === "folder" ? [] : [
+        { id: "m1", title: "Release checklist", summary: "Bump version, tag, and run the signing script.", updatedAt: now - 3600_000, updatedBy: "Ada" },
+        { id: "m2", title: "Flaky test", summary: "send_and_machines_roundtrip sometimes fails in the full run.", updatedAt: now - 86_400_000, updatedBy: "Bo" },
+      ] },
+      scripts: { enabled: 1, total: 2 },
+      sessions: [{ agentId: "p1", name: "Ada", sessionId: "s-1", startedAt: now - 7200_000, modifiedAt: now - 600_000, cwd: entry.path }],
+      git: entry.kind === "folder" ? null : {
+        branch: "main", ahead: 1, behind: 0, changes: [{ path: "src/renderer/office/tower/TowerScene.ts", status: "modified", xy: " M" }, { path: "docs/guide.md", status: "modified", xy: " M" }],
+        changeCount: 2, truncated: false,
+        commits: [{ hash: "6730b52", subject: "Web repos tab", author: "me", date: "2026-12-05" }, { hash: "e058000", subject: "Repo registry tab", author: "me", date: "2026-12-04" }],
+      },
+    };
+  },
   async repoPrepareWork(_taskId, repo) {
     if (!repo || repo.none) return "/Users/fake";
     const entry = repoState.find((r) => r.key === repo.key);

@@ -40,7 +40,8 @@ import { RemoteFloorBar, RemoteHoverCard } from "./link/RemoteFloorBar";
 import { RemoteChatDialog } from "./link/RemoteChatDialog";
 import { openRemoteChat, remoteFloorView, setRemoteHover, useRemoteFloors } from "./link/remoteFloors";
 import { useLocalFloors } from "./link/localFloors";
-import { parseLocalFloor, parseRemoteFloor } from "./office/map/floorAssignment";
+import { parseRemoteFloor } from "./office/map/floorAssignment";
+import { TowerCanvas } from "./tower/TowerCanvas";
 import { DiscussionDialogs } from "./discussion/DiscussionSection";
 import { TerminalOverlay } from "./terminal/TerminalOverlay";
 import { MarkdownPalette } from "./markdown/MarkdownPalette";
@@ -134,23 +135,23 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- imagesRev는 새 view 참조를 만들기 위한 신호다.
     [remoteOffice, floor, remoteFloorOf, remoteImagesRev],
   );
-  // 이 머신 층 나누기: 캐릭터별 층과 보고 있는 이 머신 층(`local:N`, 아니면 1층).
-  const floorOf = useLocalFloors((s) => s.floorOf);
-  const localView = parseLocalFloor(floor) ?? 1;
-  const localFloor = useMemo(() => ({ floorOf, view: localView }), [floorOf, localView]);
 
   return (
     <div className="app-root work-panels-enabled" style={{ "--work-left": `${panelExtent(panelLayout.left)}px`, "--work-right": `${panelExtent(panelLayout.right)}px` } as CSSProperties}>
       <div className="office-viewport">
-        <OfficeCanvas
-          bus={officeBus}
-          profiles={officeProfiles}
-          resyncSignal={appearanceSignal}
-          theme={theme}
-          scene={scene}
-          remoteFloor={remoteFloor}
-          localFloor={localFloor}
-        />
+        {/* 이 머신은 저장소 타워. 다른 머신 층을 고르면 그 머신 층을 예전 사무실 씬으로 보인다(옆 건물은 다음 단계). */}
+        {remoteFloor.view ? (
+          <OfficeCanvas
+            bus={officeBus}
+            profiles={officeProfiles}
+            resyncSignal={appearanceSignal}
+            theme={theme}
+            scene={scene}
+            remoteFloor={remoteFloor}
+          />
+        ) : (
+          <TowerCanvas theme={theme} />
+        )}
         <TaskLabelLayer bus={officeBus} />
         <MeetingBoard bus={officeBus} />
       </div>

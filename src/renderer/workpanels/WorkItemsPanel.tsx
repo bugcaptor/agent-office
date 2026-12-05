@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { WorkItem } from "@shared/types";
 import { useAppStore } from "../store/appStore";
+import { useNewWorkRequest } from "./newWorkRequest";
 import { useWorkItemStore, WORK_STATUS_ORDER } from "./workItemStore";
 import { WorkPanelFrame } from "./WorkPanelFrame";
 import { validWorkLimits } from "./autoRunLimits";
@@ -272,6 +273,12 @@ export function WorkItemsPanel() {
     setDraft((current) => ({ ...(current ?? EMPTY_WORK_DRAFT), ...repo ? { repo } : {} }));
     setCreating(true); setTransferring(false); select(null);
   };
+  // 타워 저장소 상세의 "새 업무": 그 저장소로 새 업무 창을 연다.
+  const newWorkSeq = useNewWorkRequest((s) => s.seq);
+  useEffect(() => {
+    if (!newWorkSeq) return;
+    startNew(useNewWorkRequest.getState().repo ?? undefined);
+  }, [newWorkSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   return <><WorkPanelFrame side="left" title={t("workTitle")}>
     <WorkBoardBar />
     {remoteBoard ? <RemoteBoardView deviceId={remoteBoard} /> : <>

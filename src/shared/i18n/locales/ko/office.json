@@ -75,5 +75,11 @@
       "off": "꺼짐",
       "offline": "끊김"
     }
+  },
+  "tower": {
+    "lobby": "로비",
+    "meeting": "회의실",
+    "server": "서버실",
+    "dropStart": "{{name}}에서 시작"
   }
 }

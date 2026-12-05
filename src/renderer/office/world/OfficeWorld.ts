@@ -51,6 +51,11 @@ export interface OfficeWorldOptions {
    * 토의 참가자는 자기 층에서 하던 대로 지내고, 1층 회의실에는 분신이 앉는다.
    */
   upperFloor?: boolean;
+  /**
+   * 책상 배정을 바꿔 낀다(저장소 타워: 캐릭터는 자기 세션 저장소 층 책상에만 앉는다). 없으면 맵 전체 핫데스킹(`assignDesks`).
+   * 후보는 이 월드에 선 캐릭터(id 순), `prev`는 직전 배정(agentId → 맵 책상 인덱스).
+   */
+  assignDesks?: (candidates: readonly DeskCandidate[], prev: ReadonlyMap<string, number>) => Map<string, DeskSlot>;
 }
 
 /** Distinct XOR salt so an entity's movement RNG stream never collides with
@@ -286,6 +291,25 @@ export class OfficeWorld {
     return this.desks.get(agentId) ?? null;
   }
 
+  /** 표시 객체(이벤트 대상)가 속한 캐릭터 id. 캐릭터가 아니면 null. */
+  agentOfTarget(target: Container | null | undefined): string | null {
+    for (let node: Container | null | undefined = target; node; node = node.parent) {
+      for (const [id, e] of this.entities) if (e.root === node) return id;
+    }
+    return null;
+  }
+
+  /** 캐릭터 발 위치(월드 px). 이 월드에 없으면 null. */
+  positionOf(agentId: string): { x: number; y: number } | null {
+    const e = this.entities.get(agentId);
+    return e ? { x: e.root.x, y: e.root.y } : null;
+  }
+
+  /** 책상 배정 입력(배정 함수가 읽는 바깥 상태)이 바뀌었다 — 다시 배정한다. */
+  refreshDesks(): void {
+    this.reassignDesks();
+  }
+
   /** 일하는 중인가(책상에 앉는다): 에이전트 CLI가 떠 있고 셸 캐릭터가 아니다. */
   private atWork(agentId: string): boolean {
     return (this.cliRunning.get(agentId) ?? false) && this.profiles.get(agentId)?.shellAssist !== true;
@@ -301,7 +325,7 @@ export class OfficeWorld {
       candidates.push({ id: p.id, tier, lastActiveAt: this.lastActiveAt.get(p.id) ?? 0 });
     }
     const prev = new Map([...this.desks].map(([id, d]) => [id, d.index]));
-    return assignDesks(this.o.map, candidates, prev);
+    return this.o.assignDesks ? this.o.assignDesks(candidates, prev) : assignDesks(this.o.map, candidates, prev);
   }
 
   /** 새 배정을 저장하고 바뀌었으면 알린다. */

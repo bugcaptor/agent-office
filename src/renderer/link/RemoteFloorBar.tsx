@@ -1,13 +1,14 @@
 // src/renderer/link/RemoteFloorBar.tsx
 //
-// 오피스 위의 층 단추(이 머신 층들 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 이 머신 층과 다른 머신 층은
-// 캐릭터가 씬 하나에 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 이 머신 층이 하나뿐이고 붙은
-// 머신도 없으면 아무것도 그리지 않는다.
+// 오피스 위의 층 단추(이 머신 타워 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 다른 머신 층은 캐릭터가 씬 하나에
+// 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 붙은 머신이 없으면 아무것도 그리지 않는다.
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { findRemote, floorMachine, machineSummary, selectFloor, useRemoteFloors } from "./remoteFloors";
 import { useLocalFloors } from "./localFloors";
-import { localFloorKey, remoteFloorKey } from "../office/map/floorAssignment";
+import { remoteFloorKey } from "../office/map/floorAssignment";
+import { useAppStore } from "../store/appStore";
+import { pendingAgentIds } from "../store/selectors";
 import { folderName } from "../workpanels/sessionRows";
 import "./remoteFloors.css";
 
@@ -15,31 +16,18 @@ export function RemoteFloorBar() {
   const { t } = useTranslation("office");
   const office = useRemoteFloors((s) => s.office);
   const floor = useRemoteFloors((s) => s.floor);
-  const localSummaries = useLocalFloors((s) => s.summaries);
   const remoteSplit = useLocalFloors((s) => s.remote);
-  const split = localSummaries.length > 1;
-  if (!office.machines.length && !split) return null;
+  // 이 머신은 층을 나누지 않는다(저장소 타워). 탭 하나에 일하는 수·답 대기 수를 단다.
+  const working = useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id] && !s.agents[id]?.shellAssist && !s.notifications.some((n) => n.agentId === id)).length);
+  const waiting = useAppStore((s) => pendingAgentIds(s.notifications).size);
+  if (!office.machines.length) return null;
   const current = floorMachine(office, floor);
   return (
     <div className="remote-floors">
       <div className="remote-floor-tabs pixel-panel" role="tablist" aria-label={t("floors.aria")}>
-        {localSummaries.map(({ working, waiting }, i) => {
-          const key = localFloorKey(i + 1);
-          const label = !split ? t("floors.local") : i === 0 ? t("floors.localFirst") : t("floors.localFloor", { n: i + 1 });
-          return (
-            <FloorTab
-              key={key ?? "local"}
-              floorKey={key ?? "local"}
-              selected={floor === key}
-              online
-              working={working}
-              waiting={waiting}
-              onClick={() => selectFloor(key)}
-            >
-              {label}
-            </FloorTab>
-          );
-        })}
+        <FloorTab floorKey="local" selected={floor === null} online working={working} waiting={waiting} onClick={() => selectFloor(null)}>
+          {t("floors.local")}
+        </FloorTab>
         {office.machines.flatMap((m) => {
           // 그 머신도 넘치면 "이름 1층 · 2층…"으로 나뉜다. 나누기 전(스냅숏을 막 받음)이면 머신 하나 = 층 하나.
           const summaries = remoteSplit[m.deviceId]?.summaries ?? [machineSummary(m)];

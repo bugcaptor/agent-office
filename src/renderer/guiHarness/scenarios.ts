@@ -231,6 +231,40 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     };
   },
   /**
+   * 저장소 타워: 저장소 넷(아래부터 agent-office → kbm-server → docs-site → infra). agent-office에서 Ada·Dee가 일하고
+   * (Dee는 desk가 모자라 2줄째), kbm-server에서 Bo가 답을 기다리며, docs-site는 검토 대기 업무만 있고(완료 안 읽음),
+   * infra는 비었다. Cy는 저장소 없이(홈) 일하고 Eun·Fay는 로비에서 쉰다.
+   */
+  tower: (lang) => {
+    const b = base(lang);
+    const dev = IS_WINDOWS ? "C:/Users/me/dev" : "/Users/me/dev";
+    const repo = (id: string, name: string, order: number): RepoEntry => ({
+      id, name, order, path: `${dev}/${name}`, key: `github.com/acme/${name}`, remoteUrl: `github.com/acme/${name}`, kind: "remote" as const,
+    });
+    const repos = [repo("r-ao", "agent-office", 0), repo("r-kbm", "kbm-server", 1), repo("r-docs", "docs-site", 2), repo("r-infra", "infra", 3)];
+    const names = ["Ada", "Bo", "Cy", "Dee", "Eun", "Fay", "Gus", "Hana", "Ivo"];
+    const agents = names.map((n, i) => profile(`t${i + 1}`, n, `tower-${n.toLowerCase()}`, i));
+    // Ada·Gus·Hana·Ivo·Dee = agent-office(책상 넷 + 한 줄 더), Bo = kbm-server, Cy = 홈.
+    const at: [string, string | null][] = [["t1", "agent-office"], ["t2", "kbm-server"], ["t3", null], ["t4", "agent-office"], ["t7", "agent-office"], ["t8", "agent-office"], ["t9", "agent-office"]];
+    const now = Date.now();
+    return {
+      ...b,
+      state: { ...b.state, agents },
+      repos,
+      adopted: at.map(([agentId, name], i) => ({
+        agentId, sessionId: `ts${i + 1}`, cols: 100, rows: 30, cwd: name ? `${dev}/${name}` : (IS_WINDOWS ? "C:/Users/me" : "/Users/me"),
+        ...name ? { repoKey: `github.com/acme/${name}` } : {},
+      })),
+      notifications: [{ id: "tn0", sessionId: "ts2", agentId: "t2", source: "hook" as const, message: "needs input", dedupKey: "hook:ts2", at: now - 60_000 }],
+      workItems: [
+        work("w1", "Tower layout", "in_progress", "t1", 0, { repo: { key: "github.com/acme/agent-office" }, lastAssigneeAgentId: "t1" }),
+        work("w2", "Floor signs", "todo", undefined, 1, { repo: { key: "github.com/acme/agent-office" } }),
+        work("w3", "Search index", "in_progress", "t2", 2, { repo: { key: "github.com/acme/kbm-server" }, lastAssigneeAgentId: "t2" }),
+        work("w4", "Release notes", "review", undefined, 3, { repo: { key: "github.com/acme/docs-site" }, lastAssigneeAgentId: "t5" }),
+      ],
+    };
+  },
+  /**
    * 작업 큐: Cy가 맡은 문서 사이트 큐(켜짐, 요청 하나 처리 중·대기·실패·완료 분리·재시도 한도 거절)와
    * 담당이 없어 보내지 못하는 큐, 꺼진 빈 큐. 관찰이 꺼져 있어 실행기가 하던 요청을 다시 보내지 않는다(장면 고정).
    */

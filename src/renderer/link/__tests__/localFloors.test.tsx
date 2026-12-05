@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// 이 머신 층 나누기 상태(`localFloors.ts`)와 층 탭(`RemoteFloorBar`): 앱 스토어를 따라 층을 다시 나누고, 보던 층이
-// 사라지면 1층으로 돌아오며, 나뉜 층마다 작업·대기 수를 탭에 보인다.
+// 층 탭(`RemoteFloorBar`)과 다른 머신 층 나누기(`localFloors.ts`). 이 머신은 층을 나누지 않고(저장소 타워) 탭 하나에
+// 작업·대기 수를 보인다. 다른 머신은 붙은 스냅숏을 따라 층을 나눈다.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,28 +42,6 @@ afterEach(() => {
   cleanup();
 });
 
-describe("localFloors", () => {
-  it("책상(8)보다 활성이 많으면 2층을 만들고 층마다 작업·대기를 센다", () => {
-    setOffice(12, 10, { pending: ["c00"] });
-    const s = useLocalFloors.getState();
-    expect(s.count).toBe(2);
-    expect(s.summaries).toHaveLength(2);
-    const total = s.summaries.reduce((n, x) => ({ working: n.working + x.working, waiting: n.waiting + x.waiting }), { working: 0, waiting: 0 });
-    expect(total).toEqual({ working: 9, waiting: 1 });
-    expect(s.summaries[1].working + s.summaries[1].waiting).toBe(2);
-  });
-
-  it("보던 층이 사라지면 1층으로 돌아온다", () => {
-    setOffice(12, 10);
-    selectFloor("local:2");
-    setRemoteOffice({ machines: [] }); // 머신 스냅숏이 와도 이 머신 층 키는 남는다
-    expect(useRemoteFloors.getState().floor).toBe("local:2");
-    setOffice(12, 6);
-    expect(useLocalFloors.getState().count).toBe(1);
-    expect(useRemoteFloors.getState().floor).toBeNull();
-  });
-});
-
 describe("RemoteFloorBar: 이 머신 층", () => {
   it("층이 하나이고 붙은 머신이 없으면 그리지 않는다", () => {
     setOffice(3, 1);
@@ -71,27 +49,21 @@ describe("RemoteFloorBar: 이 머신 층", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("나뉜 층마다 탭을 두고 작업 수를 보이며, 누르면 그 층으로 간다", () => {
+  it("활성이 책상보다 많아도 이 머신은 탭 하나다(저장소 타워)", () => {
     setOffice(12, 10);
+    setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [] }] } as never);
     render(<RemoteFloorBar />);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent?.replace(/작업 \d+/, "").trim())).toEqual(["이 머신 1층", "2층"]);
-    expect(tabs[1].textContent).toMatch(/작업 \d+/);
-    fireEvent.click(tabs[1]);
-    expect(useRemoteFloors.getState().floor).toBe("local:2");
-    expect(screen.getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true");
+    expect(tabs.map((t) => t.textContent?.replace(/작업 \d+/, "").trim())).toEqual(["이 머신", "B"]);
+    expect(tabs[0].textContent).toMatch(/작업 10/);
   });
 });
 
 describe("showAgentFloor: 씬 밖에서 고른 캐릭터의 층으로", () => {
-  it("이 머신 위층 캐릭터면 그 층, 1층 캐릭터면 1층으로 간다", () => {
+  it("이 머신 캐릭터면 이 머신(타워)으로 간다", () => {
     setOffice(12, 10);
-    const { floorOf } = useLocalFloors.getState();
-    const upper = [...floorOf].find(([, f]) => f === 2)![0];
-    const ground = [...floorOf].find(([, f]) => f === 1)![0];
-    showAgentFloor(upper);
-    expect(useRemoteFloors.getState().floor).toBe("local:2");
-    showAgentFloor(ground);
+    selectFloor("dev-b");
+    showAgentFloor("c11");
     expect(useRemoteFloors.getState().floor).toBeNull();
   });
 
@@ -108,20 +80,6 @@ describe("showAgentFloor: 씬 밖에서 고른 캐릭터의 층으로", () => {
 });
 
 describe("RemoteFloorBar: 답 대기 강조", () => {
-  it("보고 있지 않은 층에 답 대기가 있으면 그 탭을 강조하고, 그 층을 보면 강조를 뗀다", () => {
-    setOffice(12, 10);
-    const upper = [...useLocalFloors.getState().floorOf].find(([, f]) => f === 2)![0];
-    setOffice(12, 10, { pending: [upper] });
-    render(<RemoteFloorBar />);
-    let tabs = screen.getAllByRole("tab");
-    expect(tabs[1].className).toContain("alert");
-    expect(tabs[1].textContent).toMatch(/답 대기 1/);
-    expect(tabs[0].className).not.toContain("alert");
-    fireEvent.click(tabs[1]);
-    tabs = screen.getAllByRole("tab");
-    expect(tabs[1].className).not.toContain("alert");
-  });
-
   it("층이 하나여도 붙은 머신이 있으면 이 머신 탭에 배지를 달고, 다른 머신을 보는 동안 답 대기를 강조한다", () => {
     setOffice(3, 2, { pending: ["c00"] });
     setRemoteOffice({ machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [{ id: "dev-b:x", name: "X", role: "", cwd: "", sessionState: "running", needsHuman: false }] }] } as never);

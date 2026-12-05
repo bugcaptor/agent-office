@@ -75,5 +75,11 @@
       "off": "Éteint",
       "offline": "Hors ligne"
     }
+  },
+  "tower": {
+    "lobby": "Hall",
+    "meeting": "Salle de réunion",
+    "server": "Salle serveur",
+    "dropStart": "Démarrer dans {{name}}"
   }
 }

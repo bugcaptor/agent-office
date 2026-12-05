@@ -290,3 +290,28 @@
 .start-session-note.note-restart, .start-session-note.note-restart-move { color: var(--accent-warn); }
 .start-text { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .start-text textarea { width: 100%; box-sizing: border-box; }
+
+/* 오른쪽 패널 탭(저장소 상세 · 세션 기록)과 저장소 상세(타워 층 간판에서 연다). */
+.right-panel-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.right-panel-tabs .pixel-btn { flex: 1; padding: 2px 4px; font-size: 12px; }
+.right-panel-tabs .pixel-btn.active { background: var(--accent); color: var(--bg-panel); }
+.repo-detail { display: flex; flex-direction: column; gap: 4px; }
+.repo-detail-hint { margin: 8px 2px; }
+.repo-detail-head { display: flex; flex-direction: column; gap: 2px; border: 2px solid var(--border-dark); padding: 4px 6px; background: var(--bg-panel-hi); }
+.repo-detail-head > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repo-detail-branch { color: var(--accent); }
+.repo-detail-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.repo-detail-actions .pixel-btn { padding: 2px 6px; font-size: 12px; }
+.repo-detail-h { margin: 6px 0 0; font-size: 12px; color: var(--text-dim); font-weight: normal; }
+.repo-detail-workers, .repo-detail-tasks, .repo-detail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.repo-detail-workers .work-agent-face { height: 24px; width: 24px; }
+.repo-detail-column { border-left: 3px solid var(--border-lite); padding-left: 4px; }
+.repo-detail-column.in_progress { border-left-color: var(--accent); }
+.repo-detail-column.review { border-left-color: var(--accent-warn); }
+.repo-detail-column > small { color: var(--text-dim); }
+.repo-detail-task { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; color: inherit; font: inherit; padding: 1px 2px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repo-detail-task:hover, .repo-detail-task:focus-visible { border-color: var(--border-lite); }
+.repo-detail-tabs { margin-top: 6px; }
+.repo-detail-list li { display: flex; flex-direction: column; font-size: 12px; overflow-wrap: anywhere; }
+.repo-detail-list li small { color: var(--text-dim); }
+.repo-detail-changes li { display: block; }

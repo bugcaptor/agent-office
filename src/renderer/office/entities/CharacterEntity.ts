@@ -38,6 +38,7 @@ import { BREAK_ROOM_RECT, OfficeMap, QUEUE_SLOTS, TILE_SIZE } from "../map/mapDa
 import type { MeetingSeat } from "../map/mapData";
 import { GridPos, pickBreakTarget, pickOverflowTarget, tileCenterPx, tileKey } from "../world/pathing";
 import { BehaviorState, stepBehavior } from "./behaviorFsm";
+import { bandAtPx } from "../tower/towerLayout";
 import { ExclamationOverlay } from "./ExclamationOverlay";
 import {
   MODERATOR_BADGE_POS,
@@ -505,6 +506,10 @@ export class CharacterEntity {
 
   private moveToward(dt: number): void {
     const t = this.targetPx!;
+    // 층을 쌓은 맵(저장소 타워): 다른 층으로는 걷지 않고 그 자리로 옮긴다(엘리베이터 연출 전).
+    if (this.map.floorBands && bandAtPx(this.map, this.root.y, TILE_SIZE) !== bandAtPx(this.map, t.y, TILE_SIZE)) {
+      this.root.position.set(t.x, t.y);
+    }
     const dx = t.x - this.root.x;
     const dy = t.y - this.root.y;
     const dist = Math.hypot(dx, dy);

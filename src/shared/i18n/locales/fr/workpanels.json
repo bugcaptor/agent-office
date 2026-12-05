@@ -896,5 +896,39 @@
     "empty": "Aucun dépôt enregistré.",
     "openSettings": "Ajouter dans Réglages → Dépôts",
     "noMatch": "Aucun dépôt correspondant."
+  },
+  "rightTabs": {
+    "aria": "Panneau droit",
+    "repo": "Dépôt",
+    "history": "Historique des sessions"
+  },
+  "repoDetail": {
+    "pickHint": "Cliquez sur l’enseigne d’un étage de la tour pour voir ce dépôt ici.",
+    "home": "Les tâches sans dépôt (accueil) se font aux bureaux partagés du hall.",
+    "missing": "Ce dépôt n’est pas dans le registre.",
+    "start": "Démarrer dans le dépôt",
+    "newWork": "Nouvelle tâche",
+    "memo": "Mémo",
+    "working": "Au travail",
+    "nobody": "Personne ne travaille dans ce dépôt pour l’instant.",
+    "idle": "Session ouverte",
+    "tasks": "Tâches",
+    "noTasks": "Aucune tâche.",
+    "doneRecent": "Terminées · récentes",
+    "tabMemo": "Mémo",
+    "tabHistory": "Historique",
+    "tabChanges": "Modifications",
+    "memoOff": "Les mémos de dépôt sont désactivés.",
+    "memoNone": "Ce dépôt n’a pas de mémo (pas git).",
+    "memoEmpty": "Aucun mémo.",
+    "scripts": "Scripts {{enabled}}/{{total}} actifs",
+    "noSessions": "Aucune session ouverte dans ce dépôt.",
+    "noGit": "Ce n’est pas un dépôt git.",
+    "clean": "Aucun fichier modifié.",
+    "changes": "{{count}} fichiers modifiés",
+    "commits": "Commits récents",
+    "loading": "Chargement…",
+    "loadError": "Impossible de charger les détails.",
+    "refresh": "Actualiser"
   }
 }

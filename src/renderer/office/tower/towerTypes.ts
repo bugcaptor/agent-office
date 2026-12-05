@@ -1,0 +1,82 @@
+// src/renderer/office/tower/towerTypes.ts
+//
+// 저장소 타워의 호스트 계약. 타워 모듈(`office/tower/`)은 스토어·Tauri API·i18n 전역을 부르지 않고, 데이터(스냅샷)와
+// 동작을 이 어댑터로만 받는다. 앱은 렌더러 스토어·IPC로, 웹은 `/api/repos`·이벤트 스트림·HTTP로 구현한다.
+import type { OfficeBus } from "../bus";
+import type { AgentProfile } from "../types";
+import type { TowerFloorState } from "./towerLayout";
+
+/** 저장소 층 하나(등록부 항목 + 층 상태). */
+export interface TowerRepo {
+  id: string;
+  key: string;
+  name: string;
+  /** 클수록 위층(등록부 order). */
+  order: number;
+  /** 답 대기 → 작업 중 → 안 읽음(검토할 업무) → 쉼. */
+  state: TowerFloorState;
+  /** 이 저장소에 세션을 띄운 캐릭터 수. */
+  workers: number;
+  /** 검토할(안 읽은) 업무 수. */
+  unread: number;
+}
+
+/** 타워에 서는 캐릭터. */
+export interface TowerCharacter {
+  id: string;
+  profile: AgentProfile;
+  /** 살아 있는 세션의 저장소 key. 홈·세션 없음이면 없다. */
+  repoKey?: string;
+  /** 에이전트 CLI가 떠 있고 셸 캐릭터가 아니다 — 그 저장소 층 책상에 앉는다. */
+  atWork: boolean;
+  /** 사람 답을 기다린다. */
+  waiting: boolean;
+  /** 올린 캐릭터 이미지 주소(웹 전용, 앱은 스프라이트 등록부를 쓴다). */
+  imageUrl?: string;
+}
+
+/** 타워 안에 그리는 문구(호스트가 언어에 맞춰 넘긴다). */
+export interface TowerText {
+  lobby: string;
+  meeting: string;
+  server: string;
+  /** 보스 책상 휴가 팻말. */
+  vacation: string;
+  /** 캐릭터를 끌어 층에 놓을 때 그 층 위에 뜨는 안내(저장소 이름). */
+  dropStart: (repoName: string) => string;
+}
+
+export interface TowerSnapshot {
+  repos: readonly TowerRepo[];
+  characters: readonly TowerCharacter[];
+  text: TowerText;
+}
+
+export interface TowerHost {
+  /**
+   * 캐릭터 연출 이벤트(알림·CLI·서브에이전트·토의·휴가·수상자)와 라벨 앵커·회의실 사각형·hover를 주고받는 버스.
+   * 클릭(`emitAgentClicked`)은 타워가 `openCharacter`로 바꿔 부른다.
+   */
+  bus: OfficeBus;
+  snapshot(): TowerSnapshot;
+  /** 스냅샷이 바뀌면 부른다. 해제 함수를 돌려준다. */
+  subscribe(onChange: () => void): () => void;
+  /** 층 간판을 눌렀다: 그 저장소 상세를 연다(로비 간판은 `@lobby` = 저장소 없음). */
+  openFloor(repoId: string): void;
+  /** 그 저장소에서 시작(캐릭터를 끌어다 놓았으면 그 캐릭터, 빈 책상을 눌렀으면 없음 = 쉬는 캐릭터 고르기). */
+  requestStart(repoId: string, agentId?: string): void;
+  /** 간판을 끌어 층 순서를 바꿨다(아래층부터 모든 저장소 id). */
+  reorderFloors(idsBottomUp: string[]): void;
+  /** 캐릭터를 눌렀다. */
+  openCharacter(agentId: string): void;
+}
+
+export interface TowerHandle {
+  /** 테마(색 축). 풍경은 바꾸지 않는다 — 타워는 늘 기본 사무실 외관이다. */
+  setTheme(theme: import("../../theme/themes").ThemeDef): void;
+  /** 스냅샷을 다시 읽는다(구독 밖에서 바뀐 외형 입력 등). */
+  refresh(): void;
+  /** 층 간판 가운데의 캔버스 좌표(CSS px). 그리기 전이면 null — 화면 확인 스크립트·다음 단계 카메라 초점용. */
+  locateSign(floorId: string): { x: number; y: number } | null;
+  destroy(): void;
+}

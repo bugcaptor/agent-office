@@ -75,5 +75,11 @@
       "off": "オフ",
       "offline": "切断"
     }
+  },
+  "tower": {
+    "lobby": "ロビー",
+    "meeting": "会議室",
+    "server": "サーバー室",
+    "dropStart": "{{name}}で開始"
   }
 }

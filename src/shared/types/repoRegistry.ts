@@ -24,6 +24,29 @@ export interface RepoEntry {
   lastUsedAt?: number;
 }
 
+/** 저장소 상세 중 스토어에 없는 칸(Rust `repo_routes::detail_extra`, 웹 `/api/repos/:id`와 같은 모양). */
+export interface RepoDetailExtra {
+  memo: {
+    enabled: boolean;
+    available: boolean;
+    entries: { id: string; title: string; summary?: string; updatedAt?: number; updatedBy?: string }[];
+    context?: { updatedAt?: number; updatedBy?: string } | null;
+  };
+  scripts: { enabled: number; total: number };
+  sessions: { agentId: string; name: string; sessionId: string; startedAt?: number; modifiedAt: number; cwd: string }[];
+  /** git 저장소가 아니면 null. */
+  git: {
+    branch?: string | null;
+    ahead?: number;
+    behind?: number;
+    timedOut?: boolean;
+    changes: { path: string; status: string; xy?: string }[];
+    changeCount: number;
+    truncated: boolean;
+    commits: { hash: string; subject: string; author: string; date: string }[];
+  } | null;
+}
+
 /** 첫 실행 이주(캐릭터 작업 폴더 → 등록부, 업무 저장소·담당 정리)의 요약(Rust `migrate::Summary`). */
 export interface RepoMigrationSummary {
   reposAdded: number;

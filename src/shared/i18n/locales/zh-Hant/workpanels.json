@@ -896,5 +896,39 @@
     "empty": "沒有已登記的儲存庫。",
     "openSettings": "在 設定 → 儲存庫 中新增",
     "noMatch": "沒有符合的儲存庫。"
+  },
+  "rightTabs": {
+    "aria": "右側面板",
+    "repo": "儲存庫",
+    "history": "工作階段紀錄"
+  },
+  "repoDetail": {
+    "pickHint": "點擊塔樓中的樓層招牌，這裡會顯示該儲存庫。",
+    "home": "無儲存庫(家目錄)工作在大廳的共用座位進行。",
+    "missing": "這個儲存庫不在登記表中。",
+    "start": "在儲存庫中開始",
+    "newWork": "新工作",
+    "memo": "備忘",
+    "working": "工作中",
+    "nobody": "現在沒有角色在這個儲存庫工作。",
+    "idle": "僅開啟工作階段",
+    "tasks": "工作",
+    "noTasks": "沒有工作。",
+    "doneRecent": "已完成 · 最近",
+    "tabMemo": "備忘",
+    "tabHistory": "紀錄",
+    "tabChanges": "變更",
+    "memoOff": "儲存庫備忘已關閉。",
+    "memoNone": "這個儲存庫不使用備忘(不是 git)。",
+    "memoEmpty": "沒有備忘。",
+    "scripts": "腳本 {{enabled}}/{{total}} 已啟用",
+    "noSessions": "沒有在這個儲存庫開啟的工作階段。",
+    "noGit": "不是 git 儲存庫。",
+    "clean": "沒有變更的檔案。",
+    "changes": "{{count}} 個變更檔案",
+    "commits": "最近提交",
+    "loading": "載入中…",
+    "loadError": "無法載入詳細資料。",
+    "refresh": "重新整理"
   }
 }

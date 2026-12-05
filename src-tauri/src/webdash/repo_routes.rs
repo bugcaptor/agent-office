@@ -376,12 +376,16 @@ fn detail_blocking(ctx: &Dash, id: &str) -> Result<Value, String> {
 
 /// 메모 목차(본문 없이). 메모는 git 저장소만 있다.
 fn memo_index(ctx: &Dash, e: &RepoEntry) -> Value {
-    let enabled = crate::repo_memo::enabled(&ctx.ctl.app_data_dir);
+    memo_index_at(&ctx.ctl.app_data_dir, e)
+}
+
+fn memo_index_at(app_data: &std::path::Path, e: &RepoEntry) -> Value {
+    let enabled = crate::repo_memo::enabled(app_data);
     if e.kind == crate::repo_registry::RepoKind::Folder {
         return json!({ "enabled": enabled, "available": false, "entries": [] });
     }
     let id = crate::link::repos::RepoId { key: e.key.clone(), name: e.name.clone(), kind: entry_kind(e) };
-    let memo = crate::repo_memo::read(&ctx.ctl.app_data_dir, &id);
+    let memo = crate::repo_memo::read(app_data, &id);
     let entries: Vec<Value> = memo
         .as_ref()
         .map(|m| m.entries.iter().map(|x| json!({ "id": x.id, "title": x.title, "summary": x.summary, "updatedAt": x.updated_at, "updatedBy": x.updated_by })).collect())
@@ -391,7 +395,11 @@ fn memo_index(ctx: &Dash, e: &RepoEntry) -> Value {
 }
 
 fn scripts_summary(ctx: &Dash, e: &RepoEntry) -> Value {
-    let list = crate::repo_scripts::list(&ctx.ctl.app_data_dir, &e.key).unwrap_or_default();
+    scripts_summary_at(&ctx.ctl.app_data_dir, e)
+}
+
+fn scripts_summary_at(app_data: &std::path::Path, e: &RepoEntry) -> Value {
+    let list = crate::repo_scripts::list(app_data, &e.key).unwrap_or_default();
     json!({
         "enabled": list.iter().filter(|s| s.enabled).count(),
         "total": list.len(),
@@ -416,13 +424,17 @@ fn triggers_for(ctx: &Dash, items: &[WorkItem], e: &RepoEntry) -> Value {
 
 /// 이 저장소 폴더에서 연 최근 세션(세션 로그 머리의 시작 폴더 기준, 캐릭터마다 최근 것만 본다).
 fn recent_sessions(ctx: &Dash, e: &RepoEntry, names: &HashMap<String, String>) -> Value {
+    recent_sessions_at(&ctx.ctl.app_data_dir, &ctx.ctl.store.load().agents, e, names)
+}
+
+fn recent_sessions_at(app_data: &std::path::Path, agents: &[crate::types::AgentProfile], e: &RepoEntry, names: &HashMap<String, String>) -> Value {
     if e.path.is_empty() {
         return json!([]);
     }
-    let root = crate::session_log::store::root_for(&ctx.ctl.app_data_dir);
+    let root = crate::session_log::store::root_for(app_data);
     let base = std::path::Path::new(&e.path);
     let mut rows: Vec<(u64, Value)> = Vec::new();
-    for agent in ctx.ctl.store.load().agents {
+    for agent in agents {
         let (_, logs) = crate::session_log::store::list_logs(&root, &agent.id, 0, 30);
         for l in logs.into_iter().filter(|l| !l.cwd.is_empty() && std::path::Path::new(&l.cwd).starts_with(base)) {
             rows.push((
@@ -463,6 +475,19 @@ fn git_detail(e: &RepoEntry) -> Value {
         "truncated": status.truncated || status.entries.len() > DETAIL_CHANGES,
         "commits": log.iter().map(|c| json!({ "hash": c.short_hash, "subject": c.subject, "author": c.author, "date": c.date })).collect::<Vec<_>>(),
     })
+}
+
+/// 앱 타워 오른쪽 패널의 저장소 상세 중 렌더러 스토어에 없는 칸(메모 목차·스크립트 수·최근 세션·git). 웹 상세와 같은 모양이다.
+pub(crate) fn detail_extra(app_data: &std::path::Path, agents: &[crate::types::AgentProfile], id: &str) -> Result<Value, String> {
+    let repos = RepoStore::new(app_data).list()?;
+    let entry = repos.iter().find(|e| e.id == id).ok_or("repo-not-found")?;
+    let names: HashMap<String, String> = agents.iter().map(|a| (a.id.clone(), a.name.clone())).collect();
+    Ok(json!({
+        "memo": memo_index_at(app_data, entry),
+        "scripts": scripts_summary_at(app_data, entry),
+        "sessions": recent_sessions_at(app_data, agents, entry, &names),
+        "git": git_detail(entry),
+    }))
 }
 
 // ── 시작 ─────────────────────────────────────────────────────────────

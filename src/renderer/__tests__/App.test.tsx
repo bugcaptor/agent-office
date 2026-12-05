@@ -63,6 +63,11 @@ vi.mock("../office/OfficeCanvas", () => ({
   },
 }));
 
+// 이 머신은 저장소 타워(`TowerCanvas`, Pixi)다 — 여기서는 자리만 본다. 다른 머신 층을 고르면 `OfficeCanvas`가 그 층을 그린다.
+vi.mock("../tower/TowerCanvas", () => ({
+  TowerCanvas: () => <div className="tower-canvas-stub" />,
+}));
+
 // The active mount installs a `ResizeObserver` (`TerminalHost.tsx`); jsdom
 // doesn't implement it.
 class FakeResizeObserver {
@@ -73,12 +78,22 @@ class FakeResizeObserver {
 vi.stubGlobal("ResizeObserver", FakeResizeObserver);
 
 const { default: App } = await import("../App");
+const { useRemoteFloors } = await import("../link/remoteFloors");
+
+/** 붙은 머신 하나의 층을 보고 있게 한다(그때만 OfficeCanvas가 마운트된다). */
+function viewRemoteFloor() {
+  useRemoteFloors.setState({
+    office: { machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [] }] } as never,
+    floor: "dev-b",
+  });
+}
 
 const initialState = useAppStore.getState();
 
 beforeEach(() => {
   useAppStore.setState(initialState, true);
   officeCanvasProps.mockClear();
+  useRemoteFloors.setState({ office: { machines: [] }, floor: null });
   clearNotifications.mockClear();
 });
 
@@ -89,14 +104,16 @@ describe("App shell", () => {
     const { container } = render(<App />);
 
     expect(container.querySelector(".app-root")).not.toBeNull();
-    expect(container.querySelector(".office-canvas-stub")).not.toBeNull();
+    expect(container.querySelector(".tower-canvas-stub")).not.toBeNull();
+    expect(container.querySelector(".office-canvas-stub")).toBeNull();
     expect(container.querySelector(".ui-chrome")).not.toBeNull();
     expect(container.querySelector(".terminal-overlay")).not.toBeNull();
     expect(container.querySelector(".modal-root")).not.toBeNull();
   });
 
-  it("wires the real officeBus and the store's live agent list into OfficeCanvas", async () => {
+  it("wires the real officeBus and the store's live agent list into OfficeCanvas (another machine's floor)", async () => {
     const { officeBus } = await import("../ipc/sessionBridge");
+    viewRemoteFloor();
     render(<App />);
 
     expect(officeCanvasProps).toHaveBeenCalledTimes(1);
@@ -106,6 +123,7 @@ describe("App shell", () => {
   });
 
   it("reflects a newly-added agent in the profiles passed to OfficeCanvas without re-mounting it", () => {
+    viewRemoteFloor();
     render(<App />);
     expect(officeCanvasProps).toHaveBeenCalledTimes(1);
 
@@ -128,6 +146,7 @@ describe("App shell", () => {
   });
 
   it("does not re-render OfficeCanvas on unrelated store changes (stable useAgentList reference, no render loop)", () => {
+    viewRemoteFloor();
     render(<App />);
     expect(officeCanvasProps).toHaveBeenCalledTimes(1);
 

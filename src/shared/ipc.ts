@@ -79,6 +79,7 @@ export const Commands = {
   repoReorder: "repo_reorder",
   repoMigrationNotice: "repo_migration_notice",
   repoPrepareWork: "repo_prepare_work",
+  repoDetailExtra: "repo_detail_extra",
   repoScriptsForAgent: "repo_scripts_for_agent",
   repoScriptsAdd: "repo_scripts_add",
   repoScriptsEdit: "repo_scripts_edit",

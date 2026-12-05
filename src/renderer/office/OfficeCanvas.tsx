@@ -6,7 +6,7 @@
 // Frozen: no addAgent/removeAgent/setPending methods anywhere in this
 // subsystem's public surface — C always re-renders with the full
 // `profiles` list and this component (via `useOfficeScene`) diff-syncs.
-import { useOfficeScene, type LocalFloorProps, type RemoteFloorProps } from "./useOfficeScene";
+import { useOfficeScene, type RemoteFloorProps } from "./useOfficeScene";
 import type { ThemeDef } from "../theme/themes";
 import type { SceneDef } from "./scenes/sceneTypes";
 import type { OfficeBus } from "./bus";
@@ -19,7 +19,6 @@ export function OfficeCanvas({
   theme,
   scene,
   remoteFloor,
-  localFloor,
 }: {
   bus: OfficeBus;
   profiles: readonly AgentProfile[];
@@ -30,13 +29,11 @@ export function OfficeCanvas({
   scene?: SceneDef;
   /** 머신 연동 호스트: 지금 보일 다른 머신 층(null이면 이 머신). */
   remoteFloor?: RemoteFloorProps;
-  /** 이 머신 층 나누기: 캐릭터별 층과 보고 있는 이 머신 층. */
-  localFloor?: LocalFloorProps;
 }) {
   // The `<canvas>` itself is created imperatively inside `useOfficeScene`'s
   // effect (one per mount, never shared across React's StrictMode dev-mode
   // double-invoke) -- see that hook's root-cause doc comment. This div is
   // just the stable container it gets appended into.
-  const { containerRef } = useOfficeScene(bus, profiles, resyncSignal, theme, scene, remoteFloor, localFloor);
+  const { containerRef } = useOfficeScene(bus, profiles, resyncSignal, theme, scene, remoteFloor);
   return <div ref={containerRef} style={{ position: "absolute", inset: 0, imageRendering: "pixelated" }} />;
 }

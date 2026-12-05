@@ -60,3 +60,11 @@ pub async fn repo_prepare_work(task_id: String, repo: Option<serde_json::Value>,
 pub fn repo_migration_notice() -> Option<Summary> {
     repo_registry::migrate::take_notice()
 }
+
+/// 앱 타워 저장소 상세의 메모 목차·스크립트 수·최근 세션·git(웹 `/api/repos/:id`의 같은 칸).
+#[tauri::command]
+pub async fn repo_detail_extra(id: String, app_state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let data = app_state.app_data_dir.clone();
+    let agents = app_state.store.load().agents;
+    blocking(move || crate::webdash::repo_routes::detail_extra(&data, &agents, &id)).await
+}

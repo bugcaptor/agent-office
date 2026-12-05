@@ -97,7 +97,9 @@ export function overflowTiles(m: OfficeMap): readonly GridPos[] {
     return t === Tile.DeskTop || t === Tile.BossDesk;
   };
   const out: { p: GridPos; d: number }[] = [];
-  for (let ty = 0; ty < m.height; ty++) {
+  // 층을 쌓은 맵이면 탕비실과 같은 층 띠에서만 고른다(다른 층 바닥에 흩어지지 않게).
+  const band = m.floorBands?.find((b) => rect.y >= b.y && rect.y < b.y + b.h);
+  for (let ty = band ? band.y : 0; ty < (band ? band.y + band.h : m.height); ty++) {
     for (let tx = 0; tx < m.width; tx++) {
       const t = m.tiles[ty][tx];
       if (t !== Tile.Floor && t !== Tile.Rug) continue;

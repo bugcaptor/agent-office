@@ -75,5 +75,11 @@
       "off": "关闭",
       "offline": "已断开"
     }
+  },
+  "tower": {
+    "lobby": "大厅",
+    "meeting": "会议室",
+    "server": "机房",
+    "dropStart": "在 {{name}} 开始"
   }
 }

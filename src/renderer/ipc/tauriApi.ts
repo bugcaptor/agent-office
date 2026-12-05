@@ -342,6 +342,7 @@ export const tauriApi: AgentOfficeApi = {
   async repoReorder(ids) { return await invoke(Commands.repoReorder, { ids }); },
   async repoMigrationNotice() { return await invoke(Commands.repoMigrationNotice); },
   async repoPrepareWork(taskId, repo) { return await invoke(Commands.repoPrepareWork, { taskId, repo }); },
+  async repoDetailExtra(id) { return await invoke(Commands.repoDetailExtra, { id }); },
   async repoScriptsForAgent(agentId) { return await invoke(Commands.repoScriptsForAgent, { agentId }); },
   async repoScriptsAdd(agentId, label, script, note, timeoutMin) { return await invoke(Commands.repoScriptsAdd, { agentId, label, script, note, timeoutMin: timeoutMin ?? null }); },
   async repoScriptsEdit(key, id, change) { return await invoke(Commands.repoScriptsEdit, { key, id, change }); },

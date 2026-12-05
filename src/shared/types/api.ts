@@ -43,7 +43,7 @@ import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
 import type { RepoScript, RepoScriptEdit, RepoScriptRun, RepoScriptStarted, RepoScriptsView } from './repoScripts';
-import type { RepoEntry, RepoMigrationSummary } from './repoRegistry';
+import type { RepoDetailExtra, RepoEntry, RepoMigrationSummary } from './repoRegistry';
 import type { QueueTriggerChange, QueueTriggerRun, QueueTriggerTest, QueueTriggerView } from './queueTriggers';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
@@ -369,6 +369,8 @@ export interface AgentOfficeApi {
    * repo가 없거나 `{none:true}`면 홈. 오류: `work-repo-missing`(등록부에 없음)·`link-*`(git 준비 실패).
    */
   repoPrepareWork(taskId: string, repo: WorkRepo | null): Promise<string>;
+  /** 저장소 상세의 메모 목차·스크립트 수·최근 세션·git(앱 타워 오른쪽 패널). */
+  repoDetailExtra(id: string): Promise<RepoDetailExtra>;
   /** 이번 기동의 저장소 분리 이주 요약. 한 번만 돌려주고, 없으면 null. */
   repoMigrationNotice(): Promise<RepoMigrationSummary | null>;
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */

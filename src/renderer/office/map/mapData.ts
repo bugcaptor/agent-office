@@ -47,6 +47,11 @@ export interface OfficeMap {
    * 제자리에서 말풍선만 띄운다.
    */
   meetingRoom?: MeetingRoom;
+  /**
+   * 층 띠(타일 줄 범위). 저장소 타워처럼 맵 하나에 층을 쌓은 경우에만 있다. 다른 층으로 가는 이동은 걷지 않고
+   * 순간이동하며(엘리베이터 연출 전), 탕비실 넘침 자리는 탕비실과 같은 층에서만 고른다.
+   */
+  floorBands?: readonly { y: number; h: number }[];
 }
 
 /** 회의실 의자 하나. 캐릭터가 서는(앉는) 타일과 테이블 쪽을 보는 방향. */
@@ -148,7 +153,7 @@ function deriveQueueSlots(rect: TileRect, mapWidth: number): { tx: number; ty: n
 
 // 데스크 상판(ty=2,5)의 각 DeskTop 쌍마다 그 *위* 타일을 seat으로 생성 —
 // 캐릭터가 책상 뒤(북쪽)에 앉아 정면이 보이고, 랩탑은 뒷면이 보인다.
-function deriveDesks(grid: Tile[][]): DeskSlot[] {
+export function deriveDesks(grid: readonly (readonly Tile[])[]): DeskSlot[] {
   const desks: DeskSlot[] = [];
   let idx = 0;
   for (let ty = 0; ty < grid.length; ty++) {
