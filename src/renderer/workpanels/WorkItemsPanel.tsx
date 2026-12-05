@@ -176,7 +176,8 @@ export function WorkItemsPanel() {
         {(!plan || item.status !== "todo") && <span className="work-status-chip">{t(`status.${item.status}`)}</span>}
         <strong className={!item.title.trim() ? "work-title-derived" : undefined}>{workItemTitle(item)}</strong>{dirty && <small>{t("unsavedChanges")}</small>}
         {run && <small className={`work-auto-chip ${run.state}`}>{t(run.state === "paused" && run.pauseReason === "usage-wait" ? "autoRun.chip.usageWait"
-          : run.state === "paused" && run.pauseReason === "link-offline" ? "autoRun.chip.linkWait" : `autoRun.chip.${run.state}`)}</small>}
+          : run.state === "paused" && run.pauseReason === "link-offline" ? "autoRun.chip.linkWait"
+          : run.state === "paused" && run.pauseReason === "job-wait" ? "autoRun.chip.jobWait" : `autoRun.chip.${run.state}`)}</small>}
         {item.schedule && <small className={`work-schedule-chip${item.schedule.enabled ? "" : " off"}`}>{item.schedule.enabled && item.schedule.nextAt !== undefined
           ? t(isRecurring(item) ? "schedule.chip.recurring" : "schedule.chip.once", { when: formatLocalMinute(item.schedule.nextAt) })
           : t("schedule.chip.off")}</small>}

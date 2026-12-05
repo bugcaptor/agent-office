@@ -221,7 +221,8 @@
       "paused": "Exécution auto en pause",
       "finished": "Exécution auto terminée",
       "usageWait": "Attente d'utilisation",
-      "linkWait": "Attente de la machine"
+      "linkWait": "Attente de la machine",
+      "jobWait": "Attente d'un travail"
     },
     "idle": "Exécute une à une les {{count}} tâches préalables restantes dans le terminal de {{name}}. Chaque tâche démarre une nouvelle session et, à la fin de chaque tour, un juge (claude -p) décide de la suite.",
     "progress": "{{done}}/{{total}} terminées",
@@ -235,6 +236,8 @@
     "openBusy": "Ouvrir ce plan",
     "pause": "Pause",
     "resume": "Reprendre",
+    "checkNow": "Vérifier maintenant",
+    "jobWaitUntil": "Vérification à {{time}} · attente sur cette tâche {{waited}}/{{max}} min",
     "end": "Terminer",
     "clear": "Effacer l'historique",
     "endHint": "Terminer et Effacer l'historique suppriment seulement l'état et l'historique de l'exécution. Les statuts des tâches ne changent pas.",
@@ -265,7 +268,9 @@
       "ctl-pause": "Mis en pause depuis la CLI.",
       "escalated": "Un agent externe l'a confié à une personne. Vérifiez, puis appuyez sur Continuer, ou répondez dans le terminal de l'agent si une tâche est en cours (l'exécution reprend quand l'agent signale avoir reçu la réponse).",
       "permission-timeout": "Attente trop longue d'une autorisation ou d'une réponse. Répondez dans le terminal : l'exécution reprend d'elle-même.",
-      "link-offline": "La machine chargée de l'étape suivante est hors ligne. Elle reprend d'elle-même à la reconnexion."
+      "link-offline": "La machine chargée de l'étape suivante est hors ligne. Elle reprend d'elle-même à la reconnexion.",
+      "job-wait": "Le juge attend un travail lancé par l'exécutant. Si l'exécutant se réveille avant, son tour est jugé tout de suite ; sinon une consigne de vérification est envoyée à l'heure prévue.",
+      "wait-limit": "Cette tâche a attendu un travail extérieur plus longtemps que la limite. Donnez vos consignes dans le terminal de l'exécutant. Quand il indique avoir votre réponse, l'exécution reprend seule. Consigne de vérification prévue par le juge :"
     },
     "blocked": {
       "auto-run-root-done": "Impossible de démarrer depuis une tâche terminée.",
@@ -280,7 +285,7 @@
       "intro": "[Exécution auto] Cette tâche est la {{index}}/{{total}} du plan « {{plan}} ». Elle démarre dans une nouvelle session ; servez-vous du contexte ci-dessous.",
       "memo": "Notes du plan :",
       "notes": "Notes de passation des tâches précédentes :",
-      "report": "Ne faites que cette tâche. Personne ne surveille : à la fin de votre tour, un juge lit votre rapport et décide de la suite.\n- Faites vous-même les choix réversibles (noms, structure, petites décisions de périmètre) selon les notes du plan et la tâche, et listez-les sous decisions. Ne vous arrêtez pas pour les demander.\n- Ne faites ce qui est difficile à annuler ou sort de la machine (push, déploiement, suppression de données, publication) que si les notes du plan ou la tâche le demandent. Si c'est nécessaire sans être permis, écrivez status: blocked et arrêtez-vous.\n- Avant la fin de votre tour, laissez un rapport avec la commande office-task des instructions du tableau de tâches Agent Office (à défaut, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Le réécrire le remplace.\n- Si une personne vous parle directement dans ce terminal après la fin de votre tour, l'exécution auto s'est arrêtée pour attendre sa réponse. Tant que vous posez des questions et discutez, ne réécrivez pas le rapport. Quand vous avez toutes les réponses nécessaires pour continuer, réécrivez le rapport dans ce tour et notez ce qu'on vous a répondu sous answered. C'est ce qui permet à l'exécution auto de reprendre.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | blocked\nchanged: ce que vous avez changé\nverified: vérifications lancées et leurs résultats\ndecisions: choix faits par vous-même\nneeds_human: (seulement si blocked) la seule chose qu'une personne doit décider, avec les options\nanswered: (seulement si une personne vous a répondu dans ce terminal) la réponse ou la décision reçue\nEOF\n\nReprenez brièvement les mêmes points dans votre dernière réponse et ne terminez pas par une offre ou une question comme « Voulez-vous que… ? »",
+      "report": "Ne faites que cette tâche. Personne ne surveille : à la fin de votre tour, un juge lit votre rapport et décide de la suite.\n- Faites vous-même les choix réversibles (noms, structure, petites décisions de périmètre) selon les notes du plan et la tâche, et listez-les sous decisions. Ne vous arrêtez pas pour les demander.\n- Ne faites ce qui est difficile à annuler ou sort de la machine (push, déploiement, suppression de données, publication) que si les notes du plan ou la tâche le demandent. Si c'est nécessaire sans être permis, écrivez status: blocked et arrêtez-vous.\n- Si vous avez lancé quelque chose qui se termine tout seul et que vous ne pouvez pas continuer avant (une commande en arrière-plan, un build, la CI, la réponse d'un autre agent, une demande de file de travail), n'attendez pas en vérifiant en boucle : écrivez status: waiting, indiquez sous waiting_for ce que vous attendez, comment le résultat vous parviendra et quand vérifier, puis terminez votre tour. Quand c'est fini, un nouveau tour commence, ou le juge vous demande de vérifier plus tard ; continuez alors et réécrivez le rapport.\n- Avant la fin de votre tour, laissez un rapport avec la commande office-task des instructions du tableau de tâches Agent Office (à défaut, le chemin de la variable d'environnement AGENT_OFFICE_TASK). Le réécrire le remplace.\n- Si une personne vous parle directement dans ce terminal après la fin de votre tour, l'exécution auto s'est arrêtée pour attendre sa réponse. Tant que vous posez des questions et discutez, ne réécrivez pas le rapport. Quand vous avez toutes les réponses nécessaires pour continuer, réécrivez le rapport dans ce tour et notez ce qu'on vous a répondu sous answered. C'est ce qui permet à l'exécution auto de reprendre.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | blocked | waiting\nchanged: ce que vous avez changé\nverified: vérifications lancées et leurs résultats\ndecisions: choix faits par vous-même\nneeds_human: (seulement si blocked) la seule chose qu'une personne doit décider, avec les options\nwaiting_for: (seulement si waiting) le travail attendu, comment le résultat arrive, quand vérifier\nanswered: (seulement si une personne vous a répondu dans ce terminal) la réponse ou la décision reçue\nEOF\n\nReprenez brièvement les mêmes points dans votre dernière réponse et ne terminez pas par une offre ou une question comme « Voulez-vous que… ? »",
       "rootLast": "Cette tâche est la dernière étape du plan (sa racine). Toutes les étapes précédentes sont terminées."
     },
     "finishedWithRoot": "Les tâches préalables et la tâche racine elle-même sont terminées. La racine est passée en revue.",
@@ -308,6 +313,8 @@
     "escalatedTitle": "Exécution auto à vérifier : {{title}}",
     "viaCtl": "depuis la CLI",
     "viaTerminal": "réponse dans le terminal",
+    "viaWake": "l'exécutant s'est réveillé",
+    "viaWaitCheck": "attente finie, vérification envoyée",
     "terminalHint": "Répondez dans le terminal de l'agent : l'exécution reprend d'elle-même quand l'agent signale avoir reçu la réponse."
   },
   "taskChat": {

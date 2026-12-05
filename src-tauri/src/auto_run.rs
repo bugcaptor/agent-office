@@ -69,8 +69,8 @@ fn prune_reports(dir: &Path, now: std::time::SystemTime) {
     }
 }
 
-/// 판단자의 출력 스키마. 결정 셋 중 하나와 지시·인계 메모.
-pub const JUDGE_SCHEMA: &str = r#"{"type":"object","properties":{"decision":{"type":"string","enum":["next","followup","stop"]},"message":{"type":"string"},"note":{"type":"string"}},"required":["decision","message","note"],"additionalProperties":false}"#;
+/// 판단자의 출력 스키마. 결정 넷 중 하나와 지시·인계 메모, 기다릴 분(`wait`일 때만 쓴다).
+pub const JUDGE_SCHEMA: &str = r#"{"type":"object","properties":{"decision":{"type":"string","enum":["next","followup","wait","stop"]},"message":{"type":"string"},"note":{"type":"string"},"waitMinutes":{"type":"integer"}},"required":["decision","message","note","waitMinutes"],"additionalProperties":false}"#;
 
 /// 판단자 세션이 사는 폴더. Claude는 세션을 cwd별로 저장하므로 `--resume`도 같은 곳에서 돈다.
 pub fn judge_dir(app_data_dir: &Path) -> PathBuf {
@@ -184,13 +184,13 @@ fn output_cost(value: &serde_json::Value) -> Option<f64> {
 }
 
 /// 결정 객체 하나를 읽는다. 대소문자·공백이 섞인 결정 이름은 받아 주고, 지시가 빈
-/// `followup`은 쓸 수 없으니 읽지 못한 것으로 친다.
+/// `followup`·`wait`은 쓸 수 없으니 읽지 못한 것으로 친다.
 fn decision_from_value(value: &serde_json::Value) -> Option<AutoRunJudgeResult> {
     let mut value = value.clone();
     let decision = value.get_mut("decision")?;
     *decision = serde_json::Value::String(decision.as_str()?.trim().to_lowercase());
     let result: AutoRunJudgeResult = serde_json::from_value(value).ok()?;
-    if result.decision == AutoRunDecision::Followup && result.message.trim().is_empty() {
+    if matches!(result.decision, AutoRunDecision::Followup | AutoRunDecision::Wait) && result.message.trim().is_empty() {
         return None;
     }
     Some(result)
@@ -255,7 +255,7 @@ pub async fn judge(
 }
 
 /// 결정을 읽지 못했을 때 같은 판단자 세션에 보내는 재요청.
-pub const JUDGE_REPAIR_PROMPT: &str = "Your last answer could not be read as a decision. Answer the same turn again with only the JSON object {\"decision\": \"next\" | \"followup\" | \"stop\", \"message\": string, \"note\": string}. A \"followup\" needs a non-empty \"message\".";
+pub const JUDGE_REPAIR_PROMPT: &str = "Your last answer could not be read as a decision. Answer the same turn again with only the JSON object {\"decision\": \"next\" | \"followup\" | \"wait\" | \"stop\", \"message\": string, \"note\": string, \"waitMinutes\": integer}. A \"followup\" or \"wait\" needs a non-empty \"message\"; \"waitMinutes\" is 0 unless the decision is \"wait\".";
 
 /// claude를 한 번 돌린다. 바깥 `Err`는 실행 자체의 실패, 안쪽은 `is_error`·종료 코드 실패다.
 /// 정상 종료면 stdout을 돌려준다.
@@ -462,6 +462,13 @@ mod tests {
         // 지시가 빈 followup은 쓸 수 없다.
         assert!(decision_from_text(r#"{"decision":"followup","message":" ","note":""}"#).is_none());
         assert!(decision_from_text("next").is_none());
+        // wait은 확인 지시와 분을 읽는다. 지시가 비면 쓸 수 없다.
+        let wait = decision_from_text(r#"{"decision":"wait","message":"Check the CI run","note":"","waitMinutes":15}"#).unwrap();
+        assert_eq!(wait.decision, AutoRunDecision::Wait);
+        assert_eq!(wait.wait_minutes, Some(15.0));
+        assert!(decision_from_text(r#"{"decision":"wait","message":"","note":"","waitMinutes":5}"#).is_none());
+        // 분이 없어도 읽는다(렌더러가 기본값을 쓴다).
+        assert_eq!(decision_from_text(r#"{"decision":"next","message":"","note":""}"#).unwrap().wait_minutes, None);
         // 구조화 출력이 틀렸어도 본문이 맞으면 읽는다.
         let both = r#"{"is_error":false,"structured_output":{"decision":"maybe"},"result":"{\"decision\":\"next\",\"message\":\"\",\"note\":\"\"}"}"#;
         assert_eq!(parse_judge_output(both).unwrap().decision, AutoRunDecision::Next);

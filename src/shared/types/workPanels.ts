@@ -211,7 +211,11 @@ export type AutoRunPauseReason =
   /** 다음 단계를 맡은 머신이 끊겼다. 다시 붙으면 스스로 이어 간다. */
   | "link-offline"
   /** 구독 사용량이 모자랄 것으로 보여 한도 창 리셋을 기다린다. 때가 되면 스스로 이어 간다. */
-  | "usage-wait";
+  | "usage-wait"
+  /** 판단자가 작업자의 별도 작업(백그라운드 명령·CI·다른 에이전트 답·큐 요청)을 기다리기로 했다. 작업자가 먼저 깨어나거나 시각이 되면 스스로 이어 간다. */
+  | "job-wait"
+  /** 한 태스크에서 기다린 시간이 한도를 넘었다. 터미널에서 답하면 스스로 이어 간다. */
+  | "wait-limit";
 export type AutoRunLogKind = "start" | "send" | "next" | "followup" | "pause" | "resume" | "finish" | "human-done" | "root-done";
 export interface AutoRunLogEntry { at: number; kind: AutoRunLogKind; taskId?: string; text?: string; followUpLimit?: number }
 /** 루트 업무 하나의 자동 진행. 렌더러가 소유하고 네이티브는 보존만 한다. */
@@ -248,9 +252,25 @@ export interface AutoRun {
    * 그래서 스스로 이어 갈 때 켜고, 다음 판단에 그 사실을 넘긴 뒤 지운다.
    */
   humanAnswer?: boolean;
+  /** 사용량 대기로 미뤄 둔 후속 지시가 대기 확인 지시다. 후속 지시 횟수에 세지 않는다. */
+  pendingWaitCheck?: boolean;
+  /** 작업 대기(`pauseReason: "job-wait"`)의 다시 볼 시각과 그때 넣을 확인 지시. */
+  jobWait?: AutoRunJobWait;
+  /** 현재 태스크에서 판단자가 기다리기로 한 분의 합. 태스크가 바뀌면 지운다. */
+  waitedMinutes?: number;
+  /** 작업 대기가 끝난 방식. 다음 판단에 넘긴 뒤 지운다. `early`는 작업자가 먼저 새 턴을 시작했다. */
+  waitEnded?: "early" | "timeout";
   /** 현재 태스크를 보낼 때와 마지막 후속 지시를 넣을 때의 비용 표시. 끝나면 차이를 사용량 표본으로 남긴다. */
   taskMark?: AutoRunCostMark;
   turnMark?: AutoRunCostMark;
+}
+/** 판단자가 기다리기로 한 작업. `until`(epoch ms)이 되도록 작업자가 깨어나지 않으면 `message`를 넣는다. */
+export interface AutoRunJobWait {
+  until: number;
+  minutes: number;
+  message: string;
+  /** 판단한 턴이 끝난 시각. 이보다 뒤에 진행자 세션이 움직이면 깨어난 것으로 본다. */
+  since: number;
 }
 /** 진행자 캐릭터의 누적 비용 표시. `epoch`는 비용 장부를 연 시각(앱 실행마다 다르다). */
 export interface AutoRunCostMark { epoch: number; cost: number; at: number; judgeCost: number }
@@ -358,7 +378,14 @@ export interface OfficeAgentRequest {
   rows?: number;
 }
 export interface AutoRunJudgeRequest { sessionId: string; resume: boolean; prompt: string; model?: string }
-export interface AutoRunJudgeResult { decision: "next" | "followup" | "stop"; message: string; note: string; costUsd?: number }
+export interface AutoRunJudgeResult {
+  decision: "next" | "followup" | "wait" | "stop";
+  message: string;
+  note: string;
+  /** `wait`일 때 몇 분 뒤에 확인할지. */
+  waitMinutes?: number;
+  costUsd?: number;
+}
 
 /** 로컬 수신함 파일. key는 파일 이름과 원본 바이트의 해시 앞 16자. */
 /** 수신함 파일을 `rejected/`로 옮길 의미 오류. `reason`은 `.error` 첫 줄의 사유 코드. */

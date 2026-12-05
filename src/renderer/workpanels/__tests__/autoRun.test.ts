@@ -16,13 +16,14 @@ import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
 import { requestWorkSend, settleWorkSends, useWorkSendStore } from "../workSendStore";
 import { observeWorkSession, useWorkMonitorStore } from "../workMonitor";
-import { busyRunRoot, checkPermissionWaits, escalateAutoRun, installAutoRun, isAutoRunStepping, judgePrompt, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "../autoRun";
+import { busyRunRoot, checkJobWaits, checkPermissionWaits, jobWaitMinutes, escalateAutoRun, installAutoRun, isAutoRunStepping, judgePrompt, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "../autoRun";
 
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
 const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0, cwd: "/work" };
 const other: AgentProfile = { ...profile, id: "b", name: "Bea", deskIndex: 1 };
 const shell: WorkSendTarget = { sessionId: "s", humanInputRevision: 0, restartRequired: false, hasUncommitted: false };
 const judged = (decision: AutoRunJudgeResult["decision"], message = "", note = ""): AutoRunJudgeResult => ({ decision, message, note, costUsd: 0.01 });
+const waitFor = (minutes: number, message = "Check the CI run"): AutoRunJudgeResult => ({ ...judged("wait", message), waitMinutes: minutes });
 let off: () => void = () => {};
 
 function task(title: string, patch: Partial<WorkItem> = {}): string {
@@ -396,6 +397,110 @@ describe("자동 진행 루프", () => {
     await settled(root);
     useWorkMonitorStore.setState({ sessions: { s: { phase: "ended", at: Date.now(), agentId: "a", transition: false } } });
     await vi.waitFor(() => expect(get(root).autoRun?.pauseReason).toBe("session-ended"));
+  });
+});
+
+describe("작업 대기", () => {
+  /** 첫 태스크를 보내고 턴을 끝내 판단자가 기다리기로 하게 한다. */
+  async function waiting() {
+    const ids = plan();
+    startAutoRun(ids.root);
+    await settled(ids.root);
+    turnEnded(ids.a);
+    await vi.waitFor(() => expect(get(ids.root).autoRun?.pauseReason).toBe("job-wait"));
+    await settled(ids.root);
+    return ids;
+  }
+  beforeEach(() => { api.autoRunJudge.mockResolvedValueOnce(waitFor(15)); });
+
+  it("판단자가 기다리기로 하면 확인 지시와 시각을 남기고 멈춘다", async () => {
+    const { root } = await waiting();
+    const run = get(root).autoRun!;
+    expect(run).toMatchObject({ state: "paused", pauseDetail: "Check the CI run", waitedMinutes: 15, followUps: 0 });
+    expect(run.jobWait).toMatchObject({ minutes: 15, message: "Check the CI run" });
+    expect(run.jobWait!.until - Date.now()).toBeGreaterThan(14 * 60_000);
+    expect(api.sendWorkFollowUp).not.toHaveBeenCalled();
+    expect(api.autoRunJudge.mock.calls[0][0].prompt).toContain('"wait"');
+  });
+
+  it("진행자가 먼저 깨어나면 그 턴이 끝난 뒤 다시 판단하고, 판단자에게 그 사실을 알린다", async () => {
+    const { a, root } = await waiting();
+    api.autoRunJudge.mockResolvedValueOnce(judged("next", "", "CI green"));
+    // 백그라운드 명령이 끝나 깨운 턴: 도구 신호만 온다.
+    observeWorkSession("s", "a", "working", Date.now() + 1_000, false);
+    await vi.waitFor(() => expect(get(root).autoRun?.state).toBe("running"));
+    expect(get(a).status).toBe("in_progress");
+    expect(api.autoRunJudge).toHaveBeenCalledTimes(1);
+    turnEnded(a);
+    await vi.waitFor(() => expect(get(a).status).toBe("done"));
+    await settled(root);
+    expect(api.autoRunJudge.mock.calls[1][0].prompt).toContain("While you waited");
+    expect(api.autoRunJudge.mock.calls[1][0].prompt).toContain("15/240");
+    expect(api.sendWorkFollowUp).not.toHaveBeenCalled();
+    expect(get(root).autoRun!.log.some((e) => e.kind === "resume" && e.text === "wake")).toBe(true);
+    // 다음 태스크로 넘어가면 기다린 시간을 지운다.
+    expect(get(root).autoRun?.waitedMinutes).toBeUndefined();
+  });
+
+  it("판단한 턴의 늦은 끝 신호는 깨어남으로 보지 않는다", async () => {
+    const { root } = await waiting();
+    observeWorkSession("s", "a", "review", Date.now() + 1_000, true);
+    checkJobWaits();
+    expect(get(root).autoRun?.pauseReason).toBe("job-wait");
+  });
+
+  it("시각이 되도록 조용하면 확인 지시를 넣고 후속 지시 횟수에 세지 않는다", async () => {
+    const { a, root } = await waiting();
+    api.autoRunJudge.mockResolvedValueOnce(judged("next"));
+    checkJobWaits(Date.now() + 16 * 60_000);
+    await vi.waitFor(() => expect(api.sendWorkFollowUp).toHaveBeenCalledWith({ agentId: "a", sessionId: "s", text: "Check the CI run" }));
+    await settled(root);
+    expect(get(root).autoRun).toMatchObject({ state: "running", followUps: 0 });
+    expect(get(a).status).toBe("in_progress");
+    turnEnded(a);
+    await vi.waitFor(() => expect(get(a).status).toBe("done"));
+    expect(api.autoRunJudge.mock.calls[1][0].prompt).toContain("Your wait ran out");
+  });
+
+  it("사람이 계속을 누르면 바로 확인 지시를 넣고, 일시정지하면 스스로 깨지 않는다", async () => {
+    const { root } = await waiting();
+    pauseAutoRun(root);
+    expect(get(root).autoRun?.pauseReason).toBe("user");
+    checkJobWaits(Date.now() + 16 * 60_000);
+    expect(get(root).autoRun?.state).toBe("paused");
+    expect(api.sendWorkFollowUp).not.toHaveBeenCalled();
+  });
+
+  it("계속은 지금 확인 지시를 넣는다", async () => {
+    const { root } = await waiting();
+    resumeAutoRun(root);
+    await vi.waitFor(() => expect(api.sendWorkFollowUp).toHaveBeenCalledWith(expect.objectContaining({ text: "Check the CI run" })));
+    expect(get(root).autoRun!.log.some((e) => e.kind === "resume" && e.text === "wait-check")).toBe(true);
+  });
+
+  it("한 태스크에서 기다린 시간이 한도를 넘으면 사람에게 넘긴다", async () => {
+    const { a, root } = await waiting();
+    api.autoRunJudge.mockResolvedValueOnce(waitFor(60, "Still waiting on CI"));
+    resumeAutoRun(root);
+    await vi.waitFor(() => expect(api.sendWorkFollowUp).toHaveBeenCalledTimes(1));
+    await settled(root);
+    // 15 + 60·3 = 195분까지는 기다리고, 네 번째 60분은 240분을 넘는다.
+    for (let n = 0; n < 4; n++) {
+      api.autoRunJudge.mockResolvedValueOnce(waitFor(60, "Still waiting on CI"));
+      turnEnded(a);
+      await vi.waitFor(() => expect(get(root).autoRun?.state).toBe("paused"));
+      await settled(root);
+      if (n < 3) { expect(get(root).autoRun?.pauseReason).toBe("job-wait"); resumeAutoRun(root); await settled(root); }
+    }
+    expect(get(root).autoRun).toMatchObject({ pauseReason: "wait-limit", pauseDetail: "Still waiting on CI", waitedMinutes: 195 });
+  });
+
+  it("판단자가 준 분을 범위 안으로 맞춘다", () => {
+    expect(jobWaitMinutes(undefined)).toBe(10);
+    expect(jobWaitMinutes(0)).toBe(10);
+    expect(jobWaitMinutes(0.4)).toBe(1);
+    expect(jobWaitMinutes(500)).toBe(60);
+    expect(jobWaitMinutes(7.6)).toBe(8);
   });
 });
 

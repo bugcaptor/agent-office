@@ -221,7 +221,8 @@
       "paused": "Auto run paused",
       "finished": "Auto run finished",
       "usageWait": "Waiting for usage",
-      "linkWait": "Waiting for machine"
+      "linkWait": "Waiting for machine",
+      "jobWait": "Waiting for job"
     },
     "idle": "Runs the {{count}} remaining prerequisites one by one in {{name}}'s terminal. Each task gets a fresh session, and when a turn ends a judge (claude -p) decides what happens next.",
     "progress": "{{done}}/{{total}} done",
@@ -235,6 +236,8 @@
     "openBusy": "Open that plan",
     "pause": "Pause",
     "resume": "Resume",
+    "checkNow": "Check now",
+    "jobWaitUntil": "Check instruction at {{time}} · waited on this task {{waited}}/{{max}} min",
     "end": "End",
     "clear": "Clear record",
     "endHint": "End and Clear record only remove the run state and its record. Task statuses stay as they are.",
@@ -265,7 +268,9 @@
       "ctl-pause": "Paused from the CLI.",
       "escalated": "An external agent handed this to a person. Check it, then press Continue, or answer in the worker's terminal if a task is in progress (the run continues once the worker reports that it has the answer).",
       "permission-timeout": "Waited too long for a permission or question to be answered. Answer it in the terminal and the run continues on its own.",
-      "link-offline": "The machine running the next step is offline. It continues on its own when it reconnects."
+      "link-offline": "The machine running the next step is offline. It continues on its own when it reconnects.",
+      "job-wait": "The judge is waiting for outside work the runner started. If the runner wakes up first, its turn is judged right away; otherwise a check instruction is sent at the set time.",
+      "wait-limit": "This task has waited for outside work longer than the limit. Tell the runner what to do in its terminal. When it reports that it has your answer, the run continues by itself. The judge's check instruction:"
     },
     "blocked": {
       "auto-run-root-done": "You can't start from a finished task.",
@@ -280,7 +285,7 @@
       "intro": "[Auto run] This task is {{index}}/{{total}} of the plan \"{{plan}}\". It starts in a fresh session, so use the context below.",
       "memo": "Plan notes:",
       "notes": "Hand-off notes from earlier tasks:",
-      "report": "Do only this task. Nobody is watching: when your turn ends, a judge reads your report and decides the next step.\n- Make reversible choices (names, structure, small scope calls) yourself, following the plan notes and the task, and list them under decisions. Do not stop to ask about them.\n- Do things that are hard to undo or leave the machine (push, deploy, deleting data, publishing) only when the plan notes or the task say so. If one is needed and not allowed, write status: blocked and stop.\n- Before your turn ends, leave a report with the office-task command from the Agent Office task board instructions (without them, the path in the AGENT_OFFICE_TASK environment variable). Writing it again replaces it.\n- If a human talks to you directly in this terminal after your turn ended, the auto-run has stopped to wait for their answer. While you are still asking and discussing, do not write the report again. Once you have every answer you need to go on, write the report again in that turn and put what you were told under answered. That is what lets the auto-run continue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | blocked\nchanged: what you changed\nverified: checks you ran and their results\ndecisions: choices you made yourself\nneeds_human: (only when blocked) the one thing a human must decide, with the options\nanswered: (only when a human answered you in this terminal) the answer or decision you got\nEOF\n\nPut the same points briefly in your last reply, and do not end with offers or questions such as \"Want me to…?\"",
+      "report": "Do only this task. Nobody is watching: when your turn ends, a judge reads your report and decides the next step.\n- Make reversible choices (names, structure, small scope calls) yourself, following the plan notes and the task, and list them under decisions. Do not stop to ask about them.\n- Do things that are hard to undo or leave the machine (push, deploy, deleting data, publishing) only when the plan notes or the task say so. If one is needed and not allowed, write status: blocked and stop.\n- If you started something that finishes on its own and you cannot go on until it does (a background command, a build, CI, another agent's reply, a work queue request), do not poll in a loop: write status: waiting, put under waiting_for what you wait for, how its result reaches you and when it is worth checking, and end your turn. When it finishes you get a new turn, or the judge asks you to check later; then go on and write the report again.\n- Before your turn ends, leave a report with the office-task command from the Agent Office task board instructions (without them, the path in the AGENT_OFFICE_TASK environment variable). Writing it again replaces it.\n- If a human talks to you directly in this terminal after your turn ended, the auto-run has stopped to wait for their answer. While you are still asking and discussing, do not write the report again. Once you have every answer you need to go on, write the report again in that turn and put what you were told under answered. That is what lets the auto-run continue.\n\noffice-task report {{id}} - <<'EOF'\nstatus: done | blocked | waiting\nchanged: what you changed\nverified: checks you ran and their results\ndecisions: choices you made yourself\nneeds_human: (only when blocked) the one thing a human must decide, with the options\nwaiting_for: (only when waiting) the job, how its result reaches you, when to check\nanswered: (only when a human answered you in this terminal) the answer or decision you got\nEOF\n\nPut the same points briefly in your last reply, and do not end with offers or questions such as \"Want me to…?\"",
       "rootLast": "This task is the last step of the plan (its root). All earlier steps are done."
     },
     "finishedWithRoot": "The prerequisite tasks and the root task itself are done. The root moved to Review.",
@@ -308,6 +313,8 @@
     "escalatedTitle": "Auto-run needs you: {{title}}",
     "viaCtl": "from CLI",
     "viaTerminal": "answered in the terminal",
+    "viaWake": "runner woke up",
+    "viaWaitCheck": "wait over, check sent",
     "terminalHint": "Answer in the worker's terminal; the run continues on its own once the worker reports that it has the answer."
   },
   "taskChat": {

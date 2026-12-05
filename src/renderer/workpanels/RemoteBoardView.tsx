@@ -130,7 +130,8 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
         {(!plan || item.status !== "todo") && <span className="work-status-chip">{t(`status.${item.status}`)}</span>}
         <strong className={!item.title.trim() ? "work-title-derived" : undefined}>{workItemTitle(item)}</strong>{dirty && <small>{t("unsavedChanges")}</small>}
         {ar && <small className={`work-auto-chip ${ar.state}`}>{t(ar.state === "paused" && ar.pauseReason === "usage-wait" ? "autoRun.chip.usageWait"
-          : ar.state === "paused" && ar.pauseReason === "link-offline" ? "autoRun.chip.linkWait" : `autoRun.chip.${ar.state}`)}</small>}
+          : ar.state === "paused" && ar.pauseReason === "link-offline" ? "autoRun.chip.linkWait"
+          : ar.state === "paused" && ar.pauseReason === "job-wait" ? "autoRun.chip.jobWait" : `autoRun.chip.${ar.state}`)}</small>}
         {item.schedule && <small className={`work-schedule-chip${item.schedule.enabled ? "" : " off"}`}>{item.schedule.enabled && item.schedule.nextAt !== undefined
           ? t(isRecurring(item) ? "schedule.chip.recurring" : "schedule.chip.once", { when: formatLocalMinute(item.schedule.nextAt) })
           : t("schedule.chip.off")}</small>}
@@ -298,6 +299,7 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run }: {
   const current = ar?.currentId ? items.find((i) => i.id === ar.currentId) : undefined;
   const paused = ar?.state === "paused" ? pauseText(t, ar) : undefined;
   const usageWaiting = ar?.state === "paused" && ar.pauseReason === "usage-wait";
+  const jobWaiting = ar?.state === "paused" && ar.pauseReason === "job-wait";
   const act = (action: "start" | "pause" | "resume" | "end") => run({ op: "autorun", id: root.id, action, ...(action === "start" ? { usageGuard: guard } : {}) });
   // 끝난 실행을 지우고 다시 시작한다 — 차례를 지키게 앞 조작이 끝난 뒤 보낸다.
   const restartRun = async () => { if (ar && !(await act("end"))) return; await act("start"); };
@@ -312,8 +314,8 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run }: {
     <fieldset className="work-dialog-actions work-plain-fieldset" disabled={disabled}>
       {ar && ar.state !== "running" && <button className="pixel-btn" onClick={() => void act("end")}>{t(ar.state === "finished" ? "autoRun.clear" : "autoRun.end")}</button>}
       <span className="work-dialog-spacer" />
-      {(ar?.state === "running" || usageWaiting) && <button className="pixel-btn" onClick={() => void act("pause")}>{t("autoRun.pause")}</button>}
-      {ar?.state === "paused" && <button className="pixel-btn primary" onClick={() => void act("resume")}>{t(usageWaiting ? "autoRun.usage.skip" : "autoRun.resume")}</button>}
+      {(ar?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => void act("pause")}>{t("autoRun.pause")}</button>}
+      {ar?.state === "paused" && <button className="pixel-btn primary" onClick={() => void act("resume")}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
       {(!ar || ar.state === "finished") && <button className="pixel-btn primary" onClick={() => void restartRun()}>{t("autoRun.start")}</button>}
     </fieldset>
   </section>;

@@ -1,13 +1,15 @@
 // 자동 진행 루프. 루트 업무가 기다리는 선행 작업을 진행자 한 명이
 // 차례로 진행한다. 플랜 루트(`plan`)는 플랜 메모라 실행하지 않고, 아닌 루트는 마지막 단계로 진행한다.
 // 태스크마다 새 세션으로 보내고, 턴이 끝나면 판단자(claude -p 이어지는
-// 세션)에게 next·followup·stop 중 하나를 받아 적용한다. 루프와 상태는 여기만 쥔다.
+// 세션)에게 next·followup·wait·stop 중 하나를 받아 적용한다. 루프와 상태는 여기만 쥔다.
+// wait은 작업자가 별도 작업(백그라운드 명령·CI·다른 에이전트 답·큐 요청)을 기다리는 경우다. 작업자가 먼저
+// 새 턴을 시작하면(끝난 작업이 깨웠다) 그 턴을 판단하고, 정한 시각까지 조용하면 확인 지시를 넣는다.
 // 태스크·후속 지시·판단자를 보내기 전마다 구독 사용량을 예측해(usage/usageForecast.ts),
 // 모자랄 것 같으면 한도 창 리셋까지 기다렸다가 스스로 이어 간다.
 // 사람이 진행자 터미널에 입력해도 멈추지 않는다. 멈출 뜻이면 사람이 실행을 멈춘다.
 // 쓰다 만 입력과 겹치면 잠시 뒤 다시 보낸다. 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서
 // 답하고 진행자가 답을 받았다고 보고(`answered:`)하면 스스로 이어 가 다시 판단한다. 권한 대기는 승인하면 이어 간다.
-import type { AgentProfile, AutoRun, AutoRunJudgeResult, AutoRunLogEntry, AutoRunPauseReason, AutoRunUsageWait, WorkItem } from "@shared/types";
+import type { AgentProfile, AutoRun, AutoRunJobWait, AutoRunJudgeResult, AutoRunLogEntry, AutoRunPauseReason, AutoRunUsageWait, WorkItem } from "@shared/types";
 import { t } from "../i18n";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
@@ -40,6 +42,13 @@ const MAX_NOTES = 20;
 const MAX_MEMO_CHARS = 16_000;
 /** 사람 입력과 겹쳐 보내지 못했을 때 다시 보내 보는 간격. */
 const HUMAN_INPUT_RETRY_MS = 5_000;
+/** 진행자가 먼저 깨어나 이어 간 재개, 시각이 되어 확인 지시를 넣은 재개의 표시. */
+const VIA_WAKE = "wake";
+const VIA_WAIT_CHECK = "wait-check";
+/** 판단자의 작업 대기 한 번(분). 판단자가 분을 주지 않으면 기본값, 범위 밖이면 자른다. */
+export const JOB_WAIT_MINUTES = { min: 1, max: 60, defaultValue: 10 } as const;
+/** 한 태스크에서 기다릴 수 있는 분의 합. 넘으면 사람에게 넘긴다. */
+export const MAX_TASK_WAIT_MINUTES = 240;
 
 /** 루트가 직접·간접으로 기다리는 업무 전부(선행 작업의 전이 폐포), 진행 순서대로. */
 export function planItems(root: WorkItem, items: WorkItem[]): WorkItem[] {
@@ -155,13 +164,14 @@ export function workerContext(root: WorkItem, plan: WorkItem[], task: WorkItem, 
   return parts.join("\n\n");
 }
 
-const JUDGE_RULES = `You supervise an automatic task run in Agent Office. A coding agent (the worker) runs the tasks of a plan one at a time in a terminal. Nobody watches the worker: between tasks you stand in for the human. Every task starts in a fresh worker session. After each worker turn you get the worker's report, if it wrote one this turn (made with office-task report; fields status, changed, verified, decisions, needs_human, and answered when a human answered it in its terminal), and its final reply. You have no tools: judge only from what you are given.
+const JUDGE_RULES = `You supervise an automatic task run in Agent Office. A coding agent (the worker) runs the tasks of a plan one at a time in a terminal. Nobody watches the worker: between tasks you stand in for the human. Every task starts in a fresh worker session. After each worker turn you get the worker's report, if it wrote one this turn (made with office-task report; fields status (done, blocked or waiting), changed, verified, decisions, needs_human, waiting_for, and answered when a human answered it in its terminal), and its final reply. You have no tools: judge only from what you are given.
 
 Decisions:
 - "next": the current task is done well enough. Accept it when the report or the reply says what changed and how it was verified (commands run and their results). For work with nothing to run (docs, notes, design), a clear account of what changed is enough. It is marked done and the next task starts in a fresh session. Put in "note" what later tasks must know (decisions, names of files or APIs, caveats); it is handed to them. Leave "message" empty.
 - "followup": the worker should keep going in the same session. Put the exact instruction for the worker in "message". Use it for unfinished work, missing or failed verification, a missing report (ask for it), a question that the plan notes, the task description or the hand-off notes answer, and a reversible choice the worker left open: pick the option that fits the plan best and tell the worker to go ahead and record it under decisions. Each turn includes the follow-up limit for its task.
+- "wait": the worker is waiting for something it already started that will finish without a human: a background command, a build or test run, CI, another agent's reply, a work queue request. Use it when the report (status "waiting", waiting_for) or the reply says so, instead of a "followup" that only asks it to check again. Set "waitMinutes" to when it is worth checking (1-60). Put in "message" the instruction to send if the worker is still quiet then (what to check and what to do with the result). If the job finishes first and wakes the worker, you judge that turn instead. Do not wait for work the worker has not started, for something it could do now, or for anything only a human can give.
 - "stop": only when a human really must act: the next step is irreversible or leaves the machine (push, deploy, publish, delete data, spend money, use credentials) and neither the plan notes nor the task allows it; the requirements contradict each other and the plan notes do not settle it; the same failure repeats after follow-ups; or the worker needs something only a human has (access, secrets, an outside decision). In "message", ask the human one concrete question, with the options if there are any, and say briefly where the task stands.
-Not reasons to stop: offers of optional extra work ("If you want, I can…"; ignore them), asking whether to continue, asking to confirm a reversible choice, or doubts the worker can check by itself. A report with status "blocked" is the worker's claim: stop only if its needs_human meets the rules above, and otherwise answer it with "followup". Prefer "followup" over "stop" when the worker can fix it alone. Do not accept a task when neither the report nor the reply shows that it was done. Write "message" and "note" in the language the tasks are written in.`;
+Not reasons to stop: offers of optional extra work ("If you want, I can…"; ignore them), asking whether to continue, asking to confirm a reversible choice, or doubts the worker can check by itself. A report with status "blocked" is the worker's claim: stop only if its needs_human meets the rules above, and otherwise answer it with "followup". Prefer "followup" over "stop" when the worker can fix it alone. Do not accept a task when neither the report nor the reply shows that it was done. Set "waitMinutes" to 0 unless the decision is "wait". Write "message" and "note" in the language the tasks are written in.`;
 
 export interface JudgeTurn {
   root: WorkItem;
@@ -177,6 +187,10 @@ export interface JudgeTurn {
   memoChanged: boolean;
   /** 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서 답했고, 진행자가 답을 받았다고 보고했다. */
   humanAnswer?: boolean;
+  /** 이 태스크에서 기다리기로 한 분의 합. */
+  waitedMinutes?: number;
+  /** 작업 대기가 어떻게 끝났는가. */
+  waitEnded?: "early" | "timeout";
 }
 /** 판단자에게 보낼 메시지. 첫 호출에만 규칙·플랜을 넣고, 이후로는 이번 턴의 사건만 덧붙인다. */
 export function judgePrompt(turn: JudgeTurn): string {
@@ -192,10 +206,16 @@ export function judgePrompt(turn: JudgeTurn): string {
     parts.push(`The human updated the plan notes:\n<<<\n${memo || "(empty)"}\n>>>`);
   }
   const index = plan.findIndex((item) => item.id === task.id) + 1;
-  parts.push(`Task ${index}/${plan.length}: "${workItemTitle(task)}" — the worker's turn ended. Follow-ups sent for this task so far: ${turn.followUps}/${effectiveLimit("maxFollowUps", root, task)}.`);
+  parts.push(`Task ${index}/${plan.length}: "${workItemTitle(task)}" — the worker's turn ended. Follow-ups sent for this task so far: ${turn.followUps}/${effectiveLimit("maxFollowUps", root, task)}.`
+    + (turn.waitedMinutes ? ` Minutes waited for outside work on this task so far: ${turn.waitedMinutes}/${MAX_TASK_WAIT_MINUTES}.` : ""));
   if (turn.followUps === 0 && task.body.trim()) parts.push(`Task description:\n<<<\n${task.body.trim()}\n>>>`);
   if (turn.humanAnswer) {
     parts.push("The run had stopped for the human. The human then talked with the worker in its terminal, and the worker reported that it has the answer it needed (\"answered\" in its report). Take that as the human's answer to why the run stopped. Do not stop again for the same question unless the answer leaves it open or asks you to wait.");
+  }
+  if (turn.waitEnded === "early") {
+    parts.push("While you waited, the worker started a new turn on its own (the job it waited for finished or a message reached it, or a human typed in its terminal). This is that turn.");
+  } else if (turn.waitEnded === "timeout") {
+    parts.push("Your wait ran out with the worker still quiet, so your check instruction was sent. This is the worker's answer to it.");
   }
   parts.push(turn.report?.trim() ? `Worker's report:\n<<<\n${turn.report.trim()}\n>>>` : "Worker's report: (none written this turn)");
   parts.push(`Worker's final reply:\n<<<\n${turn.reply?.trim() || "(the reply could not be read)"}\n>>>`);
@@ -295,8 +315,9 @@ export function startAutoRun(rootId: string, options: { usageGuard?: boolean; vi
   return undefined;
 }
 export function pauseAutoRun(rootId: string, options: { viaCtl?: boolean } = {}): void {
-  // 사용량 대기도 사람이 멈추면 스스로 이어 가지 않는다.
-  if (running(rootId) || find(rootId)?.autoRun?.pauseReason === "usage-wait") pause(rootId, options.viaCtl ? "ctl-pause" : "user");
+  // 사용량 대기·작업 대기도 사람이 멈추면 스스로 이어 가지 않는다.
+  const reason = find(rootId)?.autoRun?.pauseReason;
+  if (running(rootId) || reason === "usage-wait" || reason === "job-wait") pause(rootId, options.viaCtl ? "ctl-pause" : "user");
 }
 /** 현재 단계를 보낸 뒤 CLI가 재개한 횟수. Rust `ctl_resumes_since_send`와 같은 방식으로 센다. */
 export function ctlResumesSinceSend(run: AutoRun): number {
@@ -335,16 +356,23 @@ export function escalateAutoRun(rootId: string, message: string): string | undef
  * 멈춘 실행을 이어 간다. 사람이 사용량 대기를 이어 가면 다음 사용량 검사 한 번을 건너뛴다.
  * `auto`는 대기가 끝나 스스로 이어 가는 경우다(다시 검사한다).
  */
-export function resumeAutoRun(rootId: string, options: { auto?: boolean; viaCtl?: boolean; viaTerminal?: boolean } = {}): void {
+export function resumeAutoRun(rootId: string, options: { auto?: boolean; viaCtl?: boolean; viaTerminal?: boolean; woke?: boolean } = {}): void {
   const root = find(rootId);
   const run = root?.autoRun;
   if (!root || !run || run.state !== "paused") return;
-  if (options.auto && run.pauseReason !== "usage-wait" && run.pauseReason !== "link-offline") return;
+  if (options.auto && run.pauseReason !== "usage-wait" && run.pauseReason !== "link-offline" && run.pauseReason !== "job-wait") return;
+  // 작업 대기에서 이어 간다. 진행자가 먼저 깨어났으면 그 턴을 판단하고, 아니면(시각이 됐거나 사람·CLI가
+  // 계속을 눌렀으면) 판단자가 남긴 확인 지시를 다시 판단하지 않고 넣는다. 후속 지시 횟수에는 세지 않는다.
+  const jobWait = run.pauseReason === "job-wait" ? run.jobWait : undefined;
+  const waitPatch: Partial<AutoRun> = !jobWait ? { jobWait: undefined }
+    : options.woke ? { jobWait: undefined, waitEnded: "early" }
+    : { jobWait: undefined, waitEnded: "timeout", pendingFollowUp: jobWait.message, pendingWaitCheck: true };
   // 판단 직후 멈췄다면 같은 턴을 다시 판단한다. 후속 지시 한도에 걸렸다면 한 번 더 기회를 준다.
   const limit = effectiveLimit("maxFollowUps", root, find(run.currentId));
   const followUps = run.pauseReason === "followup-limit" ? Math.min(run.followUps, Math.max(0, limit - 1)) : run.followUps;
   const usageOverride = run.pauseReason === "usage-wait" && !options.auto ? true : undefined;
-  useWorkItemStore.getState().setAutoRun(rootId, withLog({ ...run, state: "running", followUps, pauseReason: undefined, pauseDetail: undefined, usageWait: undefined, usageOverride }, options.viaCtl ? { kind: "resume", text: VIA_CTL } : options.viaTerminal ? { kind: "resume", text: VIA_TERMINAL } : { kind: "resume" }));
+  const text = options.viaCtl ? VIA_CTL : options.viaTerminal ? VIA_TERMINAL : jobWait ? (options.woke ? VIA_WAKE : VIA_WAIT_CHECK) : undefined;
+  useWorkItemStore.getState().setAutoRun(rootId, withLog({ ...run, ...waitPatch, state: "running", followUps, pauseReason: undefined, pauseDetail: undefined, usageWait: undefined, usageOverride }, text ? { kind: "resume", text } : { kind: "resume" }));
   kick(rootId);
 }
 /** 사용량 대기를 켜고 끈다. 기다리는 중에 끄면 바로 이어 간다. */
@@ -377,6 +405,11 @@ function kick(rootId: string): void {
 }
 export function isAutoRunStepping(rootId: string): boolean { return inFlight.has(rootId); }
 
+/** 태스크가 바뀔 때 지우는 태스크별 진행 상태. */
+const TASK_RESET = {
+  followUps: 0, pendingFollowUp: undefined, pendingWaitCheck: undefined, jobWait: undefined, waitedMinutes: undefined, waitEnded: undefined,
+} satisfies Partial<AutoRun>;
+
 function lastSession(item: WorkItem): string | undefined { return item.sessionIds[item.sessionIds.length - 1]; }
 
 /** 한 단계. 테스트가 직접 부른다. */
@@ -392,7 +425,7 @@ export async function stepAutoRun(rootId: string): Promise<void> {
       const session = lastSession(current);
       if (session && useWorkMonitorStore.getState().sessions[session]?.phase === "ended") return pause(rootId, "session-ended", workItemTitle(current));
       // 미뤄 둔 후속 지시가 있는데 사람이 새 턴을 시작했다. 그 턴이 끝나면 다시 판단한다.
-      if (run.pendingFollowUp) update(rootId, (latest) => ({ ...latest, pendingFollowUp: undefined }));
+      if (run.pendingFollowUp) update(rootId, (latest) => ({ ...latest, pendingFollowUp: undefined, pendingWaitCheck: undefined }));
       return; // 턴이 끝나기를 기다린다.
     }
     if (current.status === "review") {
@@ -400,11 +433,11 @@ export async function stepAutoRun(rootId: string): Promise<void> {
       const observed = useWorkMonitorStore.getState().sessions[lastSession(current) ?? ""];
       if (observed && run.sentAt && observed.at < run.sentAt) return;
       // 판단은 끝났고 사용량 때문에 후속 지시만 미뤄 뒀다. 다시 판단하지 않고 보낸다.
-      if (run.pendingFollowUp) return retrying.has(rootId) ? undefined : sendFollowUp(rootId, current, run.pendingFollowUp);
+      if (run.pendingFollowUp) return retrying.has(rootId) ? undefined : sendFollowUp(rootId, current, run.pendingFollowUp, !!run.pendingWaitCheck);
       return judge(rootId, current);
     }
     // 사람이 완료로 바꿨다. 다음으로 넘어간다.
-    update(rootId, (latest) => withLog({ ...latest, currentId: undefined, followUps: 0, sentAt: undefined, pendingFollowUp: undefined, taskMark: undefined, turnMark: undefined }, { kind: "human-done", taskId: current.id }));
+    update(rootId, (latest) => withLog({ ...latest, ...TASK_RESET, currentId: undefined, sentAt: undefined, taskMark: undefined, turnMark: undefined }, { kind: "human-done", taskId: current.id }));
   }
   if (retrying.has(rootId)) return;
   return pickAndSend(rootId);
@@ -418,7 +451,7 @@ async function pickAndSend(rootId: string): Promise<void> {
   // 플랜 루트가 아니면 이번 실행에서 루트까지 받아들여야 끝난다.
   const rootRan = !root.plan && find(rootId)!.autoRun!.log.some((entry) => entry.kind === "next" && entry.taskId === rootId);
   if (!open.length || rootRan) {
-    update(rootId, (run) => withLog({ ...run, state: "finished", currentId: undefined, followUps: 0, sentAt: undefined }, { kind: "finish" }));
+    update(rootId, (run) => withLog({ ...run, ...TASK_RESET, state: "finished", currentId: undefined, sentAt: undefined }, { kind: "finish" }));
     if (root.status !== "done" && root.status !== "review") useWorkItemStore.getState().edit(rootId, { status: "review" });
     return;
   }
@@ -443,7 +476,7 @@ async function pickAndSend(rootId: string): Promise<void> {
   const run = running(rootId)!;
   // 다른 머신 작업자의 비용은 이 머신 장부에 없다. 사용량 표본을 남기지 않는다.
   const mark = remote ? undefined : { ...costMark(runner), judgeCost: run.costUsd };
-  update(rootId, (latest) => withLog({ ...latest, currentId: next.id, followUps: 0, sentAt: Date.now(), pendingFollowUp: undefined, humanAnswer: undefined, taskMark: mark, turnMark: mark }, { kind: "send", taskId: next.id }));
+  update(rootId, (latest) => withLog({ ...latest, ...TASK_RESET, currentId: next.id, sentAt: Date.now(), humanAnswer: undefined, taskMark: mark, turnMark: mark }, { kind: "send", taskId: next.id }));
   const before = next.sessionIds.length;
   await requestWorkSend(next.id, { auto: true, overHumanInput: true, appendBody: workerContext(root, plan, next, run.log) });
   const sent = find(next.id);
@@ -481,7 +514,12 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   const report = await tauriApi.autoRunReport(current.id, run.sentAt ?? 0).catch((error: unknown) => { console.warn("auto-run: report read failed", error); return null; });
   const plan = runSteps(root, items());
   const memoHash = hash(root.body.trim());
-  const prompt = judgePrompt({ root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash, humanAnswer: !!run.humanAnswer });
+  const prompt = judgePrompt({
+    root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash,
+    humanAnswer: !!run.humanAnswer, waitedMinutes: run.waitedMinutes, waitEnded: run.waitEnded,
+  });
+  // 판단하는 턴이 끝난 시각. 작업 대기는 이보다 뒤의 신호만 작업자가 깨어난 것으로 본다.
+  const turnEndedAt = (session ? useWorkMonitorStore.getState().sessions[session]?.at : undefined) ?? Date.now();
   const model = root.agent?.cli === "claude" ? root.agent.model : undefined;
   let result: AutoRunJudgeResult;
   try {
@@ -495,12 +533,12 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   }
   // 판단자 대화에는 이번 턴이 이미 들어갔다. 멈췄더라도 그 사실과 비용은 남긴다.
   recordJudgeCost(result.costUsd);
-  update(rootId, (latest) => ({ ...latest, judgeStarted: true, judgedBodyHash: memoHash, humanAnswer: undefined, costUsd: latest.costUsd + (result.costUsd ?? 0) }));
+  update(rootId, (latest) => ({ ...latest, judgeStarted: true, judgedBodyHash: memoHash, humanAnswer: undefined, waitEnded: undefined, costUsd: latest.costUsd + (result.costUsd ?? 0) }));
   const latest = running(rootId);
   if (!latest || latest.currentId !== current.id) return;
   if (result.decision === "next") {
     if (!remote) recordTaskUsage(latest, runner, worker);
-    update(rootId, (r) => withLog({ ...r, currentId: undefined, followUps: 0, sentAt: undefined, pendingFollowUp: undefined, taskMark: undefined, turnMark: undefined }, { kind: "next", taskId: current.id, text: result.note }));
+    update(rootId, (r) => withLog({ ...r, ...TASK_RESET, currentId: undefined, sentAt: undefined, taskMark: undefined, turnMark: undefined }, { kind: "next", taskId: current.id, text: result.note }));
     // 루트 자신은 완료로 바꾸지 않는다(완료면 실행이 루트 완료로 끝난다). 검토 대기로 두고 실행을 마친다.
     if (current.id === rootId) return pickAndSend(rootId);
     useWorkItemStore.getState().edit(current.id, { status: "done" });
@@ -512,23 +550,51 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
     return;
   }
   if (!session || !result.message.trim()) return pause(rootId, "judge-failed", "auto-run-judge-output");
+  if (result.decision === "wait") return startJobWait(rootId, root, result, turnEndedAt);
   return sendFollowUp(rootId, current, result.message);
 }
 
+/** 판단자가 준 분을 범위 안으로. 숫자가 아니거나 0 이하면 기본값. */
+export function jobWaitMinutes(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return JOB_WAIT_MINUTES.defaultValue;
+  return Math.min(JOB_WAIT_MINUTES.max, Math.max(JOB_WAIT_MINUTES.min, Math.round(value)));
+}
+
+/** 작업 대기로 멈춘다. 한 태스크에서 기다린 시간이 한도를 넘으면 대신 사람에게 넘긴다. */
+function startJobWait(rootId: string, root: WorkItem, result: AutoRunJudgeResult, since: number): void {
+  const run = running(rootId);
+  if (!run) return;
+  const minutes = jobWaitMinutes(result.waitMinutes);
+  const waited = run.waitedMinutes ?? 0;
+  if (waited + minutes > MAX_TASK_WAIT_MINUTES) {
+    pause(rootId, "wait-limit", result.message);
+    void maybeSendOsNotification(t("workpanels:autoRun.escalatedTitle", { title: workItemTitle(root) }), `${result.message.trim()}\n${t("workpanels:autoRun.terminalHint")}`.trim());
+    return;
+  }
+  const now = Date.now();
+  const jobWait: AutoRunJobWait = { until: now + minutes * 60_000, minutes, message: result.message.trim(), since: Math.min(since, now) };
+  update(rootId, (latest) => withLog(
+    { ...latest, state: "paused", pauseReason: "job-wait", pauseDetail: jobWait.message, jobWait, waitedMinutes: waited + minutes },
+    { kind: "pause", text: "job-wait" },
+  ));
+}
+
 /** 판단자의 후속 지시를 같은 세션에 넣는다. 사용량이 모자라면 지시를 남겨 두고 기다린다. */
-async function sendFollowUp(rootId: string, current: WorkItem, message: string): Promise<void> {
+async function sendFollowUp(rootId: string, current: WorkItem, message: string, waitCheck = false): Promise<void> {
   const root = find(rootId)!;
   const limit = effectiveLimit("maxFollowUps", root, find(current.id));
-  if (root.autoRun!.followUps >= limit) return pause(rootId, "followup-limit", message, limit);
+  // 작업 대기의 확인 지시는 후속 지시 한도에 걸지 않는다(기다림의 한도는 따로 있다).
+  if (!waitCheck && root.autoRun!.followUps >= limit) return pause(rootId, "followup-limit", message, limit);
+  const pending: Partial<AutoRun> = { pendingFollowUp: message, pendingWaitCheck: waitCheck || undefined };
   const runner = stepRunner(current, root)!;
   const remote = isRemoteAgentId(runner);
   const session = lastSession(current);
   const worker = workerProvider({ cli: taskCli(current, useAppStore.getState().agents[runner]) });
   // 다른 머신이 끊겼으면 지시를 남겨 두고 기다린다. 다시 붙으면 다시 판단하지 않고 보낸다.
-  if (remote && waitForLink(rootId, runner, { pendingFollowUp: message })) return;
+  if (remote && waitForLink(rootId, runner, pending)) return;
   if (remote
-    ? await waitForRemoteUsage(rootId, "followup", runner, worker, { pendingFollowUp: message })
-    : waitForUsage(rootId, "followup", worker, () => assessFollowup(worker), { pendingFollowUp: message })) return;
+    ? await waitForRemoteUsage(rootId, "followup", runner, worker, pending)
+    : waitForUsage(rootId, "followup", worker, () => assessFollowup(worker), pending)) return;
   if (!running(rootId)) return;
   if (!session) return pause(rootId, "session-ended", workItemTitle(current));
   const mark = remote ? undefined : { ...costMark(runner), judgeCost: running(rootId)?.costUsd ?? 0 };
@@ -542,15 +608,18 @@ async function sendFollowUp(rootId: string, current: WorkItem, message: string):
     if (!running(rootId)) return;
     // 사람이 쓰는 중이면 지시를 남겨 두고 다시 보낸다. 다시 판단하지 않는다.
     if (code === "work-send-human-input") {
-      update(rootId, (r) => ({ ...r, pendingFollowUp: message }));
+      update(rootId, (r) => ({ ...r, ...pending }));
       return retryAfterHumanInput(rootId);
     }
     // 계속을 누르면 같은 턴을 다시 판단한다.
-    update(rootId, (r) => ({ ...r, pendingFollowUp: undefined }));
+    update(rootId, (r) => ({ ...r, pendingFollowUp: undefined, pendingWaitCheck: undefined }));
     pause(rootId, "send-failed", code);
     return;
   }
-  update(rootId, (r) => withLog({ ...r, followUps: r.followUps + 1, sentAt: submittedAt, pendingFollowUp: undefined, turnMark: mark }, { kind: "followup", taskId: current.id, text: message }));
+  update(rootId, (r) => withLog(
+    { ...r, followUps: waitCheck ? r.followUps : r.followUps + 1, sentAt: submittedAt, pendingFollowUp: undefined, pendingWaitCheck: undefined, turnMark: mark },
+    { kind: "followup", taskId: current.id, text: message },
+  ));
   // 새 턴의 prompt 신호보다 먼저 판단이 다시 돌지 않게 바로 진행 중으로 돌린다.
   if (find(current.id)?.status === "review") useWorkItemStore.getState().edit(current.id, { status: "in_progress" });
 }
@@ -627,10 +696,40 @@ export function checkPermissionWaits(now = Date.now()): void {
   }
 }
 
+// ── 작업 대기 ──────────────────────────────────────────────────────────
+
+/**
+ * 작업 대기 중인 실행을 살핀다. 판단한 턴 뒤로 진행자 세션이 다시 움직였으면(기다리던 작업이 끝나 깨웠거나,
+ * 다른 에이전트 답·큐 결과가 들어왔거나, 사람이 입력했다) 이어 가 그 턴을 판단한다. 세션이 끝났으면 멈춘다.
+ * 그런 일 없이 다시 볼 시각이 되면 이어 가며 판단자의 확인 지시를 넣는다.
+ */
+export function checkJobWaits(now = Date.now()): void {
+  const sessions = useWorkMonitorStore.getState().sessions;
+  for (const item of items()) {
+    const run = item.autoRun;
+    const wait = run?.state === "paused" && run.pauseReason === "job-wait" ? run.jobWait : undefined;
+    if (!run || !wait) continue;
+    const current = find(run.currentId);
+    if (!current) { pause(item.id, "task-changed"); continue; }
+    const observed = sessions[lastSession(current) ?? ""];
+    if (observed?.phase === "ended") { pause(item.id, "session-ended", workItemTitle(current)); continue; }
+    // 판단한 턴의 늦은 끝 신호는 깨어남이 아니다. 끝난 턴이면 그 뒤에 새 prompt가 있어야 한다.
+    const woke = !!observed && observed.at > wait.since
+      && (observed.phase !== "review" || (observed.promptAt !== undefined && observed.promptAt > wait.since));
+    if (woke) {
+      // 도구 신호만으로 시작한 턴(백그라운드 명령이 깨운 턴)은 업무 상태를 바꾸지 않는다. 끝나기를 기다리게 진행 중으로 돌린다.
+      if (observed.phase !== "review" && current.status === "review") useWorkItemStore.getState().edit(current.id, { status: "in_progress" });
+      resumeAutoRun(item.id, { auto: true, woke: true });
+      continue;
+    }
+    if (now >= wait.until) resumeAutoRun(item.id, { auto: true });
+  }
+}
+
 // ── 터미널 답 ──────────────────────────────────────────────────────────
 
 /** 사람에게 물으며 멈춘 이유. 사람이 진행자 터미널에서 답하면 스스로 이어 간다. */
-const TERMINAL_ANSWERABLE: ReadonlySet<AutoRunPauseReason> = new Set(["judge-stop", "followup-limit", "permission-timeout", "escalated"]);
+const TERMINAL_ANSWERABLE: ReadonlySet<AutoRunPauseReason> = new Set(["judge-stop", "followup-limit", "permission-timeout", "escalated", "wait-limit"]);
 /** 진행자가 사람의 답을 받았다는 보고 줄. 내용이 있어야 한다. */
 const ANSWERED_LINE = /^\s*answered\s*:\s*\S/im;
 /** 루트별로 마지막으로 보고를 읽어 본 턴 종료 시각. 같은 턴을 다시 읽지 않는다. */
@@ -696,9 +795,9 @@ export function checkLinkWaits(): void {
 export function installAutoRun(): () => void {
   const wake = () => { for (const item of items()) if (item.autoRun?.state === "running") kick(item.id); };
   const offItems = useWorkItemStore.subscribe((state, previous) => { if (state.items !== previous.items) wake(); });
-  const offMonitor = useWorkMonitorStore.subscribe(() => { void checkTerminalAnswers(); wake(); });
+  const offMonitor = useWorkMonitorStore.subscribe(() => { void checkTerminalAnswers(); checkJobWaits(); wake(); });
   const offRemote = useRemoteFloors.subscribe((state, previous) => { if (state.office !== previous.office) checkLinkWaits(); });
-  const check = () => { void checkUsageWaits(); checkPermissionWaits(); };
+  const check = () => { void checkUsageWaits(); checkPermissionWaits(); checkJobWaits(); };
   const offUsage = useAppStore.subscribe((state, previous) => { if (state.usage !== previous.usage) check(); });
   const timer = setInterval(check, USAGE_CHECK_MS);
   return () => { offItems(); offMonitor(); offRemote(); offUsage(); clearInterval(timer); };

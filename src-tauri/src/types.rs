@@ -1831,13 +1831,15 @@ pub struct AutoRunJudgeRequest {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum AutoRunDecision { Next, Followup, Stop }
+pub enum AutoRunDecision { Next, Followup, Wait, Stop }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoRunJudgeResult {
     pub decision: AutoRunDecision,
     pub message: String,
     pub note: String,
+    /// `wait`일 때 몇 분 뒤에 확인할지. 다른 결정이면 무시한다.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub wait_minutes: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub cost_usd: Option<f64>,
 }
 

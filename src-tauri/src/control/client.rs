@@ -423,6 +423,7 @@ agent-office ctl — 실행 중인 Agent Office를 조종하는 CLI (이슈 #55)
   autorun status <rootId> [--wait] [--timeout S] [--since REV]
                                   상태·단계별 보고·멈춘 이유(attention.actions)를 준다.
                                   --wait: 끝나거나 조치가 필요할 때까지(기본 600초),
+                                  waiting-usage·waiting-job(작업자의 별도 작업 대기)은 스스로 이어 가므로 계속 기다린다.
                                   --since: 그 rev에서 무엇이든 바뀔 때까지 기다린다
   autorun resume|pause|end <rootId>
                                   재개(같은 단계에서 2회까지) / 멈춤 / 진행 기록 지우기

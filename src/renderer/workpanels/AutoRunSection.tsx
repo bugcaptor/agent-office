@@ -11,7 +11,7 @@ import { AutoRunUsage, UsageWaitDetail } from "./AutoRunUsage";
 import { AUTO_RUN_LIMITS, effectiveLimit } from "./autoRunLimits";
 import { remoteName } from "../link/remoteWork";
 import { PlanMarkdownActions } from "./PlanMarkdownDialog";
-import { busyRunRoot, endAutoRun, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
+import { MAX_TASK_WAIT_MINUTES, busyRunRoot, endAutoRun, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "./autoRun";
 
 
 export function pauseText(t: (key: string, options?: Record<string, unknown>) => string, run: AutoRun): { reason: string; detail?: string } {
@@ -19,7 +19,8 @@ export function pauseText(t: (key: string, options?: Record<string, unknown>) =>
   if (!run.pauseDetail) return { reason };
   // 판단자 메시지는 그대로, 오류 코드는 문장으로 보여 준다.
   const message = run.pauseReason === "judge-stop" || run.pauseReason === "followup-limit" || run.pauseReason === "task-busy" || run.pauseReason === "task-changed"
-    || run.pauseReason === "session-ended" || run.pauseReason === "escalated" || run.pauseReason === "permission-timeout" || run.pauseReason === "link-offline";
+    || run.pauseReason === "session-ended" || run.pauseReason === "escalated" || run.pauseReason === "permission-timeout" || run.pauseReason === "link-offline"
+    || run.pauseReason === "job-wait" || run.pauseReason === "wait-limit";
   return { reason, detail: message ? run.pauseDetail : codeText(t, run.pauseDetail) };
 }
 
@@ -31,7 +32,10 @@ function LogLine({ entry, titles }: { entry: AutoRunLogEntry; titles: Map<string
   // 멈춤 기록의 text는 사유 코드다.
   // CLI가 한 조작은 text에 "ctl", 터미널 답으로 이어 간 재개는 "terminal" 표시만 남는다.
   const text = entry.kind === "pause" ? t(`autoRun.reasons.${entry.text ?? "user"}`, { max: entry.followUpLimit ?? AUTO_RUN_LIMITS.maxFollowUps.defaultValue })
-    : entry.text === "ctl" ? t("autoRun.viaCtl") : entry.kind === "resume" && entry.text === "terminal" ? t("autoRun.viaTerminal") : entry.text?.trim();
+    : entry.text === "ctl" ? t("autoRun.viaCtl")
+    : entry.kind === "resume" && entry.text === "terminal" ? t("autoRun.viaTerminal")
+    : entry.kind === "resume" && entry.text === "wake" ? t("autoRun.viaWake")
+    : entry.kind === "resume" && entry.text === "wait-check" ? t("autoRun.viaWaitCheck") : entry.text?.trim();
   return <li><time>{time}</time> <strong>{head}</strong>{text && <span className="work-auto-run-text">{text}</span>}</li>;
 }
 
@@ -63,6 +67,7 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
   const current = run?.currentId ? items.find((item) => item.id === run.currentId) : undefined;
   const paused = run?.state === "paused" ? pauseText(t, run) : undefined;
   const usageWaiting = run?.state === "paused" && run.pauseReason === "usage-wait";
+  const jobWaiting = run?.state === "paused" && run.pauseReason === "job-wait";
   const busyRoot = blocked === "auto-run-runner-busy" ? busyRunRoot(root, items) : undefined;
   return <section className="work-auto-run" aria-labelledby={`auto-run-${root.id}`}>
     <h3 id={`auto-run-${root.id}`}>{t("autoRun.title")}</h3>
@@ -71,7 +76,11 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
       ? <>{t("autoRun.running", { title: workItemTitle(current) })} <small>{t("autoRun.followUps", { count: run.followUps, max: effectiveLimit("maxFollowUps", root, current) })}</small></>
       : t("autoRun.preparing")}</p>}
     {paused && <div role="status" className="work-auto-run-paused"><p>{paused.reason}</p>{paused.detail && <p className="work-auto-run-text">{paused.detail}</p>}
-      {run?.pauseReason === "usage-wait" && run.usageWait && <UsageWaitDetail wait={run.usageWait} />}</div>}
+      {run?.pauseReason === "usage-wait" && run.usageWait && <UsageWaitDetail wait={run.usageWait} />}
+      {jobWaiting && run.jobWait && <p className="work-muted">{t("autoRun.jobWaitUntil", {
+        time: new Date(run.jobWait.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        waited: run.waitedMinutes ?? run.jobWait.minutes, max: MAX_TASK_WAIT_MINUTES,
+      })}</p>}</div>}
     {run?.state === "finished" && <p>{t(run.log[run.log.length - 1]?.kind === "root-done" ? "autoRun.finishedByRoot" : root.plan ? "autoRun.finished" : "autoRun.finishedWithRoot")}</p>}
     <p className="work-muted">{t("autoRun.progress", { done, total: plan.length })}
       {run && costEnabled && run.costUsd > 0 && <> · {t("autoRun.cost", { cost: formatUsd(run.costUsd) })}</>}</p>
@@ -80,8 +89,8 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
       {run && run.state !== "running" && <button className="pixel-btn" onClick={() => endAutoRun(root.id)}>{t(run.state === "finished" ? "autoRun.clear" : "autoRun.end")}</button>}
       <span className="work-dialog-spacer" />
       {current && <TaskChatButton chat={chat} label={t("taskChat.openCurrent")} hintId={`auto-run-chat-hint-${root.id}`} />}
-      {(run?.state === "running" || usageWaiting) && <button className="pixel-btn" onClick={() => pauseAutoRun(root.id)}>{t("autoRun.pause")}</button>}
-      {run?.state === "paused" && <button className="pixel-btn primary" onClick={() => resumeAutoRun(root.id)}>{t(usageWaiting ? "autoRun.usage.skip" : "autoRun.resume")}</button>}
+      {(run?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => pauseAutoRun(root.id)}>{t("autoRun.pause")}</button>}
+      {run?.state === "paused" && <button className="pixel-btn primary" onClick={() => resumeAutoRun(root.id)}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
       {(!run || run.state === "finished") && <button className="pixel-btn primary" disabled={!!blocked} aria-describedby={blocked ? `auto-run-hint-${root.id}` : undefined}
         onClick={() => { if (run) endAutoRun(root.id); startAutoRun(root.id, { usageGuard }); }}>{t("autoRun.start")}</button>}
     </div>

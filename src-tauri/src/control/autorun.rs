@@ -121,6 +121,9 @@ fn actions_for(reason: &str, resumes: usize) -> Vec<&'static str> {
         "task-changed" | "task-busy" => vec!["edit", "resume", "escalate", "end"],
         "permission-timeout" => vec!["focus", "resume", "escalate", "end"],
         "usage-wait" => vec!["wait", "resume"],
+        // 판단자가 작업자의 별도 작업을 기다린다. 스스로 이어 가고, resume은 지금 확인 지시를 넣는다.
+        "job-wait" => vec!["wait", "resume", "end"],
+        "wait-limit" => vec!["focus", "resume", "escalate", "end"],
         // 그 머신이 다시 붙으면 스스로 이어 간다.
         "link-offline" => vec!["wait", "resume", "end"],
         // 사람의 입력·결정이다. 외부 에이전트는 기다리기만 한다.
@@ -178,6 +181,7 @@ pub fn build_status(
     let (state, attention) = match (run_state, reason) {
         ("finished", _) => ("finished", None),
         ("paused", Some("usage-wait")) => ("waiting-usage", Some(("usage-wait", None))),
+        ("paused", Some("job-wait")) => ("waiting-job", Some(("job-wait", run.get("pauseDetail").and_then(Value::as_str)))),
         ("paused", r) => ("paused", Some((r.unwrap_or("user"), run.get("pauseDetail").and_then(Value::as_str)))),
         _ => match observation.as_ref() {
             Some(o) if o.phase == TurnPhase::NeedsHuman => ("needs-human", Some(("needs-human", o.message.as_deref()))),
@@ -211,7 +215,7 @@ pub fn build_status(
         }
         out["current"] = v;
     }
-    for (from, to) in [("costUsd", "judgeCostUsd"), ("startedAt", "startedAt"), ("usageWait", "usageWait")] {
+    for (from, to) in [("costUsd", "judgeCostUsd"), ("startedAt", "startedAt"), ("usageWait", "usageWait"), ("jobWait", "jobWait")] {
         if let Some(v) = run.get(from) {
             out[to] = v.clone();
         }
@@ -612,6 +616,12 @@ mod tests {
         assert_eq!(usage["state"], "waiting-usage");
         assert_eq!(usage["usageWait"]["until"], 99);
         assert!(!is_settled(&usage));
+        // 작업 대기도 스스로 이어 가므로 기다림을 끝내지 않는다.
+        let job = build_status(&plan(Some(json!({ "state": "paused", "pauseReason": "job-wait", "pauseDetail": "Check CI", "jobWait": { "until": 77, "minutes": 10, "message": "Check CI" }, "followUps": 0, "costUsd": 0, "log": [] }))), "root", &none_turn, &no_report).unwrap();
+        assert_eq!(job["state"], "waiting-job");
+        assert_eq!(job["attention"]["actions"], json!(["wait", "resume", "end"]));
+        assert_eq!(job["jobWait"]["until"], 77);
+        assert!(!is_settled(&job));
     }
 
     #[test]
