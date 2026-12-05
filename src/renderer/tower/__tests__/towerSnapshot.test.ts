@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfile, RepoEntry, WorkItem } from "@shared/types";
-import { buildTowerSnapshot, reviewCounts } from "../towerSnapshot";
+import { buildTowerSnapshot, remoteBuilding, reviewCounts } from "../towerSnapshot";
+import fixture from "@shared/contract-fixtures/link-remote.json";
+import type { RemoteOffice } from "@shared/types";
 
 const repo = (id: string, key: string, order: number): RepoEntry => ({ id, key, name: id, order, path: `/dev/${id}`, kind: "remote", remoteUrl: key });
 const agent = (id: string, extra: Partial<AgentProfile> = {}): AgentProfile => ({ id, name: id, role: "", seed: id, createdAt: 0, ...extra }) as AgentProfile;
@@ -58,5 +60,30 @@ describe("reviewCounts", () => {
     const c = reviewCounts(items, REG);
     expect(c.get("github.com/x/a")).toBe(1);
     expect(c.get("")).toBe(1);
+  });
+});
+
+describe("remoteBuilding: 연동 머신 옆 건물", () => {
+  const office = fixture as RemoteOffice;
+
+  it("층은 그 머신 등록부(아래층부터), 일하는 캐릭터는 세션 저장소 층", () => {
+    const b = remoteBuilding(office.machines[1]);
+    expect(b).toMatchObject({ id: "d-1a2b3c4d", name: "studio-pc", online: true });
+    expect(b.repos.map((r) => [r.id, r.name, r.order, r.state, r.workers])).toEqual([
+      ["folder:d-1a2b3c4d:/home/u/notes", "notes", 0, "idle", 0],
+      ["github.com/acme/app", "app", 1, "human", 1],
+    ]);
+    expect(b.characters.map((c) => [c.id, c.repoKey, c.atWork, c.waiting])).toEqual([
+      ["d-1a2b3c4d:agent-a", "github.com/acme/app", true, true],
+      ["d-1a2b3c4d:agent-b", undefined, false, false],
+    ]);
+  });
+
+  it("층 목록이 없는 옛 앱이면 캐릭터 저장소로 층을 세우고, 끊긴 머신은 아무도 일하지 않는다", () => {
+    const old = { ...office.machines[1], floors: undefined };
+    expect(remoteBuilding(old).repos.map((r) => r.key)).toEqual(["github.com/acme/app"]);
+    const off = remoteBuilding({ ...office.machines[1], online: false });
+    expect(off.characters.every((c) => !c.atWork && !c.waiting && c.repoKey === undefined)).toBe(true);
+    expect(off.repos.every((r) => r.state === "idle")).toBe(true);
   });
 });

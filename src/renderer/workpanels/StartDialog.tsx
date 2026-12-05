@@ -11,7 +11,7 @@ import type { AgentProfile, WorkAgent, WorkItem, WorkRepo } from "@shared/types"
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { useRemoteFloors } from "../link/remoteFloors";
-import { remoteSendBlocked } from "../link/remoteWork";
+import { machineHasRepo, remoteSendBlocked } from "../link/remoteWork";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { plannedWorkDir } from "../repoRegistry/workPlace";
 import { AgentFace } from "./AgentFace";
@@ -86,13 +86,15 @@ function StartDialogBody({ request }: { request: StartRequest }) {
         : target.missing ?? workSendDisabledReason(agent);
       return [{ id, name: agent.name, state, sessionRepoKey: live ? session.repoKey ?? (session.home ? "~" : undefined) : undefined, blocked }];
     });
-    // 다른 머신 캐릭터: 업무 보내기·플랜 진행자·예약 담당만(큐와 저장소로 시작은 이 머신에서 돈다).
-    const remote: StartRowInput[] = mode === "work" || mode === "plan" || mode === "schedule" ? machines.flatMap((m) => m.characters.map((c): StartRowInput => ({
+    // 다른 머신 캐릭터: 업무 보내기·플랜 진행자·예약 담당만(큐와 저장소로 시작은 이 머신에서 돈다). 그 저장소가 등록된
+    // 머신의 캐릭터만 세운다(저장소 없음이면 모든 머신).
+    const remoteMachines = mode === "work" || mode === "plan" || mode === "schedule" ? machines.filter((m) => machineHasRepo(target.repo, m)) : [];
+    const remote: StartRowInput[] = remoteMachines.flatMap((m) => m.characters.map((c): StartRowInput => ({
       id: c.id, name: c.name, machine: m.name,
       state: !m.online ? "offline" : c.needsHuman ? "waiting" : c.liveCli ? "working" : "idle",
       sessionRepoKey: c.repo?.key,
       blocked: mode === "plan" ? startBlockedReason(target.item!, items, agents, observerEnabled, c.id) : remoteSendBlocked({ assigneeAgentId: c.id, repo: target.repo }),
-    }))) : [];
+    })));
     return startRows([...local, ...remote], { recommended, repoKey: target.repoKey });
   }, [target, agentOrder, agents, sessions, timeTracking, sendBusy, machines, mode, items, observerEnabled, recommended]);
 

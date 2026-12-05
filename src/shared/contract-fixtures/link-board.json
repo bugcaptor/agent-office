@@ -220,5 +220,6 @@
       "name": "Bo"
     }
   ],
+  "ops": ["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule", "plan-import", "plan-export", "start"],
   "rev": "0123456789abcdef"
 }

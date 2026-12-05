@@ -463,11 +463,13 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     const now = Date.now();
     const remote = linkRemoteFixture as RemoteOffice;
     const crowdPc: RemoteOffice["machines"][number] = {
-      deviceId: "d-c0ffee00", name: "crowd-pc", online: true, repos: [],
+      deviceId: "d-c0ffee00", name: "crowd-pc", online: true, repos: ["github.com/crowd/api", "github.com/crowd/web", "github.com/crowd/ops"],
+      floors: ["api", "web", "ops"].map((name) => ({ key: `github.com/crowd/${name}`, name, kind: "remote" })),
       characters: names.map((n, i) => ({
         id: `d-c0ffee00:r${i + 1}`, agentId: `r${i + 1}`, name: n, role: "",
         appearance: { archetype: null, seed: `remote-${n.toLowerCase()}`, colors: null },
         sessionState: i < 9 ? "running" : "exited", needsHuman: i === 7 || i === 8, liveCli: i < 9 ? "claude" : null,
+        ...(i < 9 ? { repoKey: `github.com/crowd/${["api", "web", "ops"][i % 3]}` } : {}),
       })),
     };
     return {
@@ -481,9 +483,8 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     };
   },
   /**
-   * 층 탭: 이 머신 캐릭터 17명이 모두 활성(책상 8석) → 이 머신 1층·2층·3층. 둘은 답을 기다린다. 붙은 머신 한 대
-   * (floor-pc, 넷 중 둘이 일하고 하나가 답 대기)가 이 머신 층들 뒤에 탭으로 붙는다. 스크립트가 탭 배지·강조와
-   * 씬 밖(알림 카드·터미널 탭)에서 고른 캐릭터의 층으로 넘어가는지를 본다.
+   * 건물 고르기: 이 머신 캐릭터 17명이 모두 활성, 둘은 답을 기다린다. 붙은 머신 한 대(floor-pc, 넷 중 둘이 일하고 하나가
+   * 답 대기)가 옆 건물·탭으로 붙는다. 스크립트가 탭 배지·강조와 씬 밖(알림 카드)에서 고른 캐릭터의 건물로 넘어가는지를 본다.
    */
   floors: (lang) => {
     const b = base(lang);
@@ -491,11 +492,13 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     const agents = names.map((n, i) => profile(`f${i + 1}`, n, `floors-${n.toLowerCase()}`, i));
     const now = Date.now();
     const floorPc: RemoteOffice["machines"][number] = {
-      deviceId: "d-f100f100", name: "floor-pc", online: true, repos: [],
+      deviceId: "d-f100f100", name: "floor-pc", online: true, repos: ["github.com/floor/site"],
+      floors: [{ key: "github.com/floor/site", name: "site", kind: "remote" }],
       characters: ["Rin", "Sol", "Tae", "Uma"].map((n, i) => ({
         id: `d-f100f100:r${i + 1}`, agentId: `r${i + 1}`, name: n, role: "",
         appearance: { archetype: null, seed: `floor-pc-${n.toLowerCase()}`, colors: null },
         sessionState: i < 3 ? "running" : "exited", needsHuman: i === 2, liveCli: i < 3 ? "claude" : null,
+        ...(i < 3 ? { repoKey: "github.com/floor/site" } : {}),
       })),
     };
     return {

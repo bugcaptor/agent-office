@@ -10,7 +10,7 @@ import { useAppStore } from "../store/appStore";
 import { formatRelativeTime } from "../shared/relativeTime";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { useRemoteFloors } from "../link/remoteFloors";
-import { BOARD_POLL_MS, boardItems, editPatch, refreshRemoteBoard, remoteBoardOp, setAllDone, useRemoteBoard } from "../link/remoteBoard";
+import { BOARD_POLL_MS, boardItems, defaultRemotePick, editPatch, refreshRemoteBoard, remoteBoardOp, remotePickState, setAllDone, useRemoteBoard } from "../link/remoteBoard";
 import { WORK_STATUS_ORDER } from "./workItemStore";
 import { WorkDialog } from "./WorkDialog";
 import { WorkEditor, type WorkEditorBoard } from "./WorkEditor";
@@ -74,18 +74,24 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
   const [creating, setCreating] = useState<WorkItemDraft | null>(null);
   const [edits, setEdits] = useState<Record<string, Partial<WorkItemDraft>>>({});
   const [deleting, setDeleting] = useState<WorkItem | null>(null);
-  const [restart, setRestart] = useState<WorkItem | null>(null);
+  const [restart, setRestart] = useState<{ item: WorkItem; agentId?: string } | null>(null);
+  // 시작할 때 고른 그 머신 캐릭터(업무별). 그 머신 앱이 `start`를 받을 때만 쓴다.
+  const [picks, setPicks] = useState<Record<string, string>>({});
   const [opError, setOpError] = useState<{ id: string; text: string } | null>(null);
   const [guard, setGuard] = useState(true);
   // 보드를 바꾸면 열린 팝업·초안을 닫는다(다른 머신 업무다).
-  useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); }, [deviceId]);
+  useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); setPicks({}); }, [deviceId]);
   const clearEdit = (id: string) => setEdits((current) => { const next = { ...current }; delete next[id]; return next; });
   // 기존 업무는 읽기 전용으로 열고, 수정을 누른 업무만 편집기로 연다(다시 열면 읽기 보기). 저장 안 한 초안이 있으면 바로 편집기다.
   const [editingId, setEditingId] = useState<string | null>(null);
   useEffect(() => setEditingId(null), [selectedId]);
   const agents = board?.agents ?? [];
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name;
-  const editorBoard: WorkEditorBoard = { items, agents: agents.map((a) => ({ id: a.id, name: a.name })), readOnly };
+  // 새 앱은 시작할 때 담당을 받는다(`start`). 옛 앱은 편집기 담당 칸 + `send`.
+  const canStart = !!board?.ops?.includes("start");
+  const editorBoard: WorkEditorBoard = { items, agents: agents.map((a) => ({ id: a.id, name: a.name })), readOnly, pickAtStart: canStart };
+  const chars = machine?.characters ?? [];
+  const pickOf = (item: WorkItem) => (picks[item.id] && chars.some((c) => c.agentId === picks[item.id]) ? picks[item.id] : defaultRemotePick(item, chars));
   // 그 머신 캐릭터의 저장소(명단 `repo`). 업무에 정한 저장소(repoRef)가 먼저다.
   const charRepo = (agentId?: string): RepoRef | undefined => agentId ? machine?.characters.find((c) => c.agentId === agentId)?.repo ?? undefined : undefined;
   const taskRow = (id: string) => board ? [...board.open, ...board.done].find((r) => r.id === id) : undefined;
@@ -95,9 +101,9 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     setOpError(null);
     const r = await remoteBoardOp(deviceId, op);
     if (r.ok) { after?.(); return true; }
-    if (op.op === "send" && !op.restart && r.error.startsWith("restart-required")) {
+    if ((op.op === "send" || op.op === "start") && !op.restart && (r.error.startsWith("restart-required") || r.error.startsWith("work-send-restart-required"))) {
       const item = items.find((i) => i.id === op.id);
-      if (item) setRestart(item);
+      if (item) setRestart({ item, agentId: op.op === "start" ? op.agentId : undefined });
       return false;
     }
     setOpError({ id: op.op === "create" ? "create" : op.id, text: boardErrorText(t, r.error, name) });
@@ -170,9 +176,9 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     </div>;
   };
   const visible = items.filter((item) => !plans.claimed.has(item.id));
-  type Group = { key: string; fold: string; name: string; items: WorkItem[]; agentId?: string; repo?: RepoRef };
+  type Group = { key: string; fold: string; name: string; items: WorkItem[]; repo?: RepoRef };
   const groups: Group[] = groupByRepo(visible, repoOf).map((g) => ({ key: g.key, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name, items: g.items, repo: g.repo }));
-  const startNew = (assigneeAgentId?: string) => { setCreating((current) => ({ ...(current ?? EMPTY_WORK_DRAFT), ...(assigneeAgentId ? { assigneeAgentId } : {}) })); setSelectedId(null); };
+  const startNew = () => { setCreating((current) => current ?? EMPTY_WORK_DRAFT); setSelectedId(null); };
 
   const detail = () => {
     const item = selectedId ? items.find((i) => i.id === selectedId) : undefined;
@@ -182,8 +188,12 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     const dirty = hasWorkDraftChanges(item, patch);
     const working = !!busy[item.id];
     const waitingOn = value.status === "done" ? [] : pendingPrerequisites(value, items);
-    const blocked = readOnly ? REMOTE_BOARD_ERRORS.offline : !value.assigneeAgentId ? "work-send-agent-missing" : scheduleTemplateOf(item, items) ? "work-send-schedule-template"
+    const template = !!scheduleTemplateOf(item, items);
+    const pick = pickOf(item);
+    const blocked = readOnly ? REMOTE_BOARD_ERRORS.offline : !(canStart ? pick : value.assigneeAgentId) ? "work-send-agent-missing" : template ? "work-send-schedule-template"
       : value.plan ? "work-send-plan-root" : waitingOn.length ? "work-send-blocked" : undefined;
+    // 시작 고르기: 보내기·플랜 진행자 모두 시작할 때 그 머신 캐릭터를 고른다.
+    const picking = canStart && !readOnly && item.status !== "done" && !template && chars.length > 0;
     const save = () => run({ op: "edit", id: item.id, patch: editPatch(patch) }, () => { clearEdit(item.id); setEditingId(null); });
     const row = taskRow(item.id);
     const error = opError?.id === item.id ? opError.text : undefined;
@@ -194,7 +204,11 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
         onSave={() => void save()} onDiscard={() => { clearEdit(item.id); setEditingId(null); }} />
       {row?.repo?.url && <p className="work-muted">{t("board.repoLine", { repo: row.repoRef?.name ?? row.repo.url })}</p>}
       {item.lastError && <p role="alert">{codeText(t, item.lastError)}</p>}
-      <RemoteAutoRun root={item} items={items} disabled={readOnly || working} guard={guard} onGuard={setGuard} run={run} />
+      {picking && <label className="work-start-pick">{t("start.candidates")}
+        <select value={pick ?? ""} disabled={working} onChange={(e) => setPicks((current) => ({ ...current, [item.id]: e.target.value }))}>
+          {chars.map((c) => <option key={c.agentId} value={c.agentId}>{`${c.name} · ${t(`start.state.${remotePickState(c, !!machine?.online)}`)}`}</option>)}
+        </select></label>}
+      <RemoteAutoRun root={item} items={items} disabled={readOnly || working} guard={guard} onGuard={setGuard} run={run} runner={canStart ? pick : undefined} />
       <WorkScheduleSection key={`schedule-${item.id}`} item={item} remote={{ items, disabled: readOnly || working, run: (action, rule) => void run({ op: "schedule", id: item.id, action, rule }) }} />
       <fieldset className="work-dialog-actions work-dialog-run work-plain-fieldset" disabled={readOnly || working}>
         <button className="pixel-btn danger" onClick={() => setDeleting(item)}>{t("delete")}</button>
@@ -203,7 +217,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
         <button className="pixel-btn primary work-send-btn" disabled={!!blocked || !hasWorkContent(value) || !validWorkLimits(value)} aria-describedby={blocked ? "remote-send-hint" : undefined}
           onClick={() => void (async () => {
             if (dirty && !(await save())) return;
-            await run({ op: "send", id: item.id }, () => setSelectedId(null));
+            await run(canStart ? { op: "start", id: item.id, agentId: pick } : { op: "send", id: item.id }, () => setSelectedId(null));
           })()}>{t(working ? "sending" : dirty ? "saveAndSend" : "send")}</button>
       </fieldset>
       {error && <p role="alert" className="work-send-hint">{error}</p>}
@@ -225,12 +239,10 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
       const remaining = open.length + open.reduce((sum, i) => sum + (plans.members.get(i.id)?.filter((m) => m.status !== "done").length ?? 0), 0);
       return <details className={`work-group work-agent-group work-remote-group${g.items.length ? "" : " empty"}`} key={g.fold} open={!collapsed.includes(g.fold)} onToggle={(e) => setCollapsed(g.fold, !e.currentTarget.open)}>
         <summary>
-          <span className="work-group-name"><strong>{g.name}</strong>{g.agentId && charRepo(g.agentId) && <small className="work-group-project work-group-repo">{charRepo(g.agentId)?.name}</small>}</span>
+          <span className="work-group-name"><strong>{g.name}</strong></span>
           <span className={`work-group-count${remaining ? "" : " zero"}`} aria-label={t("workCount", { count: remaining })}>{remaining}</span>
           {g.repo?.kind === "remote" && <button type="button" className="pixel-btn work-group-memo" aria-label={t("group.memo", { name: g.name })} title={t("group.memo", { name: g.name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); openModal({ kind: "repo-memo", repo: g.repo }); }}>📝</button>}
-          {g.agentId && !readOnly && <button type="button" className="pixel-btn work-group-add" aria-label={t("newWorkFor", { name: g.name })} title={t("newWorkFor", { name: g.name })}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(g.agentId); }}>＋</button>}
         </summary>
         {open.map((item) => plans.members.has(item.id) ? planBlock(item) : card(item))}
         {done.length > 0 && <details className="work-done-group" open={done.some((i) => i.id === selectedId)}>
@@ -266,12 +278,16 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     {restart && createPortal(<div className="modal-backdrop" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setRestart(null); } }}>
       <section className="pixel-panel work-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="remote-restart-title" aria-describedby="remote-restart-body">
         <h2 id="remote-restart-title">{t("restartSendTitle")}</h2>
-        <p id="remote-restart-body">{t("board.restartBody", { title: workItemTitle(restart), machine: name, name: restart.assigneeAgentId ? agentName(restart.assigneeAgentId) ?? "" : "" })}</p>
+        <p id="remote-restart-body">{t("board.restartBody", { title: workItemTitle(restart.item), machine: name, name: agentName(restart.agentId ?? restart.item.assigneeAgentId ?? "") ?? "" })}</p>
         <p>{t("restartSendWarning")}</p>
         <div className="dialog-actions">
           <button className="pixel-btn" autoFocus onClick={() => setRestart(null)}>{t("cancel")}</button>
           <span className="work-dialog-spacer" />
-          <button className="pixel-btn danger" onClick={() => { const id = restart.id; setRestart(null); void run({ op: "send", id, restart: true }, () => setSelectedId(null)); }}>{t("restartSendConfirm")}</button>
+          <button className="pixel-btn danger" onClick={() => {
+            const { item: { id }, agentId } = restart;
+            setRestart(null);
+            void run(canStart ? { op: "start", id, agentId, restart: true } : { op: "send", id, restart: true }, () => setSelectedId(null));
+          }}>{t("restartSendConfirm")}</button>
         </div>
       </section>
     </div>, document.body)}
@@ -279,8 +295,10 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
 }
 
 /** 원격 보드 루트 업무의 자동 진행. 상태는 그 머신이 쥐고, 단추는 그 머신에 조작을 보낸다. */
-function RemoteAutoRun({ root, items, disabled, guard, onGuard, run }: {
+function RemoteAutoRun({ root, items, disabled, guard, onGuard, run, runner }: {
   root: WorkItem; items: WorkItem[]; disabled: boolean; guard: boolean; onGuard(v: boolean): void; run(op: RemoteBoardOp): Promise<boolean>;
+  /** 시작 고르기에서 고른 진행자(그 머신 id). 없으면 그 머신 앱의 추천. */
+  runner?: string;
 }) {
   const { t } = useTranslation("workpanels");
   const ar = root.autoRun;
@@ -291,7 +309,7 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run }: {
   const paused = ar?.state === "paused" ? pauseText(t, ar) : undefined;
   const usageWaiting = ar?.state === "paused" && ar.pauseReason === "usage-wait";
   const jobWaiting = ar?.state === "paused" && ar.pauseReason === "job-wait";
-  const act = (action: "start" | "pause" | "resume" | "end") => run({ op: "autorun", id: root.id, action, ...(action === "start" ? { usageGuard: guard } : {}) });
+  const act = (action: "start" | "pause" | "resume" | "end") => run({ op: "autorun", id: root.id, action, ...(action === "start" ? { usageGuard: guard, ...(runner ? { runner } : {}) } : {}) });
   // 끝난 실행을 지우고 다시 시작한다 — 차례를 지키게 앞 조작이 끝난 뒤 보낸다.
   const restartRun = async () => { if (ar && !(await act("end"))) return; await act("start"); };
   return <section className="work-auto-run" aria-labelledby={`remote-auto-run-${root.id}`}>

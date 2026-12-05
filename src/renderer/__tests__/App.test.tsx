@@ -63,7 +63,7 @@ vi.mock("../office/OfficeCanvas", () => ({
   },
 }));
 
-// 이 머신은 저장소 타워(`TowerCanvas`, Pixi)다 — 여기서는 자리만 본다. 다른 머신 층을 고르면 `OfficeCanvas`가 그 층을 그린다.
+// 씬은 저장소 타워(`TowerCanvas`, Pixi)다 — 여기서는 자리만 본다. 다른 머신은 타워 옆 건물이라 `OfficeCanvas`는 마운트되지 않는다.
 vi.mock("../tower/TowerCanvas", () => ({
   TowerCanvas: () => <div className="tower-canvas-stub" />,
 }));
@@ -80,7 +80,7 @@ vi.stubGlobal("ResizeObserver", FakeResizeObserver);
 const { default: App } = await import("../App");
 const { useRemoteFloors } = await import("../link/remoteFloors");
 
-/** 붙은 머신 하나의 층을 보고 있게 한다(그때만 OfficeCanvas가 마운트된다). */
+/** 붙은 머신 하나의 건물을 보고 있게 한다. */
 function viewRemoteFloor() {
   useRemoteFloors.setState({
     office: { machines: [{ deviceId: "dev-b", name: "B", online: true, characters: [] }] } as never,
@@ -111,55 +111,11 @@ describe("App shell", () => {
     expect(container.querySelector(".modal-root")).not.toBeNull();
   });
 
-  it("wires the real officeBus and the store's live agent list into OfficeCanvas (another machine's floor)", async () => {
-    const { officeBus } = await import("../ipc/sessionBridge");
+  it("keeps the tower mounted when another machine's building is picked (side buildings, no old office scene)", () => {
     viewRemoteFloor();
-    render(<App />);
-
-    expect(officeCanvasProps).toHaveBeenCalledTimes(1);
-    const props = officeCanvasProps.mock.calls[0][0] as { bus: unknown; profiles: unknown[] };
-    expect(props.bus).toBe(officeBus);
-    expect(props.profiles).toEqual([]);
-  });
-
-  it("reflects a newly-added agent in the profiles passed to OfficeCanvas without re-mounting it", () => {
-    viewRemoteFloor();
-    render(<App />);
-    expect(officeCanvasProps).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      useAppStore.getState().addAgent({
-        id: "a1",
-        name: "Agent",
-        role: "eng",
-        seed: "seed-a1",
-        createdAt: Date.now(),
-        deskIndex: 0,
-      });
-    });
-
-    const calls = officeCanvasProps.mock.calls;
-    const lastProps = calls[calls.length - 1][0] as {
-      profiles: Array<{ id: string }>;
-    };
-    expect(lastProps.profiles.map((p) => p.id)).toEqual(["a1"]);
-  });
-
-  it("does not re-render OfficeCanvas on unrelated store changes (stable useAgentList reference, no render loop)", () => {
-    viewRemoteFloor();
-    render(<App />);
-    expect(officeCanvasProps).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      useAppStore.getState().toggleMuted();
-    });
-
-    // `useAgentList`'s useShallow-wrapped selector doesn't include `muted`,
-    // so this must not trigger another OfficeCanvas render -- if it fired
-    // on every store update (or produced a fresh array each time an
-    // unrelated slice changed) that would be the infinite-render trap this
-    // task's brief calls out.
-    expect(officeCanvasProps).toHaveBeenCalledTimes(1);
+    const { container } = render(<App />);
+    expect(container.querySelector(".tower-canvas-stub")).not.toBeNull();
+    expect(officeCanvasProps).not.toHaveBeenCalled();
   });
 
   it("routes officeBus.emitAgentClicked through to openTerminal + tauriApi.clearNotifications", async () => {

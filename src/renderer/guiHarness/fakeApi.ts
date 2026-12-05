@@ -121,6 +121,15 @@ function applyBoardOp(op: RemoteBoardOp): unknown {
       Object.assign(t, { status: "in_progress", sessionIds: [...t.sessionIds, `s-${++boardRevs}`], updatedAt: now });
       break;
     }
+    case "start": {
+      // 새 앱: 시작 때 고른 그 머신 캐릭터로 보낸다(Ada는 터미널에 CLI가 돌고 있어 재시작 확인).
+      const t = find(op.id);
+      const agentId = op.agentId ?? t.assigneeAgentId;
+      if (agentId === "agent-a" && !op.restart) throw new Error("restart-required");
+      const name = liveBoard.agents.find((a) => a.id === agentId)?.name ?? null;
+      Object.assign(t, { status: "in_progress", assigneeAgentId: agentId, assigneeName: name, sessionIds: [...t.sessionIds, `s-${++boardRevs}`], updatedAt: now });
+      break;
+    }
     case "autorun": {
       const t = find(op.id);
       const state = op.action === "pause" ? "paused" : op.action === "end" ? undefined : "running";

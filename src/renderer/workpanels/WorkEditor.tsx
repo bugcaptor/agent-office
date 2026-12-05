@@ -22,6 +22,8 @@ export interface WorkEditorBoard {
   agents: { id: string; name: string }[];
   /** 끊긴 머신(사본) — 입력과 저장을 막는다. */
   readOnly: boolean;
+  /** 그 머신 앱이 시작할 때 담당을 받는다(`start` 조작) — 편집기에 담당 칸을 두지 않는다. 옛 앱이면 담당 칸을 둔다. */
+  pickAtStart?: boolean;
 }
 
 export function WorkEditor({ itemId, value, busy = false, creating = false, dirty, onChange, onSave, onDiscard, board, viewing = false, onEdit }: {
@@ -73,8 +75,9 @@ export function WorkEditor({ itemId, value, busy = false, creating = false, dirt
       <label>{t("title")}<input value={value.title} maxLength={500} placeholder={workItemTitle({ title: "", body: value.body }) || t("titlePlaceholder")} onChange={(e) => onChange({ title: e.target.value })} /></label>
       <p className="work-muted">{t("titleHint")}</p>
       <label>{t("body")}<textarea value={value.body} rows={4} onChange={(e) => onChange({ body: e.target.value })} /></label>
-      {/* 다른 머신 보드는 그 머신 앱이 담당으로 보낸다(시작 창은 머신 연동 단계에서 붙는다). 이 머신 업무는 저장소를 고르고 담당은 시작할 때 정한다. */}
-      {board ? <label>{t("assignee")}<select value={value.assigneeAgentId ?? ""} onChange={(e) => onChange({ assigneeAgentId: e.target.value || undefined })}>
+      {/* 이 머신 업무는 저장소를 고르고 담당은 시작할 때 정한다. 다른 머신 보드도 그 머신 앱이 `start`를 받으면 시작할 때
+          고른다(보드 화면의 시작 고르기). 옛 앱이면 담당 칸을 두고 그 담당으로 보낸다. */}
+      {board ? !board.pickAtStart && <label>{t("assignee")}<select value={value.assigneeAgentId ?? ""} onChange={(e) => onChange({ assigneeAgentId: e.target.value || undefined })}>
         <option value="">{t("unassigned")}</option>
         {value.assigneeAgentId && !agents[value.assigneeAgentId] && <option value={value.assigneeAgentId}>{t("missingAgent")}</option>}
         {Object.values(agents).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}

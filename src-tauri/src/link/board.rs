@@ -201,12 +201,26 @@ pub async fn list(remote: &RemoteView, device: &str, all_done: bool) -> Result<V
     Ok(rev(board))
 }
 
-/// 원격 캐릭터 id(`기기id:캐릭터id`)로 온 담당자를 그 머신 캐릭터 id로.
+/// 원격 캐릭터 id(`기기id:캐릭터id`)로 온 담당자·시작 캐릭터·진행자를 그 머신 캐릭터 id로.
 fn local_assignee(v: &mut Value, device: &str) {
     let prefix = format!("{device}:");
-    if let Some(id) = v.get("assigneeAgentId").and_then(Value::as_str).and_then(|s| s.strip_prefix(&prefix)).map(str::to_string) {
-        v["assigneeAgentId"] = json!(id);
+    for key in ["assigneeAgentId", "agentId", "runner"] {
+        if let Some(id) = v.get(key).and_then(Value::as_str).and_then(|s| s.strip_prefix(&prefix)).map(str::to_string) {
+            v[key] = json!(id);
+        }
     }
+}
+
+/// 나중에 생긴 보드 조작: 사본의 `ops`에 없으면(옛 앱) 그 머신에 보내지 않는다.
+const NEWER_OPS: &[&str] = &["start"];
+
+/// 사본으로 본 그 머신 앱이 이 조작을 받는가. 사본이 없으면 모른다(None).
+fn supports(board: Option<&Value>, op: &str) -> Option<bool> {
+    if !NEWER_OPS.contains(&op) {
+        return Some(true);
+    }
+    let board = board?;
+    Some(board.get("ops").and_then(Value::as_array).is_some_and(|ops| ops.iter().any(|o| o.as_str() == Some(op))))
 }
 
 /// 다른 머신 보드 조작 하나(`webdash::BoardOp` 모양 — `{op, …}`). 붙어 있을 때만 그 머신에서 한다.
@@ -220,11 +234,20 @@ pub async fn op(remote: &RemoteView, device: &str, mut op: Value) -> Result<Valu
     if !remote.is_connected(&machine.device_id) {
         return Err(ERR_OFFLINE.into());
     }
+    let supported = supports(remote.boards.get(device).as_ref().map(|(b, _)| b), name);
+    if supported == Some(false) {
+        return Err(ERR_UNSUPPORTED.into());
+    }
+    let newer = NEWER_OPS.contains(&name);
     local_assignee(&mut op, device);
     if let Some(patch) = op.get_mut("patch").filter(|p| p.is_object()) {
         local_assignee(patch, device);
     }
-    let answer = remote.request_with(device, REQ_BOARD_OP, op, crate::webdash::REMOTE_OP_TIMEOUT).await.map_err(unsupported)?;
+    let answer = remote
+        .request_with(device, REQ_BOARD_OP, op, crate::webdash::REMOTE_OP_TIMEOUT)
+        .await
+        // 사본이 없어 몰랐는데 그 머신이 조작을 못 읽었으면 옛 앱이다.
+        .map_err(|e| if newer && supported.is_none() && e == "bad-request" { ERR_UNSUPPORTED.to_string() } else { unsupported(e) })?;
     if let Some(board) = answer.get("board") {
         remote.boards.ingest(device, board);
     }
@@ -316,7 +339,20 @@ mod tests {
         let mut v = json!({ "assigneeAgentId": "d-2:a1" });
         local_assignee(&mut v, "d-1");
         assert_eq!(v["assigneeAgentId"], json!("d-2:a1"), "다른 기기 접두는 두고 그 머신이 거절하게 한다");
+        let mut v = json!({ "op": "start", "id": "t-1", "agentId": "d-1:a2" });
+        local_assignee(&mut v, "d-1");
+        assert_eq!(v["agentId"], json!("a2"), "시작 캐릭터도 그 머신 id로");
         assert_eq!(unsupported("link-unsupported".into()), ERR_UNSUPPORTED);
+    }
+
+    #[test]
+    fn newer_ops_need_the_copy_to_list_them() {
+        let old = json!({ "open": [], "done": [] });
+        let new = json!({ "open": [], "done": [], "ops": ["send", "start"] });
+        assert_eq!(supports(Some(&old), "start"), Some(false), "ops가 없는 사본 = 옛 앱");
+        assert_eq!(supports(Some(&new), "start"), Some(true));
+        assert_eq!(supports(None, "start"), None, "사본이 없으면 모른다");
+        assert_eq!(supports(Some(&old), "send"), Some(true), "예전 조작은 늘 된다");
         assert_eq!(unsupported("task-not-found".into()), "task-not-found");
     }
 }

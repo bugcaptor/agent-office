@@ -1,15 +1,39 @@
-// 머신 연동 호스트: 오피스 위 층 단추(이 머신 · 붙은 머신 · 끊긴 머신), 다른 층(원격 캐릭터), 끊긴 층(흐림),
-// 원격 캐릭터 대화 보기(입력·권한 답·세션 단추는 그 머신에 넘긴다).
+// 머신 연동 호스트: 타워 옆 건물(붙은 머신 · 끊긴 머신은 어둡게), 옆 건물 누르기 → 그 건물로, 건물 고르기 탭(이 머신 ·
+// 붙은 머신 · 끊긴 머신), 원격 캐릭터 대화 보기(입력·권한 답·세션 단추는 그 머신에 넘긴다).
 //   npm run gui:shot -- --scenario machines --script scripts/gui-steps/machines.mjs
 import assert from "node:assert/strict";
 
 export default async ({ page, shot, harness }) => {
-  await page.waitForTimeout(600);
+  const info = () => page.evaluate(() => document.querySelector(".tower-canvas")?.towerHandle?.debugInfo() ?? null);
+  const waitFor = async (pred, what, ms = 8000) => {
+    for (let t = 0; t < ms; t += 100) {
+      const i = await info();
+      if (i && pred(i)) return i;
+      await page.waitForTimeout(100);
+    }
+    throw new Error(`machines step: ${what}`);
+  };
+  // 타워 오른쪽 옆 건물: studio-pc(붙음)·laptop(끊김, 어둡게).
+  const start = await waitFor((i) => i.street.length === 2, "two side buildings");
+  assert.deepEqual(start.street.map((b) => [b.id, b.online]), [["d-5e6f7a8b", false], ["d-1a2b3c4d", true]]);
+  assert.equal(start.building, "@here");
+  await page.waitForTimeout(300);
   await shot("machines-local");
-  await page.getByRole("tab", { name: /studio-pc/ }).click();
-  await page.waitForTimeout(1200);
+  // 옆 건물을 누르면 그 건물로(건물 탭도 따라온다), 이 머신은 왼쪽 옆 건물이 된다.
+  const studio = start.street.find((b) => b.id === "d-1a2b3c4d");
+  const box = await page.locator(".tower-canvas canvas").boundingBox();
+  await page.mouse.click(box.x + studio.x, box.y + studio.y);
+  const moved = await waitFor((i) => i.building === "d-1a2b3c4d" && i.street.length === 2, "clicking studio-pc opens its building");
+  // 거리 순서는 이 머신 · laptop · studio-pc — studio-pc를 크게 보면 앞의 둘은 왼쪽에 선다.
+  assert.deepEqual(moved.street.map((b) => b.id), ["@here", "d-5e6f7a8b"]);
+  assert.equal(await page.locator('[role=tab][data-floor="d-1a2b3c4d"]').getAttribute("aria-selected"), "true");
+  // 그 머신 등록부 층(notes·app)과 캐릭터(Ada는 app 층에서 답 대기).
+  assert.equal(moved.floors, 5, "서버실·로비·회의실 + 그 머신 저장소 2층");
+  await waitFor((i) => i.agents["d-1a2b3c4d:agent-a"]?.floor === "github.com/acme/app", "Ada sits on the app floor", 15000);
+  await page.waitForTimeout(400);
   await shot("machines-remote");
   await page.getByRole("tab", { name: /laptop/ }).click();
+  await waitFor((i) => i.building === "d-5e6f7a8b", "laptop tab opens its building");
   await page.waitForTimeout(800);
   await shot("machines-offline");
   await page.getByRole("tab", { name: /studio-pc/ }).click();

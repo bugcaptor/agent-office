@@ -6,8 +6,9 @@
 // `rev`로 비교하고, 조작은 `link_board_op`로 그 머신에 보낸다(보내기·자동 진행·예약도 그 머신 렌더러가 돈다).
 // 고른 보드는 localStorage에 기억한다. 그 머신이 명단에 없으면(해제·아직 명단 전) 업무 패널은 이 머신 보드를 보인다.
 import { create } from "zustand";
-import type { RemoteBoard, RemoteBoardOp, RemoteBoardTask, WorkItem } from "@shared/types";
+import type { RemoteBoard, RemoteBoardOp, RemoteBoardTask, RemoteCharacter, WorkItem } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
+import { remoteAtWork } from "./remoteFloors";
 
 /** 고른 보드를 기억하는 키(값은 기기 id, 이 머신이면 없음). */
 export const BOARD_KEY = "agent-office.work-board.v1";
@@ -128,4 +129,21 @@ export function editPatch(patch: Partial<WorkItem>): Record<string, unknown> {
     out[key] = key === "plan" ? !!v : key === "dependsOn" ? (Array.isArray(v) && v.length ? v : null) : v === undefined || v === "" ? null : v;
   }
   return out;
+}
+
+/**
+ * 다른 머신 보드에서 시작할 때 처음 골라 둘 그 머신 캐릭터(그 머신 id): 지금·지난 담당이 그 머신에 있으면 그 캐릭터, 아니면
+ * 쉬는(CLI가 안 떴고 답을 기다리지 않는) 첫 캐릭터, 없으면 첫 캐릭터.
+ */
+export function defaultRemotePick(item: { assigneeAgentId?: string; lastAssigneeAgentId?: string }, chars: readonly RemoteCharacter[]): string | undefined {
+  const ids = new Set(chars.map((c) => c.agentId));
+  for (const id of [item.assigneeAgentId, item.lastAssigneeAgentId]) if (id && ids.has(id)) return id;
+  return (chars.find((c) => !c.needsHuman && !remoteAtWork(c)) ?? chars[0])?.agentId;
+}
+
+/** 시작 고르기에 보일 그 머신 캐릭터 상태(시작 창 `start.state.*`와 같은 이름). */
+export function remotePickState(c: RemoteCharacter, online: boolean): "idle" | "working" | "waiting" | "offline" {
+  if (!online) return "offline";
+  if (c.needsHuman) return "waiting";
+  return remoteAtWork(c) ? "working" : "idle";
 }

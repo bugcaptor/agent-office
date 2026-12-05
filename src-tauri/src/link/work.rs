@@ -4,7 +4,10 @@
 // 두 머신 사이를 잇는 부분만 둔다.
 //
 // 클라이언트
-// - 이 머신의 클론 목록(정규화한 원격 주소, `repos.rs`)을 `Up::Live` 종류 `repos`로 알린다(붙을 때·바뀔 때).
+// - 이 머신의 저장소 보고(`Up::Live` 종류 `repos`, 붙을 때·등록부가 바뀔 때·5분마다): `repos`는 클론이 있는 원격 주소
+//   정규형(등록부의 원격 저장소 + 예전처럼 찾은 클론), `floors`는 등록부 층 목록(아래층부터 `{key, name, kind}` — 경로는
+//   보내지 않는다). 호스트 타워의 옆 건물이 이 층 목록으로 선다(`repo_report`).
+// - 업무 작업 폴더(`work_dir`): 등록부의 그 원격 저장소 경로 → 예전에 찾은 클론 → 저장소 없음이면 홈.
 // - 호스트가 묻는 `work-send`(저장소로 작업 폴더를 정하고 렌더러에 넘겨 "받은 업무"로 보낸다 — 클론이 없으면
 //   이유 코드로 거절), `work-followup`(같은 세션에 후속 지시), `work-reply`(마지막 응답), `usage`(이 머신 구독
 //   사용량)에 답한다.
@@ -204,18 +207,33 @@ impl ClientWork {
         sent
     }
 
+    /// 등록부의 원격 저장소 경로(그 key, 폴더가 있을 때).
+    fn registry_root(&self, key: &str) -> Option<PathBuf> {
+        let repos = crate::repo_registry::RepoStore::new(&self.app_data).list().unwrap_or_default();
+        registry_root(&repos, key)
+    }
+
+    /// 저장소의 최상위(블로킹): 등록부 → 찾은 클론(같은 주소 클론이 여럿이면 `start` 안의 것). 없으면 None.
+    fn root_of(&self, ctl: &ControlContext, key: &str, start: Option<&str>) -> Option<PathBuf> {
+        if let Some(root) = self.registry_root(key) {
+            return Some(root);
+        }
+        let roots = match self.repos(ctl, false).get(key).cloned() {
+            Some(r) => r,
+            // 방금 클론했을 수 있다.
+            None => self.repos(ctl, true).get(key).cloned()?,
+        };
+        start
+            .and_then(|s| roots.iter().find(|r| Path::new(s).starts_with(r) || r.starts_with(s)))
+            .or(roots.first())
+            .cloned()
+    }
+
     /// 저장소 클론 안의 폴더(블로킹). 읽기만 하는 토의용이라 브랜치·워크트리는 건드리지 않는다. 하위 경로가 이
     /// 클론에 없으면 클론 최상위, 클론이 없으면 None.
     pub fn clone_dir(&self, ctl: &ControlContext, url: &str, subpath: &str, start: Option<&str>) -> Option<PathBuf> {
         let key = super::repos::normalize_remote(url)?;
-        let roots = match self.repos(ctl, false).get(&key).cloned() {
-            Some(r) => r,
-            None => self.repos(ctl, true).get(&key).cloned()?,
-        };
-        let root = start
-            .and_then(|s| roots.iter().find(|r| Path::new(s).starts_with(r) || r.starts_with(s)))
-            .or(roots.first())?
-            .clone();
+        let root = self.root_of(ctl, &key, start)?;
         let sub = subpath.trim().trim_matches('/');
         let inside = !sub.is_empty() && Path::new(sub).components().all(|c| matches!(c, std::path::Component::Normal(_)));
         Some(if inside && root.join(sub).is_dir() { root.join(sub) } else { root })
@@ -234,21 +252,33 @@ impl ClientWork {
             return Ok(crate::session::manager::home_dir());
         };
         let key = super::repos::normalize_remote(url).ok_or("link-repo-invalid")?;
-        let mut roots = self.repos(ctl, false).get(&key).cloned();
-        if roots.is_none() {
-            // 방금 클론했을 수 있다.
-            roots = self.repos(ctl, true).get(&key).cloned();
-        }
-        let roots = roots.filter(|r| !r.is_empty()).ok_or_else(|| format!("link-repo-missing: {key}"))?;
-        // 같은 저장소의 클론이 여럿이면 캐릭터 시작 폴더 안의 것을 먼저 쓴다.
-        let root = start
-            .and_then(|s| roots.iter().find(|r| Path::new(s).starts_with(r) || r.starts_with(s)))
-            .unwrap_or(&roots[0])
-            .clone();
+        // 등록부 → 찾은 클론(같은 저장소의 클론이 여럿이면 캐릭터 시작 폴더 안의 것을 먼저 쓴다).
+        let root = self.root_of(ctl, &key, start).ok_or_else(|| format!("link-repo-missing: {key}"))?;
         let text = |k: &str| repo.get(k).and_then(Value::as_str);
         let worktree = repo.get("worktree").and_then(Value::as_bool).unwrap_or(false);
         super::repos::prepare(&root, task_id, text("subpath"), text("branch"), worktree).map(|p| p.to_string_lossy().into_owned())
     }
+}
+
+/// 등록부에서 원격 저장소 key의 경로(폴더가 있을 때). 업무 작업 폴더는 이것을 먼저 쓴다.
+pub fn registry_root(repos: &[crate::repo_registry::RepoEntry], key: &str) -> Option<PathBuf> {
+    repos
+        .iter()
+        .find(|r| r.kind == crate::repo_registry::RepoKind::Remote && r.key == key && Path::new(&r.path).is_dir())
+        .map(|r| PathBuf::from(&r.path))
+}
+
+/// 호스트에 올릴 저장소 보고(`repos`): 클론이 있는 원격 주소(등록부의 원격 저장소 + 찾은 클론, 정렬·중복 없음)와 등록부
+/// 층 목록(아래층부터 `{key, name, kind}`, 경로 없음).
+pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl IntoIterator<Item = String>) -> Value {
+    let mut urls: std::collections::BTreeSet<String> = scanned.into_iter().collect();
+    for r in registry.iter().filter(|r| r.kind == crate::repo_registry::RepoKind::Remote) {
+        urls.insert(r.key.clone());
+    }
+    let mut floors: Vec<&crate::repo_registry::RepoEntry> = registry.iter().collect();
+    floors.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.id.cmp(&b.id)));
+    let floors: Vec<Value> = floors.into_iter().map(|r| json!({ "key": r.key, "name": r.name, "kind": r.kind })).collect();
+    json!({ "repos": urls.into_iter().collect::<Vec<_>>(), "floors": floors })
 }
 
 fn str_field<'a>(data: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -408,7 +438,8 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
     }
     let link = Arc::downgrade(link);
     tauri::async_runtime::spawn(async move {
-        let mut last: Option<(u64, Vec<String>, Instant)> = None;
+        // (연결, 보낸 보고 지문, 찾은 시각).
+        let mut last: Option<(u64, u64, Instant)> = None;
         let mut memo_tick = crate::repo_memo::sync::ClientTick::default();
         loop {
             tokio::time::sleep(TICK).await;
@@ -422,18 +453,27 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
             // 저장소 메모: 붙음 표식·쌓인 쓰기 올리기·다시 붙으면 사본 키 알리기.
             crate::repo_memo::sync::client_tick(&work.app_data, &link, &mut memo_tick);
             let Some(conn) = link.client.connection() else { continue };
-            let due = match &last {
+            // 등록부가 바뀌면(층 추가·이름·순서) 바로, 아니면 다시 붙을 때와 5분마다 클론을 다시 찾아 보낸다.
+            let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
+            let rescan = match &last {
                 Some((c, _, at)) => *c != conn || at.elapsed() >= REPO_RESCAN,
                 None => true,
             };
-            if !due {
+            let scanned: Vec<String> = if rescan {
+                let (w, c) = (work.clone(), ctl.clone());
+                let Ok(repos) = tokio::task::spawn_blocking(move || w.repos(&c, true)).await else { continue };
+                repos.into_keys().collect()
+            } else {
+                work.repos.lock().unwrap().as_ref().map(|(_, r)| r.keys().cloned().collect()).unwrap_or_default()
+            };
+            let report = repo_report(&registry, scanned);
+            let fp = fingerprint(&report);
+            if !rescan && last.as_ref().is_some_and(|(_, f, _)| *f == fp) {
                 continue;
             }
-            let (w, c) = (work.clone(), ctl.clone());
-            let Ok(repos) = tokio::task::spawn_blocking(move || w.repos(&c, true)).await else { continue };
-            let urls: Vec<String> = repos.into_keys().collect();
-            if link.client.send_live(KIND_REPOS, json!({ "repos": urls })) {
-                last = Some((conn, urls, Instant::now()));
+            if link.client.send_live(KIND_REPOS, report) {
+                let at = if rescan { Instant::now() } else { last.as_ref().map(|(_, _, at)| *at).unwrap_or_else(Instant::now) };
+                last = Some((conn, fp, at));
             }
         }
     });
@@ -611,6 +651,47 @@ mod tests {
         assert_eq!(tasks[0]["deviceId"], json!("d-1"));
         assert_eq!(tasks[0]["status"], json!("review"));
         assert_eq!(states.lock().unwrap()["d-1:t-abc"]["status"], json!("review"), "렌더러가 늦게 떠도 줄 수 있게 들고 있다");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn entry(id: &str, key: &str, kind: &str, path: &str, order: f64) -> crate::repo_registry::RepoEntry {
+        serde_json::from_value(json!({ "id": id, "key": key, "name": id, "path": path, "kind": kind, "order": order })).unwrap()
+    }
+
+    #[test]
+    fn repo_report_lists_registry_floors_without_paths_and_merges_clones() {
+        let registry = vec![
+            entry("top", "github.com/acme/web", "remote", "/x/web", 3.0),
+            entry("notes", "folder:m:/x/notes", "folder", "/x/notes", 1.0),
+            entry("solo", "local:m:/x/solo", "local", "/x/solo", 2.0),
+        ];
+        let report = repo_report(&registry, ["github.com/acme/api".to_string()]);
+        assert_eq!(report["repos"], json!(["github.com/acme/api", "github.com/acme/web"]), "등록부 원격 저장소 + 찾은 클론");
+        assert_eq!(
+            report["floors"],
+            json!([
+                { "key": "folder:m:/x/notes", "name": "notes", "kind": "folder" },
+                { "key": "local:m:/x/solo", "name": "solo", "kind": "local" },
+                { "key": "github.com/acme/web", "name": "top", "kind": "remote" },
+            ]),
+            "아래층부터, 경로 없음"
+        );
+        assert!(!report.to_string().contains("/x/web\""), "경로는 보내지 않는다");
+    }
+
+    #[test]
+    fn work_dir_prefers_the_registry_path() {
+        let dir = temp();
+        let app = dir.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        let registry = vec![
+            entry("gone", "github.com/acme/gone", "remote", &dir.join("gone").to_string_lossy(), 1.0),
+            entry("app", "github.com/acme/app", "remote", &app.to_string_lossy(), 2.0),
+            entry("solo", "local:m:x", "local", &app.to_string_lossy(), 3.0),
+        ];
+        assert_eq!(registry_root(&registry, "github.com/acme/app"), Some(app.clone()));
+        assert_eq!(registry_root(&registry, "github.com/acme/gone"), None, "폴더가 없으면 클론 찾기로");
+        assert_eq!(registry_root(&registry, "local:m:x"), None, "원격 저장소만");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

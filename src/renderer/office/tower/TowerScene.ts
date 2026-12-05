@@ -13,6 +13,10 @@
 // 그리지 않는다(층마다 구운 바닥과 그 층 물건의 visible). 배율이 1보다 작으면 멀리 보기 — 타일 대신 층마다 얇은 띠(간판 이름·
 // 불빛·사람 점, 답 대기 깜박임)를 화면 px로 그리고, 띠를 누르면 그 층 상세를 열며 그 층으로 들어간다.
 // 층 사이 이동은 엘리베이터(`world/elevator.ts`)를 탄다. 호스트가 동작 줄이기를 알리면 순간이동한다.
+// 옆 건물(`towerStreet.ts`): 스냅샷에 연동 머신 건물이 있으면 크게 보는 건물 양옆에 작은 건물(멀리 보기 띠)을 세우고, 누르면
+// 호스트가 그 건물을 크게 보게 바꾼다(가로로 미끄러지며 옮겨 간다). 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로
+// 세우되 상태는 스냅샷에서 가짜 버스로 넣고(`RemoteFloor`와 같은 방식), 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
+// 서버 랙)은 막는다. 끊긴 머신 건물은 어둡게 그린다.
 //
 // 파기 안전: init()은 비동기라 그 전에 destroy()가 올 수 있다 — OfficeScene과 같은 규칙(`started` 가드)을 쓴다.
 import { Application, Container, Graphics, Rectangle, Sprite, Text, type FederatedPointerEvent, type Ticker } from "pixi.js";
@@ -21,7 +25,21 @@ import { OfficeWorld } from "../world/OfficeWorld";
 import { THEMES, type ThemeDef } from "../../theme/themes";
 import { SKY, STATE_COLORS, TowerArt, repoWallTint, timeOfDay, type TimeOfDay, WALL_TINT } from "./art/towerArt";
 import { SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
-import type { LabelAnchor, OfficeAwardee, OfficeBus, ScreenRect } from "../bus";
+import { createMockOfficeBus, type LabelAnchor, type MockOfficeBus, type OfficeAwardee, type OfficeBus, type ScreenRect } from "../bus";
+import { OFFLINE_ALPHA } from "../world/RemoteFloor";
+import {
+  MINI_GAP,
+  MINI_LABEL,
+  MINI_ROOF,
+  MINI_W,
+  miniTower,
+  sideReserve,
+  sideSlots,
+  streetOrder,
+  streetSplit,
+  subjectOf,
+  type StreetBuilding,
+} from "./towerStreet";
 import { TrophyOverlay } from "../entities/TrophyOverlay";
 import { resolveAwardeeSeat } from "../awardee";
 import { bindHoverGate, worldToScreen } from "../sceneUtil";
@@ -60,7 +78,7 @@ import {
   type TowerView,
 } from "./towerCamera";
 import { bandAtPx } from "./towerLayout";
-import type { TowerDebugInfo, TowerHost, TowerRepo, TowerSnapshot } from "./towerTypes";
+import { HERE_BUILDING, type TowerDebugInfo, type TowerHost, type TowerRepo, type TowerSnapshot } from "./towerTypes";
 
 const S = TILE_SIZE;
 /** 끌기로 볼 만큼 움직였는가(화면 px). */
@@ -79,6 +97,8 @@ const AUTO_FIT_MS = 5000;
 const WHEEL_ZOOM_STEP = 60;
 /** 멀리 보기 사람 점 색: 쉼. */
 const DOT_IDLE = 0xc9d2e3;
+/** 다른 건물로 옮겨 갈 때 미끄러지는 시간(ms). */
+const SLIDE_MS = 320;
 const LIGHT_COLORS: Record<TowerLight, number> = {
   alert: STATE_COLORS.alert,
   lit: STATE_COLORS.lit,
@@ -139,6 +159,22 @@ export class TowerScene {
   private bus: OfficeBus;
   private world: OfficeWorld;
   private snap: TowerSnapshot;
+  /** 크게 보는 건물(이 머신 또는 연동 머신)과 그 양옆 건물. */
+  private subjectId = HERE_BUILDING;
+  private sub: StreetBuilding;
+  private street: { left: StreetBuilding[]; right: StreetBuilding[] } = { left: [], right: [] };
+  /** 다른 머신 건물을 볼 때 그 캐릭터 상태를 넣는 가짜 버스(이 머신 건물이면 null). */
+  private worldMock: MockOfficeBus | null = null;
+  private streetLayer = new Container();
+  private streetG = new Graphics();
+  private streetLabels = new Map<string, Text>();
+  private streetHits = new Map<string, Container>();
+  private streetDrawn: { id: string; online: boolean; x: number; y: number }[] = [];
+  /** 옆 건물 자리(화면 px, 왼쪽·오른쪽). */
+  private sideL = 0;
+  private sideR = 0;
+  private slideMs = 0;
+  private slideFrom = 0;
   private layout: TowerLayout;
   /** 직전 책상 배정(층 안 순번) — 같은 층이면 자리를 지킨다. */
   private seats = new Map<string, { floorId: string; slot: number }>();
@@ -199,12 +235,40 @@ export class TowerScene {
       },
     };
     this.snap = opts.host.snapshot();
-    this.workers = this.computeWorkers(this.snap);
-    this.layout = buildTower({ repos: this.snap.repos, demand: towerDemand(this.workers) });
+    this.sub = this.pickSubject(this.snap);
+    this.workers = this.computeWorkers();
+    this.layout = buildTower({ repos: this.sub.repos, demand: towerDemand(this.workers) });
     this.far = buildFarBands(this.layout.floors, S);
     this.sortableLayer.sortableChildren = true;
-    this.world = new OfficeWorld({
-      bus: this.bus,
+    this.world = this.makeWorld();
+    this.dropLabel = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: 0xffffff }, resolution: 2 });
+    this.dropLabel.anchor.set(0.5, 1);
+  }
+
+  /** 스냅샷에서 크게 볼 건물을 고르고 양옆 건물을 정한다. */
+  private pickSubject(snap: TowerSnapshot): StreetBuilding {
+    const split = streetSplit(streetOrder(snap), subjectOf(snap));
+    this.subjectId = split.subject.id;
+    this.street = { left: split.left, right: split.right };
+    return split.subject;
+  }
+
+  /** 이 머신 건물을 크게 보는가(층 순서·끌어 시작·빈 책상·보스 책상·서버 랙은 이 머신 것이다). */
+  private get here(): boolean {
+    return this.sub.here;
+  }
+
+  /** 크게 볼 건물의 캐릭터 세계. 다른 머신 건물이면 상태를 스냅샷에서 넣는 가짜 버스를 쓴다(클릭·hover는 호스트로). */
+  private makeWorld(): OfficeWorld {
+    let bus = this.bus;
+    this.worldMock = null;
+    if (!this.sub.here) {
+      const mock = createMockOfficeBus();
+      this.worldMock = mock;
+      bus = { ...mock, emitAgentClicked: this.bus.emitAgentClicked, emitAgentHoverChanged: this.bus.emitAgentHoverChanged };
+    }
+    return new OfficeWorld({
+      bus,
       characterLayer: this.sortableLayer,
       overlayLayer: this.overlayLayer,
       map: this.layout.map,
@@ -213,15 +277,25 @@ export class TowerScene {
         this.updateTrophy();
       },
       assignDesks: (candidates) => this.assign(candidates.map((c) => c.id)),
-      lift: !(opts.host.reducedMotion?.() ?? false),
+      lift: !(this.host.reducedMotion?.() ?? false),
     });
-    this.dropLabel = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: 0xffffff }, resolution: 2 });
-    this.dropLabel.anchor.set(0.5, 1);
+  }
+
+  /** 다른 머신 건물: 스냅샷의 CLI·답 대기·끊김을 캐릭터에 넣는다. */
+  private applyRemoteStates(): void {
+    const mock = this.worldMock;
+    if (!mock) return;
+    for (const c of this.sub.characters) {
+      mock.triggerAgentCliChanged(c.id, c.atWork ? "remote" : null);
+      mock.triggerNotificationChanged(c.id, c.waiting);
+      this.world.setAgentAlpha(c.id, this.sub.online ? 1 : OFFLINE_ALPHA);
+    }
   }
 
   /** 에이전트 CLI가 떠 있는 캐릭터 → 그 세션 저장소 층. */
-  private computeWorkers(snap: TowerSnapshot): TowerWorker[] {
-    return snap.characters.filter((c) => c.atWork).map((c) => ({ id: c.id, floorId: floorIdOfRepoKey(snap.repos, c.repoKey) }));
+  private computeWorkers(): TowerWorker[] {
+    const sub = this.sub;
+    return sub.characters.filter((c) => c.atWork).map((c) => ({ id: c.id, floorId: floorIdOfRepoKey(sub.repos, c.repoKey) }));
   }
 
   /** OfficeWorld의 책상 배정 자리: 이 층에 선 캐릭터 중 일하는 캐릭터만 자기 층 책상에 앉힌다. */
@@ -256,14 +330,17 @@ export class TowerScene {
     this.worldContainer.addChild(this.outsideLayer, this.floorLayer, this.sortableLayer, this.overlayLayer);
     this.farLayer.addChild(this.farBg, this.farDyn);
     this.farLayer.visible = false;
-    this.app.stage.addChild(this.worldContainer, this.farLayer);
+    this.streetLayer.addChild(this.streetG);
+    // 옆 건물은 크게 보는 건물의 하늘·땅 위에 선다(바깥 풍경이 화면 폭 전체를 덮는다).
+    this.app.stage.addChild(this.worldContainer, this.farLayer, this.streetLayer);
     this.overlayLayer.addChild(this.dropMark, this.dropLabel);
     this.dropMark.visible = false;
     this.dropLabel.visible = false;
     this.build();
     this.bindInput();
     this.started = true;
-    this.world.syncAgents(this.snap.characters.map((c) => c.profile));
+    this.world.syncAgents(this.sub.characters.map((c) => c.profile));
+    this.applyRemoteStates();
     this.fitNow();
     this.updateLights();
     if (this.pendingFocus) {
@@ -288,6 +365,10 @@ export class TowerScene {
     this.tickerCallback = (ticker) => {
       const dt = ticker.deltaMS;
       this.elapsedMs += dt;
+      if (this.slideMs > 0) {
+        this.slideMs = Math.max(0, this.slideMs - dt);
+        this.applyCamera();
+      }
       this.world.update(dt);
       this.updateCar();
       this.blinkMs += dt;
@@ -304,6 +385,7 @@ export class TowerScene {
         farDirty = true; // 사람 점은 움직임을 따라간다(엘리베이터 포함)
       }
       if (farDirty && this.camera.far) this.drawFarDynamic();
+      if (farDirty && this.streetDrawn.length) this.drawStreet();
       this.publishLabelAnchors();
     };
     this.app.ticker.add(this.tickerCallback);
@@ -323,8 +405,15 @@ export class TowerScene {
   /** 스냅샷을 다시 읽는다. 층 모양이 바뀌면 맵을 새로 짓고, 아니면 간판·불빛·책상만 고친다. */
   refresh(): void {
     this.snap = this.host.snapshot();
-    this.workers = this.computeWorkers(this.snap);
-    const next = buildTower({ repos: this.snap.repos, demand: towerDemand(this.workers) });
+    const before = this.subjectId;
+    const order = streetOrder(this.snap).map((b) => b.id);
+    this.sub = this.pickSubject(this.snap);
+    this.workers = this.computeWorkers();
+    const next = buildTower({ repos: this.sub.repos, demand: towerDemand(this.workers) });
+    if (this.subjectId !== before) {
+      this.switchBuilding(next, order.indexOf(this.subjectId) - order.indexOf(before));
+      return;
+    }
     const reshaped = next.shapeKey !== this.layout.shapeKey;
     if (reshaped) {
       this.layout = next;
@@ -342,12 +431,40 @@ export class TowerScene {
     } else {
       this.updateSignTexts();
     }
-    this.world.syncAgents(this.snap.characters.map((c) => c.profile));
+    this.world.syncAgents(this.sub.characters.map((c) => c.profile));
+    this.applyRemoteStates();
     this.updateDeskHits();
     this.updateLights();
     this.farKey = ""; // 이름·층이 바뀌었을 수 있다
     if (this.autoFit && this.elapsedMs < AUTO_FIT_MS) this.fitNow();
     else this.applyCamera();
+  }
+
+  /**
+   * 크게 보는 건물이 바뀌었다: 맵·캐릭터 세계를 새로 짓고 그 건물을 맞춤 배율로 본다. `dir`은 거리에서 옮겨 간 쪽(양수 = 오른쪽
+   * 건물로) — 새 건물이 그쪽에서 미끄러져 들어온다(동작 줄이기면 바로).
+   */
+  private switchBuilding(next: TowerLayout, dir: number): void {
+    this.layout = next;
+    this.far = buildFarBands(this.layout.floors, S);
+    this.seats.clear();
+    this.cancelDrag();
+    if (this.started) this.teardown();
+    this.world.destroy();
+    this.world = this.makeWorld();
+    if (!this.started) return;
+    this.build();
+    this.world.syncAgents(this.sub.characters.map((c) => c.profile));
+    this.applyRemoteStates();
+    this.updateDeskHits();
+    this.updateLights();
+    this.farKey = "";
+    const reduced = this.host.reducedMotion?.() ?? false;
+    const f = this.frame();
+    this.slideFrom = reduced || !dir ? 0 : Math.sign(dir) * Math.min(260, Math.round(f.viewW / 3));
+    this.slideMs = this.slideFrom ? SLIDE_MS : 0;
+    this.autoFit = false;
+    this.fitNow();
   }
 
   setTheme(theme: ThemeDef): void {
@@ -404,9 +521,9 @@ export class TowerScene {
     const paint = this.paint;
     const art = this.art;
     if (!paint || !art) return;
-    const repos = new Map<string, TowerRepo>(this.snap.repos.map((r) => [r.id, r]));
+    const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     const taken = new Set<number>();
-    for (const c of this.snap.characters) {
+    for (const c of this.sub.characters) {
       const d = this.world.deskOf(c.id);
       if (d) taken.add(d.index);
     }
@@ -416,10 +533,15 @@ export class TowerScene {
       let working = true;
       if (f.kind === "repo") {
         const r = repos.get(f.id);
-        const light = r ? towerLight(r.state, r.workers) : "dark";
+        const light = r && this.sub.online ? towerLight(r.state, r.workers) : "dark";
         lit = light !== "dark";
         working = light === "lit" || light === "alert";
       } else if (f.kind === "server") working = false;
+      // 끊긴 머신 건물은 불을 끈다.
+      if (!this.sub.online) {
+        lit = f.kind === "lobby";
+        working = false;
+      }
       let changed = setRoomLit(art, fp, this.time, lit, working);
       for (const d of f.desks) {
         const before = fp.laptops.get(d.index)?.texture;
@@ -504,10 +626,12 @@ export class TowerScene {
       rack.position.set(r.tx * S + S / 2 - w / 2, (r.ty + 1) * S - h);
       const s = art.sprite("rack", 0, 0, rack);
       if (this.time === "crt") s.tint = 0x9cf0b0;
-      rack.eventMode = "static";
-      rack.cursor = "pointer";
-      rack.hitArea = new Rectangle(0, 0, w, h);
-      rack.on("pointertap", () => this.bus.emitRepositoryServerClicked());
+      if (this.here) {
+        rack.eventMode = "static";
+        rack.cursor = "pointer";
+        rack.hitArea = new Rectangle(0, 0, w, h);
+        rack.on("pointertap", () => this.bus.emitRepositoryServerClicked());
+      }
       this.keep(rack, this.floorLayer, [r.ty - 2, r.ty + 1]);
     }
   }
@@ -515,7 +639,7 @@ export class TowerScene {
   /** 로비 보스 책상: 누르면 휴가 토글, 휴가면 텐트 카드. */
   private buildBossDesk(): void {
     const rect = this.layout.map.bossDesk;
-    if (!rect) return;
+    if (!rect || !this.here) return;
     const hit = new Container();
     hit.position.set(rect.x * S, rect.y * S);
     hit.eventMode = "static";
@@ -561,7 +685,7 @@ export class TowerScene {
         .rect(0, 0, 2, SIGN_H).fill(mulColor(stripe, shade))
         .rect(2, 0, SIGN_W - 2, 1).fill({ color: 0xffffff, alpha: 0.12 })
         .rect(SIGN_W - 9, 2, 7, SIGN_H - 4).fill(mulColor(col.edge, shade));
-      if (repoFloor || floor.id === LOBBY_ID) {
+      if (this.here && (repoFloor || floor.id === LOBBY_ID)) {
         root.eventMode = "static";
         root.cursor = repoFloor ? "grab" : "pointer";
         root.hitArea = new Rectangle(0, 0, SIGN_W, SIGN_H);
@@ -621,10 +745,11 @@ export class TowerScene {
   /** 간판 상태 등: 저장소 층은 상태대로(답 대기는 깜박임, 안 읽음은 흰 점), 로비·회의실은 늘 켜짐, 서버실은 흐림. */
   private updateLights(): void {
     if (!this.started) return;
-    const repos = new Map<string, TowerRepo>(this.snap.repos.map((r) => [r.id, r]));
+    const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     for (const s of this.signs) {
       let light: TowerLight;
-      if (s.floor.kind === "repo") {
+      if (!this.sub.online) light = "dark";
+      else if (s.floor.kind === "repo") {
         const r = repos.get(s.floor.id);
         light = r ? towerLight(r.state, r.workers) : "dark";
       } else light = s.floor.kind === "server" ? "dim" : "lit";
@@ -638,6 +763,7 @@ export class TowerScene {
 
   /** 저장소 층 책상마다 누르기 영역(좌석 + 상판 2×2 칸). 빈 책상만 받는다 → 쉬는 캐릭터 고르기. */
   private buildDeskHits(): void {
+    if (!this.here) return;
     for (const floor of this.layout.floors) {
       if (floor.kind !== "repo") continue;
       for (const desk of floor.desks) {
@@ -655,7 +781,7 @@ export class TowerScene {
 
   private updateDeskHits(): void {
     const taken = new Set<number>();
-    for (const c of this.snap.characters) {
+    for (const c of this.sub.characters) {
       const d = this.world.deskOf(c.id);
       if (d) taken.add(d.index);
     }
@@ -665,6 +791,10 @@ export class TowerScene {
 
   private updateTrophy(): void {
     if (!this.trophy) return;
+    if (!this.here) {
+      this.trophy.setVisible(false);
+      return;
+    }
     const seat = resolveAwardeeSeat(this.awardee?.agentId ?? null, (id) => this.world.deskOf(id));
     if (!seat) {
       this.trophy.setVisible(false);
@@ -686,9 +816,9 @@ export class TowerScene {
     stage.on("pointerdown", (e: FederatedPointerEvent) => {
       if (e.button !== 0 || this.drag) return;
       const agentId = this.camera.far ? null : this.world.agentOfTarget(e.target as Container);
-      const c = agentId ? this.snap.characters.find((x) => x.id === agentId) : undefined;
-      // 로비에서 쉬는 캐릭터만 끈다(일하는 캐릭터는 누르면 터미널). 그 밖의 빈 곳은 끌어서 굴린다.
-      if (agentId && c && !c.atWork) this.drag = { kind: "agent", agentId, x: e.global.x, y: e.global.y, moved: false };
+      const c = agentId ? this.sub.characters.find((x) => x.id === agentId) : undefined;
+      // 로비에서 쉬는 캐릭터만 끈다(일하는 캐릭터는 누르면 터미널). 그 밖의 빈 곳은 끌어서 굴린다. 다른 머신 건물에서는 끌어 시작이 없다.
+      if (agentId && c && !c.atWork && this.here) this.drag = { kind: "agent", agentId, x: e.global.x, y: e.global.y, moved: false };
       else if (!agentId) this.drag = { kind: "pan", x: e.global.x, y: e.global.y, lastY: e.global.y, moved: false };
     });
     stage.on("globalpointermove", (e: FederatedPointerEvent) => this.onDragMove(e));
@@ -763,7 +893,7 @@ export class TowerScene {
         this.host.openFloor(d.repoId);
         return;
       }
-      const ids = towerRepoOrder(this.snap.repos).map((r) => r.id).reverse();
+      const ids = towerRepoOrder(this.sub.repos).map((r) => r.id).reverse();
       const next = reorderFloors(ids, d.repoId, repoDropIndex(this.layout, Math.floor(w.y / S)));
       if (next.join("\n") !== ids.join("\n")) this.host.reorderFloors(next);
       return;
@@ -865,8 +995,16 @@ export class TowerScene {
       visibleFloors,
       drawnFloorChunks: this.floorTiles ? this.floorTiles.children.filter((c) => c.visible).length : 0,
       lift: this.world.liftCar(),
-      agents: Object.fromEntries(this.snap.characters.map((c) => [c.id, this.agentFloorDebug(c.id)])),
+      agents: Object.fromEntries(this.sub.characters.map((c) => [c.id, this.agentFloorDebug(c.id)])),
+      building: this.subjectId,
+      street: this.streetDrawn.map((b) => ({ ...b })),
     };
+  }
+
+  /** 옆 건물 가운데의 캔버스 좌표(그리지 않았으면 null). */
+  locateBuilding(id: string): { x: number; y: number } | null {
+    const b = this.streetDrawn.find((x) => x.id === id);
+    return b ? { x: b.x, y: b.y } : null;
   }
 
   private agentFloorDebug(id: string): { floor: string | null; state: string | null } {
@@ -877,7 +1015,7 @@ export class TowerScene {
 
   /** 캐릭터의 층: 앉을 책상의 층 → 지금 서 있는 층 → 로비. */
   private floorOfAgent(agentId: string): string | null {
-    if (!this.snap.characters.some((c) => c.id === agentId)) return null;
+    if (!this.sub.characters.some((c) => c.id === agentId)) return null;
     const desk = this.world.deskOf(agentId);
     if (desk) return floorAtRow(this.layout, desk.seat.ty)?.id ?? LOBBY_ID;
     const p = this.world.positionOf(agentId);
@@ -888,10 +1026,14 @@ export class TowerScene {
     return LOBBY_ID;
   }
 
+  /** 카메라 틀: 화면 폭에서 옆 건물 자리를 뺀 가운데 폭(건물은 그 안 가운데에 선다). */
   private frame(): TowerFrame {
     const parent = this.opts.canvas.parentElement;
+    const fullW = parent?.clientWidth ?? 0;
+    this.sideL = sideReserve(this.street.left.length, fullW);
+    this.sideR = sideReserve(this.street.right.length, fullW);
     return {
-      viewW: parent?.clientWidth ?? 0,
+      viewW: Math.max(0, fullW - this.sideL - this.sideR),
       viewH: parent?.clientHeight ?? 0,
       mapPxW: this.layout.map.width * S,
       mapPxH: this.layout.map.height * S,
@@ -904,7 +1046,7 @@ export class TowerScene {
     const f = this.frame();
     if (f.viewW <= 0 || f.viewH <= 0) return;
     const focus = new Set<string>([LOBBY_ID]);
-    for (const r of this.snap.repos) if (r.workers > 0 || r.state === "human" || r.state === "working") focus.add(r.id);
+    for (const r of this.sub.repos) if (r.workers > 0 || r.state === "human" || r.state === "working") focus.add(r.id);
     this.setView(fitView(f, this.layout.floors, focus, S));
   }
 
@@ -917,7 +1059,7 @@ export class TowerScene {
   private onFarTap(gy: number): void {
     const band = farBandAt(this.far, gy - this.camera.y);
     if (!band) return;
-    if (band.kind === "repo" || band.kind === "lobby") this.host.openFloor(band.id);
+    if (this.here && (band.kind === "repo" || band.kind === "lobby")) this.host.openFloor(band.id);
     this.focusFloor(band.id);
   }
 
@@ -926,10 +1068,15 @@ export class TowerScene {
     const f = this.frame();
     if (f.viewW <= 0 || f.viewH <= 0) return;
     const view = this.app.renderer;
-    if (view.width !== f.viewW || view.height !== f.viewH) view.resize(f.viewW, f.viewH);
+    const fullW = f.viewW + this.sideL + this.sideR;
+    if (view.width !== fullW || view.height !== f.viewH) view.resize(fullW, f.viewH);
     const prevScale = this.camera.scale;
     const wasFar = this.camera.far;
-    this.camera = towerCamera(f, this.view);
+    const cam = towerCamera(f, this.view);
+    // 옆 건물 자리만큼 옮기고, 다른 건물로 옮겨 가는 중이면 미끄러지는 만큼 더한다.
+    const t = this.slideMs / SLIDE_MS;
+    const slide = Math.round(this.slideFrom * t * t);
+    this.camera = { ...cam, x: cam.x + this.sideL + slide };
     this.view = this.camera.view;
     const far = this.camera.far;
     this.worldContainer.visible = !far;
@@ -946,7 +1093,110 @@ export class TowerScene {
       this.applyCull(f.viewH);
     }
     this.updateCar();
+    this.drawStreet();
     this.publishLabelAnchors();
+  }
+
+  // ── 옆 건물 ──────────────────────────────────────────────────────
+
+  /** 크게 보는 건물의 땅(로비 바닥) 화면 y. */
+  private groundY(): number {
+    const lobby = this.layout.floors.find((f) => f.kind === "lobby");
+    const row = lobby ? lobby.y + lobby.h : this.layout.map.height;
+    if (this.camera.far) return this.camera.y + farYOfWorld(this.far, row * S);
+    return this.camera.y + row * S * this.camera.scale;
+  }
+
+  /** 양옆 작은 건물(멀리 보기 띠). 자리에 다 못 들어가면 가까운 것부터 보인다(나머지는 건물 고르기 탭으로). */
+  private drawStreet(): void {
+    if (!this.started) return;
+    const g = this.streetG.clear();
+    const drawn: typeof this.streetDrawn = [];
+    const ground = Math.round(this.groundY());
+    const maxAbove = Math.max(24, ground - MINI_ROOF - MINI_LABEL - 6);
+    const mainL = this.camera.x;
+    const mainR = this.camera.x + this.camera.width;
+    const right = this.street.right.slice(0, sideSlots(this.sideR));
+    const leftSlots = sideSlots(this.sideL);
+    const left = leftSlots ? this.street.left.slice(-leftSlots) : [];
+    right.forEach((b, i) => drawn.push(this.drawMini(g, b, mainR + MINI_GAP + i * (MINI_W + MINI_GAP), ground, maxAbove)));
+    left.forEach((b, i) => drawn.push(this.drawMini(g, b, mainL - (left.length - i) * (MINI_W + MINI_GAP), ground, maxAbove)));
+    const keep = new Set(drawn.map((d) => d.id));
+    for (const [id, label] of this.streetLabels) {
+      if (keep.has(id)) continue;
+      label.destroy();
+      this.streetLabels.delete(id);
+    }
+    for (const [id, hit] of this.streetHits) {
+      if (keep.has(id)) continue;
+      hit.destroy();
+      this.streetHits.delete(id);
+    }
+    this.streetDrawn = drawn;
+  }
+
+  /** 작은 건물 하나(왼쪽 x, 땅 y). 그린 자리의 가운데를 돌려준다. */
+  private drawMini(g: Graphics, b: StreetBuilding, x: number, ground: number, maxAbove: number): { id: string; online: boolean; x: number; y: number } {
+    const time = this.time;
+    const sky = SKY[time];
+    const tower = miniTower(b, maxAbove);
+    const brick = mulColor(0xa4503a, sky.shade);
+    const top = ground - tower.above - MINI_ROOF;
+    // 길과 지붕 난간.
+    g.rect(x - 6, ground, MINI_W + 12, 2).fill(mulColor(0x4a4c56, sky.shade));
+    g.rect(x, top, MINI_W, MINI_ROOF).fill(brick);
+    g.rect(x, top, MINI_W, 1).fill(mulColor(0xd88a64, sky.shade));
+    for (const band of tower.bands) {
+      const y = ground + band.y;
+      g.rect(x, y, MINI_W, band.h).fill(brick);
+      const wall = band.kind === "repo" ? repoWallTint(band.repoKey ?? band.id) : band.kind === "lobby" ? WALL_TINT.lobby : band.kind === "server" ? WALL_TINT.server : WALL_TINT.meeting;
+      if (band.h >= 3) g.rect(x + 3, y + 1, MINI_W - 14, band.h - 1).fill(mulColor(wall, roomShade(time, band.lit)));
+      g.rect(x + MINI_W - 9, y, 6, band.h).fill(0x1a1e28); // 승강로
+      if (band.kind === "repo" && band.h >= 3 && band.light !== "dark") {
+        const color = band.light === "alert" && !this.blinkOn ? LIGHT_COLORS.dim : LIGHT_COLORS[band.light];
+        g.rect(x + MINI_W - 16, y + 1, 5, band.h - 2).fill(color);
+      }
+      const dot = Math.min(3, band.h - 2);
+      if (dot >= 2) {
+        const room = Math.max(0, Math.floor((MINI_W - 26) / (dot + 1)));
+        band.people.slice(0, room).forEach((p, n) => {
+          const color = p === "waiting" ? (this.blinkOn ? LIGHT_COLORS.alert : LIGHT_COLORS.dim) : p === "working" ? LIGHT_COLORS.lit : DOT_IDLE;
+          g.rect(x + 5 + n * (dot + 1), y + band.h - dot - 1, dot, dot).fill(color);
+        });
+      }
+    }
+    const height = MINI_ROOF + tower.above + tower.below;
+    if (!b.online) g.rect(x, top, MINI_W, height).fill({ color: 0x05070c, alpha: 0.5 });
+    let label = this.streetLabels.get(b.id);
+    if (!label) {
+      label = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: 10, fill: 0xffffff, stroke: { color: 0x10131a, width: 3 } }, resolution: 2 });
+      label.anchor.set(0.5, 1);
+      this.streetLayer.addChild(label);
+      this.streetLabels.set(b.id, label);
+    }
+    if (label.text !== b.name) {
+      label.text = b.name;
+      let cut = b.name;
+      while (cut.length > 1 && label.width > MINI_W + 12) {
+        cut = cut.slice(0, -1);
+        label.text = `${cut}…`;
+      }
+    }
+    label.position.set(x + MINI_W / 2, top - 2);
+    label.alpha = b.online ? 1 : 0.6;
+    let hit = this.streetHits.get(b.id);
+    if (!hit) {
+      const id = b.id;
+      hit = new Container();
+      hit.eventMode = "static";
+      hit.cursor = "pointer";
+      hit.on("pointerdown", (e: FederatedPointerEvent) => e.stopPropagation());
+      hit.on("pointertap", () => this.host.openBuilding?.(id));
+      this.streetLayer.addChild(hit);
+      this.streetHits.set(b.id, hit);
+    }
+    hit.hitArea = new Rectangle(x - 4, top - MINI_LABEL, MINI_W + 8, height + MINI_LABEL);
+    return { id: b.id, online: b.online, x: x + MINI_W / 2, y: top + height / 2 };
   }
 
   /** 화면 밖 층의 바닥·물건을 숨긴다(한 줄 여유). */
@@ -968,7 +1218,7 @@ export class TowerScene {
   /** 띠 바탕·이름(층 모양·이름·폭·테마가 바뀔 때만) + 불빛·사람 점. */
   private drawFar(): void {
     const w = this.camera.width;
-    const key = `${w}|${this.layout.shapeKey}|${this.far.bands.map((b) => this.farName(b.id)).join("\u0001")}|${this.theme.id}`;
+    const key = `${this.subjectId}|${this.sub.online}|${w}|${this.layout.shapeKey}|${this.far.bands.map((b) => this.farName(b.id)).join("\u0001")}|${this.theme.id}`;
     if (key !== this.farKey) {
       this.farKey = key;
       this.buildFarStatic(w);
@@ -983,7 +1233,7 @@ export class TowerScene {
     for (const t of this.farLabels) t.destroy();
     this.farLabels = [];
     const brick = mulColor(0xa4503a, sky.shade);
-    const repos = new Map<string, TowerRepo>(this.snap.repos.map((r) => [r.id, r]));
+    const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     // 옥상 난간과 기초.
     g.rect(0, -FAR_ROOF, w, FAR_ROOF).fill(brick);
     g.rect(0, -FAR_ROOF, w, 1).fill(mulColor(0xd88a64, sky.shade));
@@ -993,8 +1243,8 @@ export class TowerScene {
       let lit = true;
       if (floor?.kind === "repo") {
         const r = repos.get(b.id);
-        lit = !!r && towerLight(r.state, r.workers) !== "dark";
-      }
+        lit = !!r && this.sub.online && towerLight(r.state, r.workers) !== "dark";
+      } else if (!this.sub.online) lit = floor?.kind === "lobby";
       const wall = floor?.kind === "repo" ? repoWallTint(floor.repo?.key ?? floor.id) : floor?.kind === "lobby" ? WALL_TINT.lobby : floor?.kind === "server" ? WALL_TINT.server : WALL_TINT.meeting;
       g.rect(0, b.y, w, b.h).fill(brick);
       g.rect(4, b.y + 2, w - 20, b.h - 2).fill(mulColor(wall, roomShade(time, lit)));
@@ -1024,11 +1274,12 @@ export class TowerScene {
   private drawFarDynamic(): void {
     const g = this.farDyn.clear();
     const w = this.camera.width;
-    const repos = new Map<string, TowerRepo>(this.snap.repos.map((r) => [r.id, r]));
+    const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     const lightX = w - 16 - 3 * 14;
     for (const b of this.far.bands) {
       let light: TowerLight;
-      if (b.kind === "repo") {
+      if (!this.sub.online) light = "dark";
+      else if (b.kind === "repo") {
         const r = repos.get(b.id);
         light = r ? towerLight(r.state, r.workers) : "dark";
       } else light = b.kind === "server" ? "dim" : "lit";
@@ -1039,7 +1290,7 @@ export class TowerScene {
     const counts = new Map<number, number>();
     const dotX0 = Math.floor(w * 0.42);
     const room = Math.max(1, Math.floor((lightX - 6 - dotX0) / 6));
-    for (const c of this.snap.characters) {
+    for (const c of this.sub.characters) {
       const p = this.world.positionOf(c.id);
       if (!p) continue;
       const band = bandAtPx(this.layout.map, p.y, S);
@@ -1060,8 +1311,8 @@ export class TowerScene {
 
   private publishLabelAnchors(): void {
     if (!this.started) return;
-    if (this.camera.far) {
-      // 멀리 보기에는 머리 위 이름표·회의실 표시가 없다.
+    if (this.camera.far || !this.here) {
+      // 멀리 보기와 다른 머신 건물에는 머리 위 이름표·회의실 표시가 없다(이름표 층은 이 머신 캐릭터만 그린다).
       this.labelScreen.clear();
       this.bus.emitLabelAnchorsChanged(this.labelScreen);
       if (this.lastRoomRect !== null) {
@@ -1104,6 +1355,9 @@ export class TowerScene {
     this.trophy = undefined;
     for (const t of this.farLabels) t.destroy();
     this.farLabels = [];
+    for (const t of this.streetLabels.values()) t.destroy();
+    this.streetLabels.clear();
+    this.streetHits.clear();
     this.world.destroy();
     const art = this.art;
     this.art = null;

@@ -49,7 +49,6 @@ import { installLink } from "./link/linkStore";
 import { installFiles } from "./files/filesStore";
 import { installCharacterProposals } from "./characterProposal/proposalStore";
 import { installRemoteFloors } from "./link/remoteFloors";
-import { installLocalFloors } from "./link/localFloors";
 import { installRemoteImages } from "./link/remoteImages";
 import { installRemoteWork } from "./link/remoteWork";
 import { installReceivedWork } from "./link/receivedWork";
@@ -203,8 +202,6 @@ export async function bootApp(): Promise<() => void> {
   const offCharacterProposals = installCharacterProposals();
   // 머신 연동 호스트: 붙은 머신들의 캐릭터(오피스 머신별 층).
   const offRemoteFloors = installRemoteFloors();
-  // 이 머신 층 나누기: 씬 하나에 다 들어가지 않으면 1층·2층…으로 나눈다.
-  const offLocalFloors = installLocalFloors();
   // 그 머신 캐릭터의 초상·커스텀 시트·미니미(원격 id로 같은 캐시에).
   const offRemoteImages = installRemoteImages();
   // 머신 연동 업무 분배: 호스트는 다른 머신에 맡긴 업무의 진행 상태를 받고, 클라이언트는 받은 업무의 상태를 올린다.
@@ -286,7 +283,6 @@ export async function bootApp(): Promise<() => void> {
     offFiles();
     offCharacterProposals();
     offRemoteFloors();
-    offLocalFloors();
     offRemoteImages();
     offRemoteWork();
     offReceivedWork();

@@ -72,6 +72,7 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     focusFloor: (floorId) => scene.focusFloor(floorId),
     zoomBy: (dir) => scene.zoomBy(dir),
     fit: () => scene.fit(),
+    locateBuilding: (id) => scene.locateBuilding(id),
     debugInfo: () => (disposed ? null : scene.debugInfo()),
     destroy: () => {
       if (disposed) return;
@@ -84,4 +85,5 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
   };
 }
 
-export type { TowerHandle, TowerHost, TowerSnapshot, TowerRepo, TowerCharacter, TowerText, TowerDebugInfo } from "./towerTypes";
+export type { TowerHandle, TowerHost, TowerSnapshot, TowerRepo, TowerCharacter, TowerText, TowerDebugInfo, TowerBuilding } from "./towerTypes";
+export { HERE_BUILDING } from "./towerTypes";

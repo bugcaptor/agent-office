@@ -103,6 +103,13 @@ export function repoIssue(repo: WorkRepo | undefined, machine: RemoteMachine): s
   if (!url) return "link-repo-invalid";
   return machine.repos.includes(url) ? undefined : "link-repo-missing";
 }
+/**
+ * 시작 창 후보로 세울 머신인가: 그 저장소(원격 주소)가 그 머신에 등록·클론돼 있다. 저장소 없음(홈)은 어느 머신이나 된다.
+ * 이 머신에만 있는 저장소(`local:`·`folder:`)는 어느 머신도 아니다.
+ */
+export function machineHasRepo(repo: WorkRepo | undefined, machine: RemoteMachine): boolean {
+  return repoIssue(repo, machine) === undefined;
+}
 /** 그 머신에 넘길 저장소 값. 원격 주소로 바꿔 보낸다(옛 앱은 `url`만 읽는다). */
 function repoForLink(repo: WorkRepo | undefined): WorkRepo | undefined {
   if (!repo) return undefined;

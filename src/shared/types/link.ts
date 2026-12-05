@@ -104,6 +104,15 @@ export interface RemoteCharacter {
   liveCli?: string | null;
   /** 작업 폴더의 저장소(git이 아니거나 모르면 없다). 원격 대화 보기 머리의 저장소 메모 단추가 쓴다. */
   repo?: RepoRef;
+  /** 지금 세션의 저장소 key(그 머신 등록부 key). 세션이 없거나 홈·끊긴 머신이면 없다. 타워 옆 건물의 층을 고른다. */
+  repoKey?: string;
+}
+
+/** 연동 머신 등록부의 층 하나(아래층부터 온다). 경로는 오지 않는다. Rust `link::remote::RemoteFloor`. */
+export interface RemoteFloor {
+  key: string;
+  name: string;
+  kind: "remote" | "local" | "folder" | string;
 }
 
 export interface RemoteMachine {
@@ -114,6 +123,8 @@ export interface RemoteMachine {
   characters: RemoteCharacter[];
   /** 그 머신에 클론이 있는 저장소(정규화한 git 원격 주소, 예 `github.com/acme/app`). 끊겨도 마지막 목록. */
   repos: string[];
+  /** 그 머신 등록부 층 목록(아래층부터). 타워 옆 건물이 이것으로 선다. 층 목록을 보내지 않는 옛 앱이면 없다. */
+  floors?: RemoteFloor[];
 }
 
 /** 호스트가 원격 캐릭터 머신에 묻는 업무 일(`link_work`). */
@@ -218,6 +229,8 @@ export interface RemoteBoard {
   syncedAt: number | null;
   /** 담당자 후보: 그 머신 캐릭터(`id`는 그 머신 id, `remoteId`는 `기기id:캐릭터id`). */
   agents: { id: string; remoteId: string; name: string }[];
+  /** 그 머신 앱이 받는 보드 조작. 옛 앱이면 없다(`start`가 없으면 담당 칸 + `send`로 보낸다). */
+  ops?: string[];
 }
 
 /** `link_board_op` 조작 하나(웹 `/api/tasks*` 몸에 `op`를 붙인 모양). 담당자는 그 머신 id나 원격 id 둘 다 된다. */
@@ -241,7 +254,9 @@ export type RemoteBoardOp =
   | { op: "delete" | "done"; id: string }
   | { op: "reorder"; id: string; targetId: string; after?: boolean }
   | { op: "send"; id: string; restart?: boolean }
-  | { op: "autorun"; id: string; action?: "start" | "pause" | "resume" | "end" | "usage-guard"; usageGuard?: boolean }
+  /** 시작: 담당(`agentId`, 그 머신 id나 원격 id)을 지금 고른다. 플랜 루트면 자동 진행(진행자), 아니면 보내기. */
+  | { op: "start"; id: string; agentId?: string; restart?: boolean }
+  | { op: "autorun"; id: string; action?: "start" | "pause" | "resume" | "end" | "usage-guard"; usageGuard?: boolean; runner?: string }
   | { op: "schedule"; id: string; action: "set" | "enable" | "disable" | "remove"; rule?: WorkScheduleRule };
 
 /** 원격 보드 오류 코드. */

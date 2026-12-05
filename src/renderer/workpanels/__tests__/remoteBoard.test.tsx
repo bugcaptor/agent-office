@@ -110,6 +110,33 @@ describe("RemoteBoardView", () => {
     await waitFor(() => expect(api.linkBoardOp).toHaveBeenCalledWith(STUDIO, { op: "edit", id: "t-r2", patch: { title: "Renamed" } }));
   });
 
+  it("picks that machine's character when starting (new app) and keeps the assignee field for an old app", async () => {
+    api.linkBoardList.mockResolvedValue(fixture());
+    api.linkBoardOp.mockResolvedValue({ ok: true });
+    const { unmount } = render(<RemoteBoardView deviceId={STUDIO} />);
+    fireEvent.click(await screen.findByText("Triage crash reports"));
+    let dialog = await screen.findByRole("dialog");
+    const pick = within(dialog).getByRole("combobox", { name: /맡길 캐릭터/ }) as HTMLSelectElement;
+    // 담당이 없으면 쉬는 첫 캐릭터(Ada는 답 대기라 Bo).
+    expect(pick.value).toBe("agent-b");
+    fireEvent.change(pick, { target: { value: "agent-a" } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "보내기" })); });
+    await waitFor(() => expect(api.linkBoardOp).toHaveBeenCalledWith(STUDIO, { op: "start", id: "t-r5", agentId: "agent-a" }));
+    unmount();
+    cleanup();
+    useRemoteBoard.setState({ selected: null, boards: {}, busy: {}, allDone: false });
+    const old = fixture();
+    delete old.ops;
+    api.linkBoardList.mockResolvedValue(old);
+    api.linkBoardOp.mockClear();
+    render(<RemoteBoardView deviceId={STUDIO} />);
+    fireEvent.click(await screen.findByText("Triage crash reports"));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("combobox", { name: /맡길 캐릭터/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "수정" }));
+    expect(within(dialog).getByRole("combobox", { name: /담당/ })).toBeTruthy();
+  });
+
   it("locks an offline machine's copy", async () => {
     api.linkBoardList.mockResolvedValue({ ...fixture(), machine: { id: LAPTOP, name: "laptop" }, online: false, readOnly: true, syncedAt: Date.now() - 60_000 });
     render(<RemoteBoardView deviceId={LAPTOP} />);

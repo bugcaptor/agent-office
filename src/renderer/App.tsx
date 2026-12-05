@@ -1,11 +1,9 @@
 import "./layout/layout.css";
 
-import { useEffect, useMemo, type CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 
 import { usePanelLayoutStore, panelExtent } from "./workpanels/panelLayoutStore";
 import { officeBus } from "./ipc/sessionBridge";
-import { OfficeCanvas } from "./office/OfficeCanvas";
-import type { AgentProfile as OfficeAgentProfile } from "./office/types";
 import { AgentHoverCard } from "./portrait/AgentHoverCard";
 import { ProfileDialog } from "./profile/ProfileDialog";
 import {
@@ -28,9 +26,7 @@ import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
 import { CharacterProposalCard } from "./characterProposal/CharacterProposalCard";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
-import { useAgentList } from "./store/selectors";
 import { THEMES } from "./theme/themes";
-import { SCENES } from "./office/scenes/scenes";
 import { applyTerminalBg } from "./theme/applyTheme";
 import { resolveXtermTheme } from "./terminal/theme";
 import { terminalRegistry } from "./terminal/TerminalRegistry";
@@ -38,9 +34,6 @@ import { TaskLabelLayer } from "./labels/TaskLabelLayer";
 import { MeetingBoard } from "./discussion/MeetingBoard";
 import { RemoteFloorBar, RemoteHoverCard } from "./link/RemoteFloorBar";
 import { RemoteChatDialog } from "./link/RemoteChatDialog";
-import { openRemoteChat, remoteFloorView, setRemoteHover, useRemoteFloors } from "./link/remoteFloors";
-import { useLocalFloors } from "./link/localFloors";
-import { parseRemoteFloor } from "./office/map/floorAssignment";
 import { TowerCanvas } from "./tower/TowerCanvas";
 import { DiscussionDialogs } from "./discussion/DiscussionSection";
 import { TerminalOverlay } from "./terminal/TerminalOverlay";
@@ -56,12 +49,8 @@ import { RepositoryAuditOverlay } from "./repository-audit/RepositoryAuditOverla
 
 // Root component: the 4-layer z-stack.
 //
-//   Layer 0 (z:0)  OfficeCanvas    -- subsystem B, wired to the store-backed
-//                                     `officeBus` and the agent list
-//                                     (`useAgentList`, a `useShallow`
-//                                     selector -- a stable reference across
-//                                     renders so B's `syncAgents` effect
-//                                     doesn't loop).
+//   Layer 0 (z:0)  TowerCanvas     -- 저장소 타워(subsystem B, `office/tower`), 앱 어댑터
+//                                     `tower/appTowerHost`가 스토어·`officeBus`로 잇는다.
 //   Layer 0.5 (z:5) TaskLabelLayer   -- 머리 위 작업 라벨(DOM, pointer-events:none)
 //   Layer 0.6 (z:6) MeetingBoard     -- 토의 중 회의실 옆 회의록 보드(DOM, 보드만 클릭 받음)
 //   Layer 1 (z:10) UIChrome        -- TopBar/SessionTimePanel/NotificationTicker/
@@ -82,37 +71,12 @@ import { RepositoryAuditOverlay } from "./repository-audit/RepositoryAuditOverla
 //                                     FirstRunDialog which gates on
 //                                     `settingsFirstRun`.
 function App() {
-  const agents = useAgentList();
   const panelLayout = usePanelLayoutStore((s) => s.panels);
-  // The store's `AgentProfile` (src/shared/types.ts) is structurally
-  // richer than office/types.ts's `AgentProfile` (id/name/role/seed + an
-  // index signature -- a deliberately-decoupled contract) but lacks
-  // that index signature itself, so TS's index-signature check needs an
-  // explicit assertion at this boundary -- every field the office contract
-  // reads is present.
-  const officeProfiles = agents as unknown as readonly OfficeAgentProfile[];
-  // Custom-sprite decode completion doesn't change any `AgentProfile` field,
-  // so `syncAgents`'s profile-identity diff alone would miss it -- this
-  // selector re-triggers B's resync effect whenever a sprite preview is
-  // added/updated/removed (see `useOfficeScene`'s `resyncSignal` param).
-  const spritePreviews = useAppStore((s) => s.spritePreviews);
-  // 미니미 커스텀 픽셀아트도 같은 이유로 재동기화 신호에 포함한다. 두 맵을
-  // useMemo로 한 객체에 묶어, 둘 중 하나가 실제로 바뀔 때만 새 참조가 되게 한다
-  // (매 렌더 새 객체 리터럴을 넘기면 매번 diff-sync가 돈다).
-  const minimiPreviews = useAppStore((s) => s.minimiPreviews);
-  const appearanceSignal = useMemo(
-    () => ({ spritePreviews, minimiPreviews }),
-    [spritePreviews, minimiPreviews],
-  );
   // 테마 -> Pixi 씬. `THEMES[..]`는 모듈 상수라 참조가 안정적 — 테마가 실제로
   // 바뀔 때만 B의 setTheme 효과가 발화한다. DOM 쪽 토큰은
   // `applyTheme`(store.setTheme / main.tsx 부트)이 이미 처리한다.
   const themeId = useAppStore((s) => s.theme);
   const theme = THEMES[themeId];
-  // 풍경(scene)은 테마와 직교한 축이다 — 같은 이유로 레지스트리 상수를 그대로
-  // 넘겨 참조 동일성이 바뀔 때만 B의 setScene 효과가 발화하게 한다.
-  const sceneId = useAppStore((s) => s.scene);
-  const scene = SCENES[sceneId];
   // 테마 -> 터미널(xterm) 팔레트. Pixi 배선과 같은 모양이되, 소비처가 React
   // 트리 밖(keep-alive 레지스트리)이라 효과로 밀어 넣는다. `xtermTheme`이
   // "auto"가 아니면 앱 테마와 무관하게 그 테마로 고정된다.
@@ -121,37 +85,11 @@ function App() {
     terminalRegistry.setTheme(resolveXtermTheme(themeId, xtermOverride));
     applyTerminalBg(themeId, xtermOverride);
   }, [themeId, xtermOverride]);
-  // 에이전트가 하나 이상 있으나 전원 퇴근했을 때만 true(빈 새 사무실은 제외).
-  // 머신 연동 호스트: 지금 보는 다른 머신 층(없으면 이 머신). 스냅숏이 바뀔 때만 새 참조가 된다.
-  const remoteOffice = useRemoteFloors((s) => s.office);
-  const floor = useRemoteFloors((s) => s.floor);
-  // 원격 커스텀 시트·미니미가 도착하면 같은 스냅숏이라도 층을 다시 맞춰 외형을 바꾼다.
-  const remoteImagesRev = useRemoteFloors((s) => s.imagesRev);
-  // 그 머신도 층을 나눈다(`localFloors.ts`의 remote) — 보는 층의 캐릭터만 세운다.
-  const remoteDevice = parseRemoteFloor(floor)?.deviceId;
-  const remoteFloorOf = useLocalFloors((s) => (remoteDevice ? s.remote[remoteDevice]?.floorOf : undefined));
-  const remoteFloor = useMemo(
-    () => ({ view: remoteFloorView(remoteOffice, floor, remoteFloorOf), onClick: openRemoteChat, onHover: setRemoteHover }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- imagesRev는 새 view 참조를 만들기 위한 신호다.
-    [remoteOffice, floor, remoteFloorOf, remoteImagesRev],
-  );
-
   return (
     <div className="app-root work-panels-enabled" style={{ "--work-left": `${panelExtent(panelLayout.left)}px`, "--work-right": `${panelExtent(panelLayout.right)}px` } as CSSProperties}>
       <div className="office-viewport">
-        {/* 이 머신은 저장소 타워. 다른 머신 층을 고르면 그 머신 층을 예전 사무실 씬으로 보인다(옆 건물은 다음 단계). */}
-        {remoteFloor.view ? (
-          <OfficeCanvas
-            bus={officeBus}
-            profiles={officeProfiles}
-            resyncSignal={appearanceSignal}
-            theme={theme}
-            scene={scene}
-            remoteFloor={remoteFloor}
-          />
-        ) : (
-          <TowerCanvas theme={theme} />
-        )}
+        {/* 저장소 타워. 머신 연동 호스트면 연동 머신이 옆 건물로 서고, 건물 고르기(RemoteFloorBar)로 크게 볼 건물을 바꾼다. */}
+        <TowerCanvas theme={theme} />
         <TaskLabelLayer bus={officeBus} />
         <MeetingBoard bus={officeBus} />
       </div>

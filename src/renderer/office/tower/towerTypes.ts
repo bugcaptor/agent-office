@@ -6,6 +6,9 @@ import type { OfficeBus } from "../bus";
 import type { AgentProfile } from "../types";
 import type { TowerFloorState } from "./towerLayout";
 
+/** 이 머신 건물 id(옆 건물 id는 호스트가 정한다 — 앱은 연동 기기 id). */
+export const HERE_BUILDING = "@here";
+
 /** 저장소 층 하나(등록부 항목 + 층 상태). */
 export interface TowerRepo {
   id: string;
@@ -35,6 +38,19 @@ export interface TowerCharacter {
   imageUrl?: string;
 }
 
+/**
+ * 옆 건물 하나(머신 연동 호스트의 연동 머신). 층은 그 머신 등록부(아래층부터 order), 캐릭터는 그 머신 캐릭터다. 이 건물을 보고
+ * 있으면 타워가 같은 그림으로 크게 그린다 — 다만 층 순서 바꾸기·끌어 시작·빈 책상·보스 책상은 이 머신 것이라 없다.
+ */
+export interface TowerBuilding {
+  id: string;
+  name: string;
+  /** 붙어 있다. 끊겼으면 어둡게(불 꺼짐) 그린다. */
+  online: boolean;
+  repos: readonly TowerRepo[];
+  characters: readonly TowerCharacter[];
+}
+
 /** 타워 안에 그리는 문구(호스트가 언어에 맞춰 넘긴다). */
 export interface TowerText {
   lobby: string;
@@ -48,12 +64,19 @@ export interface TowerText {
   zoomIn: string;
   zoomOut: string;
   zoomFit: string;
+  /** 옆 건물이 있을 때 이 머신 건물 이름표. */
+  here?: string;
 }
 
 export interface TowerSnapshot {
+  /** 이 머신 건물의 층·캐릭터. */
   repos: readonly TowerRepo[];
   characters: readonly TowerCharacter[];
   text: TowerText;
+  /** 오른쪽 옆 건물(왼쪽부터). 없으면 이 건물 하나. */
+  buildings?: readonly TowerBuilding[];
+  /** 지금 크게 보는 건물(`HERE_BUILDING` 또는 옆 건물 id). 없거나 모르는 id면 이 건물. */
+  building?: string;
 }
 
 export interface TowerHost {
@@ -75,6 +98,8 @@ export interface TowerHost {
   openCharacter(agentId: string): void;
   /** 동작 줄이기(엘리베이터 대신 순간이동). 바뀌면 `subscribe`로 알린다. 없으면 false. */
   reducedMotion?(): boolean;
+  /** 옆 건물을 눌렀다: 그 건물을 크게 보이게 `building`을 바꾼다(`HERE_BUILDING`이면 이 건물로). */
+  openBuilding?(id: string): void;
 }
 
 /** 화면 확인 스크립트·진단용 카메라·엘리베이터 상태. */
@@ -90,6 +115,10 @@ export interface TowerDebugInfo {
   lift: import("../world/OfficeWorld").LiftCarView | null;
   /** 캐릭터별 지금 서 있는 층과 행동 상태. */
   agents: Record<string, { floor: string | null; state: string | null }>;
+  /** 크게 보는 건물 id. */
+  building: string;
+  /** 화면에 그린 옆 건물(id·끊김·가운데 캔버스 좌표). */
+  street: { id: string; online: boolean; x: number; y: number }[];
 }
 
 export interface TowerHandle {
@@ -106,6 +135,8 @@ export interface TowerHandle {
   zoomBy(dir: 1 | -1): void;
   /** 로비와 일하는 층이 보이게 맞춘다. */
   fit(): void;
+  /** 옆 건물 가운데의 캔버스 좌표(CSS px). 그리지 않았으면 null — 화면 확인 스크립트용. */
+  locateBuilding(id: string): { x: number; y: number } | null;
   debugInfo(): TowerDebugInfo | null;
   destroy(): void;
 }

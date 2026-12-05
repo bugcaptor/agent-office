@@ -90,8 +90,37 @@ async fn handle(body: &Value, ctl: &ControlContext, bridge: &AutoRunBridge) -> V
     }
 }
 
-/// 세션을 띄운 캐릭터와 그 세션 저장소(`repos show`·`repos list`의 '일하는 캐릭터').
+/// 세션을 띄운 캐릭터와 그 세션 저장소(`repos show`·`repos list`의 '일하는 캐릭터'). 머신 연동 호스트면 붙은 머신에서
+/// 세션이 도는 캐릭터도 싣는다(`이름 · 머신`, 저장소 key는 그 머신 등록부 key — 원격 저장소면 이 머신 key와 같다).
 fn repo_workers(ctl: &ControlContext) -> Vec<Value> {
+    let mut out = local_workers(ctl);
+    if let Some(remote) = crate::link::remote::current() {
+        out.extend(remote_workers(&remote.office_view()));
+    }
+    out
+}
+
+fn remote_workers(office: &crate::link::RemoteOffice) -> Vec<Value> {
+    office
+        .machines
+        .iter()
+        .filter(|m| m.online)
+        .flat_map(|m| {
+            m.characters.iter().filter(|c| matches!(c.session_state.as_deref(), Some("running" | "starting"))).map(move |c| {
+                json!({
+                    "agentId": c.id,
+                    "name": format!("{} · {}", c.name, m.name),
+                    "repoKey": c.repo_key,
+                    "cli": c.live_cli.clone().flatten(),
+                    "phase": if c.needs_human { Some("waiting") } else { None },
+                    "machine": m.name,
+                })
+            })
+        })
+        .collect()
+}
+
+fn local_workers(ctl: &ControlContext) -> Vec<Value> {
     let profiles = ctl.store.load();
     profiles
         .agents

@@ -8,7 +8,8 @@
 // (`crate::link::board::list`·`op`): 끊긴 머신은 마지막 사본을 읽기 전용으로 보이고 조작은 거절한다.
 // - `GET /api/tasks?allDone=1&machine=`: 보드(`{open, done, doneTotal, allDone, observerEnabled,
 //   sessionCostEnabled, rev}`, 다른 머신이면 `machine`·`online`·`readOnly`·`syncedAt`·`agents`가 더 붙는다).
-// - `POST /api/tasks?machine=`: 만들기. `POST /api/tasks/:id/{edit|delete|reorder|send|autorun|done|schedule}?machine=`.
+// - `POST /api/tasks?machine=`: 만들기. `POST /api/tasks/:id/{edit|delete|reorder|send|start|autorun|done|schedule}?machine=`.
+//   `start`는 담당을 받아 플랜 루트면 자동 진행, 아니면 보내기다. 보드의 `ops`는 이 앱이 받는 조작 목록이다.
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -53,10 +54,13 @@ pub(crate) enum BoardOp {
     Schedule(ScheduleOp),
     PlanImport(PlanImportOp),
     PlanExport(IdOp),
+    /// 시작(담당은 지금 고른다): 플랜 루트면 자동 진행(진행자 = `agentId`), 아니면 업무 보내기. 머신 연동 호스트가 다른
+    /// 머신 보드에서 시작할 때 쓴다(옛 앱은 이 조작을 몰라 `link-board-unsupported`).
+    Start(SendOp),
 }
 
 /// `BoardOp`의 `op` 값들.
-pub(crate) const BOARD_OPS: &[&str] = &["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule", "plan-import", "plan-export"];
+pub(crate) const BOARD_OPS: &[&str] = &["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule", "plan-import", "plan-export", "start"];
 
 pub(crate) async fn run(ctl: Arc<ControlContext>, dash: Arc<WebDashState>, op: BoardOp) -> Result<Value, String> {
     run_here(&Dash { ctl, dash }, op).await
@@ -74,6 +78,13 @@ async fn run_here(ctx: &Dash, op: BoardOp) -> Result<Value, String> {
         BoardOp::Schedule(s) => schedule(ctx, &s.id, &s.action, s.rule, s.agent_id).await,
         BoardOp::PlanImport(p) => plan_import(ctx, p).await,
         BoardOp::PlanExport(o) => plan_export(ctx, &o.id),
+        BoardOp::Start(s) => {
+            if find_item(ctx, &s.id)?.plan {
+                autorun(ctx, &s.id, Some("start"), None, s.agent_id).await
+            } else {
+                send(ctx, &s.id, s.restart, s.agent_id).await
+            }
+        }
     }
 }
 
@@ -86,6 +97,7 @@ pub(super) fn routes() -> Router<Arc<Dash>> {
         .route("/tasks/:id/delete", post(delete_task))
         .route("/tasks/:id/reorder", post(reorder_task))
         .route("/tasks/:id/send", post(send_task))
+        .route("/tasks/:id/start", post(start_task))
         .route("/tasks/:id/autorun", post(autorun_task))
         .route("/tasks/:id/done", post(done_task))
         .route("/tasks/:id/schedule", post(schedule_task))
@@ -197,6 +209,11 @@ async fn send_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<
     dispatch(&ctx, &q, op_body("send", Some(&id), body)).await
 }
 
+/// 시작(`{agentId, restart}`): 플랜 루트면 자동 진행, 아니면 보내기.
+async fn start_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
+    dispatch(&ctx, &q, op_body("start", Some(&id), body)).await
+}
+
 async fn autorun_task(State(ctx): Ctx, Query(q): Query<TasksQuery>, Path(id): Path<String>, body: Option<Json<Value>>) -> Json<Value> {
     dispatch(&ctx, &q, op_body("autorun", Some(&id), body)).await
 }
@@ -251,6 +268,8 @@ pub(super) fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Va
     let mut view = board_view(&items, &|id| names.get(id).cloned(), &triggers, &repos, all_done, own_only);
     view["observerEnabled"] = json!(observer_enabled);
     view["sessionCostEnabled"] = json!(session_cost_enabled);
+    // 이 앱이 받는 보드 조작(머신 연동 호스트가 사본을 보고 새 조작을 옛 앱에 보내지 않는다).
+    view["ops"] = json!(BOARD_OPS);
     Ok(with_rev(view))
 }
 
@@ -918,7 +937,8 @@ mod tests {
         assert!(parse(json!({ "op": "delete" })).is_err());
         assert!(matches!(parse(json!({ "op": "plan-import", "markdown": "# P", "dryRun": true })), Ok(BoardOp::PlanImport(p)) if p.dry_run && !p.force));
         assert!(matches!(parse(json!({ "op": "plan-export", "id": "t-1" })), Ok(BoardOp::PlanExport(_))));
-        assert_eq!(BOARD_OPS.len(), 10);
+        assert!(matches!(parse(json!({ "op": "start", "id": "t-1", "agentId": "a1", "restart": true })), Ok(BoardOp::Start(s)) if s.restart && s.agent_id.as_deref() == Some("a1")));
+        assert_eq!(BOARD_OPS.len(), 11);
         for op in BOARD_OPS {
             // 모든 이름이 enum에 있다(몸이 모자라 실패하는 것과 모르는 이름을 가른다).
             let err = parse(json!({ "op": op })).err().map(|e| e.to_string()).unwrap_or_default();
@@ -1009,7 +1029,7 @@ mod tests {
         keys.sort_unstable();
         assert_eq!(
             keys,
-            ["agents", "allDone", "done", "doneTotal", "machine", "observerEnabled", "online", "open", "readOnly", "rev", "sessionCostEnabled", "syncedAt"]
+            ["agents", "allDone", "done", "doneTotal", "machine", "observerEnabled", "online", "open", "ops", "readOnly", "rev", "sessionCostEnabled", "syncedAt"]
         );
         for a in fixture["agents"].as_array().unwrap() {
             assert_eq!(a["remoteId"], json!(format!("{}:{}", fixture["machine"]["id"].as_str().unwrap(), a["id"].as_str().unwrap())));

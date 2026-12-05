@@ -2,10 +2,11 @@
 //
 // 앱 스토어 → 타워 스냅샷(순수). 층 상태는 웹 저장소 목록(Rust `repo_routes::summarize`)과 같은 기준이다:
 // 그 저장소에 세션을 띄운 캐릭터 중 답을 기다리면 답 대기, 턴이 돌면 작업 중, 아니면 검토할 업무가 있으면 안 읽음, 그 밖은 쉼.
-import type { AgentProfile, RepoEntry, WorkItem } from "@shared/types";
+import type { AgentProfile, RemoteMachine, RepoEntry, WorkItem } from "@shared/types";
 import type { AgentProfile as OfficeProfile } from "../office/types";
 import type { TowerFloorState } from "../office/tower/towerLayout";
-import type { TowerCharacter, TowerRepo } from "../office/tower/towerTypes";
+import type { TowerBuilding, TowerCharacter, TowerRepo } from "../office/tower/towerTypes";
+import { remoteAtWork, remoteProfile } from "../link/remoteFloors";
 import { inheritedRepo } from "../workpanels/workStart";
 import { repoRefOfWork } from "../workpanels/repoGroups";
 
@@ -73,4 +74,29 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
     return { id: e.id, key: e.key, name: e.name, order: e.order, state, workers: workers.length, unread };
   });
   return { repos, characters };
+}
+
+/**
+ * 연동 머신 → 옆 건물(순수). 층은 그 머신이 보낸 등록부 층 목록(아래층부터)이고, 층 목록을 보내지 않는 옛 앱이면 캐릭터 세션
+ * 저장소로 층을 세운다. 층 상태는 이 머신과 같은 기준이다(답 대기 > 일함 > 쉼, 안 읽음은 그 머신 보드라 모른다).
+ * 끊긴 머신은 캐릭터 명단만 서고 아무도 일하지 않는다.
+ */
+export function remoteBuilding(m: RemoteMachine): TowerBuilding {
+  const characters: TowerCharacter[] = m.characters.map((c) => {
+    const atWork = m.online && remoteAtWork(c);
+    return {
+      id: c.id,
+      profile: remoteProfile(c),
+      repoKey: m.online ? c.repoKey ?? c.repo?.key : undefined,
+      atWork,
+      waiting: m.online && c.needsHuman,
+    };
+  });
+  const floors = m.floors ?? [...new Map(m.characters.filter((c) => c.repo?.key).map((c) => [c.repo!.key, { key: c.repo!.key, name: c.repo!.name, kind: c.repo!.kind }])).values()];
+  const repos: TowerRepo[] = floors.map((f, i) => {
+    const here = characters.filter((c) => c.atWork && c.repoKey === f.key);
+    const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
+    return { id: f.key, key: f.key, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
+  });
+  return { id: m.deviceId, name: m.name, online: m.online, repos, characters };
 }

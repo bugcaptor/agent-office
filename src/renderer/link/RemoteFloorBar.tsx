@@ -1,12 +1,10 @@
 // src/renderer/link/RemoteFloorBar.tsx
 //
-// 오피스 위의 층 단추(이 머신 타워 · 붙은 머신들)와 다른 머신 층 캐릭터 hover 카드. 다른 머신 층은 캐릭터가 씬 하나에
-// 다 들어가지 않을 때 1층·2층…으로 나뉜다(`localFloors.ts`). 붙은 머신이 없으면 아무것도 그리지 않는다.
+// 타워 위의 건물 고르기(이 머신 건물 · 붙은 머신 건물)와 다른 머신 캐릭터 hover 카드. 탭을 누르면 타워 카메라가 그 건물로
+// 옮겨 간다(타워 옆 건물을 눌러도 같다). 붙은 머신이 없으면 아무것도 그리지 않는다.
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { findRemote, floorMachine, machineSummary, selectFloor, useRemoteFloors } from "./remoteFloors";
-import { useLocalFloors } from "./localFloors";
-import { remoteFloorKey } from "../office/map/floorAssignment";
 import { useAppStore } from "../store/appStore";
 import { pendingAgentIds } from "../store/selectors";
 import { folderName } from "../workpanels/sessionRows";
@@ -16,8 +14,7 @@ export function RemoteFloorBar() {
   const { t } = useTranslation("office");
   const office = useRemoteFloors((s) => s.office);
   const floor = useRemoteFloors((s) => s.floor);
-  const remoteSplit = useLocalFloors((s) => s.remote);
-  // 이 머신은 층을 나누지 않는다(저장소 타워). 탭 하나에 일하는 수·답 대기 수를 단다.
+  // 이 머신 건물: 일하는 수·답 대기 수.
   const working = useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id] && !s.agents[id]?.shellAssist && !s.notifications.some((n) => n.agentId === id)).length);
   const waiting = useAppStore((s) => pendingAgentIds(s.notifications).size);
   if (!office.machines.length) return null;
@@ -25,30 +22,17 @@ export function RemoteFloorBar() {
   return (
     <div className="remote-floors">
       <div className="remote-floor-tabs pixel-panel" role="tablist" aria-label={t("floors.aria")}>
-        <FloorTab floorKey="local" selected={floor === null} online working={working} waiting={waiting} onClick={() => selectFloor(null)}>
+        <FloorTab floorKey="local" selected={!current} online working={working} waiting={waiting} onClick={() => selectFloor(null)}>
           {t("floors.local")}
         </FloorTab>
-        {office.machines.flatMap((m) => {
-          // 그 머신도 넘치면 "이름 1층 · 2층…"으로 나뉜다. 나누기 전(스냅숏을 막 받음)이면 머신 하나 = 층 하나.
-          const summaries = remoteSplit[m.deviceId]?.summaries ?? [machineSummary(m)];
-          const many = summaries.length > 1;
-          return summaries.map(({ working, waiting }, i) => {
-            const key = remoteFloorKey(m.deviceId, i + 1);
-            return (
-              <FloorTab
-                key={key}
-                floorKey={key}
-                selected={key === floor}
-                online={m.online}
-                working={working}
-                waiting={waiting}
-                onClick={() => selectFloor(key)}
-              >
-                {i === 0 && <span className={`remote-floor-dot${m.online ? " on" : ""}`} aria-hidden="true" />}
-                {i === 0 ? (many ? t("floors.machineFirst", { name: m.name }) : m.name) : t("floors.localFloor", { n: i + 1 })}
-              </FloorTab>
-            );
-          });
+        {office.machines.map((m) => {
+          const { working, waiting } = machineSummary(m);
+          return (
+            <FloorTab key={m.deviceId} floorKey={m.deviceId} selected={current?.deviceId === m.deviceId} online={m.online} working={working} waiting={waiting} onClick={() => selectFloor(m.deviceId)}>
+              <span className={`remote-floor-dot${m.online ? " on" : ""}`} aria-hidden="true" />
+              {m.name}
+            </FloorTab>
+          );
         })}
       </div>
       {current && !current.online && <div className="remote-floor-note">{t("floors.offlineNote")}</div>}
@@ -58,8 +42,8 @@ export function RemoteFloorBar() {
 }
 
 /**
- * 층 탭 하나: 이름과 작업·답 대기 수 배지. 보고 있지 않은 층에 답을 기다리는 캐릭터가 있으면 탭을 강조한다 —
- * 그 층 씬은 안 보이니 탭만 보고 사람이 가 볼 수 있게. 끊긴 머신은 수를 믿을 수 없어 배지·강조를 뺀다.
+ * 건물 탭 하나: 이름과 작업·답 대기 수 배지. 보고 있지 않은 건물에 답을 기다리는 캐릭터가 있으면 탭을 강조한다 —
+ * 그 건물은 작게만 보이니 탭만 보고 사람이 가 볼 수 있게. 끊긴 머신은 수를 믿을 수 없어 배지·강조를 뺀다.
  */
 function FloorTab(props: { floorKey: string; selected: boolean; online: boolean; working: number; waiting: number; onClick: () => void; children: ReactNode }) {
   const { t } = useTranslation("office");
@@ -83,7 +67,7 @@ function FloorTab(props: { floorKey: string; selected: boolean; online: boolean;
   );
 }
 
-/** 다른 층 캐릭터에 올린 포인터 옆의 이름·시작 폴더·상태. */
+/** 다른 머신 캐릭터에 올린 포인터 옆의 이름·시작 폴더·상태. */
 export function RemoteHoverCard() {
   const { t } = useTranslation("office");
   const hover = useRemoteFloors((s) => s.hover);
@@ -103,8 +87,8 @@ export function RemoteHoverCard() {
   return (
     <div className="remote-hover-card pixel-panel" style={{ left: hover.x + 12, top: hover.y + 12 }}>
       <div className="remote-hover-name">{c.name}</div>
-      {/* 층이 곧 머신이라 머신 이름 대신 그 캐릭터의 시작 폴더 말단 이름을 보인다. */}
-      <div className="remote-hover-sub" title={c.cwd}>{[folderName(c.cwd), c.role].filter(Boolean).join(" · ")}</div>
+      {/* 건물이 곧 머신이라 머신 이름 대신 그 캐릭터의 세션 저장소(없으면 시작 폴더 말단 이름)를 보인다. */}
+      <div className="remote-hover-sub" title={c.cwd}>{[c.repo?.name ?? folderName(c.cwd), c.role].filter(Boolean).join(" · ")}</div>
       <div className={`remote-hover-state ${state}`}>{t(`floors.state.${state}`)}</div>
       <div className="remote-hover-hint">{t("floors.openChat")}</div>
     </div>
