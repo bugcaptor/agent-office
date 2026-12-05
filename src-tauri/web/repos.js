@@ -14,7 +14,7 @@ const { el, api, toast, errText, L, view } = D;
 
 const T = {
   ko: {
-    list: "저장소", filter: "이름으로 찾기", onlyBusy: "일하는 곳만", empty: "등록한 저장소가 없습니다. 앱 설정 → 저장소에서 폴더를 추가하세요.", noMatch: "맞는 저장소가 없습니다.",
+    list: "저장소", filter: "이름으로 찾기", onlyBusy: "일하는 곳만", empty: "등록한 저장소가 없습니다.", manage: "저장소 추가·빼기는 앱 오른쪽 패널의 저장소 탭(＋ 저장소 추가, 상세의 등록부에서 빼기)이나 office-task repos add <폴더> · repos remove <이름>으로 합니다.", noMatch: "맞는 저장소가 없습니다.",
     home: "저장소 없음(홈)", tasks: (n) => `업무 ${n}`, queue: (n) => `큐 ${n}`, review: (n) => `검토 ${n}`,
     phase: { human: "답 대기", working: "작업 중", idle: "쉼" }, rest: "쉼", last: (d, n) => `마지막 ${d}${n ? " " + n : ""}`, never: "아직 일한 적 없음",
     state: { human: "답을 기다리는 캐릭터가 있음", working: "일하는 중", unread: "확인할 업무가 있음", idle: "조용함" },
@@ -34,7 +34,7 @@ const T = {
       zoomFit: "로비와 일하는 층에 맞추기", here: "이 머신", queueMore: (n) => `+${n}명`, pickFloor: (n) => `${n} 고름 — 시작할 층을 누르세요` },
   },
   en: {
-    list: "Repositories", filter: "Find by name", onlyBusy: "Only busy", empty: "No repositories registered. Add a folder in the app under Settings → Repositories.", noMatch: "No matching repository.",
+    list: "Repositories", filter: "Find by name", onlyBusy: "Only busy", empty: "No repositories registered.", manage: "Add or remove repositories in the app's right panel Repositories tab (+ Add repository, Remove from registry in the detail), or with office-task repos add <folder> / repos remove <name>.", noMatch: "No matching repository.",
     home: "No repository (home)", tasks: (n) => `${n} tasks`, queue: (n) => `${n} queued`, review: (n) => `${n} to review`,
     phase: { human: "needs answer", working: "working", idle: "idle" }, rest: "Idle", last: (d, n) => `last ${d}${n ? " " + n : ""}`, never: "No work yet",
     state: { human: "A character is waiting for an answer", working: "Working", unread: "Tasks to check", idle: "Quiet" },
@@ -170,6 +170,7 @@ function paintRows(into) {
   const h = summary.home;
   const q = filter.trim().toLowerCase();
   if (h && (!q || T.home.toLowerCase().includes(q)) && (!onlyBusy || h.state === "human" || h.state === "working") && (h.tasks.open || h.workers.length)) out.push(repoRow(h, true));
+  out.push(el("div", { class: "note rp-manage", text: T.manage }));
   rows.replaceChildren(...out);
 }
 function paintList() {

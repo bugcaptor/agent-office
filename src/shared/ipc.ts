@@ -334,6 +334,8 @@ export const Events = {
   fileReceived: "file-received",
   // 캐릭터 설정 변경·채용 제안 목록이 바뀌었다.
   characterProposalsChanged: "character-proposals-changed",
+  /** 저장소 등록부 파일이 바뀌었다(앱 밖 `office-task repos add|remove` 포함). 렌더러가 목록을 다시 읽는다. */
+  repoRegistryChanged: "repo-registry-changed",
   /** 큐 트리거 정의·실행 상태가 바뀌었다(payload: 큐 루트 id). */
   queueTriggersChanged: "queue-triggers-changed",
   /** 큐 트리거 실패(payload: `QueueTriggerAlert`). 렌더러가 앱 알림으로 띄운다. */

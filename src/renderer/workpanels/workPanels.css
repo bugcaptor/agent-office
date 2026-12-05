@@ -302,6 +302,11 @@
 .repo-detail-branch { color: var(--accent); }
 .repo-detail-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .repo-detail-actions .pixel-btn { padding: 2px 6px; font-size: 12px; }
+.repo-detail-back { align-self: flex-start; padding: 1px 6px; font-size: 12px; }
+.repo-detail-actions .repo-remove-btn { margin-left: auto; }
+.repo-detail-head .repo-registry-confirm { margin-top: 4px; }
+.work-no-repos { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 4px 2px; }
+.work-no-repos p { margin: 0; }
 .repo-detail-h { margin: 6px 0 0; font-size: 12px; color: var(--text-dim); font-weight: normal; }
 .repo-detail-workers, .repo-detail-tasks, .repo-detail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .repo-detail-workers .work-agent-face { height: 24px; width: 24px; }

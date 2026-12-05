@@ -409,6 +409,13 @@ pub fn run() {
                     },
                 );
             }
+            // 저장소 등록부(`repos.json`)를 1초마다 감시해 `office-task repos add|remove`도 타워·목록에 곧 보이게 한다.
+            {
+                let handle = handle.clone();
+                repo_registry::spawn_watcher(data_dir.clone(), Duration::from_secs(1), move || {
+                    let _ = handle.emit(ipc::commands::EVENT_REPO_REGISTRY_CHANGED, ());
+                });
+            }
             // `office-md`가 남긴 열기 요청을 1초마다 받아 기본 브라우저로 연다. CLI가
             // 샌드박스 안이라 직접 못 여는 경우를 앱이 대신한다.
             {

@@ -4,6 +4,8 @@
 // 바꾸는 동작은 IPC 결과로 목록을 다시 맞춘다. 오류는 Rust 코드 문자열(`repo-exists` 등)을 그대로 `error`에 둔다.
 // 화면은 이후 단계(저장소 탭·타워)가 붙인다. 기동 때 이주 요약 알림도 여기서 띄운다(`installRepoMigrationNotice`).
 import { create } from "zustand";
+import { listen } from "@tauri-apps/api/event";
+import { Events } from "@shared/ipc";
 
 import { t } from "@renderer/i18n";
 import type { RepoEntry, RepoMigrationSummary } from "@shared/types";
@@ -74,6 +76,23 @@ export const useRepoRegistry = create<RepoRegistryState>()((set, get) => {
     },
   };
 });
+
+/** 등록부를 읽고, 파일이 바뀌면(설정·`office-task repos add|remove`) 다시 읽는다. 메인 창 bootstrap에서 건다. */
+export function installRepoRegistry(): () => void {
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+  void listen(Events.repoRegistryChanged, () => { if (!disposed) void useRepoRegistry.getState().load(); })
+    .then((off) => { if (disposed) off(); else unlisten = off; })
+    .catch(() => { /* 앱 밖 */ });
+  void useRepoRegistry.getState().load();
+  return () => { disposed = true; unlisten?.(); };
+}
+
+/** 폴더를 골라 등록부 맨 위층으로 더한다. 고르지 않았거나 실패하면 undefined(실패 코드는 `error`). */
+export async function pickAndAddRepo(): Promise<RepoEntry | undefined> {
+  const path = await tauriApi.pickDirectory().catch(() => null);
+  return path ? useRepoRegistry.getState().add(path) : undefined;
+}
 
 /** 이주 요약 알림 문구. */
 export function repoMigrationNotice(s: RepoMigrationSummary): { title: string; body: string } {

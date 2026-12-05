@@ -98,6 +98,8 @@
 | 등록부 저장·추가(`repo_of`로 key)·이름·삭제·층 순서 | `src-tauri/src/repo_registry/mod.rs` |
 | 첫 실행 이주(프로필 cwd → 등록부, 업무 repo 채우기, 할 일·검토 담당 → `lastAssigneeAgentId`, 백업 `*.bak-repo-split`, 표시 파일 `repo-split.version`) | `src-tauri/src/repo_registry/migrate.rs`, 기동 `lib.rs` setup |
 | 앱 IPC·렌더러 스토어·이주 알림·공유 타입 | `src-tauri/src/ipc/commands/repo_registry.rs`, `src/renderer/repoRegistry/repoRegistryStore.ts`, `src/shared/types/repoRegistry.ts` |
+| 등록부 바뀜 감시(앱 밖 `office-task repos add|remove`도 1초 안에 반영) | Rust `repo_registry/mod.rs` `RegistryWatcher`·`spawn_watcher`(기동 `lib.rs`) → 이벤트 `repo-registry-changed` → `repoRegistryStore.ts` `installRepoRegistry`(다시 `load`) |
+| 저장소 추가·빼기 찾기 쉬운 곳(오른쪽 패널 저장소 탭 목록·＋ 저장소 추가, 상세 ‘등록부에서 빼기’, 업무 패널 빈 등록부 안내) | `tower/RepoDetailPanel.tsx`(`RepoListView`), `repoRegistryStore.ts` `pickAndAddRepo`, `workpanels/WorkItemsPanel.tsx`, CLI `work_inbox_cli.rs` `repos_add`·`repos_remove`, gui `scripts/gui-steps/repo-manage.mjs` |
 | 설정 → 저장소 탭(추가·이름·빼기 경고·끌어 순서) | `src/renderer/repoRegistry/RepoRegistryTab.tsx`, 순수 `repoRegistryTabModel.ts` |
 | 상단 ‘저장소로 시작’ 검색(퍼지, 단축키 `repoStartShortcut`) | `src/renderer/repoRegistry/RepoStartPalette.tsx`, 순위 `repoSearch.ts`, 진입 `layout/TopBar.tsx`·`shortcuts/agentShortcuts.ts` |
 | 시작 창(보내기·플랜 ▶·예약/큐 켜기·저장소로 시작 공용: 후보·추천·동시 작업·재시작·CLI 덮어쓰기·첫 지시) | `src/renderer/workpanels/StartDialog.tsx`, 열기 `startDialogStore.ts`(`pickStart`), 진입 `startActions.ts`, 순수 `startDialogModel.ts` |

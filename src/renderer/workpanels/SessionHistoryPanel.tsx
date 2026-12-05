@@ -149,6 +149,6 @@ export function SessionHistoryPanel() {
       {(["repo", "history"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`pixel-btn${tab === id ? " active" : ""}`}
         onClick={() => setRightTab(id)}>{t(`rightTabs.${id}`)}</button>)}
     </div>
-    {tab === "repo" ? <RepoDetailPanel repoId={repoId} /> : <SessionHistoryContent />}
+    {tab === "repo" ? <RepoDetailPanel key={repoId ?? ""} repoId={repoId} /> : <SessionHistoryContent />}
   </WorkPanelFrame>;
 }

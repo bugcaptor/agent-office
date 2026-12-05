@@ -6,6 +6,9 @@ use tauri::State;
 use crate::repo_registry::{self, migrate::Summary, RepoEntry, RepoStore};
 use crate::state::AppState;
 
+/// 등록부 파일이 바뀌었다(앱 밖 `office-task repos add|remove` 포함). 렌더러가 목록을 다시 읽는다.
+pub const EVENT_REPO_REGISTRY_CHANGED: &str = "repo-registry-changed";
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tokio::task::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }

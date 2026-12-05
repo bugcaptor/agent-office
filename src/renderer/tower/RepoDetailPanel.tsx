@@ -2,6 +2,8 @@
 //
 // 오른쪽 패널 저장소 탭: 타워 층 간판을 누르면 그 저장소 상세를 보인다. 웹 저장소 탭 상세와 같은 구역이다 — 머리(이름·
 // 경로·브랜치, 저장소로 시작·새 업무·메모), 일하는 중, 업무(할 일·진행 중·검토·최근 완료), 메모·기록·변경 탭.
+// 고른 저장소가 없으면 등록된 저장소 목록과 "＋ 저장소 추가"를 보인다(저장소를 더하고 빼는 곳을 찾기 쉽게). 상세 머리의
+// "등록부에서 빼기"는 설정 → 저장소의 빼기와 같다(끝나지 않은 업무가 쓰면 경고, 폴더는 그대로).
 // 업무·일하는 캐릭터는 렌더러 스토어로, 메모 목차·스크립트 수·최근 세션·git은 IPC `repo_detail_extra`로 받는다.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +12,8 @@ import { tauriApi } from "../ipc/tauriApi";
 import { officeBus } from "../ipc/sessionBridge";
 import { useAppStore } from "../store/appStore";
 import { pendingAgentIds } from "../store/selectors";
-import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { repoUsage } from "../repoRegistry/repoRegistryTabModel";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
 import { startRepoWithPicker } from "../workpanels/startActions";
@@ -18,7 +21,7 @@ import { requestNewWork } from "../workpanels/newWorkRequest";
 import { workItemTitle } from "../workpanels/workItemDraft";
 import { AgentFace } from "../workpanels/AgentFace";
 import { useSessionLogStore } from "../sessionlog/sessionLogStore";
-import { HOME_REPO } from "./rightPanelStore";
+import { HOME_REPO, openRepoDetail, useRightPanel } from "./rightPanelStore";
 import { itemRepoKey } from "./towerSnapshot";
 
 const OPEN_STATUSES: WorkStatus[] = ["in_progress", "todo", "review"];
@@ -37,6 +40,34 @@ function revealWorkItem(id: string): void {
   });
 }
 
+/** 고른 저장소가 없을 때: 등록된 저장소(위층부터)와 더하기·관리. */
+function RepoListView({ hint }: { hint: string }) {
+  const { t } = useTranslation("workpanels");
+  const registry = useRepoRegistry((s) => s.repos);
+  const top = [...registry].sort((a, b) => b.order - a.order);
+  return <section className="repo-detail repo-detail-index">
+    <p className="work-muted repo-detail-hint">{hint}</p>
+    <div className="repo-detail-actions">
+      <button type="button" className="pixel-btn repo-add-btn" onClick={() => void pickAndAddRepo().then((e) => { if (e) openRepoDetail(e.id); })}>＋ {t("repoDetail.add")}</button>
+      <button type="button" className="pixel-btn" onClick={() => useAppStore.getState().openModal({ kind: "settings", initialTab: "repos" })}>{t("repoDetail.manage")}</button>
+    </div>
+    <RegistryError />
+    <h3 className="repo-detail-h">{t("repoDetail.listTitle")}</h3>
+    {!top.length && <p className="work-muted">{t("repoDetail.emptyRegistry")}</p>}
+    {top.length > 0 && <ul className="repo-detail-tasks">{top.map((r) => <li key={r.id}>
+      <button type="button" className="repo-detail-task" title={r.path} onClick={() => openRepoDetail(r.id)}>{r.name}</button>
+    </li>)}</ul>}
+  </section>;
+}
+
+/** 등록부를 바꾸다 실패한 이유(설정 → 저장소와 같은 문구). */
+function RegistryError() {
+  const { t } = useTranslation("settings");
+  const error = useRepoRegistry((s) => s.error);
+  if (!error) return null;
+  return <p className="settings-error" role="alert">{t(`repos.errors.${error}`, { defaultValue: t("repos.errors.other", { error }) })}</p>;
+}
+
 export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
   const { t } = useTranslation("workpanels");
   const registry = useRepoRegistry((s) => s.repos);
@@ -49,6 +80,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
   const [sub, setSub] = useState<SubTab>("memo");
   const [extra, setExtra] = useState<{ id: string; data: RepoDetailExtra | null; error: boolean } | null>(null);
   const [reload, setReload] = useState(0);
+  const [removing, setRemoving] = useState(false);
   const home = repoId === HOME_REPO;
   const entry = repoId && !home ? registry.find((r) => r.id === repoId) : undefined;
 
@@ -65,8 +97,8 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
     return () => { cancelled = true; };
   }, [entry?.id, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!repoId) return <p className="work-muted repo-detail-hint">{t("repoDetail.pickHint")}</p>;
-  if (!home && !entry) return <p className="work-muted repo-detail-hint">{t("repoDetail.missing")}</p>;
+  if (!repoId) return <RepoListView hint={t("repoDetail.pickHint")} />;
+  if (!home && !entry) return <RepoListView hint={t("repoDetail.missing")} />;
 
   const key = entry?.key ?? "";
   const pending = pendingAgentIds(notifications);
@@ -86,7 +118,15 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
     <button type="button" className="repo-detail-task" onClick={() => revealWorkItem(item.id)}>{workItemTitle(item)}</button>
   </li>)}</ul>;
 
+  const usage = entry ? repoUsage(entry, registry, items) : null;
+  const remove = async () => {
+    if (!entry) return;
+    setRemoving(false);
+    if (await useRepoRegistry.getState().remove(entry.id)) useRightPanel.setState({ repoId: null });
+  };
+
   return <section className="repo-detail" aria-label={name}>
+    <button type="button" className="pixel-btn repo-detail-back" onClick={() => useRightPanel.setState({ repoId: null })}>← {t("repoDetail.back")}</button>
     <header className="repo-detail-head">
       <strong title={entry?.path}>{name}</strong>
       {entry?.remoteUrl && <small className="work-muted">{entry.remoteUrl}</small>}
@@ -99,7 +139,17 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
         {entry && entry.kind !== "folder" && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}
           onClick={() => useAppStore.getState().openModal({ kind: "repo-memo", repo: { key: entry.key, name: entry.name, kind: entry.kind === "remote" ? "remote" : "local" } })}>📝</button>}
         {entry && <button type="button" className="pixel-btn" aria-label={t("repoDetail.refresh")} title={t("repoDetail.refresh")} onClick={() => setReload((n) => n + 1)}>↻</button>}
+        {entry && <button type="button" className="pixel-btn danger repo-remove-btn" aria-expanded={removing} onClick={() => setRemoving(!removing)}>{t("repoDetail.remove")}</button>}
       </div>
+      {entry && removing && <div className="repo-registry-confirm" role="alertdialog" aria-label={t("repoDetail.remove")}>
+        <p>{t("repoDetail.removeBody", { name: entry.name })}</p>
+        {usage && usage.open > 0 && <p className="settings-error">{t("settings:repos.removeInUse", { count: usage.open })}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="pixel-btn" autoFocus onClick={() => setRemoving(false)}>{t("settings:repos.cancel")}</button>
+          <button type="button" className="pixel-btn danger" onClick={() => void remove()}>{t("settings:repos.removeConfirm")}</button>
+        </div>
+      </div>}
+      <RegistryError />
       {data && data.scripts.total > 0 && <small className="work-muted">{t("repoDetail.scripts", { enabled: data.scripts.enabled, total: data.scripts.total })}</small>}
     </header>
 

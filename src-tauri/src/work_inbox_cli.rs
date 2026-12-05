@@ -14,7 +14,7 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
                    [--usage-limit-5h <50-100|default>] [--usage-limit-week <50-100|default>]
                    [--time-limit <5-1440 minutes>] [--handoff-before <minutes>] <title> [body | -]
        office-task start <id> --to <name | machine:name> [--restart]
-       office-task repos list | repos show <repo>
+       office-task repos list | repos show <repo> | repos add <folder> | repos remove <repo>
        office-task list [--all]
        office-task show <id> [--json]
        office-task edit <id> [--title <title>] [--body <body | ->] [--repo <repo>]
@@ -39,7 +39,7 @@ A task belongs to a repository and has no assignee: who works on it is chosen wh
 --repo <repo> is a registered repository's name, key or git remote URL, . (the repository of the folder you
 run this in) or none (no repository: it starts in the home folder). Without --repo, add uses the repository
 of the folder you run it in, or none with a warning when that folder is not registered (repos list shows them;
-a person registers repositories in the app). Steps and queue requests inherit their plan's or queue's repository.
+repos add <folder> registers one). Steps and queue requests inherit their plan's or queue's repository.
 start <id> --to <name> starts a task now: the app opens that character's session in the task's repository
 and sends the task. A plan root starts its auto-run with that character as the runner (when the app allows
 auto-run from the CLI). If the character's CLI is already running, start refuses unless you add --restart,
@@ -47,6 +47,8 @@ which ends that session and starts a fresh one; it always refuses while a person
 terminal. It warns when another character works in the same repository. add --start --to does both at once.
 start needs the app running and is fine on your own judgment when the user or the task asks for the work.
 repos list shows the registered repositories; repos show <repo> shows who works there, its open tasks and memo.
+repos add <folder> registers the git repository holding that folder as the top floor; repos remove <repo> takes
+one out of the registry (its folder and tasks stay). Change the registry only when the user asks.
 edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
 --plan makes the task a plan root: it holds only the plan memo, and auto-run runs the tasks it
 waits on, never the root itself. It needs --after. A root without --plan is run as the last step.
@@ -492,7 +494,7 @@ fn repo_spec_error(code: &str, spec: &str, cwd: Option<&Path>) -> String {
     match code {
         "repo-ambiguous" => format!("--repo {spec:?}: several registered repositories have this name; use its key (office-task repos list)"),
         "repo-cwd-unknown" => format!("--repo .: {} is not in a registered repository (office-task repos list); use --repo <name> or --repo none", cwd.map(|d| d.display().to_string()).unwrap_or_else(|| "this folder".into())),
-        _ => format!("--repo {spec:?}: no registered repository has this name, key or remote URL (office-task repos list shows them; a person registers repositories in the app), or use --repo none"),
+        _ => format!("--repo {spec:?}: no registered repository has this name, key or remote URL (office-task repos list shows them; office-task repos add <folder> registers one), or use --repo none"),
     }
 }
 
@@ -861,8 +863,13 @@ fn item_repo_key(items: &[serde_json::Value], item: &serde_json::Value) -> Optio
     json_repo(items, item).and_then(crate::repo_registry::repo_value_key)
 }
 
-/// `repos list` / `repos show <repo>`.
+/// `repos list` / `repos show <repo>` / `repos add <folder>` / `repos remove <repo>`.
 fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["add", dir] => return repos_add(dir, env, out, err),
+        ["remove", spec] => return repos_remove(spec, env, out, err),
+        _ => {}
+    }
     let list = match env.repos() { Ok(list) => list, Err(e) => return fail(err, &format!("cannot read the repository registry: {e}")) };
     let board = Board::load(env, err).ok();
     let items = board.map(|b| b.items).unwrap_or_default();
@@ -871,7 +878,7 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         [] | ["list"] => {
             if list.is_empty() {
-                let _ = writeln!(out, "(no repositories registered; a person adds them in the app)");
+                let _ = writeln!(out, "(no repositories registered; add one with office-task repos add <folder>, or in the app)");
                 return 0;
             }
             let workers = live_workers(env);
@@ -926,8 +933,55 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
             }
             0
         }
-        _ => usage_error(err, "repos takes list, or show <repo>"),
+        _ => usage_error(err, "repos takes list, show <repo>, add <folder> or remove <repo>"),
     }
+}
+
+/// `repos add <folder>`: 폴더가 든 git 저장소(최상위)를 등록부 맨 위층으로 더한다. 앱이 떠 있으면 등록부 감시로 곧 타워에 선다.
+fn repos_add(dir: &str, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let Some(data) = env.local_dir() else { return fail(err, "AGENT_OFFICE_APP_DATA is not set") };
+    let dir = crate::session::manager::expand_tilde(dir.trim().to_string());
+    // 상대 경로는 부른 폴더 기준.
+    let path = match env.cwd.as_ref() {
+        Some(cwd) if Path::new(&dir).is_relative() => cwd.join(&dir),
+        _ => PathBuf::from(&dir),
+    };
+    let machine = crate::link::load_machine_id(Some(&data));
+    match crate::repo_registry::add(&data, &path.to_string_lossy(), &machine) {
+        Ok(entry) => {
+            let _ = writeln!(out, "{}", escape_controls(&format!("added {}  {}  (top floor)", entry.name, entry.path)));
+            0
+        }
+        Err(code) => fail(err, &match code.as_str() {
+            "repo-exists" => "that repository is already registered (office-task repos list shows them)".to_string(),
+            "repo-not-git" => format!("{} is not inside a git repository", path.display()),
+            "repo-not-dir" => format!("{} is not a folder", path.display()),
+            _ => format!("cannot add the repository: {code}"),
+        }),
+    }
+}
+
+/// `repos remove <repo>`: 등록부에서만 뺀다(폴더·업무는 그대로). 끝나지 않은 업무가 그 저장소를 쓰면 알린다.
+fn repos_remove(spec: &str, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let Some(data) = env.local_dir() else { return fail(err, "AGENT_OFFICE_APP_DATA is not set") };
+    let list = match env.repos() { Ok(list) => list, Err(e) => return fail(err, &format!("cannot read the repository registry: {e}")) };
+    let entry = match crate::repo_registry::resolve_spec(&list, spec, env.cwd.as_deref()) {
+        Ok(crate::repo_registry::RepoSpec::Entry(entry)) => entry,
+        Ok(crate::repo_registry::RepoSpec::None) => return fail(err, "none is not a repository"),
+        Err(code) => return fail(err, &repo_spec_error(code, spec, env.cwd.as_deref()).replacen("--repo ", "", 1)),
+    };
+    if let Err(code) = crate::repo_registry::remove(&data, &entry.id) {
+        return fail(err, &format!("cannot remove the repository: {code}"));
+    }
+    let _ = writeln!(out, "{}", escape_controls(&format!("removed {} from the registry; the folder {} is untouched", entry.name, entry.path)));
+    let items = Board::load(env, &mut std::io::sink()).map(|b| b.items).unwrap_or_default();
+    let open = items.iter()
+        .filter(|i| i.get("status").and_then(|v| v.as_str()) != Some("done") && item_repo_key(&items, i).as_deref() == Some(entry.key.as_str()))
+        .count();
+    if open > 0 {
+        let _ = writeln!(err, "office-task: {open} open task(s) still use {}; they cannot start on this machine until it is added again", escape_controls(&entry.name));
+    }
+    0
 }
 
 /// 목록·저장소 보기의 담당 표시: `  @이름`(지금), `  last @이름`(지난), 없으면 빈 문자열.
@@ -1924,6 +1978,37 @@ mod tests {
         assert!(out.contains("working: 하나 (working)"), "{out}");
         assert_eq!(call(&["repos", "show", "nope"], &env, "").0, 1);
         assert_eq!(call(&["repos", "bogus"], &env, "").0, 2);
+    }
+
+    #[test]
+    fn repos_add_and_remove_change_the_registry() {
+        let (dir, env) = repo_board(r#"[{"id":"w1","title":"Fix","body":"","status":"todo","order":0,"repo":{"key":"github.com/acme/app"}}]"#, Some("w"));
+        let git = |d: &Path, args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(d).output().map(|o| o.status.success()).unwrap_or(false));
+        let api = dir.path().join("w/api");
+        std::fs::create_dir_all(api.join("src")).unwrap();
+        git(&api, &["init", "-q"]);
+        git(&api, &["remote", "add", "origin", "https://github.com/acme/api.git"]);
+        // 상대 경로는 부른 폴더 기준, 하위 폴더를 줘도 최상위를 등록한다.
+        let (code, out, err) = call(&["repos", "add", "api/src"], &env, "");
+        assert_eq!((code, err.as_str()), (0, ""), "{out}");
+        assert!(out.starts_with("added api  ") && out.contains("(top floor)"), "{out}");
+        let list = env.repos().unwrap();
+        assert_eq!(list.last().map(|r| r.key.as_str()), Some("github.com/acme/api"), "맨 위층");
+        let (code, _, err) = call(&["repos", "add", "api"], &env, "");
+        assert!(code == 1 && err.contains("already registered"), "{err}");
+        let (code, _, err) = call(&["repos", "add", "nope"], &env, "");
+        assert!(code == 1 && err.contains("is not a folder"), "{err}");
+        // 빼기: 이름으로, 끝나지 않은 업무가 쓰면 알린다. 폴더는 그대로.
+        let (code, out, err) = call(&["repos", "remove", "app"], &env, "");
+        assert_eq!(code, 0, "{err}");
+        assert!(out.starts_with("removed app from the registry"), "{out}");
+        assert!(err.contains("1 open task(s) still use app"), "{err}");
+        assert!(env.repos().unwrap().iter().all(|r| r.key != "github.com/acme/app"));
+        let (code, out, err) = call(&["repos", "remove", "github.com/acme/api"], &env, "");
+        assert!(code == 0 && err.is_empty() && out.starts_with("removed api"), "{out}{err}");
+        assert!(api.is_dir());
+        assert_eq!(call(&["repos", "remove", "app"], &env, "").0, 1);
+        assert_eq!(call(&["repos", "add"], &env, "").0, 2);
     }
 
     #[test]

@@ -56,7 +56,7 @@ import { installScheduleRunner } from "./workpanels/scheduleRunner";
 import { installQueueRunner } from "./workpanels/queueRunner";
 import { installQueueDelivery } from "./workpanels/queueDelivery";
 import { installQueueTriggerAlerts } from "./workpanels/queueTriggerAlerts";
-import { installRepoMigrationNotice, useRepoRegistry } from "./repoRegistry/repoRegistryStore";
+import { installRepoMigrationNotice, installRepoRegistry } from "./repoRegistry/repoRegistryStore";
 import { installQueueTriggers } from "./workpanels/queueTriggerStore";
 import { installUsageForecast } from "./usage/usageForecastStore";
 import { installWorkInboxLifecycle } from "./workpanels/lifecycle";
@@ -217,7 +217,7 @@ export async function bootApp(): Promise<() => void> {
   const offQueueTriggerAlerts = installQueueTriggerAlerts();
   const offQueueTriggers = installQueueTriggers();
   // 저장소 등록부: 목록을 읽고, 이번 기동에 캐릭터·저장소 분리 이주가 돌았으면 요약을 앱 알림으로 한 번.
-  void useRepoRegistry.getState().load();
+  const offRepoRegistry = installRepoRegistry();
   void installRepoMigrationNotice();
   const offWorkInbox = installWorkInboxLifecycle();
   const offBridge = installSessionBridge();
@@ -291,6 +291,7 @@ export async function bootApp(): Promise<() => void> {
     offQueueDelivery();
     offQueueTriggerAlerts();
     offQueueTriggers();
+    offRepoRegistry();
     offUsageForecast();
     offWorkInbox();
     void stopWorkInbox().then(() => useWorkItemStore.getState().flush());

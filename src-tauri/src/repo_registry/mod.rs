@@ -466,6 +466,43 @@ pub fn same_dir(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
+/// `repos.json` 바뀜 감시: `office-task repos add|remove`는 앱 밖에서 파일을 바로 고치므로, 앱이 1초마다 바이트를 견주어
+/// 바뀌면 렌더러에 알린다(`repo-registry-changed`). 처음 한 번은 기준만 잡는다.
+pub struct RegistryWatcher {
+    file: PathBuf,
+    last: Option<Option<Vec<u8>>>,
+}
+
+impl RegistryWatcher {
+    pub fn new(app_data: &Path) -> Self {
+        Self { file: app_data.join(FILE_NAME), last: None }
+    }
+
+    /// 지난번과 달라졌으면 true.
+    pub fn poll(&mut self) -> bool {
+        let now = match std::fs::read(&self.file) {
+            Ok(b) => Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return false,
+        };
+        let changed = self.last.as_ref().is_some_and(|last| *last != now);
+        self.last = Some(now);
+        changed
+    }
+}
+
+/// 등록부 감시 스레드. 바뀔 때마다 `on_change`.
+pub fn spawn_watcher(app_data: PathBuf, interval: std::time::Duration, mut on_change: impl FnMut() + Send + 'static) {
+    let _ = std::thread::Builder::new().name("repo-registry-watch".into()).spawn(move || {
+        let mut watcher = RegistryWatcher::new(&app_data);
+        watcher.poll();
+        loop {
+            std::thread::sleep(interval);
+            if watcher.poll() { on_change(); }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -637,6 +674,19 @@ mod tests {
         assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": "local:m9:/nope" })), "t-1", home).unwrap_err(), "work-repo-missing");
         assert!(same_dir(&format!("{}/", app.display()), app.to_str().unwrap()));
         assert!(!same_dir(app.to_str().unwrap(), app.join("web").to_str().unwrap()));
+    }
+
+    #[test]
+    fn watcher_reports_changes_after_the_baseline() {
+        let data = tempfile::tempdir().unwrap();
+        let mut w = RegistryWatcher::new(data.path());
+        assert!(!w.poll(), "처음은 기준만");
+        assert!(!w.poll());
+        std::fs::write(data.path().join(FILE_NAME), "{}").unwrap();
+        assert!(w.poll());
+        assert!(!w.poll());
+        std::fs::remove_file(data.path().join(FILE_NAME)).unwrap();
+        assert!(w.poll());
     }
 
     #[test]

@@ -26,6 +26,7 @@
     "done": "Done"
   },
   "emptyWork": "Choose New task to get started.",
+  "noRepos": "No repositories registered. Tasks work in a repository — pick a folder to add one.",
   "loadError": "Could not load work items.",
   "saveError": "Could not save work items. Your edits are still unsaved.",
   "retry": "Retry",
@@ -903,7 +904,14 @@
     "history": "Session history"
   },
   "repoDetail": {
-    "pickHint": "Click a floor sign in the tower to see that repository here.",
+    "pickHint": "Click a floor sign in the tower to see that repository here, or pick one from the list below.",
+    "add": "Add repository",
+    "manage": "Manage in Settings",
+    "listTitle": "Registered repositories",
+    "emptyRegistry": "No repositories yet. Use + Add repository to pick a git repository folder; it gets its own floor in the tower.",
+    "remove": "Remove from registry",
+    "removeBody": "Remove {{name}} from the registry? Its floor leaves the tower. The folder and files are not deleted, and you can add it again anytime.",
+    "back": "Repositories",
     "home": "No-repository (home) tasks run at the shared desks in the lobby.",
     "missing": "This repository is not in the registry.",
     "start": "Start in repository",

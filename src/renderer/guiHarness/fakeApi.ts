@@ -333,6 +333,7 @@ function subscribe<T>(event: string, cb: (payload: T) => void): () => void {
 
 const memo = (): MemoSheet => ({ ...memoFixture, content: "" });
 
+let nextPickedDir: string | null = null;
 let repoState: RepoEntry[] = structuredClone(scenario.repos) ?? [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/Users/me/dev/app", remoteUrl: "github.com/acme/app", kind: "remote", order: 0 }];
 let scriptsState: RepoScript[] = [
   { id: "s-1", label: "Pull", script: "set -eu\ngit pull --ff-only\ngit status -sb", note: "fast-forward only", by: "human", updatedAt: Date.now() - 86_400_000, enabled: true },
@@ -703,6 +704,8 @@ const impl: Partial<AgentOfficeApi> = {
     memoState.context = { text: request.text, updatedAt: at, updatedBy: by, rev: rev() };
     return { id: "context", queued: false, online: true };
   },
+  /** 폴더 고르기 창: 스크립트가 `pickNextDirectory`로 정한 경로(없으면 취소). */
+  async pickDirectory() { const path = nextPickedDir; nextPickedDir = null; return path; },
   // 저장소 등록부: 메모 저장소 하나.
   async repoList() { return repoState.map((r) => ({ ...r })); },
   async repoAdd(path) {
@@ -1072,4 +1075,8 @@ Object.assign(harness, {
   discussionTranscriptsOpened,
   /** 외부 파일 쓰기처럼 백엔드 스냅샷만 교체한다. 렌더러가 poll로 받아야 한다. */
   replaceWorkItems: (items: WorkItem[]) => { workItems = structuredClone(items); },
+  /** 다음 폴더 고르기 창이 돌려줄 경로. */
+  pickNextDirectory: (path: string | null) => { nextPickedDir = path; },
+  /** 앱 밖(`office-task repos add|remove`)이 등록부 파일을 바꾼 것처럼: 백엔드 목록을 바꾸고 바뀜 이벤트를 낸다. */
+  replaceRepos: (repos: RepoEntry[]) => { repoState = structuredClone(repos); emitTauriEvent(Events.repoRegistryChanged, null); },
 });

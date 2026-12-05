@@ -38,13 +38,13 @@ import { queueTriggerChipClass, queueTriggerState } from "./queueTriggerView";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { DiscussionSection } from "../discussion/DiscussionSection";
+import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { useDiscussionStore } from "../discussion/discussionStore";
 import { selectBoard, useRemoteBoard } from "../link/remoteBoard";
 import { WorkBoardBar } from "./WorkBoardBar";
 import { RemoteBoardView } from "./RemoteBoardView";
 import { NO_REPO, REPO_FOLD, repoGroupsOf, repoRefOfWork } from "./repoGroups";
-import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import type { RepoEntry, RepoRef, WorkRepo } from "@shared/types";
 import { codeText } from "./sendErrorText";
 import { WorkingStrip } from "./WorkingStrip";
@@ -208,6 +208,8 @@ export function WorkItemsPanel() {
   const queueClaimed = new Set(items.filter((item) => item.status !== "done" && queueRootOf(item) && queueRootOf(item)!.status !== "done").map((item) => item.id));
   // 업무 저장소(자기 것 → 큐 루트 → 플랜 루트)를 등록부·다른 머신이 알린 저장소로 푼다. 저장소를 정하지 않은 옛 업무는 홈에서 열리므로 "저장소 없음".
   const registry = useRepoRegistry((s) => s.repos);
+  const reposLoaded = useRepoRegistry((s) => s.loaded);
+  const repoCount = registry.length;
   const knownRepos = remoteOffice.machines.flatMap((m) => m.characters.flatMap((c) => c.repo ? [c.repo] : []));
   const repoOfItem = (item: WorkItem): RepoRef | undefined => repoRefOfWork(inheritedRepo(queueRootOf(item) ?? item, items), registry, knownRepos) ?? undefined;
   // 플랜 단계는 모두 루트 묶음에 둔다.
@@ -295,6 +297,10 @@ export function WorkItemsPanel() {
     <WorkingStrip />
     <DiscussionSection />
     {!items.length && loaded && <p className="work-muted">{t("emptyWork")}</p>}
+    {loaded && reposLoaded && !repoCount && <div className="work-no-repos">
+      <p className="work-muted">{t("noRepos")}</p>
+      <button type="button" className="pixel-btn" onClick={() => void pickAndAddRepo()}>＋ {t("repoDetail.add")}</button>
+    </div>}
     {groups.map(({ key, fold, name, items: owned, repo, entry }) => {
       // 상태는 소제목 대신 카드의 칩·색 띠로 보여 주고, 완료만 맨 아래에 접어 둔다.
       const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort((a, b) => a.order - b.order));

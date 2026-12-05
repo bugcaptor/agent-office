@@ -26,6 +26,7 @@
     "done": "Terminé"
   },
   "emptyWork": "Cliquez sur Créer une tâche pour commencer.",
+  "noRepos": "Aucun dépôt enregistré. Les tâches se font dans un dépôt — choisissez un dossier pour en ajouter un.",
   "loadError": "Impossible de charger les tâches.",
   "saveError": "Impossible de sauvegarder les tâches. Vos modifications ne sont pas enregistrées.",
   "retry": "Réessayer",
@@ -903,7 +904,14 @@
     "history": "Historique des sessions"
   },
   "repoDetail": {
-    "pickHint": "Cliquez sur l’enseigne d’un étage de la tour pour voir ce dépôt ici.",
+    "pickHint": "Cliquez sur l’enseigne d’un étage de la tour pour voir ce dépôt ici, ou choisissez-en un dans la liste ci-dessous.",
+    "add": "Ajouter un dépôt",
+    "manage": "Gérer dans les réglages",
+    "listTitle": "Dépôts enregistrés",
+    "emptyRegistry": "Aucun dépôt pour l’instant. Avec + Ajouter un dépôt, choisissez un dossier de dépôt git : il obtient son étage dans la tour.",
+    "remove": "Retirer du registre",
+    "removeBody": "Retirer {{name}} du registre ? Son étage quitte la tour. Le dossier et les fichiers ne sont pas supprimés, et vous pouvez le rajouter à tout moment.",
+    "back": "Dépôts",
     "home": "Les tâches sans dépôt (accueil) se font aux bureaux partagés du hall.",
     "missing": "Ce dépôt n’est pas dans le registre.",
     "start": "Démarrer dans le dépôt",
