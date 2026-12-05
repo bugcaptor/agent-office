@@ -83,6 +83,7 @@
     "dropStart": "在 {{name}} 開始",
     "zoomIn": "放大",
     "zoomOut": "縮小",
-    "zoomFit": "適配大廳和工作中的樓層"
+    "zoomFit": "適配大廳和工作中的樓層",
+    "pickFloor": "已選 {{name}} — 點按要開始的樓層"
   }
 }

@@ -6,8 +6,10 @@
   "type": "module",
   "scripts": {
     "start": "bash scripts/build-and-run.sh",
+    "predev": "npm run build:web-tower",
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && npm run build:web-tower",
+    "build:web-tower": "vite build --config vite.web-tower.config.ts",
     "preview": "vite preview",
     "pretauri": "node scripts/sweep-target.mjs",
     "tauri": "tauri",

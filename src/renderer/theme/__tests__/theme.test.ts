@@ -17,8 +17,8 @@ import {
   TILE_PALETTE_KEYS,
   isThemeId,
   nextThemeId,
-  themeLabel,
 } from "../themes";
+import { themeLabel } from "../themeLabel";
 import { THEME_STORAGE_KEY, applyTheme, loadStoredThemeId } from "../applyTheme";
 
 const ALL_IDS = Object.keys(THEMES) as Array<keyof typeof THEMES>;

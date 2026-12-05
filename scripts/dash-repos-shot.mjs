@@ -4,7 +4,8 @@
 //   node scripts/dash-repos-shot.mjs [출력 폴더(기본 /tmp/dash-repos-shot)]
 // 찍고 확인하는 것: 이벤트 스트림(repo-summary)으로 받은 목록(위층부터, 상태 점, 안 읽음 굵게, 필터), `#repo-<id>` 해시로 바로 열기,
 // 상세(머리·일하는 중 칸·칸반·메모/스크립트/기록/변경 탭), 저장소 스크립트 실행, 저장소로 시작(추천 선택·동시 작업 경고·
-// 재시작 필요 캐릭터를 고르면 ‘재시작하고 시작’ → restart로 보냄), 폰 크기 목록 → 상세.
+// 재시작 필요 캐릭터를 고르면 ‘재시작하고 시작’ → restart로 보냄), 폰 크기 목록 → 상세. 왼쪽은 목록 보기로 고정한다(타워는
+// dash-tower-shot.mjs).
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -143,6 +144,7 @@ const errors = [];
 // ── 데스크톱: 목록 + 상세 ──
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: "ko-KR" });
+  await ctx.addInitScript(() => localStorage.setItem("agent-office-web-dash-repo-view", "list"));
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(`${origin}/#repo-r-1`);
@@ -207,6 +209,7 @@ const errors = [];
 // ── 폰: 목록 → 상세 ──
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "ko-KR" });
+  await ctx.addInitScript(() => localStorage.setItem("agent-office-web-dash-repo-view", "list"));
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(`${origin}/#t=abc`);

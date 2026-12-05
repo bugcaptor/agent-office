@@ -121,7 +121,9 @@
       "web-new-ip": "🌐 Web: {{name}} が新しいアドレスから接続 — {{detail}}",
       "web-blocked": "🌐 Web: {{detail}} で失敗が続いたため 15 分間ブロック",
       "web-tailnet-forbidden": "🌐 Web: 別の Tailscale ユーザーのノード({{detail}})をブロック",
-      "web-tailnet-unknown": "🌐 Web: Tailscale ユーザーを確認できず {{detail}} をブロック"
+      "web-tailnet-unknown": "🌐 Web: Tailscale ユーザーを確認できず {{detail}} をブロック",
+      "repo-start": "🌐 Web: {{name}} をリポジトリ {{detail}} で開始",
+      "repo-reorder": "🌐 Web: リポジトリの階の順番を変更"
     },
     "pair": {
       "title": "🌐 Web 端末の登録リクエスト",

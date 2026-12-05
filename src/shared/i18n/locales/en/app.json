@@ -121,7 +121,9 @@
       "web-new-ip": "🌐 Web: {{name}} connected from a new address — {{detail}}",
       "web-blocked": "🌐 Web: blocked {{detail}} for 15 minutes after repeated failures",
       "web-tailnet-forbidden": "🌐 Web: blocked a node of another Tailscale user ({{detail}})",
-      "web-tailnet-unknown": "🌐 Web: blocked {{detail}}, could not verify its Tailscale user"
+      "web-tailnet-unknown": "🌐 Web: blocked {{detail}}, could not verify its Tailscale user",
+      "repo-start": "🌐 Web: started {{name}} in {{detail}}",
+      "repo-reorder": "🌐 Web: reordered repository floors"
     },
     "pair": {
       "title": "🌐 Web device registration",

@@ -689,7 +689,24 @@ body.memo-open { overflow: hidden; }
 .st-foot { padding: 10px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
 .st-foot .btns { justify-content: flex-end; }
 /* 저장소 탭(repos.js) */
+/* 타워 간판·팻말 글꼴(앱과 같은 파일, 타워를 그릴 때만 받는다). */
+@font-face { font-family: "DungGeunMo"; src: url("/fonts/DungGeunMo.woff2") format("woff2"); font-display: block; }
 .rp-wrap.wide { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.rp-wrap.wide.tower { grid-template-columns: minmax(340px, 44%) minmax(0, 1fr); }
+.rp-lhead { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.rp-lhead .rp-h { margin-bottom: 6px; }
+.rp-view { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 6px; }
+.rp-vbtn { font: inherit; font-size: 13px; padding: 4px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; min-height: 32px; }
+.rp-vbtn.on { background: var(--accent, #3b6fd8); color: #fff; }
+.rp-bldg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 8px; }
+.rp-bchip { font: inherit; font-size: 13px; padding: 3px 10px; min-height: 30px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.rp-bchip.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.rp-bchip.off { color: var(--muted); }
+.rp-left { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; }
+.rp-wrap.wide .rp-left { position: sticky; top: calc(var(--hdr, 90px) + 8px); }
+/* 타워 캔버스 상자: 위치를 정한 요소라야 배율 단추·안내가 붙는다. 픽셀은 흐리지 않는다. */
+.rp-tower { position: relative; height: calc(100vh - var(--hdr, 90px) - 120px); min-height: 360px; border-radius: 8px; overflow: hidden; background: #0c1220; image-rendering: pixelated; }
+.rp-wrap:not(.wide) .rp-tower { height: calc(100dvh - var(--hdr, 90px) - 110px); min-height: 320px; }
 .rp-list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
 .rp-wrap.wide .rp-list { position: sticky; top: calc(var(--hdr, 90px) + 8px); max-height: calc(100vh - var(--hdr, 90px) - 70px); overflow-y: auto; }
 .rp-h { font-size: 15px; margin: 2px 4px 8px; }

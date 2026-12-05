@@ -13,6 +13,9 @@
 // 그리지 않는다(층마다 구운 바닥과 그 층 물건의 visible). 배율이 1보다 작으면 멀리 보기 — 타일 대신 층마다 얇은 띠(간판 이름·
 // 불빛·사람 점, 답 대기 깜박임)를 화면 px로 그리고, 띠를 누르면 그 층 상세를 열며 그 층으로 들어간다.
 // 층 사이 이동은 엘리베이터(`world/elevator.ts`)를 탄다. 호스트가 동작 줄이기를 알리면 순간이동한다.
+// 터치(폰·태블릿): 두 손가락 오므리기·벌리기 → 배율, 한 손가락 끌기 → 굴리기. 끌어 시작 대신 로비의 쉬는 캐릭터를 눌러 고르고
+// (호스트에 `onPickChanged`로 알린다) 층·간판·빈 책상·멀리 보기 띠를 누르면 그 저장소에서 시작한다. 같은 캐릭터를 다시 누르면 연다.
+// 호스트가 숨기라고 하거나(`setPaused`) 문서가 숨으면 그리기(티커)를 멈춘다.
 // 옆 건물(`towerStreet.ts`): 스냅샷에 연동 머신 건물이 있으면 크게 보는 건물 양옆에 작은 건물(멀리 보기 띠)을 세우고, 누르면
 // 호스트가 그 건물을 크게 보게 바꾼다(가로로 미끄러지며 옮겨 간다). 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로
 // 세우되 상태는 스냅샷에서 가짜 버스로 넣고(`RemoteFloor`와 같은 방식), 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
@@ -61,6 +64,7 @@ import {
 } from "./towerLayout";
 import {
   FAR_ROOF,
+  FAR_ZOOM,
   buildFarBands,
   farBandAt,
   farYOfWorld,
@@ -97,6 +101,8 @@ const AUTO_FIT_MS = 5000;
 const WHEEL_ZOOM_STEP = 60;
 /** 멀리 보기 사람 점 색: 쉼. */
 const DOT_IDLE = 0xc9d2e3;
+/** 오므리기·벌리기를 배율 한 단계로 모으는 손가락 거리 비. */
+const PINCH_STEP = 1.3;
 /** 다른 건물로 옮겨 갈 때 미끄러지는 시간(ms). */
 const SLIDE_MS = 320;
 const LIGHT_COLORS: Record<TowerLight, number> = {
@@ -137,6 +143,10 @@ export interface TowerSceneOptions {
   canvas: HTMLCanvasElement;
   host: TowerHost;
   theme?: ThemeDef;
+  /** 처음 맞춤을 멀리 보기 배율로(폰). 맞춤 단추·사람이 만진 뒤에는 보통 맞춤이다. */
+  startFar?: boolean;
+  /** 터치로 로비 캐릭터를 골랐다·풀었다(null). 호스트가 ‘층을 누르면 시작’ 안내를 띄운다. */
+  onPickChanged?: (agentId: string | null) => void;
 }
 
 export class TowerScene {
@@ -219,6 +229,17 @@ export class TowerScene {
   private labelWorld = new Map<string, LabelAnchor>();
   private labelScreen = new Map<string, LabelAnchor>();
   private lastRoomRect: ScreenRect | null | undefined = undefined;
+  /** 터치로 고른 로비 캐릭터(층을 누르면 그 저장소에서 시작). */
+  private picked: string | null = null;
+  /** 마지막 누름의 포인터 종류(`mouse`·`touch`·`pen`). */
+  private lastPointerType = "mouse";
+  /** 화면에 닿은 손가락(DOM 포인터 id → 창 좌표). */
+  private touches = new Map<number, { x: number; y: number }>();
+  /** 두 손가락 배율 중(손가락이 다 떨어질 때까지 끌기·누르기를 받지 않는다). */
+  private pinch: { dist: number } | null = null;
+  private domPointer: Array<[string, (e: PointerEvent) => void]> = [];
+  /** 호스트가 그리기를 멈추게 했다(탭이 숨었다). */
+  private paused = false;
 
   constructor(private opts: TowerSceneOptions) {
     this.host = opts.host;
@@ -228,7 +249,7 @@ export class TowerScene {
     // 클릭은 호스트의 "캐릭터 열기"로, hover 카드는 창 좌표로 넘긴다(캔버스가 화면 어디에 있든).
     this.bus = {
       ...opts.host.bus,
-      emitAgentClicked: (id) => this.host.openCharacter(id),
+      emitAgentClicked: (id) => this.onAgentTap(id),
       emitAgentHoverChanged: (id, x, y) => {
         const rect = canvas.getBoundingClientRect();
         opts.host.bus.emitAgentHoverChanged(id, x + rect.left, y + rect.top);
@@ -278,6 +299,7 @@ export class TowerScene {
       },
       assignDesks: (candidates) => this.assign(candidates.map((c) => c.id)),
       lift: !(this.host.reducedMotion?.() ?? false),
+      queueMoreText: this.snap.text.queueMore,
     });
   }
 
@@ -396,10 +418,28 @@ export class TowerScene {
       this.ro.observe(parent);
     }
     this.onWake = () => {
+      this.syncTicker();
       if (!document.hidden) this.applyCamera();
     };
     document.addEventListener("visibilitychange", this.onWake);
     window.addEventListener("focus", this.onWake);
+    this.syncTicker();
+  }
+
+  /** 그리기를 멈춘다(호스트 화면에서 타워가 숨었다)·다시 한다. 문서가 숨어도 멈춘다. */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    this.syncTicker();
+  }
+
+  private syncTicker(): void {
+    if (!this.started) return;
+    const run = !this.paused && !document.hidden;
+    const ticker = this.app.ticker;
+    if (run && !ticker.started) {
+      ticker.start();
+      this.applyCamera();
+    } else if (!run && ticker.started) ticker.stop();
   }
 
   /** 스냅샷을 다시 읽는다. 층 모양이 바뀌면 맵을 새로 짓고, 아니면 간판·불빛·책상만 고친다. */
@@ -420,6 +460,8 @@ export class TowerScene {
       this.far = buildFarBands(this.layout.floors, S);
     } else this.layout = { ...this.layout, floors: this.layout.floors.map((f, i) => ({ ...f, repo: next.floors[i].repo })) };
     this.world.setLiftEnabled(!(this.host.reducedMotion?.() ?? false));
+    if (this.snap.text.queueMore) this.world.setQueueMoreText(this.snap.text.queueMore);
+    if (this.picked && !this.sub.characters.some((c) => c.id === this.picked && !c.atWork)) this.setPicked(null);
     if (!this.started) {
       if (reshaped) this.world.setMap(this.layout.map);
       return;
@@ -449,6 +491,7 @@ export class TowerScene {
     this.far = buildFarBands(this.layout.floors, S);
     this.seats.clear();
     this.cancelDrag();
+    this.setPicked(null);
     if (this.started) this.teardown();
     this.world.destroy();
     this.world = this.makeWorld();
@@ -771,7 +814,7 @@ export class TowerScene {
         hit.position.set(desk.seat.tx * S + S / 2 - S, (desk.seat.ty + 1) * S - 28);
         hit.hitArea = new Rectangle(0, 0, 2 * S, 28);
         hit.cursor = "pointer";
-        hit.on("pointertap", () => this.host.requestStart(floor.id));
+        hit.on("pointertap", () => this.host.requestStart(floor.id, this.takePick()));
         this.keep(hit, this.floorLayer, [desk.seat.ty - 1, desk.seat.ty + 1]);
         this.deskHits.push({ floorId: floor.id, desk, hit });
       }
@@ -814,7 +857,7 @@ export class TowerScene {
     stage.eventMode = "static";
     stage.hitArea = this.app.screen;
     stage.on("pointerdown", (e: FederatedPointerEvent) => {
-      if (e.button !== 0 || this.drag) return;
+      if (e.button !== 0 || this.drag || this.pinch) return;
       const agentId = this.camera.far ? null : this.world.agentOfTarget(e.target as Container);
       const c = agentId ? this.sub.characters.find((x) => x.id === agentId) : undefined;
       // 로비에서 쉬는 캐릭터만 끈다(일하는 캐릭터는 누르면 터미널). 그 밖의 빈 곳은 끌어서 굴린다. 다른 머신 건물에서는 끌어 시작이 없다.
@@ -842,6 +885,84 @@ export class TowerScene {
       this.setView(scrollView(this.frame(), this.camera, e.deltaY));
     };
     this.opts.canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    this.bindTouch();
+  }
+
+  /**
+   * 손가락 추적(DOM 포인터 이벤트). Pixi 이벤트 시스템이 먼저 같은 이벤트를 받으므로(캔버스 등록이 먼저다) 두 번째 손가락이
+   * 닿으면 여기서 끌기를 거두고 오므리기로 바꾼다. 포인터 종류는 캐릭터 누르기(고르기·열기)를 가른다.
+   */
+  private bindTouch(): void {
+    const canvas = this.opts.canvas;
+    const on = (type: string, fn: (e: PointerEvent) => void) => {
+      canvas.addEventListener(type, fn as EventListener, true);
+      this.domPointer.push([type, fn]);
+    };
+    on("pointerdown", (e) => {
+      this.lastPointerType = e.pointerType || "mouse";
+      if (e.pointerType !== "touch") return;
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.touches.size === 2) {
+        this.cancelDrag();
+        this.pinch = { dist: this.touchDist() };
+      }
+    });
+    on("pointermove", (e) => {
+      if (!this.touches.has(e.pointerId)) return;
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pinch = this.pinch;
+      if (!pinch || this.touches.size < 2) return;
+      const dist = this.touchDist();
+      if (pinch.dist <= 0) {
+        pinch.dist = dist;
+        return;
+      }
+      const ratio = dist / pinch.dist;
+      if (ratio < PINCH_STEP && ratio > 1 / PINCH_STEP) return;
+      pinch.dist = dist;
+      const pts = [...this.touches.values()];
+      const midY = (pts[0].y + pts[1].y) / 2 - canvas.getBoundingClientRect().top;
+      this.zoomBy(ratio > 1 ? 1 : -1, midY);
+    });
+    const lift = (e: PointerEvent) => {
+      if (!this.touches.delete(e.pointerId)) return;
+      if (this.touches.size === 0) this.pinch = null;
+    };
+    on("pointerup", lift);
+    on("pointercancel", lift);
+  }
+
+  private touchDist(): number {
+    const [a, b] = [...this.touches.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  /** 캐릭터를 눌렀다: 터치로 로비의 쉬는 캐릭터를 처음 누르면 고르고(층을 누르면 시작), 아니면 연다. */
+  private onAgentTap(agentId: string): void {
+    if (this.pinch) return;
+    const c = this.sub.characters.find((x) => x.id === agentId);
+    if (this.lastPointerType === "touch" && this.here && c && !c.atWork && this.picked !== agentId) {
+      this.setPicked(agentId);
+      return;
+    }
+    this.setPicked(null);
+    this.host.openCharacter(agentId);
+  }
+
+  private setPicked(agentId: string | null): void {
+    if (this.picked === agentId) return;
+    if (this.picked) this.world.setAgentAlpha(this.picked, 1);
+    this.picked = agentId;
+    // 고른 캐릭터는 살짝 흐리게(끌 때와 같은 ‘들림’ 표시는 없다) — 안내는 호스트가 띄운다.
+    if (agentId) this.world.setAgentAlpha(agentId, 0.6);
+    this.opts.onPickChanged?.(agentId);
+  }
+
+  /** 고른 캐릭터를 꺼내고 고르기를 푼다. */
+  private takePick(): string | undefined {
+    const id = this.picked ?? undefined;
+    this.setPicked(null);
+    return id;
   }
 
   private toWorld(gx: number, gy: number): { x: number; y: number } {
@@ -851,7 +972,7 @@ export class TowerScene {
 
   private onDragMove(e: FederatedPointerEvent): void {
     const d = this.drag;
-    if (!d) return;
+    if (!d || this.pinch) return;
     if (!d.moved && Math.hypot(e.global.x - d.x, e.global.y - d.y) < DRAG_START_PX) return;
     d.moved = true;
     if (d.kind === "pan") {
@@ -883,14 +1004,19 @@ export class TowerScene {
     const d = this.drag;
     if (!d) return;
     this.cancelDrag();
+    if (this.pinch) return;
     if (d.kind === "pan") {
-      if (!d.moved && this.camera.far) this.onFarTap(e.global.y);
+      if (d.moved) return;
+      if (this.camera.far) this.onFarTap(e.global.y);
+      else if (this.picked) this.onPickedTap(e);
       return;
     }
     const w = this.toWorld(e.global.x, e.global.y);
     if (d.kind === "sign") {
       if (!d.moved) {
-        this.host.openFloor(d.repoId);
+        const agent = this.takePick();
+        if (agent) this.host.requestStart(d.repoId, agent);
+        else this.host.openFloor(d.repoId);
         return;
       }
       const ids = towerRepoOrder(this.sub.repos).map((r) => r.id).reverse();
@@ -901,6 +1027,16 @@ export class TowerScene {
     if (!d.moved) return; // 그냥 누름 — 캐릭터 클릭(pointertap)이 처리한다
     const floor = floorAtRow(this.layout, Math.floor(w.y / S));
     if (floor?.kind === "repo") this.host.requestStart(floor.id, d.agentId);
+  }
+
+  /** 캐릭터를 고른 채 빈 곳을 눌렀다: 저장소 층이면 거기서 시작, 아니면 고르기를 푼다. 빈 책상은 그 누르기가 맡는다. */
+  private onPickedTap(e: FederatedPointerEvent): void {
+    if (this.deskHits.some((h) => h.hit === e.target)) return;
+    const agent = this.takePick();
+    if (!agent || e.target !== this.app.stage) return;
+    const w = this.toWorld(e.global.x, e.global.y);
+    const floor = floorAtRow(this.layout, Math.floor(w.y / S));
+    if (floor?.kind === "repo") this.host.requestStart(floor.id, agent);
   }
 
   private cancelDrag(): void {
@@ -998,7 +1134,18 @@ export class TowerScene {
       agents: Object.fromEntries(this.sub.characters.map((c) => [c.id, this.agentFloorDebug(c.id)])),
       building: this.subjectId,
       street: this.streetDrawn.map((b) => ({ ...b })),
+      running: this.started && this.app.ticker.started,
+      picked: this.picked,
     };
+  }
+
+  /** 캐릭터 몸 가운데의 캔버스 좌표(멀리 보기·그리기 전·없는 캐릭터면 null) — 화면 확인 스크립트가 끌기·누르기에 쓴다. */
+  locateAgent(agentId: string): { x: number; y: number } | null {
+    if (!this.started || this.camera.far) return null;
+    const p = this.world.positionOf(agentId);
+    if (!p) return null;
+    const { scale, x, y } = this.camera;
+    return { x: x + p.x * scale, y: y + (p.y - 7) * scale };
   }
 
   /** 옆 건물 가운데의 캔버스 좌표(그리지 않았으면 null). */
@@ -1047,7 +1194,9 @@ export class TowerScene {
     if (f.viewW <= 0 || f.viewH <= 0) return;
     const focus = new Set<string>([LOBBY_ID]);
     for (const r of this.sub.repos) if (r.workers > 0 || r.state === "human" || r.state === "working") focus.add(r.id);
-    this.setView(fitView(f, this.layout.floors, focus, S));
+    const view = fitView(f, this.layout.floors, focus, S);
+    // 폰은 처음에 멀리 보기로 연다(층 전체가 한 화면에, 띠를 누르면 들어간다).
+    this.setView(this.opts.startFar && this.autoFit ? { zoom: FAR_ZOOM, fromBottom: view.fromBottom } : view);
   }
 
   private setView(view: TowerView): void {
@@ -1058,7 +1207,12 @@ export class TowerScene {
   /** 멀리 보기에서 띠를 눌렀다: 저장소·로비면 상세를 열고, 그 층으로 들어간다. */
   private onFarTap(gy: number): void {
     const band = farBandAt(this.far, gy - this.camera.y);
+    const agent = this.takePick();
     if (!band) return;
+    if (agent) {
+      if (this.here && band.kind === "repo") this.host.requestStart(band.id, agent);
+      return;
+    }
     if (this.here && (band.kind === "repo" || band.kind === "lobby")) this.host.openFloor(band.id);
     this.focusFloor(band.id);
   }
@@ -1349,6 +1503,8 @@ export class TowerScene {
       this.onWake = undefined;
     }
     if (this.onWheel) this.opts.canvas.removeEventListener("wheel", this.onWheel);
+    for (const [type, fn] of this.domPointer) this.opts.canvas.removeEventListener(type, fn as EventListener, true);
+    this.domPointer = [];
     this.unsub.forEach((u) => u());
     this.unsub = [];
     this.trophy?.destroy();

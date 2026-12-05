@@ -144,6 +144,8 @@ pub fn need(method: &Method, path: &str) -> Need {
             ["scripts", _, op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
             // 저장소 탭의 저장소 스크립트도 같다. 저장소로 시작(`repos/:id/start`)은 글을 넣으므로 전체 등급.
             ["repos", _, "scripts", op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
+            // 타워 간판 끌기로 층 순서 바꾸기(글을 넣지 않는다).
+            ["repos", "order"] => Level::Control,
             // 캐릭터 설정 제안 적용·거절: 기본은 조작 등급. 작업 설정 필드(startupCommand·shell, 예전 cwd)를
             // 적용할 때만 핸들러에서 `proposal_apply_level`로 전체 등급을 추가로 요구한다.
             ["proposals", _, op] if matches!(*op, "apply" | "reject") => Level::Control,
@@ -684,6 +686,9 @@ mod tests {
         assert_eq!(post("/office-agent").level, Level::Full);
         assert_eq!(post("/office-agent/terminate").level, Level::Control);
         assert_eq!(post("/tasks/t1/done").level, Level::Control);
+        assert_eq!(post("/repos/order").level, Level::Control);
+        assert_eq!(get("/agents/a1/sprite").level, Level::View);
+        assert_eq!(post("/repos/r-1/start").level, Level::Full);
         assert_eq!(post("/tasks/t1/send").level, Level::Full);
         assert_eq!(post("/tasks/t1/edit").level, Level::Full);
         assert_eq!(post("/tasks").level, Level::Full);

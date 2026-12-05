@@ -4,7 +4,8 @@
 // localStorage 영속/복원. terminalViewMode.test.ts와 같은 패턴(node 환경 +
 // 최소 localStorage 스텁)으로 쓴다.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { THEMES, themeLabel } from "../../theme/themes";
+import { THEMES } from "../../theme/themes";
+import { themeLabel } from "../../theme/themeLabel";
 import { XTERM_PALETTES, xtermPaletteLabel } from "../palettes";
 import {
   DEFAULT_XTERM_THEME_OVERRIDE,

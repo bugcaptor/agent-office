@@ -29,6 +29,8 @@ function towerText(): TowerText {
     zoomOut: t("office:tower.zoomOut"),
     zoomFit: t("office:tower.zoomFit"),
     here: t("office:floors.local"),
+    queueMore: (count) => t("office:queue.more", { count }),
+    pickFloor: (name) => t("office:tower.pickFloor", { name }),
   };
 }
 

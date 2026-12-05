@@ -802,7 +802,7 @@ fn link_status_serializes_to_fixture() {
 
 #[test]
 fn link_remote_serializes_to_fixture() {
-    use agent_office_lib::link::remote::{RemoteCharacter, RemoteMachine, RemoteOffice};
+    use agent_office_lib::link::remote::{RemoteCharacter, RemoteFloor, RemoteMachine, RemoteOffice};
     let fixture = include_str!("../../src/shared/contract-fixtures/link-remote.json");
     let office = RemoteOffice {
         machines: vec![
@@ -823,8 +823,10 @@ fn link_remote_serializes_to_fixture() {
                     // 끊긴 머신: null.
                     live_cli: Some(None),
                     repo: None,
+                    repo_key: None,
                 }],
                 repos: vec![],
+                floors: None,
             },
             RemoteMachine {
                 device_id: "d-1a2b3c4d".into(),
@@ -853,6 +855,7 @@ fn link_remote_serializes_to_fixture() {
                             name: "acme/app".into(),
                             kind: "remote".into(),
                         }),
+                        repo_key: Some("github.com/acme/app".into()),
                     },
                     RemoteCharacter {
                         id: "d-1a2b3c4d:agent-b".into(),
@@ -867,9 +870,14 @@ fn link_remote_serializes_to_fixture() {
                         // 옛 버전 머신(스냅숏에 `liveCli` 키 없음): 싣지 않는다.
                         live_cli: None,
                         repo: None,
+                        repo_key: None,
                     },
                 ],
                 repos: vec!["github.com/acme/app".into()],
+                floors: Some(vec![
+                    RemoteFloor { key: "folder:d-1a2b3c4d:/home/u/notes".into(), name: "notes".into(), kind: "folder".into() },
+                    RemoteFloor { key: "github.com/acme/app".into(), name: "app".into(), kind: "remote".into() },
+                ]),
             },
         ],
     };

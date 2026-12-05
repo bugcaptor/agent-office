@@ -174,8 +174,7 @@ fn web_character(device_id: &str, name: &str, online: bool, c: &Value) -> Value 
     obj.insert("agentId".into(), json!(remote_id(device_id, &agent)));
     obj.insert("remote".into(), json!(true));
     obj.insert("machine".into(), json!({ "id": device_id, "name": name, "online": online }));
-    // 외형은 오피스 씬만 쓴다.
-    obj.remove("appearance");
+    // 외형(`appearance`)은 웹 타워 옆 건물이 쓴다(그 머신 캐릭터를 같은 그림으로).
     if !online {
         for key in ["session", "turn", "queue", "cli", "liveCli", "atPrompt", "work"] {
             obj.insert(key.into(), Value::Null);
@@ -444,9 +443,15 @@ impl RemoteView {
             let machine = json!({ "id": id, "name": name, "online": online, "count": characters.len() });
             (characters, output, machine)
         });
-        for (characters, output, machine) in parts {
+        // 그 머신 등록부 층(아래층부터) — 웹 타워 옆 건물. 층 목록을 보내지 않는 옛 앱이면 싣지 않는다.
+        let known = self.machines.lock().unwrap();
+        for (characters, output, mut machine) in parts {
             out.characters.extend(characters);
             out.output_at.extend(output);
+            let floors = machine["id"].as_str().and_then(|id| known.get(id)).and_then(|m| m.floors.as_ref());
+            if let Some(f) = floors {
+                machine["floors"] = serde_json::to_value(f).unwrap_or(Value::Null);
+            }
             out.machines.push(machine);
         }
         out
@@ -651,7 +656,7 @@ mod tests {
         assert_eq!(c["remote"], json!(true));
         assert!(c["session"].is_null() && c["turn"].is_null());
         assert_eq!(c["asks"], json!([]));
-        assert!(c.get("appearance").is_none());
+        assert_eq!(c["appearance"]["seed"], json!("s1"), "웹 타워 옆 건물이 같은 외형으로 그린다");
         assert!(web.output_at.is_empty());
         let office = view.office_view();
         let oc = &office.machines[0].characters[0];

@@ -23,6 +23,7 @@ import { MINIMI_CELL } from "../../gen/spriteResample";
 import { OFFICE_MAP, QUEUE_SLOTS, Tile, TILE_SIZE, type OfficeMap } from "../../map/mapData";
 import { tileCenterPx } from "../pathing";
 import { createMockOfficeBus } from "../../bus";
+import { t } from "../../../i18n";
 import type { AgentProfile } from "../../types";
 import { CharacterEntity } from "../../entities/CharacterEntity";
 import { MEETING_AVATAR_ALPHA } from "../../entities/MeetingAvatar";
@@ -97,11 +98,14 @@ const mkProfile = (overrides: {
 /** `pointertap` needs a `FederatedPointerEvent`; the handler ignores it. */
 const tap = (sprite: { emit(event: string, ...args: unknown[]): boolean }): boolean => sprite.emit("pointertap");
 
+/** 호스트가 넣는 "+N" 문구(앱은 i18n, 웹은 상태판 문구). */
+const queueMore = (count: number): string => t("office:queue.more", { count });
+
 function makeWorld(map: OfficeMap = makeMap()) {
   const bus = createMockOfficeBus();
   const characterLayer = new Container();
   const overlayLayer = new Container();
-  const world = new OfficeWorld({ bus, characterLayer, overlayLayer, map });
+  const world = new OfficeWorld({ bus, characterLayer, overlayLayer, map, queueMoreText: queueMore });
   return { bus, characterLayer, overlayLayer, world };
 }
 
@@ -716,7 +720,7 @@ describe("boss desk queue orchestration", () => {
     expect(world.queueOverflowText).toBe("");
   });
 
-  it("\"+N\" 표지 문구는 언어를 바꾸면 따라 바뀐다", async () => {
+  it("\"+N\" 표지 문구는 호스트가 넣고, 언어가 바뀌면 다시 넣은 문구를 따른다", async () => {
     const { initI18nForTest } = await import("../../../i18n");
     const { world, bus } = makeWorld(OFFICE_MAP);
     const ids = Array.from({ length: QUEUE_SLOTS.length + 1 }, (_, i) => `q${String(i).padStart(2, "0")}`);
@@ -725,6 +729,7 @@ describe("boss desk queue orchestration", () => {
     expect(world.queueOverflowText).toBe("+1명");
     try {
       await initI18nForTest("ja");
+      world.setQueueMoreText((count) => t("office:queue.more", { count }));
       expect(world.queueOverflowText).toBe("+1人");
     } finally {
       await initI18nForTest();

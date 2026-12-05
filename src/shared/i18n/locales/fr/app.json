@@ -121,7 +121,9 @@
       "web-new-ip": "🌐 Web : {{name}} s'est connecté depuis une nouvelle adresse — {{detail}}",
       "web-blocked": "🌐 Web : {{detail}} bloqué 15 minutes après des échecs répétés",
       "web-tailnet-forbidden": "🌐 Web : nœud d'un autre utilisateur Tailscale bloqué ({{detail}})",
-      "web-tailnet-unknown": "🌐 Web : {{detail}} bloqué, utilisateur Tailscale non vérifié"
+      "web-tailnet-unknown": "🌐 Web : {{detail}} bloqué, utilisateur Tailscale non vérifié",
+      "repo-start": "🌐 Web : {{name}} démarré dans {{detail}}",
+      "repo-reorder": "🌐 Web : ordre des étages de dépôts modifié"
     },
     "pair": {
       "title": "🌐 Enregistrement d'un appareil web",

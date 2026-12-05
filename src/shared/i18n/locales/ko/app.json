@@ -121,7 +121,9 @@
       "web-new-ip": "🌐 웹: {{name}} 기기가 새 주소에서 접속 — {{detail}}",
       "web-blocked": "🌐 웹: {{detail}}에서 실패가 반복돼 15분 동안 막음",
       "web-tailnet-forbidden": "🌐 웹: 다른 Tailscale 사용자의 노드({{detail}}) 접속을 막음",
-      "web-tailnet-unknown": "🌐 웹: Tailscale 사용자를 확인하지 못해 {{detail}} 접속을 막음"
+      "web-tailnet-unknown": "🌐 웹: Tailscale 사용자를 확인하지 못해 {{detail}} 접속을 막음",
+      "repo-start": "🌐 웹: {{name}}에게 저장소 {{detail}}에서 시작",
+      "repo-reorder": "🌐 웹: 저장소 층 순서 바꿈"
     },
     "pair": {
       "title": "🌐 웹 기기 등록 요청",

@@ -4,11 +4,14 @@
 // 몇 명 더 있는지 알린다(그 캐릭터들은 자리나 탕비실에서 "!"를 띄운 채 기다린다).
 //
 // 글씨는 휴가 팻말과 같은 규칙이다: 월드 배율에서 비정수 리샘플링으로 깨지지 않게 `setTextScale(1/S)`로
-// 상쇄하고, React 밖이라 언어가 바뀌면 `languageChanged`를 구독해 문구만 갈아 끼운다. 구독은 표지가 보이는
-// 동안만 둔다(월드마다 하나씩 있어도 평소엔 리스너가 늘지 않는다).
+// 상쇄한다. 문구는 호스트가 넣는다(`setFormat`) — 오피스 모듈은 i18n 전역을 부르지 않는다(웹 타워가 같은 코드를 쓴다).
+// 언어가 바뀌면 호스트가 새 문구 함수를 다시 넣는다.
 import { Container, Graphics, Text } from "pixi.js";
 
-import { i18n, t } from "../../i18n";
+/** 줄에 못 선 인원 → 표지 문구. */
+export type QueueMoreFormat = (count: number) => string;
+
+export const DEFAULT_QUEUE_MORE: QueueMoreFormat = (count) => `+${count}`;
 
 const PAD_X = 3;
 const HEIGHT = 9;
@@ -21,10 +24,8 @@ export class QueueOverflowOverlay {
   private count = 0;
   private textScale = 1;
   private hidden = false;
-  private listening = false;
-  private readonly onLanguageChanged = (): void => this.refresh();
 
-  constructor() {
+  constructor(private format: QueueMoreFormat = DEFAULT_QUEUE_MORE) {
     this.label = new Text({
       text: "",
       style: { fontFamily: "DungGeunMo", fontSize: FONT_SIZE, fill: 0x3a2600 },
@@ -39,6 +40,13 @@ export class QueueOverflowOverlay {
   setCount(n: number): void {
     if (n === this.count) return;
     this.count = n;
+    this.refresh();
+  }
+
+  /** 문구 함수를 바꾼다(언어가 바뀌었을 때). */
+  setFormat(format: QueueMoreFormat): void {
+    if (format === this.format) return;
+    this.format = format;
     this.refresh();
   }
 
@@ -63,23 +71,14 @@ export class QueueOverflowOverlay {
   }
 
   destroy(): void {
-    this.listen(false);
     this.root.destroy({ children: true });
   }
 
   private refresh(): void {
     this.root.visible = this.count > 0 && !this.hidden;
-    this.listen(this.root.visible);
     if (!this.root.visible) return;
-    this.label.text = t("office:queue.more", { count: this.count });
+    this.label.text = this.format(this.count);
     this.paint();
-  }
-
-  private listen(on: boolean): void {
-    if (on === this.listening) return;
-    this.listening = on;
-    if (on) i18n.on("languageChanged", this.onLanguageChanged);
-    else i18n.off("languageChanged", this.onLanguageChanged);
   }
 
   /**

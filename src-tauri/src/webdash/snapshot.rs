@@ -234,6 +234,14 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "liveCli": ctl.agent_cli.current(&a.id),
                 "atPrompt": probe.at_prompt,
                 "shellAssist": a.shell_assist == Some(true),
+                // 외형(웹 타워가 앱과 같은 생성 코드로 그린다). 올린 시트·미니미는 판만 싣고 그림은 `/api/agents/:id/sprite`·`minimi`.
+                "appearance": {
+                    "archetype": a.archetype,
+                    "seed": a.seed,
+                    "colors": a.colors,
+                    "spriteUpdatedAt": a.sprite_updated_at,
+                    "minimiUpdatedAt": a.minimi_updated_at,
+                },
                 "repo": repos.get(&a.id).cloned().unwrap_or_else(|| repo_json(None, "", "")),
                 "scripts": repos.get(&a.id).and_then(|r| r["key"].as_str()).and_then(|k| script_counts.get(k)).copied().unwrap_or(0),
                 "scriptAlert": script_alerts.get(&a.id).map(|r| json!({ "id": r.id, "label": r.label, "status": r.status, "endedAt": r.ended_at })),

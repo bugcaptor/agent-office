@@ -50,6 +50,7 @@ pub(super) fn routes() -> Router<Arc<Dash>> {
     Router::new()
         .route("/repos", get(list))
         .route("/repos/events", get(events))
+        .route("/repos/order", post(order))
         .route("/repos/:id", get(detail))
         .route("/repos/:id/start", post(start))
         .route("/repos/:id/scripts", get(scripts_view))
@@ -541,6 +542,28 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
     let mut out = if v.is_object() { v } else { json!({}) };
     out["agentId"] = json!(agent);
     Ok(out)
+}
+
+#[derive(Deserialize)]
+struct OrderBody {
+    /// 아래층부터 모든 저장소 id.
+    ids: Vec<String>,
+}
+
+/// 웹 타워 간판 끌기: 층 순서를 바꾼다(조작 등급). 등록부 주인은 렌더러 스토어라 다리로 넘긴다(앱 타워·설정이 바로 따라온다).
+async fn order(State(ctx): Ctx, Json(b): Json<OrderBody>) -> Json<Value> {
+    let known = registry(&ctx);
+    let mut seen = std::collections::HashSet::new();
+    if b.ids.len() != known.len() || !b.ids.iter().all(|id| seen.insert(id.as_str()) && known.iter().any(|e| &e.id == id)) {
+        return fail("repo-reorder-mismatch");
+    }
+    match bridged(&ctx, json!({ "op": "repo-reorder", "ids": b.ids })).await {
+        Ok(_) => {
+            activity(&ctx, "repo-reorder", None, None);
+            ok(Value::Null)
+        }
+        Err(e) => fail(e),
+    }
 }
 
 #[derive(Deserialize, Default)]

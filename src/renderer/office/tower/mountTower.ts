@@ -4,13 +4,29 @@
 // 부를 때마다 자기 캔버스를 만든다 — 캔버스 하나는 WebGL 문맥 하나만 쥘 수 있어, React StrictMode의 두 번 마운트에서
 // 버려진 쪽 파기가 살아 있는 쪽 문맥을 건드리지 않게 한다(`useOfficeScene` 주석과 같은 이유).
 // 왼쪽 아래에 배율 단추(키우기·줄이기·맞춤)를 DOM으로 붙인다 — 호스트의 CSS에 기대지 않게 모양은 여기서 정한다. `el`은
-// 위치가 정해진(relative·absolute) 요소여야 한다.
+// 위치가 정해진(relative·absolute) 요소여야 한다. 캔버스는 브라우저 터치 굴림·확대를 막는다(`touch-action: none`) —
+// 타워가 손가락 끌기·오므리기를 직접 받는다. 터치로 로비 캐릭터를 고르면 위쪽 가운데에 ‘층을 누르면 시작’ 안내를 띄운다.
 import type { ThemeDef } from "../../theme/themes";
 import { TowerScene } from "./TowerScene";
 import type { TowerHandle, TowerHost, TowerText } from "./towerTypes";
 
 export interface MountTowerOptions {
   theme?: ThemeDef;
+  /** 처음 맞춤을 멀리 보기 배율로(폰). */
+  startFar?: boolean;
+}
+
+/** 터치 고르기 안내(위쪽 가운데). */
+function pickHint(): HTMLDivElement {
+  const hint = document.createElement("div");
+  hint.className = "tower-pick";
+  hint.setAttribute("role", "status");
+  hint.style.cssText = [
+    "position:absolute", "left:50%", "top:8px", "transform:translateX(-50%)", "z-index:2", "max-width:calc(100% - 24px)",
+    "padding:5px 10px", "background:rgba(10,14,22,0.85)", "color:#ffe9a8", "border:1px solid rgba(255,214,120,0.6)",
+    "border-radius:3px", "font:13px/1.3 DungGeunMo, monospace", "text-align:center", "pointer-events:none", "display:none",
+  ].join(";");
+  return hint;
 }
 
 const BUTTON_STYLE = [
@@ -55,10 +71,22 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
   canvas.style.width = "100%";
   canvas.style.height = "100%";
   canvas.dataset.tower = "1";
+  canvas.style.touchAction = "none";
   el.appendChild(canvas);
-  const scene = new TowerScene({ canvas, host, theme: options.theme });
+  const hint = pickHint();
+  const showPick = (agentId: string | null) => {
+    const snap = host.snapshot();
+    const name = agentId ? snap.characters.find((c) => c.id === agentId)?.profile.name : undefined;
+    const text = name && snap.text.pickFloor ? snap.text.pickFloor(name) : "";
+    hint.textContent = text;
+    hint.style.display = text ? "block" : "none";
+    if (agentId) hint.dataset.agent = agentId;
+    else delete hint.dataset.agent;
+  };
+  const scene = new TowerScene({ canvas, host, theme: options.theme, startFar: options.startFar, onPickChanged: showPick });
   const bar = zoomBar(scene, () => host.snapshot().text);
   el.appendChild(bar.root);
+  el.appendChild(hint);
   const offText = host.subscribe(bar.relabel);
   let disposed = false;
   scene.init().then(() => {
@@ -73,7 +101,9 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     zoomBy: (dir) => scene.zoomBy(dir),
     fit: () => scene.fit(),
     locateBuilding: (id) => scene.locateBuilding(id),
+    locateAgent: (id) => scene.locateAgent(id),
     debugInfo: () => (disposed ? null : scene.debugInfo()),
+    setPaused: (paused) => scene.setPaused(paused),
     destroy: () => {
       if (disposed) return;
       disposed = true;
@@ -81,6 +111,7 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
       scene.destroy();
       canvas.remove();
       bar.root.remove();
+      hint.remove();
     },
   };
 }

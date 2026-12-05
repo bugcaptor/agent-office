@@ -83,6 +83,7 @@
     "dropStart": "{{name}}で開始",
     "zoomIn": "拡大",
     "zoomOut": "縮小",
-    "zoomFit": "ロビーと作業中の階に合わせる"
+    "zoomFit": "ロビーと作業中の階に合わせる",
+    "pickFloor": "{{name}} を選択 — 始める階をタップ"
   }
 }

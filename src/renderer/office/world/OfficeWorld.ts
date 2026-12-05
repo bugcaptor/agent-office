@@ -36,7 +36,7 @@ import { CharacterEntity } from "../entities/CharacterEntity";
 import { MeetingAvatar } from "../entities/MeetingAvatar";
 import type { CharacterDiscussionRole } from "../entities/CharacterEntity";
 import { mulberry32, hashStringToSeed } from "../gen/prng";
-import { QueueOverflowOverlay } from "../entities/QueueOverflowOverlay";
+import { QueueOverflowOverlay, type QueueMoreFormat } from "../entities/QueueOverflowOverlay";
 import { queueMarkerTile, tileCenterPx } from "./pathing";
 import { Elevator } from "./elevator";
 import { TILE_SIZE } from "../map/mapData";
@@ -63,6 +63,8 @@ export interface OfficeWorldOptions {
    * 나중에 `setLiftEnabled`로 바꾼다.
    */
   lift?: boolean;
+  /** 줄 넘침 표지 문구(`+N명`). 호스트가 언어에 맞춰 넣는다(오피스 모듈은 i18n을 부르지 않는다). 없으면 `+N`. */
+  queueMoreText?: QueueMoreFormat;
 }
 
 /** 엘리베이터 칸의 지금 모습(그리기용). */
@@ -152,12 +154,13 @@ export class OfficeWorld {
   // 캐릭터별 불투명도(끊긴 머신의 캐릭터를 흐리게). 엔티티를 다시 만들어도 남는다.
   private alphas = new Map<string, number>();
   // 줄이 슬롯 수를 넘을 때 맨 뒤에 띄우는 "+N" 표지(맵의 줄 끝 칸에 놓는다).
-  private queueMore = new QueueOverflowOverlay();
+  private queueMore: QueueOverflowOverlay;
   private liftEnabled: boolean;
   private elevator: Elevator | null = null;
 
   constructor(private o: OfficeWorldOptions) {
     this.liftEnabled = o.lift !== false;
+    this.queueMore = new QueueOverflowOverlay(o.queueMoreText);
     this.elevator = this.makeElevator();
     o.overlayLayer.addChild(this.queueMore.root);
     this.placeQueueMore();
@@ -216,6 +219,11 @@ export class OfficeWorld {
       e.setQueueSlot(i === -1 || i >= slots.length ? null : i);
     }
     this.queueMore.setCount(Math.max(0, order.length - slots.length));
+  }
+
+  /** 줄 넘침 표지 문구 함수를 바꾼다(언어가 바뀌었을 때). */
+  setQueueMoreText(format: QueueMoreFormat): void {
+    this.queueMore.setFormat(format);
   }
 
   /** 줄 넘침 표지 "+N" 문구(테스트·진단용). 줄이 넘치지 않으면 빈 문자열. */

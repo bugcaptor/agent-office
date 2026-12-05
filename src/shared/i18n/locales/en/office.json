@@ -83,6 +83,7 @@
     "dropStart": "Start in {{name}}",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomFit": "Fit the lobby and busy floors"
+    "zoomFit": "Fit the lobby and busy floors",
+    "pickFloor": "{{name}} picked — tap a floor to start"
   }
 }

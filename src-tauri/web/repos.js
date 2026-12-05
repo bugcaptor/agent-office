@@ -1,6 +1,10 @@
 "use strict";
-// 저장소 탭(`#repo-<id>`): 왼쪽 저장소 목록(등록부 층 순서, 위층부터 — 나중 단계에서 타워가 기본이 되고 이 목록은 ‘목록 보기’로
-// 남는다), 오른쪽 저장소 상세(머리·일하는 중 카드·업무 칸반·메모/스크립트/기록/변경 탭). 좁은 화면에서는 목록 → 상세로 넘어간다.
+// 저장소 탭(`#repo-<id>`): 왼쪽은 앱과 같은 코드로 그린 저장소 타워(기본, `/tower.js` = Vite `web-tower` 번들, 이 탭을 처음 열 때만
+// 불러온다)이거나 목록 보기(등록부 층 순서, 위층부터 — 고른 보기는 기억한다), 오른쪽은 저장소 상세(머리·일하는 중 카드·업무 칸반·
+// 메모/스크립트/기록/변경 탭). 좁은 화면에서는 왼쪽(타워·목록) → 상세로 넘어간다.
+// 타워: 층 간판·멀리 보기 띠를 누르면 그 저장소 상세, 로비 캐릭터를 층으로 끌거나(폰은 얼굴을 누른 뒤 층을 누르면) 시작 창,
+// 간판을 끌면 층 순서(조작 등급 이상, `POST /api/repos/order`), 캐릭터를 누르면 캐릭터 화면. 연동 머신은 옆 건물로 선다.
+// 타워가 화면에서 빠지면(다른 탭·폰 상세) 그리기를 멈춘다. 번들이 없거나(프런트 빌드 전) 그리지 못하면 목록 보기로 남는다.
 // 목록 요약은 이벤트 스트림(`/api/repos/events`의 `repo-summary`)으로 받고, 끊기면 2.5초 폴링(`/api/repos?rev=`)으로 받는다.
 // 상세는 10초마다(요약이 바뀌면 바로) `/api/repos/:id?rev=`로 받는다 — git 상태를 세는 요청이라 자주 부르지 않는다.
 (() => {
@@ -24,6 +28,10 @@ const T = {
     sessions: "최근 세션", noSessions: "이 저장소에서 연 세션 기록이 없습니다.", doneTasks: "최근 끝난 업무", noDone: "끝난 업무가 없습니다.",
     branch: "브랜치", ahead: (n) => `↑${n}`, behind: (n) => `↓${n}`, clean: "바뀐 파일 없음", changes: (n) => `바뀐 파일 ${n}`, truncated: "일부만 보입니다", commits: "최근 커밋", notGit: "git 저장소가 아닙니다.", timedOut: "git 상태를 제때 읽지 못했습니다.",
     started: "시작했습니다", startTitle: (n) => `저장소로 시작 · ${n}`, viewOnly: "보기 등급 기기라 시작할 수 없습니다.", loading: "…",
+    view: { tower: "타워", list: "목록" }, viewLabel: "왼쪽 보기", buildings: "건물 고르기", towerMissing: "타워 번들이 없어 목록으로 보입니다(npm run build:web-tower).", towerFailed: "타워를 그리지 못해 목록으로 보입니다.",
+    reordered: "층 순서를 바꿨습니다", reorderLevel: "층 순서는 조작 등급 이상 기기에서 바꿀 수 있습니다.",
+    tower: { lobby: "로비", meeting: "회의실", server: "서버실", vacation: "휴가중", dropStart: (n) => `${n}에서 시작`, zoomIn: "확대", zoomOut: "축소",
+      zoomFit: "로비와 일하는 층에 맞추기", here: "이 머신", queueMore: (n) => `+${n}명`, pickFloor: (n) => `${n} 고름 — 시작할 층을 누르세요` },
   },
   en: {
     list: "Repositories", filter: "Find by name", onlyBusy: "Only busy", empty: "No repositories registered. Add a folder in the app under Settings → Repositories.", noMatch: "No matching repository.",
@@ -40,6 +48,10 @@ const T = {
     sessions: "Recent sessions", noSessions: "No sessions were opened in this repository.", doneTasks: "Recently finished", noDone: "No finished tasks.",
     branch: "Branch", ahead: (n) => `↑${n}`, behind: (n) => `↓${n}`, clean: "No changed files", changes: (n) => `${n} changed files`, truncated: "Showing part of the list", commits: "Recent commits", notGit: "Not a git repository.", timedOut: "Reading git status timed out.",
     started: "Started", startTitle: (n) => `Start in ${n}`, viewOnly: "This device is view-only and can't start work.", loading: "…",
+    view: { tower: "Tower", list: "List" }, viewLabel: "Left view", buildings: "Pick a building", towerMissing: "The tower bundle is missing, so the list is shown (npm run build:web-tower).", towerFailed: "Couldn't draw the tower, so the list is shown.",
+    reordered: "Floor order changed", reorderLevel: "Floor order can be changed from control-level devices or above.",
+    tower: { lobby: "Lobby", meeting: "Meeting room", server: "Server room", vacation: "ON LEAVE", dropStart: (n) => `Start in ${n}`, zoomIn: "Zoom in", zoomOut: "Zoom out",
+      zoomFit: "Fit the lobby and busy floors", here: "This machine", queueMore: (n) => `+${n}`, pickFloor: (n) => `${n} picked — tap a floor to start` },
   },
 }[L];
 
@@ -47,11 +59,13 @@ const STATE_RANK = { human: 0, working: 1, unread: 2, idle: 3 };
 const DETAIL_EVERY = 10000;
 const FILTER_KEY = "agent-office-web-dash-repo-filter";
 const TAB_KEY = "agent-office-web-dash-repo-tab";
+const VIEW_KEY = "agent-office-web-dash-repo-view";
 
 let summary = null, summaryRev = null;
 let es = null, esFailed = false;
 let filter = "", onlyBusy = D.load(FILTER_KEY) === "busy";
 let detailTab = D.load(TAB_KEY) || "memo";
+let leftView = D.load(VIEW_KEY) === "list" ? "list" : "tower";
 const details = new Map(); // id -> { data, rev, at }
 let shownKey = "";
 
@@ -72,6 +86,7 @@ function setSummary(d) {
   if (!d || d.same) return false;
   if (d.rev && d.rev === summaryRev) return false;
   summary = d; summaryRev = d.rev || null;
+  pushTower();
   if (view.tab === "repos") paintList();
   if (view.tab === "tasks" && D.tasks && D.tasks.onRepos) D.tasks.onRepos();
   return true;
@@ -141,7 +156,7 @@ function fillList(box) {
     el("label", { class: "rp-busy" }, el("input", { type: "checkbox", checked: onlyBusy,
       onchange: (e) => { onlyBusy = e.target.checked; D.store(FILTER_KEY, onlyBusy ? "busy" : null); paintRows(); } }), T.onlyBusy));
   const rows = el("div", { class: "rp-rows", id: "rp-rows" });
-  box.replaceChildren(el("h2", { class: "rp-h", text: T.list }), head, rows);
+  box.replaceChildren(el("div", { class: "rp-lhead" }, el("h2", { class: "rp-h", text: T.list }), viewToggle()), head, rows);
   paintRows(rows);
 }
 function paintRows(into) {
@@ -159,7 +174,7 @@ function paintRows(into) {
 }
 function paintList() {
   if (document.getElementById("rp-rows")) paintRows();
-  if (view.repo && document.getElementById("rp-detail") && !document.getElementById("rp-head")) paintDetail(true, null);
+  if (document.getElementById("rp-detail") && !document.getElementById("rp-head")) paintDetail(true, null);
   // 고른 저장소의 머리(상태·브랜치)가 바뀌었으면 상세도 다시 받는다.
   if (view.repo) { const d = details.get(view.repo); if (d) d.at = 0; }
 }
@@ -171,10 +186,10 @@ function summaryOf(id) {
   return (summary.repos || []).find((r) => r.id === id) || null;
 }
 function canStart() { const a = D.access && D.access(); return !a || a.level === "full"; }
-function startRepo(r, opener) {
+function startRepo(r, opener, agentId) {
   if (!canStart()) { toast(T.viewOnly); return; }
   D.start.open({
-    title: T.startTitle(r.name), repoId: r.id, mode: "repo",
+    title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId,
     run: async (agentId, opts) => {
       await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, keepAsTask: opts.keepAsTask } });
       toast(T.started);
@@ -396,15 +411,19 @@ function render(main) {
   keys.clear();
   const g = detail.querySelector("#rp-panes");
   if (g) g.dataset.ids = workerChars(summaryOf(view.repo) || {}).map((c) => c.agentId).join(",");
-  // 좁은 화면: 고른 저장소가 있으면 상세만, 없으면 목록만.
-  const parts = wide ? [renderList(), detail] : view.repo ? [detail] : [renderList()];
-  main.replaceChildren(el("div", { class: "rp-wrap" + (wide ? " wide" : "") }, ...parts));
+  // 좁은 화면: 고른 저장소가 있으면 상세만, 없으면 왼쪽(타워·목록)만.
+  const tower = towerShown();
+  const left = () => (tower ? renderTowerPane() : renderList());
+  const parts = wide ? [left(), detail] : view.repo ? [detail] : [left()];
+  main.replaceChildren(el("div", { class: "rp-wrap" + (wide ? " wide" : "") + (tower ? " tower" : "") }, ...parts));
+  syncTower();
   if (view.repo && detailTab === "scripts") { const r = summaryOf(view.repo); if (r) refreshScripts(r, (details.get(view.repo) || {}).data); }
   if (!summary) void pollSummary().catch((e) => console.warn(e));
 }
 
 /** dash.js 틱(저장소 탭일 때). */
 async function tick(changedChars) {
+  if (changedChars || (towerApi && effectiveTheme() !== towerTheme)) pushTower();
   if (!es) {
     if (esFailed) await pollSummary().catch(() => false);
     else openStream();
@@ -425,9 +444,141 @@ async function tick(changedChars) {
   paintDetail(changedChars || fresh, modes);
 }
 
+// ── 타워 ──
+// 타워 상자는 한 번 만들어 두고 다시 그릴 때마다 새 배치에 옮겨 단다(Pixi 캔버스·카메라·캐릭터 걸음을 이어 간다).
+let towerBox = null, towerApi = null, towerLoad = null, towerState = "idle"; // idle | loading | ready | missing | failed
+let towerBuilding = null, towerTheme = null, buildingsKey = "";
+const MOTION = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+function towerShown() { return leftView === "tower" && towerState !== "missing" && towerState !== "failed"; }
+function canReorder() { const a = D.access && D.access(); return !a || a.level === "full" || a.level === "control"; }
+function effectiveTheme() {
+  const t = document.documentElement.dataset.theme;
+  if (t === "light" || t === "dark") return t;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function viewToggle() {
+  const btn = (k) => el("button", { type: "button", class: "rp-vbtn" + (leftView === k ? " on" : ""), "aria-pressed": String(leftView === k), text: T.view[k],
+    onclick: () => { if (leftView === k) return; leftView = k; D.store(VIEW_KEY, k === "list" ? "list" : null); paintAll(); } });
+  return el("div", { class: "rp-view", role: "group", "aria-label": T.viewLabel }, btn("tower"), btn("list"));
+}
+function renderTowerPane() {
+  if (!towerBox) towerBox = el("div", { class: "rp-tower", id: "rp-tower" });
+  return el("div", { class: "rp-left" }, el("div", { class: "rp-lhead" }, el("h2", { class: "rp-h", text: T.list }), viewToggle()), buildingBar(), towerBox);
+}
+/** 건물 고르기(연동 머신이 있을 때): 이 머신 · 머신마다. 좁은 화면은 옆 건물이 그려지지 않아 이것으로만 옮겨 간다. */
+function buildingBar() {
+  const list = (D.getMachines && D.getMachines()) || [];
+  if (!list.length) return el("div", { id: "rp-bldg", hidden: true });
+  const here = (window.AgentOfficeTower && window.AgentOfficeTower.HERE) || "@here";
+  const cur = towerBuilding || here;
+  const chip = (id, name, online) => el("button", { type: "button", class: "rp-bchip" + (cur === id ? " on" : "") + (online === false ? " off" : ""), "aria-pressed": String(cur === id), text: name,
+    onclick: () => { towerBuilding = id; if (towerApi) towerApi.update({ building: id }); paintBuildings(); } });
+  return el("div", { class: "rp-bldg", id: "rp-bldg", role: "group", "aria-label": T.buildings },
+    chip(here, T.tower.here), ...list.map((m) => chip(m.id, m.name || m.id, m.online)));
+}
+function paintBuildings() {
+  const node = document.getElementById("rp-bldg");
+  if (node) node.replaceWith(buildingBar());
+}
+function towerData() {
+  return {
+    repos: (summary && summary.repos) || [],
+    chars: (D.getAllChars && D.getAllChars()) || [],
+    machines: (D.getMachines && D.getMachines()) || [],
+    reducedMotion: !!(MOTION && MOTION.matches),
+  };
+}
+function towerControls() {
+  return {
+    openFloor: (id) => {
+      const repo = id === window.AgentOfficeTower.LOBBY ? "home" : id;
+      if (!summaryOf(repo)) return;
+      view.repo = repo; D.syncHash(); paintAll(); D.refreshNow();
+    },
+    requestStart: (id, agentId) => {
+      const r = summaryOf(id);
+      if (r) startRepo(r, null, agentId);
+    },
+    reorderFloors: async (ids) => {
+      if (!canReorder()) { toast(T.reorderLevel); return; }
+      try {
+        await api("/repos/order", { method: "POST", body: { ids } });
+        toast(T.reordered);
+        await pollSummary().catch(() => false);
+      } catch (e) { toast(errText(e)); pushTower(); }
+    },
+    openCharacter: (id) => D.openAgent(id),
+    openBuilding: (id) => { towerBuilding = id; paintBuildings(); },
+    hover: (id) => {
+      if (!towerBox) return;
+      const c = id && D.charOf(id);
+      towerBox.title = c ? [c.name, c.machine && c.machine.name].filter(Boolean).join(" · ") : "";
+    },
+  };
+}
+function loadTowerScript() {
+  if (window.AgentOfficeTower) return Promise.resolve(window.AgentOfficeTower);
+  if (!towerLoad) {
+    towerLoad = new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = "/tower.js";
+      sc.onload = () => (window.AgentOfficeTower ? resolve(window.AgentOfficeTower) : reject(new Error("tower-missing")));
+      sc.onerror = () => reject(new Error("tower-missing"));
+      document.head.appendChild(sc);
+    });
+  }
+  return towerLoad;
+}
+function towerFallback(state) {
+  towerState = state;
+  toast(state === "missing" ? T.towerMissing : T.towerFailed);
+  paintAll();
+}
+async function mountTower() {
+  towerState = "loading";
+  let lib;
+  try { lib = await loadTowerScript(); } catch (_) { towerFallback("missing"); return; }
+  if (lib.missing) { towerFallback("missing"); return; }
+  try {
+    towerTheme = effectiveTheme();
+    towerApi = await lib.mount(towerBox, {
+      state: { ...towerData(), text: T.tower, building: towerBuilding || undefined },
+      controls: towerControls(),
+      theme: towerTheme,
+      startFar: !D.WIDE.matches,
+    });
+    towerState = "ready";
+    towerBox.towerApi = towerApi; // 화면 확인 스크립트(dash-tower-shot.mjs)가 간판 위치를 묻는다.
+    syncTower();
+  } catch (e) {
+    console.warn("tower", e);
+    towerFallback("failed");
+  }
+}
+/** 지금 데이터를 타워에 넣는다(요약·캐릭터가 바뀔 때). */
+function pushTower() {
+  if (!towerApi) return;
+  const bkey = JSON.stringify([towerBuilding, ((D.getMachines && D.getMachines()) || []).map((m) => [m.id, m.name, m.online])]);
+  if (bkey !== buildingsKey) { buildingsKey = bkey; paintBuildings(); }
+  towerApi.update(towerData());
+  const theme = effectiveTheme();
+  if (theme !== towerTheme) { towerTheme = theme; towerApi.setTheme(theme); }
+}
+/** 타워가 화면에 붙어 있으면 그리고, 빠졌으면 멈춘다. 처음 보이면 번들을 불러 붙인다. */
+function syncTower() {
+  const on = !!(towerBox && towerBox.isConnected && view.tab === "repos");
+  if (on && towerState === "idle") { void mountTower(); return; }
+  if (towerApi) { towerApi.setPaused(!on); if (on) pushTower(); }
+}
+// 탭 바꾸기·좁은 화면 상세로 넘어가면 타워 상자가 문서에서 빠진다 — 그리기를 멈춘다.
+new MutationObserver(() => syncTower()).observe(document.getElementById("main") || document.body, { childList: true });
+if (MOTION && MOTION.addEventListener) MOTION.addEventListener("change", () => pushTower());
+new MutationObserver(() => pushTower()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
 document.addEventListener("visibilitychange", () => { if (document.hidden) closeStream(); });
 // 저장소·업무 탭이 아니면 스트림을 닫는다(서버가 연결마다 요약을 센다). 돌아오면 다음 틱에 다시 연다.
 setInterval(() => { if (view.tab !== "repos" && view.tab !== "tasks") closeStream(); }, 5000);
 
-D.repos = { render, tick, summary: () => summary, ensure, refresh: () => pollSummary(), startRepo };
+// tower: 화면 확인 스크립트(dash-tower-shot.mjs)가 타워 상태(그리기 멈춤 등)를 묻는다.
+D.repos = { render, tick, summary: () => summary, ensure, refresh: () => pollSummary(), startRepo, tower: () => towerApi };
 })();

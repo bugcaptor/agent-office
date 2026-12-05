@@ -66,6 +66,10 @@ export interface TowerText {
   zoomFit: string;
   /** 옆 건물이 있을 때 이 머신 건물 이름표. */
   here?: string;
+  /** 보스 책상 앞 줄이 넘칠 때 맨 뒤 표지(`+N명`). 없으면 `+N`. */
+  queueMore?: (count: number) => string;
+  /** 터치로 로비 캐릭터를 골랐을 때 위에 뜨는 안내(층을 누르면 시작). 없으면 안내를 띄우지 않는다. */
+  pickFloor?: (name: string) => string;
 }
 
 export interface TowerSnapshot {
@@ -119,6 +123,10 @@ export interface TowerDebugInfo {
   building: string;
   /** 화면에 그린 옆 건물(id·끊김·가운데 캔버스 좌표). */
   street: { id: string; online: boolean; x: number; y: number }[];
+  /** 그리기(티커)가 돌고 있다(`setPaused`·문서 숨김이면 false). */
+  running: boolean;
+  /** 터치로 고른 로비 캐릭터. */
+  picked: string | null;
 }
 
 export interface TowerHandle {
@@ -137,6 +145,10 @@ export interface TowerHandle {
   fit(): void;
   /** 옆 건물 가운데의 캔버스 좌표(CSS px). 그리지 않았으면 null — 화면 확인 스크립트용. */
   locateBuilding(id: string): { x: number; y: number } | null;
+  /** 캐릭터 몸 가운데의 캔버스 좌표(CSS px). 멀리 보기·그리기 전이면 null — 화면 확인 스크립트용. */
+  locateAgent(agentId: string): { x: number; y: number } | null;
   debugInfo(): TowerDebugInfo | null;
+  /** 그리기를 멈춘다·다시 한다(호스트 화면에서 타워가 숨었을 때). 문서가 숨으면 따로 부르지 않아도 멈춘다. */
+  setPaused(paused: boolean): void;
   destroy(): void;
 }

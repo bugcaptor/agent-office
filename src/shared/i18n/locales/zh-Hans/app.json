@@ -121,7 +121,9 @@
       "web-new-ip": "🌐 网页:{{name}} 从新地址访问 — {{detail}}",
       "web-blocked": "🌐 网页:{{detail}} 多次失败,已拦截 15 分钟",
       "web-tailnet-forbidden": "🌐 网页:已拦截其他 Tailscale 用户的节点({{detail}})",
-      "web-tailnet-unknown": "🌐 网页:无法确认 Tailscale 用户,已拦截 {{detail}}"
+      "web-tailnet-unknown": "🌐 网页:无法确认 Tailscale 用户,已拦截 {{detail}}",
+      "repo-start": "🌐 网页:让 {{name}} 在仓库 {{detail}} 开始",
+      "repo-reorder": "🌐 网页:调整了仓库楼层顺序"
     },
     "pair": {
       "title": "🌐 网页设备注册请求",

@@ -12,14 +12,8 @@ import {
   setSpriteOverride,
   clearSpriteOverride,
 } from "../office/gen/spriteOverrides";
-import {
-  SHEET_W,
-  SHEET_H,
-  SHEET_COLS,
-  detectSheet,
-  defaultSpriteCanvasFactory,
-  type SpriteCanvasFactory,
-} from "./spriteNormalize";
+import { defaultSpriteCanvasFactory, type SpriteCanvasFactory } from "./spriteNormalize";
+import { decodeSheetImage } from "./imageDecode";
 
 export interface SpriteCacheIo {
   decode?: (b64: string) => Promise<CanvasImageSource>;
@@ -35,36 +29,11 @@ export function agentsNeedingSprites(
     .map((a) => a.id);
 }
 
-/** 디코드 캔버스 크기 결정(순수, detectSheet 위임). 256 초과 시트는 여기서
- *  이미 다운스케일된 목표 크기(det.n이 256으로 클램프됨)를 돌려주고, 예상 밖
- *  크기는 레거시 64×16 폴백을 돌려준다. jsdom이 실제 PNG를 디코드 못 해
- *  decodeSheet 자체는 유닛 테스트 불가하므로, 이 순수 함수로 분기를 검증한다. */
-export function sheetCanvasDims(w: number, h: number): { w: number; h: number } {
-  const det = detectSheet(w, h);
-  return det.kind === "sheet"
-    ? { w: SHEET_COLS * det.n, h: det.n }
-    : { w: SHEET_W, h: SHEET_H };
-}
+export { sheetCanvasDims } from "./imageDecode";
 
-/** base64 PNG → 4N×N 캔버스로 디코드. 저장물은 정규화된 시트이므로 원본 해상도를
- *  보존하되(N=min(h,256)) 256 초과 시 nearest 다운스케일, 예상 밖 크기는 64×16 폴백. */
+/** base64 PNG → 4N×N 캔버스로 디코드(`imageDecode.decodeSheetImage`). */
 function decodeSheet(b64: string): Promise<CanvasImageSource> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const { w, h } = sheetCanvasDims(img.naturalWidth, img.naturalHeight);
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d")!;
-      // 캔버스 리사이즈가 2D 컨텍스트 상태를 리셋하므로, 크기 설정 후에 플래그를 세운다.
-      canvas.width = w;
-      canvas.height = h;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, 0, 0, w, h);
-      resolve(canvas);
-    };
-    img.onerror = () => reject(new Error("sprite sheet decode failed"));
-    img.src = `data:image/png;base64,${b64}`;
-  });
+  return decodeSheetImage(`data:image/png;base64,${b64}`);
 }
 
 /** 시트의 idle0 셀(N×N)을 CELL*scale px로 확대한 PNG dataURL(프로필/탭/호버 프리뷰용).

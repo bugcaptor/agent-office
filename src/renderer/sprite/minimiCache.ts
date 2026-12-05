@@ -10,13 +10,8 @@ import { tauriApi } from "../ipc/tauriApi";
 import type { AgentProfile } from "../store/types";
 import { CELL } from "../office/gen/compositor";
 import { setMinimiOverride, clearMinimiOverride } from "../office/gen/minimiOverrides";
-import {
-  CELL_MAX,
-  CELL_MIN,
-  defaultSpriteCanvasFactory,
-  detectSheet,
-  type SpriteCanvasFactory,
-} from "./spriteNormalize";
+import { defaultSpriteCanvasFactory, type SpriteCanvasFactory } from "./spriteNormalize";
+import { decodeMinimiImage } from "./imageDecode";
 
 export interface MinimiCacheIo {
   decode?: (b64: string) => Promise<CanvasImageSource>;
@@ -30,38 +25,11 @@ export function agentsNeedingMinimis(agents: Record<string, AgentProfile>): stri
     .map((a) => a.id);
 }
 
-/**
- * 디코드 캔버스 크기 결정(순수). 저장물은 정규화된 단일 N×N이지만, 손으로 넣은
- * 파일이나 구버전 산출물도 관용적으로 받는다:
- * - 4N×N 시트면 첫 프레임만 쓰므로 N×N
- * - 그 외는 짧은 변 기준 정사각, [16,256] 클램프
- * jsdom이 실제 PNG를 디코드 못 해 `decodeMinimi` 자체는 유닛 테스트 불가하므로,
- * 이 순수 함수로 분기를 검증한다.
- */
-export function minimiCanvasDims(w: number, h: number): { n: number; side: number } {
-  const det = detectSheet(w, h);
-  const side = det.kind === "sheet" ? h : Math.min(w, h);
-  return { n: Math.max(CELL_MIN, Math.min(CELL_MAX, Math.round(side))), side };
-}
+export { minimiCanvasDims } from "./imageDecode";
 
-/** base64 PNG → 단일 N×N 캔버스로 디코드. 시트가 들어오면 첫 프레임만 잘라 쓴다. */
+/** base64 PNG → 단일 N×N 캔버스로 디코드(`imageDecode.decodeMinimiImage`). */
 function decodeMinimi(b64: string): Promise<CanvasImageSource> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const { n, side } = minimiCanvasDims(img.naturalWidth, img.naturalHeight);
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d")!;
-      // 캔버스 리사이즈가 2D 컨텍스트 상태를 리셋하므로, 크기 설정 후에 플래그를 세운다.
-      canvas.width = n;
-      canvas.height = n;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, 0, 0, side, side, 0, 0, n, n);
-      resolve(canvas);
-    };
-    img.onerror = () => reject(new Error("minimi decode failed"));
-    img.src = `data:image/png;base64,${b64}`;
-  });
+  return decodeMinimiImage(`data:image/png;base64,${b64}`);
 }
 
 /** 미니미 프레임을 CELL*scale px로 확대한 PNG dataURL(프로필 프리뷰용).

@@ -304,6 +304,14 @@ Agent Office 터미널에서 `pi`로 시작하면 Claude Code·Codex·Antigravit
 - UI 변경을 화면으로 확인할 때는 브라우저 확장이나 computer use 대신 `npm run gui:shot`(헤드리스 Chrome + 가짜 백엔드)을 먼저 쓴다. 클릭·입력 재현은 `--script`로 한다. 사용법은 `scripts/gui-shot.mjs` 머리 주석에 있다.
 - `AGENTS.md`·`CLAUDE.md`는 git 추적 제외인 로컬 안내 파일이다. 클론에서 읽어야 할 일반 규칙은 이 절에 둔다.
 
+### 웹 타워 번들
+
+웹 상태판 저장소 탭의 타워는 앱과 같은 `src/renderer/office/tower/` 모듈을 Vite 별도 엔트리(`vite.web-tower.config.ts`, 엔트리 `src/renderer/webtower/main.ts`)로 묶은 스크립트 하나다. `npm run build:web-tower`가 `src-tauri/web/gen/web-tower.js`(git 추적 제외)를 만들고, `src-tauri/build.rs`가 그것을 OUT_DIR로 옮겨 webdash가 `include_str!`로 `/tower.js`에 서빙한다.
+
+- 빌드 순서: 프런트(`npm run build` = tsc → 앱 vite → web-tower) 다음 cargo. `tauri build`·`tauri dev`는 앞 명령(`npm run build`·`predev`)이 이 순서를 지킨다.
+- 프런트를 빌드하지 않은 클론에서 `cargo test`·`cargo build`를 하면 `build.rs`가 대체 파일(`{missing:true}`)을 넣는다. 이때 웹은 목록 보기로 남는다. 타워 코드를 고쳤으면 `npm run build:web-tower` 뒤 cargo를 다시 빌드해야 웹에 반영된다.
+- 상태판 CSP는 `script-src 'self'`(eval 없음)라 번들은 `pixi.js/unsafe-eval`을 넣는다. 타워 모듈이 스토어·Tauri API·i18n 전역을 끌어오면 번들이 커지고 깨진다 — `scripts/dash-tower-shot.mjs`가 번들에 i18next·Tauri·zustand가 없는지 본다.
+
 ### 빌드 캐시 청소
 
 `npm run tauri`의 `pretauri` 훅이 `scripts/sweep-target.mjs`를 실행해 오래된 `src-tauri/target/` 증분 캐시를 정리한다.

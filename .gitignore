@@ -43,3 +43,6 @@ reports/
 
 # Tower art build outputs (box previews, atlas png) — regenerate with scripts/tower-art.mjs
 assets-src/tower/out/
+
+# 웹 상태판 타워 번들(npm run build:web-tower)
+src-tauri/web/gen/

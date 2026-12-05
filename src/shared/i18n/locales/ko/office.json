@@ -83,6 +83,7 @@
     "dropStart": "{{name}}에서 시작",
     "zoomIn": "확대",
     "zoomOut": "축소",
-    "zoomFit": "로비와 일하는 층에 맞추기"
+    "zoomFit": "로비와 일하는 층에 맞추기",
+    "pickFloor": "{{name}} 고름 — 시작할 층을 누르세요"
   }
 }

@@ -13,7 +13,8 @@
 // 순수 로직(스토어/xterm 런타임 의존 없음)이라 appStore와 applyTheme이 모두
 // 안전하게 import할 수 있다 — `ITheme`은 type-only import.
 import type { ITheme } from "@xterm/xterm";
-import { THEMES, isThemeId, themeLabel } from "../theme/themes";
+import { THEMES, isThemeId } from "../theme/themes";
+import { themeLabel } from "../theme/themeLabel";
 import type { ThemeId } from "../theme/themes";
 import { XTERM_PALETTES, isXtermPaletteId, xtermPaletteLabel } from "./palettes";
 import type { XtermPalette, XtermPaletteId } from "./palettes";

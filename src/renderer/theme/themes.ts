@@ -14,7 +14,6 @@
 //   고정"을 고를 수 있으므로 앱 테마와 1:1로 묶여 있지는 않다.
 // - 캐릭터 스프라이트 팔레트(office/gen/palette.ts)는 에이전트별 절차
 //   생성이므로 테마 대상이 아니다.
-import { t } from "@renderer/i18n";
 import type { ITheme } from "@xterm/xterm";
 
 /** tokens.css가 선언하는 색 토큰 전부(--unit 같은 비색상 토큰 제외). */
@@ -446,13 +445,6 @@ export const DEFAULT_THEME_ID: ThemeId = "daylight";
 
 export function isThemeId(v: unknown): v is ThemeId {
   return typeof v === "string" && v in THEMES;
-}
-
-/** 픽커에 노출할 테마 라벨(호출 시점 번역 — 언어 변경을 따라간다).
- *  React 컴포넌트는 이걸 쓰지 말고 자기 `useTranslation`의 `t`로 번역해야
- *  언어가 바뀔 때 리렌더가 걸린다(`t(THEMES[id].labelKey)`). */
-export function themeLabel(id: ThemeId): string {
-  return t(THEMES[id].labelKey);
 }
 
 /**

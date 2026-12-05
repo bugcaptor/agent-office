@@ -40,6 +40,11 @@ const REPOS_JS: &str = include_str!("../../web/repos.js");
 const FILES_JS: &str = include_str!("../../web/files.js");
 const MEMO_JS: &str = include_str!("../../web/memo.js");
 const PROPOSALS_JS: &str = include_str!("../../web/proposals.js");
+/// 저장소 탭의 타워(앱과 같은 `office/tower` 모듈 + Pixi, Vite `web-tower` 엔트리). `build.rs`가 OUT_DIR로 옮기고,
+/// 프런트를 빌드하지 않았으면 대체 파일(`{missing:true}`)이다. 저장소 탭을 열 때만 불러온다.
+const TOWER_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/web-tower.js"));
+/// 타워 간판·팻말 글꼴(앱과 같은 파일).
+const TOWER_FONT: &[u8] = include_bytes!("../../../src/renderer/styles/fonts/DungGeunMo.woff2");
 /// 토의 발언을 웹으로 보낼 때의 글자 상한.
 const BODY_CHARS: usize = 4000;
 /// 토의 속기록은 최근 발언만 보인다.
@@ -84,6 +89,8 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/state", get(state))
         .route("/log/:agent", get(log))
         .route("/portrait/:agent", get(portrait))
+        .route("/agents/:agent/sprite", get(sprite_png))
+        .route("/agents/:agent/minimi", get(minimi_png))
         .route("/image/:agent/:id", get(image))
         .route("/file/:agent/:epoch/:seq/:index", get(download_file))
         .route("/asks/:id", post(answer_ask))
@@ -124,6 +131,8 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/proposals.js", get(proposals_js_asset))
         .route("/theme.js", get(theme_js_asset))
         .route("/boot.js", get(boot_js_asset))
+        .route("/tower.js", get(|| async { static_asset(TOWER_JS, "text/javascript; charset=utf-8") }))
+        .route("/fonts/DungGeunMo.woff2", get(|| async { font_asset(TOWER_FONT) }))
         .route("/ca.crt", get(lan_ca))
         .route("/auth/pair", get(pair_poll).post(pair_request))
         .nest("/api", api)
@@ -433,6 +442,16 @@ fn static_asset(body: &'static str, content_type: &'static str) -> Response {
     res
 }
 
+/// 글꼴은 바뀌지 않는다 — 하루 동안 다시 받지 않는다.
+fn font_asset(body: &'static [u8]) -> Response {
+    let mut res = Response::new(Body::from(body));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("font/woff2"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("max-age=86400"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    res
+}
+
 async fn style_asset() -> Response {
     static_asset(STYLE, "text/css; charset=utf-8")
 }
@@ -630,6 +649,38 @@ async fn portrait(State(ctx): Ctx, Path(agent): Path<String>) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     };
     png_response(bytes, false)
+}
+
+/// 올린 캐릭터 그림(PNG, 보기 등급): `sprite`(4N×N 커스텀 시트)·`minimi`(서브에이전트 미니미). 웹 타워가 앱과 같은 외형으로
+/// 그리려고 받는다(시드 생성 캐릭터는 브라우저가 같은 생성 코드로 그린다). 다른 머신 캐릭터(`기기:캐릭터`)는 그 머신에 묻는다.
+async fn sprite_png(State(ctx): Ctx, Path(agent): Path<String>) -> Response {
+    character_png(&ctx, &agent, "sprite").await
+}
+
+async fn minimi_png(State(ctx): Ctx, Path(agent): Path<String>) -> Response {
+    character_png(&ctx, &agent, "minimi").await
+}
+
+async fn character_png(ctx: &Dash, agent: &str, kind: &'static str) -> Response {
+    if let Some((remote, device, id)) = remote_of(ctx, agent) {
+        return match remote.image(&device, &id, kind).await {
+            Ok(Some(png)) => png_response(png.as_ref().clone(), true),
+            _ => StatusCode::NOT_FOUND.into_response(),
+        };
+    }
+    let found = match kind {
+        "sprite" => ctx.ctl.sprite_store.load(agent),
+        _ => crate::persistence::png_store::PngStore::new(ctx.ctl.app_data_dir.join("minimis"), crate::persistence::png_store::MAX_MINIMI_BYTES)
+            .load(agent),
+    };
+    let Ok(Some(encoded)) = found else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    // 주소에 그림 판(`v=`)이 실린다.
+    png_response(bytes, true)
 }
 
 /// 대화 로그에 실린 이미지. `<img>`도 기기 쿠키로 인증된다.
@@ -1310,6 +1361,13 @@ async fn shell_run(State(ctx): Ctx, Path(agent): Path<String>, Json(b): Json<She
 #[cfg(test)]
 mod tests {
     use super::cli_of_command;
+
+    #[test]
+    fn tower_bundle_and_font_are_embedded() {
+        // 빌드한 번들이든 `build.rs` 대체 파일이든 `window.AgentOfficeTower`를 정의한다(웹은 `missing`이면 목록 보기로 남는다).
+        assert!(super::TOWER_JS.contains("AgentOfficeTower"));
+        assert_eq!(&super::TOWER_FONT[..4], b"wOF2");
+    }
 
     #[test]
     fn launch_cli_accepts_every_launchable_cli() {
