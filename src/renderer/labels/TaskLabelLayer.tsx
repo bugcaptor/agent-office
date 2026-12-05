@@ -36,7 +36,8 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
             continue;
           }
           el.style.visibility = "visible";
-          el.style.transform = `translate(${Math.round(a.x)}px, ${Math.round(a.y)}px) translate(-50%, -100%)`;
+          // 가운데·아래 맞춤을 픽셀 단위로 직접 계산한다: translate(-50%, -100%)는 홀수 폭에서 반픽셀에 놓여 글씨가 흐려진다.
+          el.style.transform = `translate(${Math.round(a.x - el.offsetWidth / 2)}px, ${Math.round(a.y - el.offsetHeight)}px)`;
         }
       }),
     [bus]

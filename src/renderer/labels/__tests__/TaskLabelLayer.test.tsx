@@ -147,11 +147,14 @@ describe("TaskLabelLayer", () => {
     const el = container.querySelector(".task-label") as HTMLElement;
     expect(el.style.visibility).toBe(""); // CSS 기본 hidden(스타일시트) — 인라인은 아직 없음
 
+    // 가운데·아래 맞춤은 정수 픽셀로 계산한다(반픽셀이면 글씨가 번진다). jsdom엔 레이아웃이 없어 크기를 넣어 준다.
+    Object.defineProperty(el, "offsetWidth", { configurable: true, value: 41 });
+    Object.defineProperty(el, "offsetHeight", { configurable: true, value: 18 });
     act(() => {
       bus.emitLabelAnchorsChanged(new Map([["a1", { x: 100.4, y: 60.6 }]]));
     });
     expect(el.style.visibility).toBe("visible");
-    expect(el.style.transform).toBe("translate(100px, 61px) translate(-50%, -100%)");
+    expect(el.style.transform).toBe("translate(80px, 43px)");
 
     act(() => {
       bus.emitLabelAnchorsChanged(new Map());

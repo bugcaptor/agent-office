@@ -90,6 +90,12 @@ const DRAG_START_PX = 6;
 /** 답 대기 불빛 깜박임 주기(ms). */
 const BLINK_MS = 520;
 const SIGN_FONT = 11;
+
+/** 렌더러 해상도 = 기기 픽셀 비율(정수로 반올림, 1~3). 글씨(Text)는 따로 정하지 않아 이 값을 따른다. */
+function deviceResolution(): number {
+  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  return Math.min(3, Math.max(1, Math.round(dpr)));
+}
 /** 간판 판(월드 px): 왼쪽 벽 위. 오른쪽 끝에 상태 등. */
 const SIGN_X = S + 3;
 const SIGN_DY = SLAB_PX + 3;
@@ -262,7 +268,7 @@ export class TowerScene {
     this.far = buildFarBands(this.layout.floors, S);
     this.sortableLayer.sortableChildren = true;
     this.world = this.makeWorld();
-    this.dropLabel = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: 0xffffff }, resolution: 2 });
+    this.dropLabel = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: 0xffffff } });
     this.dropLabel.anchor.set(0.5, 1);
   }
 
@@ -340,8 +346,9 @@ export class TowerScene {
       background: SKY[this.time].top,
       antialias: false,
       roundPixels: true,
-      resolution: 1,
-      autoDensity: false,
+      // 화면 밀도 그대로 그린다: 픽셀아트는 정수 배율 nearest라 그대로 또렷하고, 글씨는 기기 픽셀로 래스터돼 흐리지 않다.
+      resolution: deviceResolution(),
+      autoDensity: true,
       resizeTo: this.opts.canvas.parentElement ?? undefined,
     });
     if (this.destroyed) {
@@ -406,6 +413,8 @@ export class TowerScene {
         this.farDotsMs = 0;
         farDirty = true; // 사람 점은 움직임을 따라간다(엘리베이터 포함)
       }
+      // 창이 밀도가 다른 화면으로 옮겨 갔다(크기는 그대로일 수 있다).
+      if (deviceResolution() !== this.app.renderer.resolution) this.applyCamera();
       if (farDirty && this.camera.far) this.drawFarDynamic();
       if (farDirty && this.streetDrawn.length) this.drawStreet();
       this.publishLabelAnchors();
@@ -694,7 +703,7 @@ export class TowerScene {
     const board = new Graphics();
     board.position.x = -2.25;
     sign.addChild(board);
-    const label = new Text({ text: this.snap.text.vacation, style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: SIGN_COLORS.repo.board }, resolution: 2 });
+    const label = new Text({ text: this.snap.text.vacation, style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: SIGN_COLORS.repo.board } });
     label.anchor.set(0.5, 0.5);
     label.position.set(1 - 2.25, -3.5);
     sign.addChild(label);
@@ -716,7 +725,7 @@ export class TowerScene {
       root.position.set(SIGN_X, floor.y * S + SIGN_DY);
       const board = new Graphics();
       root.addChild(board);
-      const label = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: col.text }, resolution: 2 });
+      const label = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: col.text } });
       label.anchor.set(0, 0.5);
       label.position.set(4, SIGN_H / 2);
       root.addChild(label);
@@ -1223,7 +1232,8 @@ export class TowerScene {
     if (f.viewW <= 0 || f.viewH <= 0) return;
     const view = this.app.renderer;
     const fullW = f.viewW + this.sideL + this.sideR;
-    if (view.width !== fullW || view.height !== f.viewH) view.resize(fullW, f.viewH);
+    const res = deviceResolution();
+    if (view.width !== fullW || view.height !== f.viewH || view.resolution !== res) view.resize(fullW, f.viewH, res);
     const prevScale = this.camera.scale;
     const wasFar = this.camera.far;
     const cam = towerCamera(f, this.view);
@@ -1323,7 +1333,7 @@ export class TowerScene {
     if (!b.online) g.rect(x, top, MINI_W, height).fill({ color: 0x05070c, alpha: 0.5 });
     let label = this.streetLabels.get(b.id);
     if (!label) {
-      label = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: 10, fill: 0xffffff, stroke: { color: 0x10131a, width: 3 } }, resolution: 2 });
+      label = new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: 10, fill: 0xffffff, stroke: { color: 0x10131a, width: 3 } } });
       label.anchor.set(0.5, 1);
       this.streetLayer.addChild(label);
       this.streetLabels.set(b.id, label);
@@ -1407,7 +1417,6 @@ export class TowerScene {
       const label = new Text({
         text: this.farName(b.id),
         style: { fontFamily: "DungGeunMo", fontSize: b.h >= 16 ? 11 : 9, fill: 0xffffff, stroke: { color: 0x10131a, width: 3 } },
-        resolution: 2,
       });
       label.anchor.set(0, 0.5);
       label.position.set(8, b.y + b.h / 2 + 1);

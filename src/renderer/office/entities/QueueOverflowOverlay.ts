@@ -29,7 +29,7 @@ export class QueueOverflowOverlay {
     this.label = new Text({
       text: "",
       style: { fontFamily: "DungGeunMo", fontSize: FONT_SIZE, fill: 0x3a2600 },
-      resolution: 2,
+      // 해상도는 렌더러를 따른다(타워는 기기 픽셀 비율) — 배율을 상쇄하므로 1글자 픽셀 = 1 화면 픽셀.
     });
     this.label.anchor.set(0.5, 0.5);
     this.root.addChild(this.pill, this.label);

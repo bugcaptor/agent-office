@@ -1,7 +1,7 @@
 // Headless GUI harness: renderer + fake backend in headless Chrome, no Tauri build.
 //
 //   npm run gui:shot -- [--scenario office[,working,...]] [--out DIR] [--size 1280x800]
-//                       [--lang ko] [--script steps.mjs] [--serve]
+//                       [--lang ko] [--script steps.mjs] [--serve] [--dpr 2]
 //
 // Writes DIR/<scenario>.png, prints console errors and calls the fake backend
 // does not answer. Exit code 1 when the page threw (uncaught error).
@@ -21,6 +21,7 @@ const scenarios = opt("scenario", "office").split(",");
 const outDir = resolve(opt("out", "/tmp/agent-office-gui"));
 const [width, height] = opt("size", "1280x800").split("x").map(Number);
 const lang = opt("lang", "ko");
+const dpr = Number(opt("dpr", "1")) || 1; // 레티나처럼 보려면 2
 const scriptPath = opt("script");
 const serveOnly = args.includes("--serve");
 
@@ -85,7 +86,7 @@ async function shootAll() {
   try {
     for (const scenario of scenarios) {
       const t0 = Date.now();
-      const page = await browser.newPage({ viewport: { width, height }, locale: lang });
+      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, locale: lang });
       const problems = [];
       page.on("console", (m) => {
         if ((m.type() === "error" || m.type() === "warning") && !m.text().startsWith("Failed to load resource")) problems.push(`[${m.type()}] ${m.text().split("\n")[0]}`);
