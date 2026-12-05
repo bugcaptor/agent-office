@@ -1,0 +1,13 @@
+# grass 64x12 풀 띠 타일(풀포기 아홉, 끝 잎 밝게·아래로 어둡게, 윗줄 외곽선, 가로 이음매 없음)
+............o....................o................o.............
+....o......oio..........o......ooio........o.....oio.o..........
+..ooio....oiio...o.....oio....oioiio......oio....oiooio......o..
+.oioio....oiiio.oio...oiiio...oiiiio....ooiio...oiiioiio...ooio.
+.oiiiio..oiigio.oiio.oiiiio..oiiiggio..oioiiio..oigiiiio..oioiio
+oiiigiioooigggioiiiooiiiggioooiggggiiooiiiigioooiiggiggiooiiiiio
+giggggigggigggigiggggiigggigggigggggiggiiiggggggiggggggiggiiiggg
+giggggggggggggggiggggigggggggggggggggggiggggggggigggggggggiggggg
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee

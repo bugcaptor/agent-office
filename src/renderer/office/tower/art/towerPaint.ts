@@ -29,6 +29,10 @@ export const SLAB_PX = 6;
 export const RECEPTION_PROPS_PX = 3;
 /** 아치 창(`window_arch`) 바깥 반지름 = 아치 중심 높이(그림 px, 그림 위 끝에서). */
 const ARCH_R = 22;
+/** 해·달 가운데 높이(월드 px, 맵 위 끝 위로). 옥상 장식(최고 약 38) 위, 멀리서 맞춘 보기에 들어오는 높이. */
+const ROOF_ORB_Y = 96;
+/** 옥상 물건 바닥 높이(월드 px, 맵 위 끝 위로). 난간(높이 8) 뒤에 발 2px만 숨는다. */
+const ROOF_BASE = 6;
 /** 바깥 그림이 건물 양옆으로 뻗는 폭. */
 const OUT_PAD = 1600;
 const IN_X0 = S;
@@ -135,27 +139,51 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
   g.rect(x0, gradTop - 4000, x1 - x0, 4000).fill(sky.top);
   const steps = 14;
   const band = Math.ceil((ground - gradTop) / steps);
-  for (let i = 0; i < steps; i++) g.rect(x0, gradTop + i * band, x1 - x0, band + 1).fill(skyAt(time, 1 - (i + 0.5) / steps));
+  const bandColor = (i: number) => skyAt(time, 1 - (i + 0.5) / steps);
+  for (let i = 0; i < steps; i++) g.rect(x0, gradTop + i * band, x1 - x0, band + 1).fill(bandColor(i));
+  /** 그 높이 하늘 띠 색(달 그림자를 하늘과 같은 색으로). */
+  const skyColorAt = (y: number) => (y < gradTop ? sky.top : bandColor(Math.min(steps - 1, Math.floor((y - gradTop) / band))));
+  // 해·달은 건물 오른쪽 위(옥상 위로 보이는 높이). 그림 px 격자의 원.
+  const orbX = W + 112;
+  const orbY = -ROOF_ORB_Y;
+  const halo = new Graphics();
   if (sky.stars) {
     let seed = 1337;
     const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const starColor = time === "crt" ? 0x8dffb0 : 0xfff8e8;
+    const px = 1 / ART_DENSITY;
     for (let i = 0; i < 260; i++) {
-      const x = Math.round(x0 + rnd() * (x1 - x0));
-      const y = Math.round(gradTop - 300 + rnd() * (ground - 80 - gradTop + 300));
-      g.rect(x, y, 1, 1).fill({ color: time === "crt" ? 0x8dffb0 : 0xffffff, alpha: 0.4 + rnd() * 0.6 });
+      // 그림 px 격자에: 대부분 1점, 가끔 2×2, 드물게 십자(밝은 별). 밝기는 세 단계.
+      const x = snapArt(x0 + rnd() * (x1 - x0));
+      const y = snapArt(gradTop - 300 + rnd() * (ground - 80 - gradTop + 300));
+      const kind = rnd();
+      const alpha = [0.45, 0.7, 1][Math.floor(rnd() * 3)];
+      if (Math.abs(x - orbX) < 16 && Math.abs(y - orbY) < 16) continue;
+      if (kind < 0.8) g.rect(x, y, px, px).fill({ color: starColor, alpha });
+      else if (kind < 0.95) g.rect(x, y, 2 * px, 2 * px).fill({ color: starColor, alpha });
+      else {
+        g.rect(x - px, y, 3 * px, px).fill({ color: starColor, alpha: 1 });
+        g.rect(x, y - px, px, 3 * px).fill({ color: starColor, alpha: 1 });
+      }
     }
-    // 달(그림 px 격자의 원).
-    pixelDisc(g, W + 90, gradTop + 40, 9, time === "crt" ? 0xb8ffc8 : 0xfff4d0);
-    pixelDisc(g, W + 94, gradTop + 37, 8, skyAt(time, 0.9));
+    // 초승달: 밝은 원에 하늘색 원을 오른쪽 위로 비켜 덮는다.
+    pixelDisc(g, orbX, orbY, 9, time === "crt" ? 0xb8ffc8 : 0xfff4d0);
+    pixelDisc(g, orbX + 4, orbY - 3, 8, skyColorAt(orbY));
   } else if (time === "day") {
-    // 해.
-    g.rect(W + 70, gradTop + 30, 18, 18).fill(0xfff1a8);
-    g.rect(W + 66, gradTop + 34, 26, 10).fill(0xfff1a8);
-    g.rect(W + 74, gradTop + 26, 10, 26).fill(0xfff1a8);
+    // 해: 옅은 둘레(반투명 원) + 밝은 원 + 왼쪽 위 빛.
+    pixelDisc(halo, orbX, orbY, 14, 0xfff6c8);
+    halo.alpha = 0.35;
+    pixelDisc(g, orbX, orbY, 10, 0xffe58a);
+    pixelDisc(g, orbX - 1, orbY - 1, 8, 0xfff1a8);
+    pixelDisc(g, orbX - 3, orbY - 3, 3, 0xfffbe0);
+  } else if (time === "dusk") {
+    // 노을 해: 지평선 쪽 띠 색에 묻히는 큰 주황 원(아래는 먼 도시가 가린다).
+    pixelDisc(g, orbX, ground - 40, 16, 0xffb07a);
+    pixelDisc(g, orbX - 1, ground - 41, 13, 0xffcc96);
   }
   // 땅속.
   g.rect(x0, ground, x1 - x0, bottom - ground + 4000).fill(mulColor(0x5a3a28, sky.shade));
-  root.addChild(g);
+  root.addChild(g, halo);
   const shade = sky.shade;
   const far = mulColor(shade, time === "day" ? 0xe6eef8 : 0xc8d0e0);
   // 먼 도시와 풀숲.
@@ -169,6 +197,28 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
     ["street_lamp", W + 18], ["tree", W + 62], ["bush", W + 104], ["tree", W + 148], ["bush", W + 190], ["street_lamp", W + 230],
   ];
   for (const [name, cx] of props) art.stand(name, cx, ground, root, shade);
+  // 해가 지면 가로등이 켜진다: 유리(그림 x 4..11, y 7..15)를 색조 없이 다시 칠하고 둘레에 옅은 빛.
+  if (time !== "day") {
+    const glow = new Graphics();
+    const glowIn = new Graphics();
+    const glass = new Graphics();
+    const lamp = art.size("street_lamp");
+    const px = 1 / ART_DENSITY;
+    const lit = time === "crt" ? [0xd8ffe0, 0x8dffb0] : [0xfff0b0, 0xf0c040];
+    for (const [name, cx] of props) {
+      if (name !== "street_lamp") continue;
+      const left = snapArt(cx - lamp.w / 2);
+      const top = snapArt(ground - lamp.h);
+      pixelDisc(glow, left + 8 * px, top + 11 * px, 10, lit[0]);
+      pixelDisc(glowIn, left + 8 * px, top + 11 * px, 6, lit[0]);
+      glass.rect(left + 4 * px, top + 7 * px, 8 * px, 6 * px).fill(lit[0]);
+      glass.rect(left + 4 * px, top + 13 * px, 8 * px, 3 * px).fill(lit[1]);
+    }
+    // 빛 둘레는 두 단(바깥 옅게·안쪽 한 겹 더) — 픽셀아트 계단 빛.
+    glow.alpha = time === "dusk" ? 0.06 : 0.1;
+    glowIn.alpha = time === "dusk" ? 0.08 : 0.14;
+    root.addChild(glow, glowIn, glass);
+  }
   return root;
 }
 
@@ -323,10 +373,11 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
 
 function paintRoof(art: TowerArt, back: Container, layout: TowerLayout, shade: number): void {
   const W = layout.map.width * S;
-  art.stand("water_tank", 58, -3, back, shade);
-  art.stand("antenna", 284, -3, back, shade);
-  art.stand("condenser", 200, -2, back, shade);
-  art.stand("vent", 160, -2, back, shade);
+  // 물건 바닥은 난간 위 끝보다 2px 아래(발만 난간 뒤에 숨는다).
+  art.stand("water_tank", 58, -ROOF_BASE, back, shade);
+  art.stand("vent", 150, -ROOF_BASE, back, shade);
+  art.stand("condenser", 200, -ROOF_BASE, back, shade);
+  art.stand("antenna", 270, -ROOF_BASE, back, shade);
   art.fill(back, "parapet", 0, -art.size("parapet").h, W, art.size("parapet").h, shade);
 }
 
