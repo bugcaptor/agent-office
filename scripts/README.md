@@ -53,7 +53,7 @@ npm run gui:shot -- --scenario office --serve   # Vite 하네스 서버만 유�
 
 ## 웹 상태판 확인 (dash-*-shot.mjs)
 
-`src-tauri/web/`의 정적 파일(`dash.html`, `dash.css`, `theme.js`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`, `boot.js`)을 가짜 HTTP API 서버로 띄워 헤드리스 Chrome으로 화면과 동작을 검증한다.
+`src-tauri/web/`의 정적 파일(`dash.html`, `dash.css`, `theme.js`, `dash.js`, `start.js`, `tasks.js`, `repos.js`, `shell.js`, `scripts.js`, `files.js`, `memo.js`, `boot.js`)을 가짜 HTTP API 서버로 띄워 헤드리스 Chrome으로 화면과 동작을 검증한다.
 
 ```bash
 node scripts/dash-shot.mjs [출력 폴더]         # 캐릭터 목록·상세·스플릿뷰·권한·업무·머신 연동 전반
@@ -61,6 +61,9 @@ node scripts/dash-files-shot.mjs [출력 폴더]   # 파일 탭(업로드·머�
 node scripts/dash-memo-shot.mjs [출력 폴더]    # 저장소 메모 시트(보기·편집·충돌 알림·삭제·컨텍스트·클라이언트 끊김)
 node scripts/dash-notify-shot.mjs [출력 폴더]  # 데스크톱 알림·탭 제목 대기 수
 node scripts/dash-shell-shot.mjs [출력 폴더]   # 셸 캐릭터 화면(명령 제안·실행·출력 블록)
+node scripts/dash-tasks-shot.mjs [출력 폴더]   # 업무 탭(저장소 묶음·일하는 중 띠·저장소 칸·시작 창·다른 머신 보드)
+node scripts/dash-repos-shot.mjs [출력 폴더]   # 저장소 탭(목록·상세·칸반·메모/스크립트/기록/변경·저장소로 시작·폰 목록→상세)
+node scripts/dash-scripts-shot.mjs [출력 폴더] # 다른 머신 캐릭터 화면의 저장소 스크립트 칸
 node scripts/dash-pair-shot.mjs [출력 폴더]    # 기기 등록(초대 → 확인 코드 → 허용), 등급 표시, 거절·tailnet 거절 화면
 ```
 

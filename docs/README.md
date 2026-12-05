@@ -79,12 +79,13 @@
 | 웹 상태판 접근 제어: 기기 등록(초대 → 앱 허용 → HttpOnly 기기 쿠키)·등급(보기·조작·전체)·기능별 허용·실패 차단, 접속 기록, tailnet 사용자 확인 | `webdash/access.rs`(`need` 경로별 등급·기능, `Access`, `Failures`), `webdash/audit.rs`, `webdash/tailnet_id.rs`, 검사 순서 `webdash/routes.rs` `gate`·`auth`·`/auth/pair`, IPC `web_dash_pair_*`·`web_dash_device_*`·`web_dash_audit`, 앱 화면 `settings/WebDashSection.tsx`·`webdash/WebDashPairCard.tsx`, 웹 `web/dash.js` `startPairing`·`renderLogin` |
 | 웹 상태판 API·대화 로그·Markdown 정화·사람 쪽 말의 CLI 감싸기 태그 조각(`<pasted_content>`·`<task-notification>` …)·파일·메모·캐릭터 제안 라우트 | `webdash/routes.rs`, 업무 보드 읽기·조작 공용 함수와 `/api/tasks*` 라우트 `webdash/board.rs`(`list`·`run`·`BoardOp`), `webdash/files_routes.rs`, `webdash/memo_routes.rs`, `webdash/proposal_routes.rs`(등급 검사 `webdash/access.rs` `proposal_apply_level`), `webdash/log.rs`, `webdash/markdown.rs`, `webdash/wrapped.rs`(웹 `dash.js` `tagParts`·`linkify`, 앱 대화 보기 `chatView/ChatTagParts.tsx`) |
 | 웹 업무 상세의 읽기 보기·수정 전환·Markdown 본문 | `src-tauri/web/tasks.js`(`renderTaskView`, `editing` 집합), `GET /api/tasks` 응답 전용 `bodyHtml`(본문이 있을 때 서버에서 그려 거른 HTML)은 `src-tauri/src/webdash/board.rs`의 `with_body_html`에서 붙임. 머신 간 사본과 `src/shared/contract-fixtures/link-board.json`은 같은 파일의 `board_view`를 따른다 |
-| 웹 상태판 정적 페이지(프런트, CSP가 인라인 스크립트를 막아 `theme.js`·`boot.js`로 뺌) | `src-tauri/web/` (`dash.html`, `dash.css`, `theme.js`, `dash.js`, `tasks.js`, `shell.js`, `files.js`, `memo.js`, `proposals.js`, `boot.js`) |
+| 웹 상태판 정적 페이지(프런트, CSP가 인라인 스크립트를 막아 `theme.js`·`boot.js`로 뺌) | `src-tauri/web/` (`dash.html`, `dash.css`, `theme.js`, `dash.js`, `start.js`, `tasks.js`, `repos.js`, `shell.js`, `scripts.js`, `files.js`, `memo.js`, `proposals.js`, `boot.js`) |
+| 웹 저장소 탭·시작 창 | 서버 `src-tauri/src/webdash/repo_routes.rs`(`GET /api/repos`·`/repos/events` SSE `repo-summary`·`/repos/:id`·`POST /repos/:id/start`·`/start-options`, 순수 요약 `summarize`), 업무 행 `repoRef`·`starter`·`check_start`는 `webdash/board.rs`, 추천·후보는 렌더러 `webdash/webDashControl.ts` op `start-options`·`repo-start`가 계산, 프런트 `web/repos.js`(목록·상세·칸반·탭)·`web/start.js`(시작 창)·`web/tasks.js`(저장소 묶음·일하는 중 띠·저장소 칸) |
 | 웹 상태판 상단 대기 줄 | `src-tauri/web/dash.js`(`attnList`·`paintAttn`), `src-tauri/web/dash.html`(`#attn`), `src-tauri/web/dash.css`(`.attn`), 화면 확인 `scripts/dash-notify-shot.mjs` |
 | 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `src/renderer/characterProposal/webDashProposalControl.ts`, `settings/WebDashSection.tsx` |
 | 셸 캐릭터 백엔드(OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs` |
 | 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
-| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-proposals-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 보드 고르기·저장소별 묶기)·`dash-queue-shot.mjs`(업무 탭 작업 큐·트리거 표시), 앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐·트리거 화면)·`queue-usage.mjs`(`--scenario queue-usage`, 작업 큐 사용량 대기·처리 시간 제한)·`character-proposal.mjs`(`--scenario character-proposal`)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
+| 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-proposals-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 저장소 묶음·시작 창·보드 고르기)·`dash-repos-shot.mjs`(저장소 탭)·`dash-queue-shot.mjs`(업무 탭 작업 큐·트리거 표시), 앱: `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐·트리거 화면)·`queue-usage.mjs`(`--scenario queue-usage`, 작업 큐 사용량 대기·처리 시간 제한)·`character-proposal.mjs`(`--scenario character-proposal`)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
 
 ### 저장소 등록부
 
@@ -108,8 +109,8 @@
 | --- | --- |
 | 저장·켜기 지문·캐릭터 실행, 프로세스·출력, 에이전트 CLI | `src-tauri/src/repo_scripts/` (`mod.rs`, `runtime.rs`, `cli.rs`의 `office-script`), 세션 안내 `src-tauri/src/office_instructions.rs` |
 | 앱 IPC·관리 창·공유 타입 | `src-tauri/src/ipc/commands/repo_scripts.rs`, `src/renderer/repoScripts/RepoScriptsDialog.tsx`, `src/shared/types/repoScripts.ts` |
-| 웹 실행·출력 화면·다른 머신 중계 | `src-tauri/src/webdash/script_routes.rs`, `src-tauri/web/scripts.js`, 링크 물음 `scripts`는 `src-tauri/src/link/share.rs` |
-| 화면 확인 | 웹 `scripts/dash-scripts-shot.mjs`, 앱 `scripts/gui-steps/repo-scripts.mjs` (`--scenario machines`) |
+| 웹 실행·출력 화면·다른 머신 중계 | `src-tauri/src/webdash/script_routes.rs`(캐릭터), `repo_routes.rs` `/api/repos/:id/scripts`(저장소, `repo_scripts::repo_target`·`*_at`), `src-tauri/web/scripts.js`(주인 `{agentId, scriptsBase, repoOwner}`), 링크 물음 `scripts`는 `src-tauri/src/link/share.rs` |
+| 화면 확인 | 웹 `scripts/dash-repos-shot.mjs`(저장소 탭)·`dash-scripts-shot.mjs`(다른 머신 캐릭터), 앱 `scripts/gui-steps/repo-scripts.mjs` (`--scenario machines`) |
 
 ### 머신 연동·파일 보내기·에이전트 대화
 

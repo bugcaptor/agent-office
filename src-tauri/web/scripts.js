@@ -1,7 +1,9 @@
 "use strict";
 // 저장소 스크립트 칸: 캐릭터 저장소에 사람이 앱에서 켜 둔 스크립트를 단추로 돌리고, 실행 중 출력 꼬리와
 // 끝난 결과를 블록으로 본다(터미널 화면이 아니다). 만들기·고치기·켜기는 앱에서만 한다.
-// dash.js의 window.Dash에 붙는다. 다른 머신 캐릭터는 서버가 그 머신에 넘긴다.
+// dash.js의 window.Dash에 붙는다. 주인은 둘이다: 이 머신 저장소는 저장소 탭(repos.js, `/repos/:id/scripts`), 다른 머신
+// 캐릭터는 캐릭터 화면(`/scripts/:agent`, 서버가 그 머신에 넘긴다 — 머신 연동 단계에서 저장소 탭으로 옮긴다).
+// 주인 객체 `c`: `{agentId(상태 키), name, scripts(켠 수), scriptsBase?(저장소 주소), repoOwner?}`.
 (() => {
 const D = window.Dash;
 if (!D) return;
@@ -63,7 +65,7 @@ function canHand() {
   const a = D.access && D.access();
   return !a || !a.level || a.level === "full";
 }
-const path = (c, tail = "") => `/scripts/${encodeURIComponent(c.agentId)}${tail}`;
+const path = (c, tail = "") => (c.scriptsBase || `/scripts/${encodeURIComponent(c.agentId)}`) + tail;
 
 async function start(c, scriptId, force) {
   const s = stateOf(c.agentId);
@@ -75,7 +77,7 @@ async function start(c, scriptId, force) {
     if (r && r.busy && r.busy.length) s.busy = { scriptId, names: r.busy };
     else { s.busy = null; toast(T.started); }
     s.rev = null;
-    await refresh(c.agentId).catch(() => {});
+    await refreshOwner(c).catch(() => {});
   } catch (e) { toast(errOf(e)); }
   finally { s.sending = false; update(c); }
 }
@@ -123,7 +125,7 @@ function stateText(code) {
 }
 async function post(c, op, body, done) {
   const s = stateOf(c.agentId);
-  try { await api(path(c, "/" + op), { method: "POST", body }); if (done) toast(done); s.rev = null; await refresh(c.agentId).catch(() => {}); }
+  try { await api(path(c, "/" + op), { method: "POST", body }); if (done) toast(done); s.rev = null; await refreshOwner(c).catch(() => {}); }
   catch (e) { toast(errOf(e)); }
 }
 /** 정상 종료가 아닌 실행: 남은 저장소 상태, LLM 설명, 캐릭터에게 맡기기. 고치지는 않는다. */
@@ -141,7 +143,7 @@ function renderFailure(c, r) {
     canRun() && el("div", { class: "btns" },
       pick,
       el("button", { class: "b", disabled: x && x.state === "pending", text: T.explain, onclick: () => post(c, "explain", { runId: r.id, provider: s.provider || null }) }),
-      canHand() && confirmBtn(T.handoff, () => post(c, "handoff", { runId: r.id }, T.handedOff(c.name)), "b")),
+      canHand() && !c.repoOwner && confirmBtn(T.handoff, () => post(c, "handoff", { runId: r.id }, T.handedOff(c.name)), "b")),
     r.handedOffAt ? el("div", { class: "note", text: T.handedOffAt(D.fmtTime(r.handedOffAt)) }) : null);
 }
 function renderRun(c, r) {
@@ -152,7 +154,7 @@ function renderRun(c, r) {
         el("span", { class: "live-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")),
         el("div", { class: "grow sc-now", "data-since": String(r.startedAt), "data-label": r.label, text: T.running(r.label, fmtDur(D.nowMs() - r.startedAt)) }),
         canRun() && el("button", { class: "b danger", text: T.stop, onclick: async () => {
-          try { await api(path(c, "/stop"), { method: "POST", body: { runId: r.id } }); toast(T.stopped); s.rev = null; refresh(c.agentId).catch(() => {}); }
+          try { await api(path(c, "/stop"), { method: "POST", body: { runId: r.id } }); toast(T.stopped); s.rev = null; refreshOwner(c).catch(() => {}); }
           catch (e) { toast(errOf(e)); }
         } })),
       r.output && el("pre", { class: "sh-tail", text: r.output }));
@@ -195,12 +197,16 @@ function render(c) {
 async function refresh(agentId) {
   const c = D.charOf(agentId);
   if (!c || !(c.scripts > 0)) return false;
-  const s = stateOf(agentId);
+  return refreshOwner(c);
+}
+/** 주인(캐릭터·저장소) 하나를 받아 온다. 저장소 주인은 저장소 탭에서 볼 때 칸을 다시 그린다. */
+async function refreshOwner(c) {
+  const s = stateOf(c.agentId);
   const q = s.rev != null ? `?rev=${encodeURIComponent(s.rev)}` : "";
-  const d = await api(`/scripts/${encodeURIComponent(agentId)}${q}`);
+  const d = await api(path(c, q));
   if (d.same) return false;
   s.data = d; s.rev = d.rev;
-  if (D.view.agent === agentId) update(c);
+  if (c.repoOwner ? D.view.tab === "repos" : D.view.agent === c.agentId) update(c);
   return true;
 }
 // 실패·시간 초과 알림: 실행마다 한 번만(이 기기에서 본 id는 기억한다), 끝난 지 한 시간 안의 것만.
@@ -227,5 +233,5 @@ setInterval(() => {
   const now = document.querySelector("#scripts .sc-now");
   if (now) now.textContent = T.running(now.dataset.label, fmtDur(D.nowMs() - Number(now.dataset.since)));
 }, 1000);
-D.scripts = { render, refresh, update, alerts };
+D.scripts = { render, refresh, refreshOwner, update, alerts };
 })();

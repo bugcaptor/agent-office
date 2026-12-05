@@ -35,6 +35,8 @@ const APP_JS: &str = include_str!("../../web/dash.js");
 const TASKS_JS: &str = include_str!("../../web/tasks.js");
 const SHELL_JS: &str = include_str!("../../web/shell.js");
 const SCRIPTS_JS: &str = include_str!("../../web/scripts.js");
+const START_JS: &str = include_str!("../../web/start.js");
+const REPOS_JS: &str = include_str!("../../web/repos.js");
 const FILES_JS: &str = include_str!("../../web/files.js");
 const MEMO_JS: &str = include_str!("../../web/memo.js");
 const PROPOSALS_JS: &str = include_str!("../../web/proposals.js");
@@ -102,6 +104,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .merge(super::proposal_routes::routes())
         .merge(super::script_routes::routes())
         .merge(super::board::routes())
+        .merge(super::repo_routes::routes())
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), auth));
     let link = ctx.dash.link_host().map(|host| {
         let dash = Arc::downgrade(&ctx.dash);
@@ -114,6 +117,8 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/tasks.js", get(tasks_js_asset))
         .route("/shell.js", get(shell_js_asset))
         .route("/scripts.js", get(scripts_js_asset))
+        .route("/start.js", get(|| async { static_asset(START_JS, "text/javascript; charset=utf-8") }))
+        .route("/repos.js", get(|| async { static_asset(REPOS_JS, "text/javascript; charset=utf-8") }))
         .route("/files.js", get(files_js_asset))
         .route("/memo.js", get(memo_js_asset))
         .route("/proposals.js", get(proposals_js_asset))

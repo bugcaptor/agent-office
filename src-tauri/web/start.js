@@ -1,0 +1,185 @@
+"use strict";
+// 시작 창: 업무 보내기·플랜 ▶·예약 켜기·저장소로 시작이 모두 이 창으로 캐릭터를 고른다(앱 StartDialog와 같은 규칙).
+// 후보·추천(지난 담당 → 그 저장소에서 마지막으로 일한 쉬는 캐릭터 → 쉬는 캐릭터)·같은 저장소 동시 작업은 앱이 고르고
+// (`GET /api/start-options`), 재시작 필요·사람 입력 남음은 서버가 붙인다. 다른 폴더에서 CLI가 떠 있는 캐릭터를 고르면
+// 단추가 ‘재시작하고 시작’이 되고 restart로 보낸다.
+//   D.start.open({ title, itemId?, repoId?, mode: "send"|"plan"|"schedule"|"repo", confirmLabel?, run: async (agentId, opts) => any })
+//   opts: { restart, text?, keepAsTask? }. run이 던진 오류는 창에 보이고, `restart-required`면 재시작 확인으로 바뀐다.
+(() => {
+const D = window.Dash;
+if (!D) return;
+const { el, api, errText, L } = D;
+
+const T = {
+  ko: {
+    pick: "누구에게 맡길까요?", loading: "후보를 불러오는 중…", none: "맡길 수 있는 캐릭터가 없습니다(셸·시작 명령 캐릭터는 빠집니다).",
+    idle: "쉼", busy: "일하는 중", rec: { last: "지난 담당", repo: "이 저장소에서 최근", idle: "쉬는 캐릭터" }, recTitle: "추천",
+    restart: "다른 폴더에서 CLI가 실행 중 · 고르면 지금 세션을 끝내고 이 저장소에서 새로 시작합니다",
+    restartSame: "CLI가 실행 중 · 고르면 지금 세션을 끝내고 새로 시작합니다",
+    human: "사람 입력이 남아 있어 지금은 시작할 수 없습니다",
+    concurrent: (n) => `같은 저장소에서 ${n}도 일하는 중입니다(막지는 않습니다)`,
+    remote: "다른 머신",
+    text: "첫 지시(비워 두면 터미널만 엽니다)", keep: "업무로 남기기(진행 중 카드로)",
+    go: { send: "보내기", plan: "진행 시작", schedule: "켜기", repo: "시작" }, goRestart: "재시작하고 시작", cancel: "취소",
+    failed: "시작하지 못했습니다",
+  },
+  en: {
+    pick: "Who should take it?", loading: "Loading candidates…", none: "No character can take this (shell and startup-command characters are left out).",
+    idle: "Idle", busy: "Working", rec: { last: "Last assignee", repo: "Recent in this repo", idle: "Idle character" }, recTitle: "Recommended",
+    restart: "A CLI is running in another folder · picking ends that session and starts fresh in this repository",
+    restartSame: "A CLI is running · picking ends that session and starts fresh",
+    human: "Human input is pending, so it can't start now",
+    concurrent: (n) => `${n} is also working in this repository (allowed)`,
+    remote: "Other machine",
+    text: "First instruction (leave empty to just open the terminal)", keep: "Keep as a task (in-progress card)",
+    go: { send: "Send", plan: "Start run", schedule: "Turn on", repo: "Start" }, goRestart: "Restart and start", cancel: "Cancel",
+    failed: "Couldn't start",
+  },
+}[L];
+
+let cur = null;
+
+function close() {
+  if (!cur) return;
+  document.getElementById("st-layer")?.remove();
+  document.removeEventListener("keydown", onKey);
+  const opener = cur.opener;
+  cur = null;
+  if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+}
+function onKey(e) { if (e.key === "Escape" && cur && !cur.busy) close(); }
+
+function selected() { return cur && cur.data ? cur.data.candidates.find((c) => c.agentId === cur.pick) : null; }
+function nameOf(id) {
+  const c = cur && cur.data && cur.data.candidates.find((x) => x.agentId === id);
+  return (c && c.name) || ((D.charOf(id) || {}).name) || id;
+}
+
+function candidateRow(c) {
+  const ch = D.charOf(c.agentId) || { agentId: c.agentId, name: c.name };
+  const rec = cur.data.recommended && cur.data.recommended.agentId === c.agentId ? cur.data.recommended.reason : null;
+  const blocked = !!c.humanInputPending;
+  const on = cur.pick === c.agentId;
+  return el("button", { type: "button", class: "st-cand" + (on ? " on" : "") + (blocked ? " blocked" : ""), role: "radio", "aria-checked": String(on), disabled: blocked,
+    onclick: () => { cur.pick = c.agentId; cur.error = null; paint(); } },
+    D.avatar(ch),
+    el("span", { class: "grow st-who" },
+      el("b", { text: c.name || ch.name || c.agentId }),
+      el("span", { class: "st-tags" },
+        el("span", { class: "chip " + (c.idle ? "idle" : "working"), text: c.idle ? T.idle : T.busy }),
+        rec && el("span", { class: "chip st-rec", title: T.recTitle, text: "★ " + T.rec[rec] }),
+        c.remote && el("span", { class: "chip", text: T.remote })),
+      blocked ? el("span", { class: "st-warn", text: T.human })
+        : c.restartRequired ? el("span", { class: "st-warn", text: c.cwdMismatch ? T.restart : T.restartSame }) : null));
+}
+
+function paint() {
+  const body = document.getElementById("st-body");
+  if (!cur || !body) return;
+  const parts = [];
+  if (cur.loadError) parts.push(el("div", { class: "st-error", text: errText(cur.loadError) }));
+  else if (!cur.data) parts.push(el("div", { class: "empty", text: T.loading }));
+  else if (!cur.data.candidates.length) parts.push(el("div", { class: "empty", text: T.none }));
+  else {
+    parts.push(el("div", { class: "st-list", role: "radiogroup", "aria-label": T.pick }, ...cur.data.candidates.map(candidateRow)));
+    const s = selected();
+    const others = s ? (s.concurrent || []) : [];
+    if (others.length) parts.push(el("div", { class: "st-note", text: T.concurrent(others.map(nameOf).join(", ")) }));
+  }
+  if (cur.mode === "repo") {
+    parts.push(el("label", { class: "f", for: "st-text", text: T.text }),
+      el("textarea", { id: "st-text", rows: "3", value: cur.text, oninput: (e) => { cur.text = e.target.value; syncKeep(); paintFoot(); } }),
+      el("label", { class: "st-keep" + (cur.text.trim() ? "" : " off") },
+        el("input", { type: "checkbox", checked: cur.keep, disabled: !cur.text.trim(), onchange: (e) => { cur.keep = e.target.checked; } }), T.keep));
+  }
+  const keepFocus = document.activeElement && document.activeElement.id === "st-text";
+  body.replaceChildren(...parts);
+  if (keepFocus) { const t = document.getElementById("st-text"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  paintFoot();
+}
+
+/** 첫 지시가 있을 때만 ‘업무로 남기기’를 고를 수 있다. */
+function syncKeep() {
+  const box = document.querySelector(".st-keep");
+  const input = box && box.querySelector("input");
+  if (!input) return;
+  const has = !!cur.text.trim();
+  input.disabled = !has;
+  box.classList.toggle("off", !has);
+  if (!has) { input.checked = false; cur.keep = false; }
+}
+function paintFoot() {
+  const foot = document.getElementById("st-foot");
+  if (!cur || !foot) return;
+  const s = selected();
+  const restart = !!(s && s.restartRequired) || cur.forceRestart;
+  const ready = !!s && !s.humanInputPending && !cur.busy;
+  foot.replaceChildren(...[
+    cur.error ? el("div", { class: "st-error", text: `${T.failed}: ${errText(cur.error)}` }) : null,
+    el("div", { class: "btns" },
+      el("button", { class: "b " + (restart ? "danger" : "primary"), type: "button", id: "st-go", disabled: !ready,
+        text: restart ? T.goRestart : cur.confirmLabel || T.go[cur.mode] || T.go.send, onclick: go }),
+      el("button", { class: "b", type: "button", disabled: cur.busy, text: T.cancel, onclick: close }))].filter(Boolean));
+}
+
+async function go() {
+  const s = selected();
+  if (!cur || !s || cur.busy) return;
+  const restart = !!s.restartRequired || cur.forceRestart;
+  cur.busy = true; cur.error = null; paintFoot();
+  const me = cur;
+  try {
+    const opts = { restart };
+    if (cur.mode === "repo") { opts.text = cur.text.trim() || undefined; opts.keepAsTask = !!(cur.keep && cur.text.trim()); }
+    await cur.run(s.agentId, opts);
+    if (cur === me) close();
+  } catch (e) {
+    if (cur !== me) return;
+    cur.busy = false;
+    const code = (e && e.code) || (e && e.message) || String(e);
+    if (code === "restart-required") { s.restartRequired = true; cur.forceRestart = true; cur.error = null; paint(); return; }
+    cur.error = code; paintFoot();
+  }
+}
+
+async function load() {
+  const me = cur;
+  const q = me.itemId ? `item=${encodeURIComponent(me.itemId)}` : `repo=${encodeURIComponent(me.repoId || "")}`;
+  try {
+    const d = await api(`/start-options?${q}`);
+    if (cur !== me) return;
+    // 원격 후보는 머신 연동 단계 전까지 보내기·플랜·예약에서만(저장소로 시작은 이 머신만).
+    const list = (d.candidates || []).filter((c) => me.mode !== "repo" || !c.remote);
+    me.data = { ...d, candidates: list };
+    const rec = d.recommended && list.some((c) => c.agentId === d.recommended.agentId) ? d.recommended.agentId : null;
+    me.pick = me.preferred && list.some((c) => c.agentId === me.preferred) ? me.preferred : rec || (list.find((c) => c.idle) || list[0] || {}).agentId || null;
+  } catch (e) {
+    if (cur !== me) return;
+    me.loadError = (e && e.code) || (e && e.message) || String(e);
+  }
+  paint();
+}
+
+function open(opts) {
+  close();
+  cur = {
+    title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
+    confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
+    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", keep: false,
+  };
+  const layer = el("div", { class: "st-layer", id: "st-layer", onclick: (e) => { if (e.target === e.currentTarget && !cur.busy) close(); } },
+    el("section", { class: "st-dialog", role: "dialog", "aria-modal": "true", "aria-label": cur.title || T.pick },
+      el("div", { class: "st-top" },
+        el("div", { class: "grow" }, el("div", { class: "memo-kicker", text: T.pick }), el("h2", { text: cur.title })),
+        el("button", { class: "b", type: "button", text: "✕", "aria-label": T.cancel, onclick: () => { if (!cur.busy) close(); } })),
+      el("div", { class: "st-body", id: "st-body" }),
+      el("div", { class: "st-foot", id: "st-foot" })));
+  document.body.append(layer);
+  document.addEventListener("keydown", onKey);
+  paint();
+  document.getElementById("st-go")?.focus({ preventScroll: true });
+  void load();
+}
+
+D.start = { open, close, isOpen: () => !!cur };
+})();

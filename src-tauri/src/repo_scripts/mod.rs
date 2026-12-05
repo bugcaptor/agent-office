@@ -397,8 +397,29 @@ pub struct RepoRefView {
     pub kind: String,
 }
 
+/// 웹 저장소 탭의 저장소(등록부 항목): 그 폴더의 git 최상위에서 돈다. 시작한 캐릭터는 없다(`agent_id` 빈 문자열).
+pub fn repo_target(ctl: &ControlContext, repo_id: &str) -> Result<Target, String> {
+    let entry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list()?.into_iter().find(|r| r.id == repo_id).ok_or("repo-not-found")?;
+    let found = crate::link::repos::repo_of(Path::new(&entry.path));
+    let kind = match entry.kind {
+        crate::repo_registry::RepoKind::Remote => "remote",
+        crate::repo_registry::RepoKind::Local => "local",
+        crate::repo_registry::RepoKind::Folder => "none",
+    };
+    Ok(Target {
+        agent_id: String::new(),
+        agent_name: String::new(),
+        repo: RepoId { key: entry.key, name: entry.name, kind },
+        root: found.map(|(r, _)| r.to_string_lossy().into_owned()).filter(|_| kind != "none"),
+        shell: None,
+    })
+}
+
 pub fn view(ctl: &ControlContext, agent: &str) -> Result<View, String> {
-    let t = target_of(ctl, agent)?;
+    view_at(ctl, target_of(ctl, agent)?)
+}
+
+pub fn view_at(ctl: &ControlContext, t: Target) -> Result<View, String> {
     let scripts = if t.repo.kind == "none" { Vec::new() } else { list(&ctl.app_data_dir, &t.repo.key)? };
     let runs = t.root.as_deref().map(|r| runtime().runs_in(r)).unwrap_or_default();
     Ok(View {
@@ -441,7 +462,10 @@ fn busy_in(ctl: &ControlContext, root: &str) -> Vec<String> {
 }
 
 pub fn start(ctl: &ControlContext, agent: &str, script_id: &str, force: bool, origin: &str) -> Result<Started, String> {
-    let t = target_of(ctl, agent)?;
+    start_at(ctl, target_of(ctl, agent)?, script_id, force, origin)
+}
+
+pub fn start_at(ctl: &ControlContext, t: Target, script_id: &str, force: bool, origin: &str) -> Result<Started, String> {
     let root = t.root.clone().ok_or("repo-scripts-no-repo")?;
     let s = list(&ctl.app_data_dir, &t.repo.key)?.into_iter().find(|s| s.script.id == script_id).ok_or("repo-scripts-unknown")?;
     if !s.enabled {
@@ -472,7 +496,10 @@ pub fn start(ctl: &ControlContext, agent: &str, script_id: &str, force: bool, or
 }
 
 pub fn stop(ctl: &ControlContext, agent: &str, run_id: &str) -> Result<(), String> {
-    let t = target_of(ctl, agent)?;
+    stop_at(target_of(ctl, agent)?, run_id)
+}
+
+pub fn stop_at(t: Target, run_id: &str) -> Result<(), String> {
     let root = t.root.ok_or("repo-scripts-no-repo")?;
     runtime().stop(&root, run_id)
 }
@@ -481,8 +508,12 @@ pub fn stop(ctl: &ControlContext, agent: &str, run_id: &str) -> Result<(), Strin
 
 /// 그 캐릭터 클론의 끝난 실행 하나.
 pub fn finished_run(ctl: &ControlContext, agent: &str, run_id: &str) -> Result<RunView, String> {
-    let root = target_of(ctl, agent)?.root.ok_or("repo-scripts-no-repo")?;
-    runtime().finished(&root, run_id).ok_or_else(|| "repo-scripts-unknown-run".into())
+    finished_at(&target_of(ctl, agent)?, run_id)
+}
+
+pub fn finished_at(t: &Target, run_id: &str) -> Result<RunView, String> {
+    let root = t.root.as_deref().ok_or("repo-scripts-no-repo")?;
+    runtime().finished(root, run_id).ok_or_else(|| "repo-scripts-unknown-run".into())
 }
 
 fn status_line(r: &RunView) -> String {
@@ -524,8 +555,13 @@ fn explain_instruction(lang: crate::i18n::Lang) -> &'static str {
 
 /// 사람이 고른 provider(없으면 요약기 설정의 것)로 실패를 설명받는다. 바로 `pending`을 돌려주고, 답은 실행 기록에 붙는다.
 pub fn explain(ctl: std::sync::Arc<ControlContext>, agent: &str, run_id: &str, provider: Option<&str>) -> Result<RunView, String> {
+    let t = target_of(&ctl, agent)?;
+    explain_at(ctl, &t, run_id, provider)
+}
+
+pub fn explain_at(ctl: std::sync::Arc<ControlContext>, t: &Target, run_id: &str, provider: Option<&str>) -> Result<RunView, String> {
     use crate::persistence::settings_store::SummaryProvider;
-    let run = finished_run(&ctl, agent, run_id)?;
+    let run = finished_at(t, run_id)?;
     if run.status == runtime::RunStatus::Ok {
         return Err("repo-scripts-not-failed".into());
     }

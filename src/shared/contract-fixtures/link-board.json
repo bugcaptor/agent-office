@@ -28,7 +28,8 @@
       "repoRef": {
         "name": "acme/app",
         "key": "github.com/acme/app",
-        "kind": "remote"
+        "kind": "remote",
+        "missing": true
       },
       "sessionIds": [
         "s-9"
@@ -58,7 +59,11 @@
       "scheduled": false,
       "scheduledFrom": null,
       "repo": null,
-      "repoRef": null,
+      "repoRef": {
+        "name": "",
+        "key": "",
+        "kind": "none"
+      },
       "sessionIds": [],
       "lastError": null,
       "createdAt": 1700000002000,
@@ -85,7 +90,11 @@
       "scheduled": false,
       "scheduledFrom": null,
       "repo": null,
-      "repoRef": null,
+      "repoRef": {
+        "name": "",
+        "key": "",
+        "kind": "none"
+      },
       "sessionIds": [],
       "lastError": null,
       "createdAt": 1700000003000,
@@ -117,7 +126,11 @@
       "scheduled": true,
       "scheduledFrom": null,
       "repo": null,
-      "repoRef": null,
+      "repoRef": {
+        "name": "",
+        "key": "",
+        "kind": "none"
+      },
       "sessionIds": [],
       "lastError": null,
       "createdAt": 1700000004000,
@@ -142,7 +155,11 @@
       "scheduled": false,
       "scheduledFrom": null,
       "repo": null,
-      "repoRef": null,
+      "repoRef": {
+        "name": "",
+        "key": "",
+        "kind": "none"
+      },
       "sessionIds": [],
       "lastError": "work-send-agent-missing",
       "createdAt": 1700000005000,
@@ -169,7 +186,11 @@
       "scheduled": false,
       "scheduledFrom": null,
       "repo": null,
-      "repoRef": null,
+      "repoRef": {
+        "name": "",
+        "key": "",
+        "kind": "none"
+      },
       "sessionIds": [],
       "lastError": null,
       "createdAt": 1700000000000,

@@ -22,6 +22,12 @@ const T = {
     // 편집기
     title: "제목", titlePh: "비우면 본문 첫 줄을 제목으로 씁니다", body: "내용", bodyPh: "업무 설명·목표·제약(선택)",
     assignee: "담당 캐릭터", statusLabel: "상태",
+    repoHome: "저장소 없음(홈)", repoMissing: "이 머신에 없음", repoPick: "저장소를 고르세요…", repoRequired: "새 업무는 저장소를 골라야 합니다(폴더 없이 하려면 ‘저장소 없음(홈)’).",
+    repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoExtra: (t) => `하위 경로·브랜치: ${t} (저장소를 바꾸면 지워집니다)`,
+    workingTitle: "지금 일하는 중", workingHint: "눌러서 그 캐릭터 화면 열기", workingPhase: { working: "작업 중", human: "답을 기다림" },
+    assigneeNow: "지금 담당", assigneeLast: "지난 담당", noOne: "없음", pickOnStart: "시작할 때 고름",
+    startSend: (t) => `보내기 · ${t}`, startPlan: (t) => `자동 진행 시작 · ${t}`, startSchedule: (t) => `예약 켜기 · ${t}`, startRepo: (n) => `저장소로 시작 · ${n}`,
+    createSend: "만들고 보내기", runnerNow: (n) => `진행자 ${n}`,
     agentOverride: "실행 CLI", useProfileDefault: "프로필 기본 사용", effectiveAgent: (a) => `실제 적용: ${a}`,
     model: "모델", cliDefault: "CLI 기본", modelsLoading: "모델 목록 불러오는 중…", modelsFailed: "목록을 못 불러왔습니다", retry: "다시 시도",
     effort: "추론 강도",
@@ -147,6 +153,12 @@ const T = {
     copyId: "Copy ID",
     title: "Title", titlePh: "Leave blank to use the first line of the body", body: "Body", bodyPh: "Details, goals, constraints (optional)",
     assignee: "Assignee", statusLabel: "Status",
+    repoHome: "No repository (home)", repoMissing: "not on this machine", repoPick: "Pick a repository…", repoRequired: "A new task needs a repository (pick ‘No repository (home)’ to work without one).",
+    repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoExtra: (t) => `Subfolder · branch: ${t} (cleared when you change the repository)`,
+    workingTitle: "Working now", workingHint: "Click to open that character", workingPhase: { working: "Working", human: "Needs answer" },
+    assigneeNow: "Current assignee", assigneeLast: "Last assignee", noOne: "none", pickOnStart: "picked when started",
+    startSend: (t) => `Send · ${t}`, startPlan: (t) => `Start auto-run · ${t}`, startSchedule: (t) => `Turn on schedule · ${t}`, startRepo: (n) => `Start in ${n}`,
+    createSend: "Create & send", runnerNow: (n) => `runner ${n}`,
     agentOverride: "CLI override", useProfileDefault: "Use profile default", effectiveAgent: (a) => `Effective: ${a}`,
     model: "Model", cliDefault: "CLI default", modelsLoading: "Loading models…", modelsFailed: "Couldn't load models", retry: "Retry",
     effort: "Effort",
@@ -347,7 +359,39 @@ function switchBoard(id) {
   D.render();
   D.refreshNow();
 }
-function byRepo() { return D.groupBy() === "repo"; }
+/** 이 머신 보드는 저장소별 묶음만 쓴다(담당은 시작할 때 정한다). 다른 머신 보드는 9단계(머신 연동) 전까지 예전 토글. */
+function byRepo() { return !remoteBoard() || D.groupBy() === "repo"; }
+function localBoard() { return !remoteBoard(); }
+/** 등록부 저장소(위층부터). 저장소 탭 요약(`D.repos.summary()`)을 빌려 쓴다. 아직 없으면 받아 오고 목록을 다시 그린다. */
+let repoFetching = false;
+function registryRepos() {
+  const sum = D.repos && D.repos.summary ? D.repos.summary() : null;
+  if (!sum && D.repos && D.repos.ensure && !repoFetching) {
+    repoFetching = true;
+    Promise.resolve(D.repos.ensure()).catch(() => {}).finally(() => { repoFetching = false; if (D.repos.summary && D.repos.summary()) refreshListOnly(); });
+  }
+  return sum && sum.repos ? [...sum.repos].sort((a, b) => (b.order || 0) - (a.order || 0)) : [];
+}
+function registryByKey(key) { return key ? registryRepos().find((r) => r.key === key) : null; }
+const HOME_KEY = "__none__";
+/** 편집기 저장소 칸 값: 등록부 key, 저장소 없음이면 HOME_KEY, 정하지 않은 새 업무면 "". */
+function repoChoice(value, isNew) {
+  const r = value.repo;
+  if (r && r.none) return HOME_KEY;
+  if (r && r.key) return r.key;
+  if (r && r.url && value.repoRef && value.repoRef.key) return value.repoRef.key;
+  if (!r && isNew) return "";
+  return value.repoRef && value.repoRef.key ? value.repoRef.key : HOME_KEY;
+}
+/** 저장소 칸에서 고른 값 → 업무 repo. 같은 저장소면 하위 경로·브랜치·워크트리를 둔다. */
+function repoFromChoice(choice, cur, curKey) {
+  if (choice === HOME_KEY) return { none: true };
+  if (!choice) return null;
+  const keep = cur && curKey === choice ? Object.fromEntries(["subpath", "branch", "worktree"].filter((k) => cur[k]).map((k) => [k, cur[k]])) : {};
+  return { key: choice, ...keep };
+}
+/** 새 업무는 저장소가 있어야 한다(이 머신 보드). */
+function repoOk(value, isNew) { return !isNew || !localBoard() || !!value.repo; }
 
 // ── 순수 계산 (데스크톱 workpanels 로직 미러) ──
 function allItems() {
@@ -557,22 +601,25 @@ function workSendDisabledReason(c, items) {
 }
 function startBlockedReason(root, items, cmap, observerEnabled) {
   if (root.status === "done") return "auto-run-root-done";
-  if (!root.assigneeAgentId || !cmap.has(root.assigneeAgentId)) return "auto-run-no-assignee";
+  const local = localBoard();
+  if (!local && (!root.assigneeAgentId || !cmap.has(root.assigneeAgentId))) return "auto-run-no-assignee";
   const open = runSteps(root, items).filter((i) => i.status !== "done");
   if (!open.length) return "auto-run-no-plan";
   if (open.length === 1 && open[0].id === root.id && root.status !== "todo") return "auto-run-root-busy";
   if (open.some((i) => scheduleTemplateOf(i, items)) || scheduleTemplateOf(root, items)) return "auto-run-schedule-template";
+  // 이 머신 보드: 진행자는 시작 창에서 고른다(진행자 막힘은 앱이 시작할 때 알린다).
+  if (local) return observerEnabled ? null : "auto-run-observer-off";
   if (busyRunRoot(root, items)) return "auto-run-runner-busy";
   // 단계마다 맡는 캐릭터(없으면 루트 담당)를 본다. 다른 머신 단계는 그 차례에 머신이 붙기를 기다린다.
-  let local = false;
+  let here = false;
   for (const step of open) {
     const c = cmap.get(step.assigneeAgentId || root.assigneeAgentId);
     if (c && !isHere(c)) continue;
-    local = true;
+    here = true;
     const prof = workSendDisabledReason(c, items);
     if (prof) return prof;
   }
-  if (local && !observerEnabled) return "auto-run-observer-off";
+  if (here && !observerEnabled) return "auto-run-observer-off";
   return null;
 }
 function sendBlockedReason(value, origItem, items, cmap) {
@@ -582,6 +629,8 @@ function sendBlockedReason(value, origItem, items, cmap) {
   if (scheduleTemplateOf(origItem, items)) return "work-send-schedule-template";
   if (value.plan) return "work-send-plan-root";
   if (value.status !== "done" && pendingPrerequisites(value, items).length) return "work-send-blocked";
+  // 이 머신 보드: 맡길 캐릭터는 시작 창에서 고른다(캐릭터별 막힘은 시작 창·서버가 알린다).
+  if (localBoard()) return readOnly() ? "link-board-offline" : null;
   return workSendDisabledReason(value.assigneeAgentId ? cmap.get(value.assigneeAgentId) : null, items);
 }
 function charNeedsHuman(agentId) {
@@ -688,7 +737,8 @@ function paintModels(entry, datalistId, statusEl) {
 }
 
 // ── API 액션 ──
-async function runTaskApi(busyKey, fn, okMsg) {
+/** `quiet`: 실패를 알리지 않고 던지기만(시작 창이 그 자리에 보여 준다). */
+async function runTaskApi(busyKey, fn, okMsg, quiet) {
   if (busyOps.has(busyKey)) return null;
   busyOps.add(busyKey);
   try {
@@ -699,18 +749,55 @@ async function runTaskApi(busyKey, fn, okMsg) {
     setTimeout(D.refreshNow, 250);
     return r;
   } catch (e) {
-    toast(e.message);
+    if (!quiet) toast(e.message);
     throw e;
   } finally {
     busyOps.delete(busyKey);
   }
 }
 
+/** 시작 창(start.js)으로 맡길 캐릭터를 고르고 `run(agentId, opts)`. 시작 창이 없으면(옛 캐시) 추천에 맡긴다. */
+function openStart(opts) {
+  if (D.start && D.start.open) return D.start.open(opts);
+  return opts.run(undefined, { restart: false }).catch(() => {});
+}
+/** 저장소로 시작(묶음 머리 ▶). */
+function startRepo(entry) {
+  if (D.repos && D.repos.startRepo) return D.repos.startRepo(entry);
+  openStart({
+    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo",
+    run: async (agentId, o) => {
+      await runTaskApi("repo:" + entry.id, () => api(`/repos/${encodeURIComponent(entry.id)}/start`, { method: "POST", body: { agentId, restart: !!o.restart, text: o.text || "", keepAsTask: !!o.keepAsTask } }), S.done, true);
+    },
+  });
+}
+/** 플랜 자동 진행 시작(▶): 이 머신 보드는 시작 창에서 진행자를 고른다. */
+function startPlan(root, usageGuard) {
+  const post = (runner, quiet) => runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action: "start", usageGuard, ...(runner ? { runner } : {}) } }), S.done, quiet);
+  const after = () => {
+    refreshListOnly();
+    const fresh = itemById(root.id);
+    if (fresh) { const cur = document.getElementById("tb-autorun"); if (cur) cur.replaceWith(renderAutoRunSection(fresh)); }
+  };
+  if (!localBoard()) return post().then(after).catch(() => {});
+  return openStart({ title: T.startPlan(workItemTitle(root)), itemId: root.id, mode: "plan", run: async (agentId) => { await post(agentId, true); after(); } });
+}
+
 // 새 업무 초안은 보드마다 하나(`board`) — 다른 보드로 가면 이어 쓰지 않는다(담당 후보·선행 작업이 다르다).
-function emptyCreateDraft(assigneeAgentId) {
-  return { board: boardId(), title: "", body: "", status: "todo", assigneeAgentId: assigneeAgentId || "", agent: null, dependsOn: [], plan: false, maxFollowUps: undefined, permissionWaitMinutes: undefined };
+function emptyCreateDraft(assigneeAgentId, repo) {
+  return { board: boardId(), title: "", body: "", status: "todo", assigneeAgentId: assigneeAgentId || "", repo: repo || null, agent: null, dependsOn: [], plan: false, maxFollowUps: undefined, permissionWaitMinutes: undefined };
 }
 function boardDraft() { return createDraft && createDraft.board === boardId() ? createDraft : null; }
+/** 이 머신 보드: 그 저장소(등록부 key, 홈이면 HOME_KEY)를 미리 고른 새 업무. */
+function startCreateInRepo(key) {
+  const repo = repoFromChoice(key, null, null);
+  createDraft = boardDraft() ? { ...createDraft, repo } : emptyCreateDraft("", repo);
+  creating = true;
+  planMd = null;
+  view.task = null;
+  D.render();
+  if (!WIDE.matches) window.scrollTo(0, 0);
+}
 function startCreate(assigneeAgentId) {
   createDraft = boardDraft() ? { ...createDraft, ...(assigneeAgentId != null ? { assigneeAgentId } : {}) } : emptyCreateDraft(assigneeAgentId);
   creating = true;
@@ -746,8 +833,9 @@ function listFingerprint() {
   const cs = D.getChars() || [];
   const att = cs.map((c) => [c.agentId, phaseOf(c)[0], c.cli, c.atPrompt]);
   const dirtyIds = [...edits.keys()].filter((id) => { const it = itemById(id); return it && hasDraftChanges(it, edits.get(id)); });
-  const repos = byRepo() ? (D.getAllChars() || []).map((c) => [c.agentId, (D.repoOf(c) || {}).key]) : null;
-  return JSON.stringify([td && td.board, td && td.rev, td && td.allDone, readOnly(), D.groupBy(), repos, att, view.task, creating, !!boardDraft(), [...collapsed], [...doneGroupOpen], dirtyIds]);
+  const repos = byRepo() ? (D.getAllChars() || []).map((c) => [c.agentId, (D.repoOf(c) || {}).key, c.work && c.work.title, phaseOf(c)[0]]) : null;
+  const reg = localBoard() ? registryRepos().map((r) => [r.id, r.key, r.name, r.order]) : null;
+  return JSON.stringify([td && td.board, td && td.rev, td && td.allDone, readOnly(), D.groupBy(), repos, reg, att, view.task, creating, !!boardDraft(), [...collapsed], [...doneGroupOpen], dirtyIds]);
 }
 
 function renderBoardList() {
@@ -771,15 +859,34 @@ function renderBoardList() {
     el("button", { class: "b", type: "button", disabled: ro, title: T.pmButtonHint, text: T.pmButton, onclick: () => startPlanMd("") }),
     el("span", { class: "grow", text: `${(td.open || []).length} / ${items.length}` }));
   wrap.append(topbar);
+  if (localBoard()) { const strip = renderWorkingStrip(); if (strip) wrap.append(strip); }
 
-  if (!items.length && !here.length) {
+  if (!items.length && !here.length && !localBoard()) {
     wrap.append(el("div", { class: "empty", text: T.emptyBoard }));
     return wrap;
   }
 
   const nameOf = (c) => (isHere(c) ? c.name : `${c.name} · ${(c.machine || {}).name || ""}`);
   let groups;
-  if (repoMode) {
+  if (localBoard()) {
+    // 이 머신 보드: 등록부 저장소(위층부터, 업무 없는 저장소도) → 이 머신에 없는 저장소 → 저장소 없음(홈).
+    const byKey = new Map();
+    for (const it of items) {
+      if (plans.claimed.has(it.id)) continue;
+      const r = it.repoRef && it.repoRef.key ? it.repoRef : null;
+      const key = r ? r.key : "";
+      if (!byKey.has(key)) byKey.set(key, { repo: r, items: [] });
+      byKey.get(key).items.push(it);
+    }
+    const reg = registryRepos();
+    groups = reg.map((e) => ({ key: "repo:" + e.key, entry: e, repo: { key: e.key, name: e.name, kind: e.kind }, char: null, name: e.name, kind: e.kind, items: (byKey.get(e.key) || {}).items || [] }));
+    const known = new Set(reg.map((e) => e.key));
+    for (const [key, g] of byKey) {
+      if (!key || known.has(key)) continue;
+      groups.push({ key: "repo:" + key, repo: g.repo, char: null, name: g.repo.name || key, kind: g.repo.kind || "remote", missing: true, items: g.items });
+    }
+    groups.push({ key: "repo:", repo: null, home: true, char: null, name: T.repoHome, kind: "none", items: (byKey.get("") || {}).items || [] });
+  } else if (repoMode) {
     // 저장소별: 원격 저장소(이름순) → 원격 없는 로컬 저장소 → 저장소 없음. 업무가 있는 저장소만.
     const RANK = { remote: 0, local: 1, none: 2 };
     const map = new Map();
@@ -852,7 +959,7 @@ function renderBoardList() {
     if (plan && !item.plan) badges.append(el("span", { class: "tb-pill", title: T.rootRunsHint, text: T.rootRuns }));
     if (plan) badges.append(el("span", { class: "tb-pill", text: `${plan.done}/${plan.total}` }));
     if (role && role.member && role.member.unassigned) badges.append(el("span", { class: "tb-pill", text: T.unassigned }));
-    if (repoMode) {
+    if (repoMode && (item.assigneeAgentId || !localBoard())) {
       const who = item.assigneeAgentId ? cmap.get(item.assigneeAgentId) : null;
       badges.append(el("span", { class: "tb-pill who", text: "👤 " + (!item.assigneeAgentId ? T.unassigned : who ? nameOf(who) : T.missingAgent) }));
     }
@@ -874,7 +981,7 @@ function renderBoardList() {
       const hint = blocked ? (errText(blocked) + (busy ? ` (${workItemTitle(busy)})` : "")) : T.arStart;
       head.append(el("button", { class: "tb-plan-start", type: "button", disabled: ro || !!blocked || busyOps.has(item.id), title: ro ? errText("link-board-offline") : hint, "aria-label": T.arStart, text: "▶", onclick: async (e) => {
         e.stopPropagation();
-        try { await runTaskApi(item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/autorun`), { method: "POST", body: { action: "start", usageGuard: true } }), S.done); } catch (_) {}
+        await startPlan(item, true);
       } }));
     }
 
@@ -940,12 +1047,23 @@ function renderBoardList() {
     const memoBtn = repoMode && g.repo && D.memo ? D.memo.groupButton(g.repo) : null;
     if (memoBtn) { memoBtn.setAttribute("data-ro-ok", ""); memoBtn.addEventListener("click", (e) => e.preventDefault()); }
 
+    const stop = (fn) => (e) => { e.preventDefault(); e.stopPropagation(); fn(e); };
+    const nameEl = g.entry && D.openRepo
+      ? el("button", { type: "button", class: "tb-repo-link", "data-ro-ok": "", title: T.repoOpenHint, text: g.name, onclick: stop(() => D.openRepo(g.entry.id)) })
+      : el("strong", { text: g.name, title: g.repo ? g.repo.key : g.name });
+    const localTools = localBoard() && !ro && (g.entry || g.home) ? [
+      g.entry && el("button", { class: "tb-gbtn", type: "button", title: T.startRepo(g.name), text: T.repoStart, onclick: stop(() => startRepo(g.entry)) }),
+      el("button", { class: "tb-gbtn", type: "button", title: `${g.name} · ${T.newWork}`, text: T.repoNew, onclick: stop(() => startCreateInRepo(g.home ? HOME_KEY : g.entry.key)) }),
+    ] : [];
     const summary = el("summary", { class: repoMode ? "repo " + g.kind : null },
       g.char && avatar(g.char),
-      el("span", { class: "tb-gname" }, el("strong", { text: g.name, title: g.repo ? g.repo.key : g.name }),
+      el("span", { class: "tb-gname" }, nameEl,
+        g.missing && el("small", { class: "tb-missing", text: T.repoMissing }),
         proj && el("small", { text: proj, title: cwdOf(g.char) }),
-        whoNames.length > 0 && el("small", { text: whoNames.join(", "), title: whoNames.join(", ") })),
+        // 이 머신 보드는 묶음 머리에 단추가 있어 담당 이름은 카드(👤)와 ‘지금 일하는 중’ 띠에만 둔다.
+        !localTools.length && whoNames.length > 0 && el("small", { text: whoNames.join(", "), title: whoNames.join(", ") })),
       el("span", { class: "tb-count" + (remaining ? "" : " zero"), text: String(remaining) }),
+      ...localTools,
       memoBtn,
       g.char && isHere(g.char) && !ro && el("button", { class: "tb-add", type: "button", title: `${g.name} · ${T.newWork}`, text: "+", onclick: (e) => { e.preventDefault(); e.stopPropagation(); startCreate(g.key); } }));
 
@@ -975,6 +1093,23 @@ function renderBoardList() {
   return wrap;
 }
 
+/** ‘지금 일하는 중’ 띠: 이 머신 캐릭터 가운데 작업 중·답 대기인 캐릭터(얼굴·이름·지금 업무·세션 저장소). */
+function renderWorkingStrip() {
+  const live = (D.getChars() || []).filter((c) => { const p = phaseOf(c)[0]; return p === "working" || p === "human"; });
+  if (!live.length) return null;
+  return el("div", { class: "tb-working", role: "group", "aria-label": T.workingTitle },
+    el("span", { class: "tb-working-h", text: T.workingTitle }),
+    ...live.map((c) => {
+      const p = phaseOf(c)[0];
+      const repo = D.repoOf(c);
+      return el("button", { type: "button", class: "tb-working-row " + p, "data-ro-ok": "", title: T.workingHint, onclick: () => D.openAgent(c.agentId) },
+        avatar(c),
+        el("span", { class: "tb-working-txt" },
+          el("strong", { text: c.name }),
+          el("small", { text: [T.workingPhase[p], c.work && c.work.title, repo ? repo.name : T.repoHome].filter(Boolean).join(" · ") })));
+    }));
+}
+
 function refreshListOnly() {
   const cur = document.getElementById("tb-list");
   if (!cur) return;
@@ -992,10 +1127,19 @@ function renderTaskView(item, onEdit) {
   const box = el("div", { class: "tb-view" });
   const meta = el("dl", { class: "tb-view-meta" });
   const row = (label, value, cls) => meta.append(el("dt", { text: label }), el("dd", { class: cls || null }, value));
-  const who = item.assigneeAgentId ? (cmap.get(item.assigneeAgentId) || {}).name || item.assigneeName || T.missingAgent : T.unassigned;
-  row(T.assignee, who);
+  const nameOfId = (id) => (cmap.get(id) || {}).name || (id === item.assigneeAgentId ? item.assigneeName : "") || T.missingAgent;
+  if (localBoard()) {
+    row(T.repoField, item.repoRef && item.repoRef.key ? item.repoRef.name + (item.repoRef.missing ? ` (${T.repoMissing})` : "") : T.repoHome);
+    const r = item.repo || {};
+    const extra = [r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · ");
+    if (extra) row("", extra, "mono");
+    row(T.assigneeNow, item.assigneeAgentId ? nameOfId(item.assigneeAgentId) : T.noOne);
+    if (item.lastAssigneeAgentId && item.lastAssigneeAgentId !== item.assigneeAgentId) row(T.assigneeLast, nameOfId(item.lastAssigneeAgentId));
+  } else {
+    row(T.assignee, item.assigneeAgentId ? nameOfId(item.assigneeAgentId) : T.unassigned);
+  }
   if (item.agent && item.agent.cli) row(T.agentOverride, workAgentLabel(item.agent));
-  if (item.repo && item.repo.url) {
+  if (!localBoard() && item.repo && item.repo.url) {
     const r = item.repo;
     row(T.repoField, [(item.repoRef && item.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · "), "mono");
   }
@@ -1030,7 +1174,7 @@ function renderEditorForm(opts) {
   const cmap = charsMap();
   const dependsOn = value.dependsOn || [];
   const candidates = dependencyCandidates(itemId, dependsOn, items);
-  const canSave = !busyOps.has(itemId || "create") && dirty && hasWorkContent(value) && validWorkLimits(value);
+  const canSave = !busyOps.has(itemId || "create") && dirty && hasWorkContent(value) && validWorkLimits(value) && repoOk(value, isNew);
   const agent = value.agent || null;
   const cli = agent ? agent.cli : "";
   const dlId = `tb-models-${itemId || "new"}`;
@@ -1059,17 +1203,27 @@ function renderEditorForm(opts) {
   const statusSel = el("select", { onchange: (e) => onChange({ status: e.target.value }, true) },
     ...WORK_STATUS_ORDER.map((st) => el("option", { value: st, text: T.status[st], selected: value.status === st })));
 
-  form.append(el("div", { class: "tb-grid2" },
-    el("div", null, el("label", { class: "f", text: T.assignee }), assigneeSel),
-    el("div", null, el("label", { class: "f", text: T.statusLabel }), statusSel)));
-
-  // 저장소(원격 배정용, 앱 업무 패널에서 정한 것): 이 머신 보드에서만 보인다(다른 머신 보드 업무는 그 머신에서 돈다).
-  if (!remoteBoard() && value.repo && value.repo.url) {
-    const r = value.repo;
-    const parts = [(value.repoRef && value.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean);
-    form.append(el("label", { class: "f", text: T.repoField }),
-      el("div", { class: "tb-repo", title: r.url, text: parts.join(" · ") }),
-      el("div", { class: "tb-hint", text: T.repoFieldHint }));
+  if (localBoard()) {
+    // 이 머신 보드: 담당 칸 대신 저장소 칸(등록부 위층부터 + 저장소 없음). 담당은 시작할 때 정한다.
+    const choice = repoChoice(value, isNew);
+    const curKey = repoChoice(itemId ? (itemById(itemId) || value) : value, isNew);
+    const reg = registryRepos();
+    const repoSel = el("select", { id: "tb-repo-sel", onchange: (e) => onChange({ repo: repoFromChoice(e.target.value, value.repo, curKey) }, true) },
+      !choice && el("option", { value: "", text: T.repoPick, selected: true, disabled: true }),
+      ...reg.map((r) => el("option", { value: r.key, text: r.name, selected: choice === r.key })),
+      choice && choice !== HOME_KEY && !reg.some((r) => r.key === choice) && el("option", { value: choice, text: `${(value.repoRef && value.repoRef.name) || choice} (${T.repoMissing})`, selected: true }),
+      el("option", { value: HOME_KEY, text: T.repoHome, selected: choice === HOME_KEY }));
+    form.append(el("div", { class: "tb-grid2" },
+      el("div", null, el("label", { class: "f", text: T.repoField }), repoSel),
+      el("div", null, el("label", { class: "f", text: T.statusLabel }), statusSel)));
+    const r = value.repo || {};
+    const extra = [r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · ");
+    if (extra) form.append(el("div", { class: "tb-hint", text: T.repoExtra(extra) }));
+    if (!repoOk(value, isNew)) form.append(el("div", { class: "tb-hint err", id: "tb-repo-req", text: T.repoRequired }));
+  } else {
+    form.append(el("div", { class: "tb-grid2" },
+      el("div", null, el("label", { class: "f", text: T.assignee }), assigneeSel),
+      el("div", null, el("label", { class: "f", text: T.statusLabel }), statusSel)));
   }
 
   // CLI / 모델 / 추론 강도
@@ -1161,11 +1315,13 @@ function renderEditorForm(opts) {
 }
 
 function updateSaveBar(itemId, value, dirty) {
-  const canSave = !readOnly() && !busyOps.has(itemId || "create") && dirty && hasWorkContent(value) && validWorkLimits(value);
+  const canSave = !readOnly() && !busyOps.has(itemId || "create") && dirty && hasWorkContent(value) && validWorkLimits(value) && repoOk(value, !itemId);
   const sb = document.getElementById("tb-save-btn");
   if (sb) sb.disabled = !canSave;
   const db = document.getElementById("tb-discard-btn");
   if (db) db.style.visibility = dirty || itemId ? "" : "hidden";
+  const cs = !itemId && document.getElementById("tb-create-send");
+  if (cs) cs.disabled = readOnly() || busyOps.has("create") || !(hasWorkContent(value) && validWorkLimits(value) && value.repo && !value.plan && !(value.dependsOn && value.dependsOn.length) && value.status !== "done");
 }
 
 // ── 자동 진행 섹션 ──
@@ -1194,7 +1350,8 @@ function renderAutoRunSection(root) {
   const steps = runSteps(root, items);
   const done = steps.filter((s) => s.status === "done").length;
   const titles = new Map(items.map((i) => [i.id, workItemTitle(i)]));
-  const runner = root.assigneeAgentId && cmap.get(root.assigneeAgentId) ? cmap.get(root.assigneeAgentId).name : T.unassigned;
+  const runnerId = localBoard() ? run && run.state !== "finished" && run.runner : root.assigneeAgentId;
+  const runner = runnerId && cmap.get(runnerId) ? cmap.get(runnerId).name : localBoard() ? T.pickOnStart : T.unassigned;
   const observerEnabled = td.observerEnabled !== false;
   const blocked = run && run.state !== "finished" ? null : startBlockedReason(root, items, cmap, observerEnabled);
   const busyRoot = blocked === "auto-run-runner-busy" ? busyRunRoot(root, items) : null;
@@ -1212,7 +1369,7 @@ function renderAutoRunSection(root) {
     const curText = current
       ? `${T.arRunning(workItemTitle(current))} · ${T.arFollowUps(run.followUps || 0, effectiveLimit("maxFollowUps", root, current))}`
       : T.arPreparing;
-    box.append(el("div", { style: "font-size:13.5px;font-weight:500", text: curText }));
+    box.append(el("div", { style: "font-size:13.5px;font-weight:500", text: localBoard() && runnerId && cmap.get(runnerId) ? `${curText} · ${T.runnerNow(cmap.get(runnerId).name)}` : curText }));
   } else if (run.state === "paused") {
     const p = pauseText(run);
     const pbox = el("div", { class: "tb-ar-paused" },
@@ -1262,7 +1419,7 @@ function renderAutoRunSection(root) {
     btns.append(el("button", { class: "b primary", type: "button", disabled: isBusy, text: usageWaiting ? T.arSkipWait : T.arResume, onclick: arPost("resume") }));
   }
   if (!run || run.state === "finished") {
-    btns.append(el("button", { class: "b primary", type: "button", disabled: !!blocked || isBusy, text: T.arStart, onclick: arPost("start", { usageGuard: guardVal }) }));
+    btns.append(el("button", { class: "b primary", type: "button", disabled: !!blocked || isBusy, text: T.arStart, onclick: () => startPlan(root, guardVal) }));
   }
   box.append(btns);
 
@@ -1426,16 +1583,21 @@ function renderScheduleSection(item) {
   }
 
   const scPost = (body, msg) => async () => {
-    try {
-      await runTaskApi("sc:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/schedule`), { method: "POST", body }), msg || S.saved);
-      schedEditors.delete(item.id);
-      refreshListOnly();
-      const fresh = itemById(item.id);
-      if (fresh) {
-        const cur = document.getElementById("tb-sched"); if (cur) cur.replaceWith(renderScheduleSection(fresh));
-        const sa = document.getElementById("tb-sendact"); if (sa) sa.replaceWith(renderSendActions(fresh));
-      }
-    } catch (_) {}
+    // 이 머신 보드: 켜는 것(enable·set)은 켤 때 담당을 시작 창에서 고른다.
+    if (localBoard() && (body.action === "enable" || body.action === "set")) {
+      return openStart({ title: T.startSchedule(workItemTitle(item)), itemId: item.id, mode: "schedule", run: (agentId) => scSend({ ...body, ...(agentId ? { agentId } : {}) }, msg, true) });
+    }
+    try { await scSend(body, msg); } catch (_) {}
+  };
+  const scSend = async (body, msg, quiet) => {
+    await runTaskApi("sc:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/schedule`), { method: "POST", body }), msg || S.saved, quiet);
+    schedEditors.delete(item.id);
+    refreshListOnly();
+    const fresh = itemById(item.id);
+    if (fresh) {
+      const cur = document.getElementById("tb-sched"); if (cur) cur.replaceWith(renderScheduleSection(fresh));
+      const sa = document.getElementById("tb-sendact"); if (sa) sa.replaceWith(renderSendActions(fresh));
+    }
   };
 
   if (ed.open) {
@@ -1523,7 +1685,8 @@ function renderSendActions(item) {
   const dirty = hasDraftChanges(item, patch);
   const blocked = sendBlockedReason(value, item, items, cmap);
   const targetChar = value.assigneeAgentId ? cmap.get(value.assigneeAgentId) : null;
-  const restart = !blocked && (needRestart.has(item.id) || busyShell(targetChar));
+  // 이 머신 보드는 시작 창이 재시작 경고를 대신한다.
+  const restart = !localBoard() && !blocked && (needRestart.has(item.id) || busyShell(targetChar));
   const what = targetChar && targetChar.cli ? S.cliRunning(CLI_NAMES[targetChar.cli] || targetChar.cli) : busyShell(targetChar) ? S.cliBusy : S.restartNeeded;
   const sending = busyOps.has("send:" + item.id);
   const canSend = !sending && !blocked && hasWorkContent(value) && validWorkLimits(value);
@@ -1536,6 +1699,15 @@ function renderSendActions(item) {
 
   const doSend = async () => {
     if (!canSend) return;
+    if (localBoard()) {
+      return openStart({
+        title: T.startSend(workItemTitle(value)), itemId: item.id, mode: "send",
+        run: async (agentId, o) => {
+          if (dirty) await saveEdit(item.id);
+          await runTaskApi("send:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/send`), { method: "POST", body: { restart: !!o.restart, ...(agentId ? { agentId } : {}) } }), S.done, true);
+        },
+      });
+    }
     try {
       if (dirty) await saveEdit(item.id);
       await runTaskApi("send:" + item.id, () => api(bq(`/tasks/${encodeURIComponent(item.id)}/send`), { method: "POST", body: { restart } }), S.done);
@@ -1630,7 +1802,8 @@ function renderCreatePanel() {
     panel.append(el("button", { class: "back", type: "button", text: S.back, onclick: () => { creating = false; D.render(); } }));
   }
   const d = boardDraft() || (createDraft = emptyCreateDraft());
-  const dirty = hasWorkContent(d) || !!d.assigneeAgentId || !!d.agent || (d.dependsOn && d.dependsOn.length > 0) || !!d.plan || d.status !== "todo";
+  const dirty = hasWorkContent(d) || !!d.assigneeAgentId || !!d.repo || !!d.agent || (d.dependsOn && d.dependsOn.length > 0) || !!d.plan || d.status !== "todo";
+  const local = localBoard();
   const card = el("div", { class: "card" },
     el("div", { class: "tb-panel-head" },
       el("h2", { text: T.newWorkTitle }),
@@ -1649,7 +1822,7 @@ function renderCreatePanel() {
           title: createDraft.title || "",
           body: createDraft.body || "",
           status: createDraft.status || "todo",
-          assigneeAgentId: createDraft.assigneeAgentId || null,
+          ...(local ? { repo: createDraft.repo } : { assigneeAgentId: createDraft.assigneeAgentId || null }),
           agent: createDraft.agent && createDraft.agent.cli ? createDraft.agent : null,
           dependsOn: createDraft.dependsOn && createDraft.dependsOn.length ? createDraft.dependsOn : null,
           plan: !!createDraft.plan,
@@ -1667,6 +1840,27 @@ function renderCreatePanel() {
       },
       onDiscard: () => { createDraft = null; creating = false; D.render(); },
     }));
+  // 이 머신 보드: 만들면서 바로 보낸다(시작 창에서 맡길 캐릭터를 고른다). 플랜 루트·선행이 있으면 보내지 않는다.
+  if (local && !readOnly()) {
+    const can = hasWorkContent(d) && validWorkLimits(d) && !!d.repo && !d.plan && !(d.dependsOn && d.dependsOn.length) && d.status !== "done";
+    card.append(el("div", { class: "btns" }, el("span", { class: "tb-spacer" }),
+      el("button", { class: "b", type: "button", id: "tb-create-send", disabled: !can || busyOps.has("create"), text: T.createSend, onclick: () => {
+        const draft = createDraft;
+        const entry = draft.repo && draft.repo.key ? registryByKey(draft.repo.key) : null;
+        openStart({
+          title: T.startSend(workItemTitle(draft)), ...(entry ? { repoId: entry.id } : {}), mode: "send",
+          run: async (agentId, o) => {
+            const body = { title: draft.title || "", body: draft.body || "", status: "todo", repo: draft.repo, agent: draft.agent && draft.agent.cli ? draft.agent : null,
+              maxFollowUps: draft.maxFollowUps != null ? draft.maxFollowUps : null, permissionWaitMinutes: draft.permissionWaitMinutes != null ? draft.permissionWaitMinutes : null,
+              send: true, restart: !!o.restart, ...(agentId ? { agentId } : {}) };
+            const res = await runTaskApi("create", () => api("/tasks", { method: "POST", body }), S.done, true);
+            createDraft = null; creating = false;
+            view.task = (res && res.itemId) || null;
+            D.render();
+          },
+        });
+      } })));
+  }
   panel.append(card);
   return panel;
 }
@@ -1881,7 +2075,7 @@ function renderBoardBar(picker) {
     bar.append(el("div", { class: "seg tb-board-seg", role: "group", title: T.boardPick, "aria-label": T.boardPick },
       seg("", D.hostLabel(D.hostName()), true), ...machines.map((m) => seg(m.id, D.clientLabel(m.name), m.online))));
   }
-  if (picker) {
+  if (picker && remoteBoard()) {
     const g = (k, label) => el("button", { type: "button", "data-ro-ok": "", "aria-pressed": String(D.groupBy() === k), onclick: () => D.setGroupBy(k) }, label);
     bar.append(el("span", { class: "tb-spacer" }),
       el("div", { class: "seg", role: "group", title: T.groupHint, "aria-label": T.groupHint }, g("machine", T.groupAssignee), g("repo", T.groupRepo)));
@@ -2005,6 +2199,8 @@ D.tasks = {
   onSelect(id, fallbackBoard) { if (id !== view.task) editing.clear(); creating = false; planMd = null; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
 
 
+  /** 저장소 탭 등에서: 이 머신 보드로 가서 그 저장소(등록부 key, 없으면 저장소 없음)를 고른 새 업무를 연다. */
+  newInRepo(key) { D.openTask(null, ""); startCreateInRepo(key || HOME_KEY); },
   render: renderTasks,
   onTick,
 };

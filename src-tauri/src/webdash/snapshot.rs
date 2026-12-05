@@ -95,7 +95,8 @@ pub(crate) fn repo_json(found: Option<&FoundRepo>, machine_id: &str, machine_nam
 /// 세션 저장소(`SessionManager::repo_key_of`)가 등록부에 있으면 그 항목의 이름으로, 아니면 git으로 찾은 것으로.
 fn session_repo_json(registry: &[crate::repo_registry::RepoEntry], key: Option<&str>, found: Option<&FoundRepo>, machine_id: &str, machine_name: &str) -> Value {
     match key.and_then(|k| registry.iter().find(|r| r.key == k)) {
-        Some(e) => json!({ "key": e.key, "name": e.name, "kind": e.kind }),
+        // 등록부 항목이면 그 id(웹 저장소 탭 `#repo-<id>` 링크·캐릭터 화면 업무의 저장소).
+        Some(e) => json!({ "id": e.id, "key": e.key, "name": e.name, "kind": super::board::entry_kind(e) }),
         None => repo_json(found, machine_id, machine_name),
     }
 }

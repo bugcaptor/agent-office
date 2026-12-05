@@ -9,8 +9,10 @@ import type { WebDashControlRequest } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
-import { defaultStartAgent, startWork, workSendDisabledReason } from "../workpanels/workSendStore";
-import { inheritedRepo } from "../workpanels/workStart";
+import { concurrentWorkers, defaultStartAgent, recommendForStart, startCandidates, startRepoSession, startWork, workSendDisabledReason } from "../workpanels/workSendStore";
+import { inheritedRepo, repoKeyOf } from "../workpanels/workStart";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import type { WebDashStartOptions } from "@shared/types";
 import { endAutoRun, pauseAutoRun, resumeAutoRun, setAutoRunUsageGuard, startAutoRun } from "../workpanels/autoRun";
 import { validWorkLimits } from "../workpanels/autoRunLimits";
 import { pendingPrerequisites } from "../workpanels/workDependencies";
@@ -89,6 +91,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
         plan: request.plan || undefined,
         maxFollowUps: request.maxFollowUps ?? undefined,
         permissionWaitMinutes: request.permissionWaitMinutes ?? undefined,
+        ...(request.repo ? { repo: request.repo } : {}),
       };
       if (!hasWorkContent(draft)) return { error: "empty" };
       if (!validWorkLimits(draft)) return { error: "bad-request" };
@@ -98,7 +101,9 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (!id) return { error: "empty" };
       if (useWorkItemStore.getState().selectedId === id) useWorkItemStore.getState().select(selected);
       await useWorkItemStore.getState().flush();
-      const starter = request.agentId ?? assignee;
+      // 담당은 시작할 때 정한다: 웹 시작 창에서 고른 캐릭터(서버가 추천으로 채운다), 옛 웹이 보낸 담당, 추천 1순위.
+      const made = useWorkItemStore.getState().items.find((i) => i.id === id);
+      const starter = request.agentId ?? assignee ?? (made ? defaultStartAgent(made) : undefined);
       if (request.send && starter) {
         const created = useWorkItemStore.getState().items.find((i) => i.id === id);
         if (created) {
@@ -140,6 +145,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if ("plan" in raw) patch.plan = raw.plan || undefined;
       if ("maxFollowUps" in raw) patch.maxFollowUps = raw.maxFollowUps ?? undefined;
       if ("permissionWaitMinutes" in raw) patch.permissionWaitMinutes = raw.permissionWaitMinutes ?? undefined;
+      if (raw.repo) patch.repo = raw.repo;
       const merged = { ...item, ...patch };
       if (!hasWorkContent(merged)) return { error: "empty" };
       if (!validWorkLimits(merged)) return { error: "bad-request" };
@@ -186,6 +192,41 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
         : workSendDisabledReason(app.agents[agentId]);
       if (blocked) return { error: blocked };
       fireAndForget("work send", startWork(item.id, { agentId, restart: request.restartConfirmed === true }));
+      return {};
+    }
+    case "start-options": {
+      if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };
+      const registry = useRepoRegistry.getState();
+      if (!registry.loaded) await registry.load();
+      const repos = useRepoRegistry.getState().repos;
+      const items = useWorkItemStore.getState().items;
+      const item = request.itemId ? items.find((i) => i.id === request.itemId) : undefined;
+      if (request.itemId && !item) return { error: "task-not-found" };
+      const entry = request.repoId ? repos.find((r) => r.id === request.repoId) : undefined;
+      if (request.repoId && !entry) return { error: "repo-not-found" };
+      const repoKey = entry?.key ?? (item ? repoKeyOf(repos, inheritedRepo(item, items)) : undefined);
+      const pick = recommendForStart(item ? { item } : { repoKey });
+      const data: WebDashStartOptions = {
+        recommended: pick ?? null,
+        candidates: startCandidates().map((c) => ({ agentId: c.id, idle: c.idle, concurrent: concurrentWorkers(repoKey, c.id) })),
+        repoKey: repoKey ?? null,
+      };
+      return { data };
+    }
+    case "repo-start": {
+      if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };
+      const registry = useRepoRegistry.getState();
+      if (!registry.loaded) await registry.load();
+      const entry = useRepoRegistry.getState().repos.find((r) => r.id === request.repoId);
+      if (!entry) return { error: "repo-not-found" };
+      const agentId = request.agentId;
+      if (!agentId || !app.agents[agentId]) return { error: "unknown-agent" };
+      const blocked = workSendDisabledReason(app.agents[agentId]);
+      if (blocked) return { error: blocked };
+      // 다리는 5초만 기다린다 — 세션을 여는 것은 시작만 하고 답한다. 재시작 확인은 웹이 이미 받았다(noPrompt).
+      fireAndForget("repo start", startRepoSession(entry.id, {
+        agentId, text: request.text, keepAsTask: request.keepAsTask === true, restart: request.restartConfirmed === true, noPrompt: true,
+      }).then((r) => { if (r.error) console.warn("web dash: repo start failed", r.error); }));
       return {};
     }
     case "work-start": {

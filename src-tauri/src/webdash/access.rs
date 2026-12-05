@@ -142,6 +142,8 @@ pub fn need(method: &Method, path: &str) -> Need {
             // 저장소 스크립트는 사람이 앱에서 켠 것만 돈다(웹에서 내용을 넣을 수 없다).
             // 실패 설명(LLM)도 같다. 캐릭터에게 맡기기(`handoff`)는 글을 넣는 일이라 전체 등급.
             ["scripts", _, op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
+            // 저장소 탭의 저장소 스크립트도 같다. 저장소로 시작(`repos/:id/start`)은 글을 넣으므로 전체 등급.
+            ["repos", _, "scripts", op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
             // 캐릭터 설정 제안 적용·거절: 기본은 조작 등급. 작업 설정 필드(startupCommand·shell, 예전 cwd)를
             // 적용할 때만 핸들러에서 `proposal_apply_level`로 전체 등급을 추가로 요구한다.
             ["proposals", _, op] if matches!(*op, "apply" | "reject") => Level::Control,
@@ -685,6 +687,10 @@ mod tests {
         assert_eq!(post("/tasks/t1/send").level, Level::Full);
         assert_eq!(post("/tasks/t1/edit").level, Level::Full);
         assert_eq!(post("/tasks").level, Level::Full);
+        assert_eq!(post("/repos/r-1/start").level, Level::Full);
+        assert_eq!(post("/repos/r-1/scripts/run").level, Level::Control);
+        assert_eq!(get("/repos/r-1").level, Level::View);
+        assert_eq!(get("/start-options").level, Level::View);
         assert_eq!(post("/memo").level, Level::Full);
         assert_eq!(post("/asks/q1"), Need { level: Level::Full, feature: Some(Feature::Asks) });
         assert_eq!(post("/shell/a1/run"), Need { level: Level::Full, feature: Some(Feature::Shell) });

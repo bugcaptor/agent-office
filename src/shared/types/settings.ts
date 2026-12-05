@@ -2,7 +2,7 @@
 //
 // Domain slice: app-wide opt-in settings, summarizer provider/purpose,
 // and CLI control status. See src/shared/types.ts for the frozen-contract overview.
-import type { WorkAgent, WorkScheduleRule, WorkStatus } from "./workPanels";
+import type { WorkAgent, WorkRepo, WorkScheduleRule, WorkStatus } from "./workPanels";
 import type { GitUpstream } from "./git";
 
 /**
@@ -318,6 +318,8 @@ export interface WebDashWorkEditPatch {
   plan?: boolean;
   maxFollowUps?: number | null;
   permissionWaitMinutes?: number | null;
+  /** 업무 저장소(서버가 등록부 key인지 확인했다). */
+  repo?: WorkRepo;
 }
 
 /** 웹 명령(`web-dash-control` 이벤트). 렌더러가 처리하고 webDashControlReply로 답한다. */
@@ -336,7 +338,17 @@ export interface WebDashControlRequest {
     /** 웹 상태판 캐릭터 설정 제안 적용·거절. */
     | "proposal-apply" | "proposal-reject"
     /** `office-task start`(네이티브 `task_control`): `itemId`를 `to`에게 시작하고 결과를 기다린다. 플랜 루트면 자동 진행. */
-    | "work-start";
+    | "work-start"
+    /** 웹 시작 창: 후보·추천·같은 저장소 동시 작업(`itemId` 또는 `repoId`). 결과는 `WebDashStartOptions`. */
+    | "start-options"
+    /** 웹 저장소 탭 ‘저장소로 시작’(`repoId`·`agentId`·`text`·`keepAsTask`·`restartConfirmed`). */
+    | "repo-start";
+  /** start-options·repo-start의 등록부 항목 id. */
+  repoId?: string;
+  /** repo-start: 첫 지시를 진행 중 업무 카드로도 남긴다. */
+  keepAsTask?: boolean;
+  /** work-create: 업무 저장소. */
+  repo?: WorkRepo | null;
   /** work-start의 캐릭터(id·이름·`기기:캐릭터`). */
   to?: string;
   /** work-start를 부른 에이전트(있으면). */
@@ -383,6 +395,13 @@ export interface WebDashControlRequest {
   fieldSelections?: Record<string, boolean>;
   editedValues?: Record<string, unknown>;
   imageSelections?: Record<string, boolean>;
+}
+
+/** 웹 시작 창 후보(`start-options` 답). 재시작 여부·이름은 서버가 붙인다. */
+export interface WebDashStartOptions {
+  recommended: { agentId: string; reason: "last" | "repo" | "idle" } | null;
+  candidates: { agentId: string; idle: boolean; concurrent: string[] }[];
+  repoKey: string | null;
 }
 
 /** 웹 상태판에 넘기는 캐릭터 라벨(렌더러에만 있는 값). */

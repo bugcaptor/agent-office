@@ -3,7 +3,7 @@
 const L = (navigator.language || "ko").toLowerCase().startsWith("ko") ? "ko" : "en";
 const S = {
   ko: {
-    tabs: { chars: "캐릭터", tasks: "업무", files: "파일", talks: "토의", usage: "사용량" },
+    tabs: { chars: "캐릭터", tasks: "업무", repos: "저장소", files: "파일", talks: "토의", usage: "사용량" },
     theme: { auto: "◐ 자동", light: "☀ 밝게", dark: "☾ 어둡게", hint: (now) => `화면 테마: ${now} · 눌러서 바꾸기(자동은 기기 설정을 따름)` },
     notify: { on: "🔔 알림", off: "🔕 알림", hintOn: "데스크톱 알림 켜짐 · 답을 기다리거나 턴이 끝나면 알림(이 화면을 보고 있을 땐 안 보냄) · 눌러서 끄기", hintOff: "데스크톱 알림 꺼짐 · 눌러서 켜기", hintNo: "이 브라우저에서는 알림을 쓸 수 없습니다(HTTPS 주소로 열어야 함)", turnedOn: "데스크톱 알림을 켰습니다", turnedOff: "데스크톱 알림을 껐습니다", denied: "브라우저가 알림을 막았습니다 · 사이트 설정에서 허용하세요", unsupported: "이 브라우저에서는 알림을 쓸 수 없습니다(HTTPS 주소로 열어야 함)", human: (name) => `${name} · 답을 기다림`, done: (name) => `${name} · 턴 끝남` },
     attn: { label: "답·입력을 기다리는 에이전트", human: "답을 기다림", idle: "입력 대기", fresh: "안 본 사이 끝남" },
@@ -69,7 +69,8 @@ const S = {
       "too-many-failures": "잘못된 시도가 많아 이 주소를 15분 동안 막았습니다", "bad-host": "이 주소로는 열 수 없습니다. 앱에서 받은 주소로 여세요.",
       level: { view: "보기 전용", control: "조작", full: "전체" }, levelHint: "이 기기 등급 · 앱 설정 › 제어 › 웹 상태판에서 바꿉니다",
     },
-    err: { "office-agent-busy": "일반 에이전트를 여는 중입니다", "office-agent-running": "일반 에이전트가 이미 돌고 있습니다", "office-agent-working": "작업 중이라 지금은 이어 보낼 수 없습니다", "office-agent-needs-human": "답을 기다리는 중입니다(앱·CLI 리모트에서 답하세요)", "office-agent-shell-busy": "터미널에서 다른 명령이 실행 중입니다", "office-agent-invalid-cwd": "고를 수 없는 작업 폴더입니다", "too-large": "글이 너무 깁니다", "control-char": "보낼 수 없는 문자가 있습니다", "work-send-human-input": "앱 터미널에 쓰다 만 입력이 있습니다", "work-send-cli-returned": "CLI가 끝났습니다", "work-send-launch-timeout": "CLI가 제때 뜨지 않았습니다", "work-send-shell-unsupported": "지원하지 않는 셸입니다",
+    err: { "repo-not-found": "등록부에 없는 저장소입니다(앱 설정 → 저장소)", "work-repo-missing": "이 머신 등록부에 없는 저장소입니다", "repo-start-remote": "저장소로 시작은 이 머신 캐릭터만 할 수 있습니다", "repo-machine-unsupported": "다른 머신 저장소는 아직 볼 수 없습니다", "work-send-shell-assist": "셸·시작 명령 캐릭터에게는 맡길 수 없습니다",
+      "office-agent-busy": "일반 에이전트를 여는 중입니다", "office-agent-running": "일반 에이전트가 이미 돌고 있습니다", "office-agent-working": "작업 중이라 지금은 이어 보낼 수 없습니다", "office-agent-needs-human": "답을 기다리는 중입니다(앱·CLI 리모트에서 답하세요)", "office-agent-shell-busy": "터미널에서 다른 명령이 실행 중입니다", "office-agent-invalid-cwd": "고를 수 없는 작업 폴더입니다", "too-large": "글이 너무 깁니다", "control-char": "보낼 수 없는 문자가 있습니다", "work-send-human-input": "앱 터미널에 쓰다 만 입력이 있습니다", "work-send-cli-returned": "CLI가 끝났습니다", "work-send-launch-timeout": "CLI가 제때 뜨지 않았습니다", "work-send-shell-unsupported": "지원하지 않는 셸입니다",
       "ask-gone": "이미 답했거나 사라진 요청입니다", "ask-terminal-touched": "질문이 뜬 뒤 터미널을 이미 조작해 여기서는 답할 수 없습니다. 터미널에서 답하세요", "ask-unanswered": "모든 질문에 답하세요", "ask-invalid": "답을 보낼 수 없는 질문입니다", "ask-no-rule": "다시 묻지 않기를 고를 수 없는 요청입니다", "bad-request": "잘못된 요청입니다", "web-dash-level": "이 기기 등급으로는 할 수 없습니다. 앱 설정에서 등급을 올리세요", "web-dash-feature-off": "앱 설정에서 웹 사용을 꺼 둔 기능입니다", "bad-origin": "요청이 거절되었습니다. 페이지를 새로 고치세요",
       "not-running": "터미널이 꺼져 있습니다", "not-at-shell-prompt": "셸 프롬프트가 아닙니다(CLI가 이미 실행 중이거나 입력 중)", "human-input-pending": "앱에 쓰다 만 입력이 있습니다", "renderer-unavailable": "앱 화면이 응답하지 않습니다", "busy": "다른 입력이 진행 중입니다", "shell-unsupported": "지원하지 않는 셸입니다", "empty": "내용이 비었습니다",
       "queue-full": "대기열이 가득 찼습니다(최대 20건)", "queue-gone": "이미 보냈거나 사라진 메시지입니다", "queue-dropped-session": "세션이 바뀌어 대기열을 비웠습니다", "queue-returned-to-input": "터미널에서 ↑·Esc로 Claude가 대기 메시지를 입력창으로 되돌렸습니다. 터미널에서 Enter로 보내세요", "send-now-ask-pending": "권한 요청·질문에 먼저 답하세요", "chat-view-no-cli": "이 터미널에서 Claude·Codex가 입력을 기다리는지 알 수 없습니다", "work-send-session-changed": "세션이 바뀌었습니다",
@@ -79,7 +80,7 @@ const S = {
       "link-board-offline": "그 머신이 끊겨 보드를 읽기만 할 수 있습니다", "link-board-unsupported": "그 머신의 Agent Office가 옛 버전입니다. 업데이트하세요", "link-unknown-device": "연동된 머신이 아닙니다" },
   },
   en: {
-    tabs: { chars: "Characters", tasks: "Tasks", files: "Files", talks: "Discussions", usage: "Usage" },
+    tabs: { chars: "Characters", tasks: "Tasks", repos: "Repositories", files: "Files", talks: "Discussions", usage: "Usage" },
     theme: { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark", hint: (now) => `Theme: ${now} · tap to change (Auto follows the device)` },
     notify: { on: "🔔 Alerts", off: "🔕 Alerts", hintOn: "Desktop alerts on · when an agent waits for an answer or finishes a turn (not while you are looking at this page) · tap to turn off", hintOff: "Desktop alerts off · tap to turn on", hintNo: "Alerts aren't available in this browser (open the HTTPS address)", turnedOn: "Desktop alerts on", turnedOff: "Desktop alerts off", denied: "The browser blocked alerts · allow them in site settings", unsupported: "Alerts aren't available in this browser (open the HTTPS address)", human: (name) => `${name} · waiting for an answer`, done: (name) => `${name} · turn finished` },
     attn: { label: "Agents waiting for you", human: "waiting for an answer", idle: "waiting for input", fresh: "finished while you were away" },
@@ -145,7 +146,8 @@ const S = {
       "too-many-failures": "Too many failed attempts; this address is blocked for 15 minutes", "bad-host": "This address can't be used. Open the address from the app.",
       level: { view: "View only", control: "Control", full: "Full" }, levelHint: "This device's level · change it in Settings › Control › Web dashboard",
     },
-    err: { "office-agent-busy": "The general agent is opening", "office-agent-running": "The general agent is already running", "office-agent-working": "It is working; follow up after the turn ends", "office-agent-needs-human": "Waiting for an answer (reply in the app or CLI remote)", "office-agent-shell-busy": "Another command is running in the terminal", "office-agent-invalid-cwd": "That folder can't be chosen", "too-large": "Text too long", "control-char": "Text contains characters that can't be sent", "work-send-human-input": "Unsent input is pending in the app terminal", "work-send-cli-returned": "The CLI exited", "work-send-launch-timeout": "The CLI didn't start in time", "work-send-shell-unsupported": "Unsupported shell",
+    err: { "repo-not-found": "Not in the repository registry (app Settings → Repositories)", "work-repo-missing": "That repository isn't registered on this machine", "repo-start-remote": "Only this machine's characters can start in a repository", "repo-machine-unsupported": "Other machines' repositories can't be shown yet", "work-send-shell-assist": "Shell and startup-command characters can't take work",
+      "office-agent-busy": "The general agent is opening", "office-agent-running": "The general agent is already running", "office-agent-working": "It is working; follow up after the turn ends", "office-agent-needs-human": "Waiting for an answer (reply in the app or CLI remote)", "office-agent-shell-busy": "Another command is running in the terminal", "office-agent-invalid-cwd": "That folder can't be chosen", "too-large": "Text too long", "control-char": "Text contains characters that can't be sent", "work-send-human-input": "Unsent input is pending in the app terminal", "work-send-cli-returned": "The CLI exited", "work-send-launch-timeout": "The CLI didn't start in time", "work-send-shell-unsupported": "Unsupported shell",
       "ask-gone": "Already answered or gone", "ask-terminal-touched": "The terminal was used after this question appeared, so it can't be answered here. Answer it in the terminal", "ask-unanswered": "Answer every question", "ask-invalid": "This question can't take that answer", "ask-no-rule": "This request has no 'don't ask again' rule", "bad-request": "Bad request", "web-dash-level": "This device's level doesn't allow that. Raise it in the app settings", "web-dash-feature-off": "This feature is turned off for the web in the app settings", "bad-origin": "Request refused. Reload the page",
       "not-running": "Terminal is not running", "not-at-shell-prompt": "Not at a shell prompt (CLI running or input pending)", "human-input-pending": "Unsent input is pending in the app", "renderer-unavailable": "App window is not responding", "busy": "Another input is in progress", "shell-unsupported": "Unsupported shell", "empty": "Empty",
       "queue-full": "The queue is full (20 max)", "queue-gone": "Already sent or gone", "queue-dropped-session": "The session changed, so the queue was cleared", "queue-returned-to-input": "↑ or Esc in the terminal put the queued message back into Claude's input. Press Enter there to send it", "send-now-ask-pending": "Answer the permission request or question first", "chat-view-no-cli": "Can't tell whether Claude/Codex is waiting for input in this terminal", "work-send-session-changed": "The session changed",
@@ -416,7 +418,7 @@ function setHeaderVar() {
 }
 
 // ── 상태 ──
-const view = { tab: S.tabs[load("agent-office-web-dash-tab")] ? load("agent-office-web-dash-tab") : "chars", agent: null, task: null, talk: null };
+const view = { tab: S.tabs[load("agent-office-web-dash-tab")] ? load("agent-office-web-dash-tab") : "chars", agent: null, task: null, talk: null, repo: null };
 let unauthorized = false;
 let chars = null, charsRev = null;
 let talksData = null, talkDetail = null, usageData = null;
@@ -615,6 +617,7 @@ function renderNav() {
       view.tab = k; view.agent = null; view.talk = null;
       if (k !== "tasks") view.task = null;
       store("agent-office-web-dash-tab", k);
+      syncHash();
       render(); refreshNow();
     } })));
 }
@@ -632,12 +635,13 @@ function render() {
   paintAttn();
   setHeaderVar();
   main.classList.toggle("wide", view.tab === "chars" && !view.agent && splitOn);
-  main.classList.toggle("tasks-wide", view.tab === "tasks");
+  main.classList.toggle("tasks-wide", view.tab === "tasks" || view.tab === "repos");
   if (view.tab === "chars") {
     main.replaceChildren(...(view.agent ? renderAgent() : splitOn ? renderSplit() : renderChars()));
     fitPanes();
   }
   else if (view.tab === "tasks" && window.Dash && window.Dash.tasks) window.Dash.tasks.render(main);
+  else if (view.tab === "repos" && window.Dash && window.Dash.repos) window.Dash.repos.render(main);
   else if (view.tab === "files" && window.Dash && window.Dash.files) window.Dash.files.render(main);
   else if (view.tab === "talks") main.replaceChildren(...renderTalks());
   else main.replaceChildren(...renderUsage());
@@ -674,8 +678,34 @@ function openAgent(agentId) {
   view.talk = null;
   seenAgent(agentId);
   store("agent-office-web-dash-tab", "chars");
+  syncHash();
   render(); refreshNow(); window.scrollTo(0, 0);
 }
+/** 저장소 탭의 그 저장소로(`#repo-<id>`). id가 없으면 목록만. */
+function openRepo(repoId) {
+  drawerOpen = false;
+  view.tab = "repos";
+  view.agent = null;
+  view.talk = null;
+  view.repo = repoId || null;
+  store("agent-office-web-dash-tab", "repos");
+  syncHash();
+  render(); refreshNow(); window.scrollTo(0, 0);
+}
+/** 주소의 `#repo-<id>`를 지금 화면에 맞춘다(초대 토큰 `#t=`는 건드리지 않는다). */
+function syncHash() {
+  if (/(?:^#|&)t=/.test(location.hash)) return;
+  const want = view.tab === "repos" && view.repo ? "#repo-" + view.repo : "";
+  if (location.hash === want || (!want && !location.hash.startsWith("#repo-"))) return;
+  history.replaceState(null, "", location.pathname + location.search + want);
+}
+function readHash() {
+  const m = location.hash.match(/^#repo-([A-Za-z0-9_-]+)$/);
+  if (!m) return false;
+  view.tab = "repos"; view.agent = null; view.talk = null; view.repo = m[1];
+  return true;
+}
+window.addEventListener("hashchange", () => { if (readHash()) { render(); refreshNow(); } });
 /** 업무 탭의 그 업무로. `board`를 주면 그 보드를 고르고, 거기 없으면 `fallback` 보드에서 찾는다. */
 function openTask(taskId, board, fallback) {
   drawerOpen = false;
@@ -686,6 +716,7 @@ function openTask(taskId, board, fallback) {
   if (board != null) setTaskBoard(board);
   if (window.Dash && window.Dash.tasks) window.Dash.tasks.onSelect(taskId || null, fallback != null && fallback !== (board || "") ? fallback : null);
   store("agent-office-web-dash-tab", "tasks");
+  syncHash();
   render(); refreshNow(); window.scrollTo(0, 0);
 }
 function waitText(c) {
@@ -1031,7 +1062,7 @@ WIDE.addEventListener("change", () => { drawerOpen = false; if (document.getElem
 // 화면 골격(어떤 칸이 있는지). 바뀌면 칸을 갈아 끼우지 않고 화면을 통째로 다시 그린다.
 let agentShape = null;
 function shapeOf(c) {
-  return JSON.stringify([c.agentId, !!c.office, !!c.remote, !!(c.machine && c.machine.online), !!c.shellAssist, c.scripts > 0]);
+  return JSON.stringify([c.agentId, !!c.office, !!c.remote, !!(c.machine && c.machine.online), !!c.shellAssist, !!c.remote && c.scripts > 0]);
 }
 function renderAgent() {
   const back = el("button", { class: "back", text: S.back, onclick: () => { view.agent = null; render(); refreshNow(); } });
@@ -1045,7 +1076,8 @@ function agentParts(c, back) {
   const msg = () => headOpen && renderMsgForm(c);
   // 저장소 스크립트 칸(앱에서 켜 둔 것이 있을 때만). 메시지 입력과 함께 머리 카드에 묶여 접힌다.
   // 셸 캐릭터는 접히는 입력칸이 없으니 늘 보인다.
-  const scAll = window.Dash.scripts ? window.Dash.scripts.render(c) : null;
+  // 이 머신 캐릭터의 스크립트는 저장소 탭으로 옮겼다(그 저장소 상세 → 스크립트). 다른 머신 캐릭터는 머신 연동 단계까지 여기 둔다.
+  const scAll = window.Dash.scripts && c.remote ? window.Dash.scripts.render(c) : null;
   const sc = headOpen ? scAll : null;
   const prop = window.Dash.proposals ? window.Dash.proposals.render(c) : null;
   if (c.office) return [back, renderHead(c), renderAsks(c), prop, renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
@@ -1491,7 +1523,7 @@ function renderTaskActions(c) {
     d.sending = true; refreshTaskActions();
     try {
       // 다른 머신 캐릭터면 그 머신 보드에 만들고 그 머신이 보낸다(담당 `기기id:` 원격 id는 호스트가 그 머신 id로 바꾼다).
-      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart } });
+      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart, ...(!c.remote && c.repo && c.repo.id ? { repo: { key: c.repo.key } } : {}) } });
       toast(S.done);
       drafts.delete(c.agentId);
       invalidateBoard(boardOfChar(c));
@@ -2117,14 +2149,14 @@ async function tick() {
       const agentId = view.agent;
       keepLogs(splitOn ? [...panes.keys()] : []);
       await window.Dash.shell.refresh(agentId).catch((e) => console.warn(e));
-      if (window.Dash.scripts) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
+      if (window.Dash.scripts && (charOf(agentId) || {}).remote) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
       if (view.agent === agentId) updateShellView(changed);
     } else if (view.tab === "chars" && view.agent) {
       const agentId = view.agent;
       keepLogs([agentId, ...(splitOn ? panes.keys() : [])]);
       const logMode = await refreshLog(agentId);
       if (agentId !== OFFICE) await refreshTasks(false, boardOfChar(charOf(agentId))).catch(() => false);
-      if (agentId !== OFFICE && window.Dash.scripts) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
+      if (agentId !== OFFICE && window.Dash.scripts && (charOf(agentId) || {}).remote) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
       if (view.agent === agentId) { updateAgentView(changed, logMode); refreshSent(); }
     } else if (view.tab === "chars" && splitOn) {
       const ids = [...panes.keys()];
@@ -2137,13 +2169,16 @@ async function tick() {
       await Promise.all(ids.map((id) => refreshLog(id, false).catch(() => "same")));
       if (view.tab === "chars" && !view.agent && !splitOn) { if (changed) render(); else refreshPreviews(); }
     } else if (view.tab === "tasks") {
-      if (groupBy === "repo" && window.Dash.memo) window.Dash.memo.tick();
+      // 이 머신 보드는 늘 저장소별이라 메모 수를 늘 받는다. 다른 머신 보드는 저장소별일 때만.
+      if ((!boardOf() || groupBy === "repo") && window.Dash.memo) window.Dash.memo.tick();
       const allDone = !!(window.Dash && window.Dash.tasks && window.Dash.tasks.allDone);
       const tasksChanged = await refreshTasks(allDone);
       const ids = taskPreviewIds();
       keepLogs(ids);
       await Promise.all(ids.map((id) => refreshLog(id, false).catch(() => "same")));
       if (view.tab === "tasks" && window.Dash && window.Dash.tasks) { window.Dash.tasks.onTick(changed, tasksChanged); refreshPreviews(); }
+    } else if (view.tab === "repos") {
+      if (window.Dash.repos) await window.Dash.repos.tick(changed);
     } else if (view.tab === "files") {
       if (window.Dash.files) await window.Dash.files.refresh();
     } else if (view.tab === "talks") {
@@ -2240,6 +2275,7 @@ let booted = false;
 function boot() {
   if (booted) return;
   booted = true;
+  readHash();
   setInterval(tick, 2500);
   render();
   refreshNow();
@@ -2256,7 +2292,9 @@ window.Dash = {
   getChars: () => chars && chars.filter((c) => !c.remote),
   // 다른 머신 캐릭터까지(담당 이름·묶음·그 머신 보드의 담당 후보).
   getAllChars: () => chars,
-  charOf, repoOf,
+  charOf, repoOf, openRepo, syncHash,
+  // 저장소 탭이 ‘일하는 중’ 카드로 스플릿 칸을 다시 쓴다.
+  renderPane, renderPaneHead, renderLog, appendLog, refreshLog, keepLogs, fillLive, liveOf, chips, workBox, goalOf, allChars,
   // 업무 탭이 고른 보드의 사본(`board`: "" 또는 기기 id, 다른 머신이면 `machine`·`online`·`readOnly`·`syncedAt`·`agents`·`error`).
   getTasks: () => boardData(boardOf()),
   taskBoard: boardOf, setTaskBoard,

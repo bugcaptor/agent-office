@@ -1,6 +1,6 @@
 // scripts/dash-scripts-shot.mjs
 //
-// 웹 상태판 캐릭터 화면의 저장소 스크립트 칸(src-tauri/web/scripts.js)을 가짜 API로 띄워 폰 크기로 찍는다.
+// 웹 상태판 캐릭터 화면(다른 머신 캐릭터)의 저장소 스크립트 칸(src-tauri/web/scripts.js)을 가짜 API로 띄워 폰 크기로 찍는다.
 //   node scripts/dash-scripts-shot.mjs [출력 폴더(기본 /tmp/dash-scripts-shot)]
 // 찍고 확인하는 것: 켠 스크립트만 단추로 보임, 누르면 스크립트 내용과 함께 한 번 더 확인, 같은 폴더에서 작업 중이면
 // 두 번째 확인(force), 실행 중 꼬리·중지, 최근 실행 블록(실패 코드·긴 출력 접기), 켠 스크립트가 없으면 칸이 없음.
@@ -24,7 +24,8 @@ const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(as
 const now = Date.now();
 const repo = { key: "github.com/acme/app", name: "acme/app", kind: "remote" };
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/dev/app", repo, scripts: 2, scriptAlert: { id: "r1", label: "Push main", status: "failed", endedAt: now - 60000 },
+  // 이 머신 캐릭터의 스크립트는 저장소 탭으로 옮겼다(dash-repos-shot.mjs). 캐릭터 화면 칸은 다른 머신 캐릭터만(9단계 전까지).
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/Users/me/dev/app", repo, scripts: 2, remote: true, machine: { id: "m-studio", name: "studio", online: true }, scriptAlert: { id: "r1", label: "Push main", status: "failed", endedAt: now - 60000 },
     session: { sessionId: "s1", state: "running" }, turn: { phase: "working", at: now, since: now - 30000, agentId: "a" }, asks: [], cli: "claude", atPrompt: false, queue: { items: [] } },
   { agentId: "b", name: "보리", role: "문서", cwd: "/Users/me/notes", repo: { key: "", name: "", kind: "none" }, scripts: 0,
     session: null, turn: null, asks: [], cli: null, atPrompt: null, queue: { items: [] } },

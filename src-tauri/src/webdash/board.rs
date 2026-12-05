@@ -68,10 +68,10 @@ async fn run_here(ctx: &Dash, op: BoardOp) -> Result<Value, String> {
         BoardOp::Edit(e) => edit(ctx, &e.id, e.patch).await,
         BoardOp::Delete(o) => task_op(ctx, "work-delete", &o.id).await,
         BoardOp::Reorder(r) => bridged(ctx, json!({ "op": "work-reorder", "itemId": r.id, "targetId": r.target_id, "after": r.after })).await,
-        BoardOp::Send(s) => send(ctx, &s.id, s.restart).await,
-        BoardOp::Autorun(a) => autorun(ctx, &a.id, a.action.as_deref(), a.usage_guard).await,
+        BoardOp::Send(s) => send(ctx, &s.id, s.restart, s.agent_id).await,
+        BoardOp::Autorun(a) => autorun(ctx, &a.id, a.action.as_deref(), a.usage_guard, a.runner).await,
         BoardOp::Done(o) => task_op(ctx, "work-done", &o.id).await,
-        BoardOp::Schedule(s) => schedule(ctx, &s.id, &s.action, s.rule).await,
+        BoardOp::Schedule(s) => schedule(ctx, &s.id, &s.action, s.rule, s.agent_id).await,
         BoardOp::PlanImport(p) => plan_import(ctx, p).await,
         BoardOp::PlanExport(o) => plan_export(ctx, &o.id),
     }
@@ -137,7 +137,7 @@ async fn tasks(State(ctx): Ctx, Query(q): Query<TasksQuery>) -> Json<Value> {
 
 /// 웹 업무 상세의 읽기 보기용으로 본문을 Markdown으로 그려 거른 HTML(`bodyHtml`)을 행마다 붙인다(본문이 있을 때만).
 /// 머신 사이 보드 사본·앱(`board_view`)에는 넣지 않고 웹 라우트에서만 붙인다.
-fn with_body_html(mut view: Value) -> Value {
+pub(super) fn with_body_html(mut view: Value) -> Value {
     for key in ["open", "done"] {
         let Some(rows) = view.get_mut(key).and_then(Value::as_array_mut) else { continue };
         for row in rows {
@@ -234,7 +234,7 @@ async fn plan_template(Query(q): Query<TemplateQuery>) -> Json<Value> {
 
 // ── 읽기 ─────────────────────────────────────────────────────────────
 
-fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Value, String> {
+pub(super) fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Value, String> {
     let items = ctx.ctl.work_panels.load_work_items()?;
     let (observer_enabled, session_cost_enabled) = {
         let s = ctx.ctl.settings.read().unwrap();
@@ -255,7 +255,7 @@ fn list_here(ctx: &Dash, all_done: bool, own_only: bool) -> Result<Value, String
 }
 
 /// 큐 트리거 상태 요약(웹 업무 탭 보기 전용). 본문·로그·만든 요청 목록은 싣지 않는다 — 켜기·편집·시험은 앱에서만 한다.
-fn trigger_summary(v: &crate::queue_trigger::TriggerView) -> Value {
+pub(super) fn trigger_summary(v: &crate::queue_trigger::TriggerView) -> Value {
     let last = v.last_run.as_ref().map(|r| {
         json!({
             "status": r.status,
@@ -354,28 +354,26 @@ pub(crate) fn board_view(
     })
 }
 
-/// 업무 저장소(자기 것 → 큐 루트 → 플랜 루트)를 캐릭터 `repo`와 같은 모양(`{key, name, kind}`)으로. 웹 업무 탭 저장소별
-/// 묶기가 캐릭터 저장소와 같은 키로 묶는다. 등록부 항목이면 그 이름, 원격 주소면 정규형, 저장소 없음(홈)은 `kind: "none"`.
-/// 저장소를 정하지 않았거나 읽지 못하면 null(웹은 담당 캐릭터 저장소로 대신한다).
-fn repo_ref(repo: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) -> Value {
-    let Some(repo) = repo else { return Value::Null };
-    if repo.get("none").and_then(Value::as_bool) == Some(true) {
-        return json!({ "name": "", "key": "", "kind": "none" });
+/// 업무 저장소(자기 것 → 큐 루트 → 플랜 루트)를 캐릭터 `repo`와 같은 모양(`{key, name, kind}`)으로. 웹 업무 탭·저장소 탭이
+/// 이 key로 묶는다. 모든 업무에 붙는다:
+/// - 이 머신 등록부 항목이면 그 이름과 등록부 `id`(웹 `#repo-<id>` 링크).
+/// - 저장소를 정하지 않은 옛 업무와 저장소 없음(`{none:true}`)은 `kind: "none"`(홈에서 연다).
+/// - 등록부에 없는 저장소는 key에서 지은 이름과 `missing: true`(이 머신에서는 시작하지 못한다).
+pub(crate) fn repo_ref(repo: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) -> Value {
+    let none = || json!({ "name": "", "key": "", "kind": "none" });
+    let Some(repo) = repo else { return none() };
+    let Some(key) = crate::repo_registry::repo_value_key(repo) else { return none() };
+    if let Some(e) = repos.iter().find(|e| e.key == key) {
+        return json!({ "id": e.id, "name": e.name, "key": e.key, "kind": entry_kind(e) });
     }
-    if let crate::repo_registry::WorkPlace::Dir(_) = crate::repo_registry::work_place(repos, repo) {
-        let key = repo.get("key").and_then(Value::as_str).filter(|k| !k.is_empty()).map(str::to_string)
-            .or_else(|| repo.get("url").and_then(Value::as_str).and_then(crate::link::repos::normalize_remote));
-        if let Some(e) = key.and_then(|k| repos.iter().find(|e| e.key == k)) {
-            let kind = if e.kind == crate::repo_registry::RepoKind::Remote { "remote" } else { "local" };
-            return json!({ "name": e.name, "key": e.key, "kind": kind });
-        }
-    }
-    let url = repo.get("url").and_then(Value::as_str).filter(|u| !u.trim().is_empty())
-        .or_else(|| repo.get("key").and_then(Value::as_str).filter(|k| !k.starts_with("local:") && !k.starts_with("folder:")));
-    match url.and_then(crate::link::repos::normalize_remote) {
-        Some(key) => json!({ "name": crate::link::repos::remote_name(&key), "key": key, "kind": "remote" }),
-        None => Value::Null,
-    }
+    let kind = if key.starts_with("local:") || key.starts_with("folder:") { "local" } else { "remote" };
+    let name = crate::repo_registry::repo_label(repos, Some(repo)).unwrap_or_default();
+    json!({ "name": name, "key": key, "kind": kind, "missing": true })
+}
+
+/// 등록부 항목의 웹 `kind`(git이 아닌 폴더도 원격 없는 저장소처럼 local로 보인다).
+pub(crate) fn entry_kind(e: &crate::repo_registry::RepoEntry) -> &'static str {
+    if e.kind == crate::repo_registry::RepoKind::Remote { "remote" } else { "local" }
 }
 
 fn is_done(item: &WorkItem) -> bool {
@@ -423,8 +421,13 @@ fn validate_auto_run_limits(max_follow_ups: Option<u32>, permission_wait_minutes
 fn work_cwd(ctx: &Dash, item: Option<&WorkItem>) -> Option<String> {
     let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
     let repo = item.and_then(|i| crate::repo_registry::inherited_repo(&items, i));
+    repo_cwd(ctx, repo, item.map(|i| i.id.as_str()).unwrap_or(""))
+}
+
+/// 저장소 값(`{key}`·`{url}`·`{none:true}`, 없으면 홈)으로 열 폴더. 등록부에 없는 저장소면 None.
+pub(super) fn repo_cwd(ctx: &Dash, repo: Option<&Value>, task_id: &str) -> Option<String> {
     let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
-    match crate::repo_registry::planned_work_dir(&repos, repo, item.map(|i| i.id.as_str()).unwrap_or("")) {
+    match crate::repo_registry::planned_work_dir(&repos, repo, task_id) {
         crate::repo_registry::WorkPlace::Home => Some("~".into()),
         crate::repo_registry::WorkPlace::Dir(dir) => Some(dir.to_string_lossy().into_owned()),
         crate::repo_registry::WorkPlace::Unknown => None,
@@ -435,6 +438,61 @@ fn work_cwd(ctx: &Dash, item: Option<&WorkItem>) -> Option<String> {
 fn inspect_for(ctx: &Dash, agent_id: &str, item: Option<&WorkItem>) -> Result<crate::types::WorkSendTarget, String> {
     let want = work_cwd(ctx, item);
     ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, agent_id, want.as_deref())
+}
+
+/// 시작 전 점검(웹은 앱 확인창을 띄우지 않는다): 사람 입력이 남았으면 거절, 재시작이 필요한데 웹에서 확인하지 않았으면
+/// `restart-required`(웹이 경고를 보이고 다시 보낸다).
+pub(super) fn check_start(target: &crate::types::WorkSendTarget, restart: bool) -> Result<(), String> {
+    if target.has_uncommitted {
+        return Err("human-input-pending".into());
+    }
+    if target.restart_required && !restart {
+        return Err("restart-required".into());
+    }
+    Ok(())
+}
+
+/// 시작할 캐릭터: 웹이 고른 캐릭터, 없으면 앱 추천 1순위(지난 담당 → 그 저장소에서 마지막으로 일한 쉬는 캐릭터 →
+/// 쉬는 캐릭터). 추천은 앱 시작 창과 같은 규칙이라 렌더러(`start-options`)에 묻는다.
+pub(super) async fn starter(ctx: &Dash, picked: Option<String>, ask: Value) -> Result<String, String> {
+    if let Some(id) = picked.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        return Ok(id);
+    }
+    let options = bridged(ctx, json!({ "op": "start-options", "itemId": ask.get("itemId"), "repoId": ask.get("repoId") })).await?;
+    options
+        .pointer("/recommended/agentId")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| "work-send-agent-missing".to_string())
+}
+
+/// 웹 업무 편집기가 넘긴 저장소 값 검사: `{key}`(이 머신 등록부에 있어야 한다)·`{none:true}`, 하위 경로·브랜치·워크트리.
+fn check_repo(ctx: &Dash, v: &Value) -> Result<Value, String> {
+    let bad = || "bad-request".to_string();
+    let obj = v.as_object().ok_or_else(bad)?;
+    if obj.get("none").and_then(Value::as_bool) == Some(true) {
+        return Ok(json!({ "none": true }));
+    }
+    let key = obj.get("key").and_then(Value::as_str).map(str::trim).filter(|k| !k.is_empty()).ok_or_else(bad)?;
+    let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
+    if !repos.iter().any(|r| r.key == key) {
+        return Err("work-repo-missing".into());
+    }
+    let mut out = serde_json::Map::new();
+    out.insert("key".into(), json!(key));
+    for field in ["subpath", "branch"] {
+        if let Some(text) = obj.get(field).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) {
+            check_task_text(text, 1024)?;
+            if field == "subpath" && (text.starts_with('/') || text.split('/').any(|p| p == "..")) {
+                return Err(bad());
+            }
+            out.insert(field.into(), json!(text));
+        }
+    }
+    if obj.get("worktree").and_then(Value::as_bool) == Some(true) {
+        out.insert("worktree".into(), json!(true));
+    }
+    Ok(Value::Object(out))
 }
 
 fn find_item(ctx: &Dash, id: &str) -> Result<WorkItem, String> {
@@ -481,6 +539,12 @@ pub(crate) struct NewTask {
     /// 끊긴다"는 경고를 보고 확인했다.
     #[serde(default)]
     restart: bool,
+    /// 업무 저장소(`{key, subpath?, branch?, worktree?}`·`{none:true}`).
+    #[serde(default)]
+    repo: Option<Value>,
+    /// `send`의 담당(시작 창에서 고른 캐릭터). 없으면 앱 추천 1순위.
+    #[serde(default)]
+    agent_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -506,10 +570,14 @@ pub(crate) struct ReorderOp {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SendOp {
     id: String,
     #[serde(default)]
     restart: bool,
+    /// 시작 창에서 고른 담당. 없으면 앱 추천 1순위.
+    #[serde(default)]
+    agent_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -521,6 +589,9 @@ pub(crate) struct AutoRunOp {
     action: Option<String>,
     #[serde(default)]
     usage_guard: Option<bool>,
+    /// start: 진행자(시작 창에서 고른 캐릭터). 없으면 앱 추천 1순위.
+    #[serde(default)]
+    runner: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -540,6 +611,9 @@ pub(crate) struct ScheduleOp {
     action: String,
     #[serde(default)]
     rule: Option<Value>,
+    /// enable·set: 켤 때 담당(시작 창에서 고른 캐릭터). 없으면 앱 추천 1순위.
+    #[serde(default, rename = "agentId")]
+    agent_id: Option<String>,
 }
 
 /// 쓰기는 렌더러가 주인이라 맞추기·적용을 함께 넘긴다(앱·CLI와 같은 `plan_md` 규칙).
@@ -591,18 +665,29 @@ async fn create(ctx: &Dash, t: NewTask) -> Result<Value, String> {
         (None, Some(c)) => Some(WorkAgent { cli: parse_work_cli(c).ok_or("unknown-cli")?, model: None, effort: None }),
         (None, None) => None,
     };
+    let repo = t.repo.as_ref().filter(|v| !v.is_null()).map(|v| check_repo(ctx, v)).transpose()?;
     // 보내기가 터미널 재시작을 부르면(CLI가 돌고 있음) 웹에서 확인을 받은 뒤에만 한다.
     // 앱 확인창은 띄우지 않는다 — 폰에서 보낸 일이 책상 앞 확인을 기다리며 멈추지 않게.
-    let send = t.send && assignee.is_some();
-    if let (true, Some(id)) = (send, assignee.as_deref()) {
-        let target = inspect_for(ctx, id, None)?;
-        if target.has_uncommitted {
-            return Err("human-input-pending".into());
-        }
-        if target.restart_required && !t.restart {
-            return Err("restart-required".into());
+    // 담당은 시작할 때 정한다: 고른 캐릭터 → 옛 웹이 보낸 담당 → 그 저장소 기준 추천.
+    let starter = if t.send {
+        let picked = t.agent_id.clone().or_else(|| assignee.clone());
+        let repo_id = repo.as_ref().and_then(|r| r["key"].as_str()).and_then(|k| {
+            crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default().into_iter().find(|e| e.key == k).map(|e| e.id)
+        });
+        Some(starter(ctx, picked, json!({ "repoId": repo_id })).await?)
+    } else {
+        None
+    };
+    if let Some(id) = starter.as_deref() {
+        if remote_of(ctx, id).is_none() {
+            if profile(ctx, id).is_none() {
+                return Err("unknown-agent".into());
+            }
+            let want = repo_cwd(ctx, repo.as_ref(), "");
+            check_start(&ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, id, want.as_deref())?, t.restart)?;
         }
     }
+    let send = starter.is_some();
     let payload = json!({
         "op": "work-create",
         "title": title,
@@ -615,11 +700,13 @@ async fn create(ctx: &Dash, t: NewTask) -> Result<Value, String> {
         "maxFollowUps": t.max_follow_ups,
         "permissionWaitMinutes": t.permission_wait_minutes,
         "send": send,
+        "agentId": starter,
+        "repo": repo,
         "restartConfirmed": send && t.restart,
     });
     let label = if title.is_empty() { first_line(&t.body) } else { title.to_string() };
     let v = bridged(ctx, payload).await?;
-    activity(ctx, if send { "work-create-send" } else { "work-create" }, assignee.as_deref(), Some(&label));
+    activity(ctx, if send { "work-create-send" } else { "work-create" }, starter.as_deref().or(assignee.as_deref()), Some(&label));
     Ok(v)
 }
 
@@ -678,6 +765,9 @@ async fn edit(ctx: &Dash, id: &str, body: Value) -> Result<Value, String> {
             "plan" => {
                 patch.insert(k.clone(), json!(v.as_bool().ok_or_else(bad)?));
             }
+            "repo" => {
+                patch.insert(k.clone(), check_repo(ctx, v)?);
+            }
             "maxFollowUps" => {
                 if v.is_null() {
                     patch.insert(k.clone(), Value::Null);
@@ -715,32 +805,27 @@ async fn edit(ctx: &Dash, id: &str, body: Value) -> Result<Value, String> {
     Ok(v)
 }
 
-async fn send(ctx: &Dash, id: &str, restart: bool) -> Result<Value, String> {
+async fn send(ctx: &Dash, id: &str, restart: bool, agent_id: Option<String>) -> Result<Value, String> {
     let item = find_item(ctx, id)?;
-    let assignee = item.assignee_agent_id.as_deref().ok_or("work-send-agent-missing")?;
+    // 담당은 시작할 때 정한다: 시작 창에서 고른 캐릭터, 없으면 추천 1순위(앱 `defaultStartAgent`와 같은 규칙).
+    let assignee = starter(ctx, agent_id, json!({ "itemId": id })).await?;
     let label = label_of(&item);
     // 다른 머신 캐릭터에게 맡긴 업무는 앱이 그 머신에 넘긴다(그 머신 세션은 그 머신이 연다).
-    if remote_of(ctx, assignee).is_some() {
-        let v = bridged(ctx, json!({ "op": "work-send", "itemId": id, "restartConfirmed": true })).await?;
+    if remote_of(ctx, &assignee).is_some() {
+        let v = bridged(ctx, json!({ "op": "work-send", "itemId": id, "agentId": assignee, "restartConfirmed": true })).await?;
         activity(ctx, "work-send", None, Some(&label));
         return Ok(v);
     }
-    if profile(ctx, assignee).is_none() {
+    if profile(ctx, &assignee).is_none() {
         return Err("work-send-agent-missing".into());
     }
-    let target = inspect_for(ctx, assignee, Some(&item))?;
-    if target.has_uncommitted {
-        return Err("human-input-pending".into());
-    }
-    if target.restart_required && !restart {
-        return Err("restart-required".into());
-    }
-    let v = bridged(ctx, json!({ "op": "work-send", "itemId": id, "restartConfirmed": restart })).await?;
-    activity(ctx, "work-send", Some(assignee), Some(&label));
+    check_start(&inspect_for(ctx, &assignee, Some(&item))?, restart)?;
+    let v = bridged(ctx, json!({ "op": "work-send", "itemId": id, "agentId": assignee, "restartConfirmed": restart })).await?;
+    activity(ctx, "work-send", Some(&assignee), Some(&label));
     Ok(v)
 }
 
-async fn autorun(ctx: &Dash, id: &str, action: Option<&str>, usage_guard: Option<bool>) -> Result<Value, String> {
+async fn autorun(ctx: &Dash, id: &str, action: Option<&str>, usage_guard: Option<bool>, runner: Option<String>) -> Result<Value, String> {
     let op = match action.unwrap_or("start") {
         "start" => "autorun-start",
         "pause" => "autorun-pause",
@@ -750,14 +835,25 @@ async fn autorun(ctx: &Dash, id: &str, action: Option<&str>, usage_guard: Option
         _ => return Err("bad-request".into()),
     };
     let item = find_item(ctx, id)?;
-    let v = bridged(ctx, json!({ "op": op, "itemId": id, "usageGuard": usage_guard })).await?;
+    let runner = runner.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    if let Some(r) = runner.as_deref() {
+        if remote_of(ctx, r).is_none() && profile(ctx, r).is_none() {
+            return Err("unknown-agent".into());
+        }
+    }
+    let mut payload = json!({ "op": op, "itemId": id, "usageGuard": usage_guard });
+    if op == "autorun-start" {
+        payload["runner"] = json!(runner);
+    }
+    let v = bridged(ctx, payload).await?;
     if op != "autorun-usage-guard" {
-        activity(ctx, op, item.assignee_agent_id.as_deref(), Some(&label_of(&item)));
+        let who = runner.as_deref().or(item.auto_run.as_ref().and_then(|r| r["runner"].as_str())).or(item.assignee_agent_id.as_deref());
+        activity(ctx, op, who, Some(&label_of(&item)));
     }
     Ok(v)
 }
 
-async fn schedule(ctx: &Dash, id: &str, action: &str, rule: Option<Value>) -> Result<Value, String> {
+async fn schedule(ctx: &Dash, id: &str, action: &str, rule: Option<Value>, agent_id: Option<String>) -> Result<Value, String> {
     if !matches!(action, "set" | "enable" | "disable" | "remove") {
         return Err("bad-request".into());
     }
@@ -765,8 +861,14 @@ async fn schedule(ctx: &Dash, id: &str, action: &str, rule: Option<Value>) -> Re
         return Err("bad-request".into());
     }
     let item = find_item(ctx, id)?;
-    let v = bridged(ctx, json!({ "op": "work-schedule", "itemId": id, "action": action, "rule": rule })).await?;
-    activity(ctx, "work-schedule", item.assignee_agent_id.as_deref(), Some(&label_of(&item)));
+    let agent_id = agent_id.map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
+    if let Some(a) = agent_id.as_deref() {
+        if profile(ctx, a).is_none() {
+            return Err("unknown-agent".into());
+        }
+    }
+    let v = bridged(ctx, json!({ "op": "work-schedule", "itemId": id, "action": action, "rule": rule, "agentId": agent_id })).await?;
+    activity(ctx, "work-schedule", agent_id.as_deref().or(item.assignee_agent_id.as_deref()), Some(&label_of(&item)));
     Ok(v)
 }
 
@@ -851,7 +953,7 @@ mod tests {
         assert_eq!(ids(&own, "open"), ["t-a", "t-b"], "호스트에서 받은 업무는 뺀다");
         assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
         assert_eq!(own["allDone"], json!(true));
-        assert_eq!(all["open"][0]["repoRef"], Value::Null);
+        assert_eq!(all["open"][0]["repoRef"]["kind"], json!("none"), "저장소를 정하지 않은 업무도 repoRef(홈)");
     }
 
     #[test]
@@ -921,8 +1023,9 @@ mod tests {
         assert_eq!(r["key"], json!(key));
         assert_eq!(r["name"], json!(crate::link::repos::remote_name(&key)));
         assert_eq!(r["kind"], json!("remote"));
-        assert_eq!(repo_ref(Some(&json!({ "url": "" })), &[]), Value::Null);
-        assert_eq!(repo_ref(None, &[]), Value::Null);
+        assert_eq!(repo_ref(Some(&json!({ "url": "" })), &[])["kind"], json!("none"));
+        assert_eq!(repo_ref(None, &[])["kind"], json!("none"));
+        assert_eq!(r["missing"], json!(true), "이 머신 등록부에 없는 저장소");
         assert_eq!(repo_ref(Some(&json!({ "none": true })), &[])["kind"], json!("none"));
         assert_eq!(repo_ref(Some(&json!({ "key": "github.com/Acme/App" })), &[])["key"], json!("github.com/Acme/App"));
         let registry = vec![crate::repo_registry::RepoEntry {
@@ -930,7 +1033,9 @@ mod tests {
             kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None,
         }];
         let local = repo_ref(Some(&json!({ "key": "local:m:/w/app" })), &registry);
-        assert_eq!((local["name"].clone(), local["kind"].clone()), (json!("앱"), json!("local")));
-        assert_eq!(repo_ref(Some(&json!({ "key": "local:m:/gone" })), &registry), Value::Null);
+        assert_eq!((local["name"].clone(), local["kind"].clone(), local["id"].clone()), (json!("앱"), json!("local"), json!("r-1")));
+        assert!(local.get("missing").is_none());
+        let gone = repo_ref(Some(&json!({ "key": "local:m:/gone" })), &registry);
+        assert_eq!((gone["name"].clone(), gone["kind"].clone(), gone["missing"].clone()), (json!("gone"), json!("local"), json!(true)));
     }
 }
