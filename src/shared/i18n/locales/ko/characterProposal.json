@@ -20,7 +20,7 @@
     "proposedBy": "제안자: {{name}}",
     "selectAll": "전체 선택",
     "selectedCount": "{{selected}}/{{total}} 선택됨",
-    "newRestingHint": "적용하면 세션 없이 탕비실에 만들어집니다. 터미널을 열 때까지 시작 명령은 실행되지 않습니다."
+    "newRestingHint": "적용하면 세션 없이 로비 라운지에 만들어집니다. 터미널을 열 때까지 시작 명령은 실행되지 않습니다."
   },
   "sections": {
     "identity": "정체성",

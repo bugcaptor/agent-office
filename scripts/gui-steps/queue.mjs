@@ -108,7 +108,7 @@ export default async ({ page, shot }) => {
   assert.ok(await offTrig.locator(".work-trigger-script").isVisible(), "an off trigger shows its script to read");
   await offTrig.getByRole("button", { name: /^켜기$|^Turn on$/ }).click();
   const confirm = offTrig.locator(".work-trigger-confirm");
-  assert.match(await confirm.innerText(), /최상위 폴더|top-level folder/);
+  assert.match(await confirm.innerText(), /저장소가 없어|has no repository|큐 루트 저장소|queue root's repository/);
   assert.match(await confirm.innerText(), /담당이 바뀌면|assignee changes|queue's assignee/);
   await confirm.scrollIntoViewIfNeeded();
   await shot("queue-trigger-confirm");

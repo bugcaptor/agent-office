@@ -1,13 +1,16 @@
 // 캐릭터와 저장소 분리: 캐릭터를 누르면 홈 폴더에서 세션이 열리고(시작 폴더를 넘기지 않음),
-// 홈 세션은 이름표·업무 패널 머리에 프로젝트 이름을 보이지 않는다. 저장소 세션(p1·p2)은 보인다.
+// 홈 세션은 머리 위 이름표에 프로젝트 이름을 보이지 않는다. 저장소 세션(p1·p2)은 보인다.
+// (업무 패널은 저장소별 묶음이라 캐릭터 머리가 없다.)
 //   npm run gui:shot -- --scenario workpanels --script scripts/gui-steps/session-home.mjs
 export default async ({ page, shot, harness }) => {
   const fail = (msg) => { throw new Error(`session-home step: ${msg}`); };
 
-  // 저장소에서 되찾은 p1·p2는 업무 패널 머리에 폴더 이름이 보인다.
-  await page.locator(".work-group-project").first().waitFor();
-  const before = await page.locator(".work-group-project").allTextContents();
+  // 저장소에서 되찾은 p1·p2는 이름표에 폴더 이름이 보인다.
+  const projects = () => page.locator(".task-label-line1").allTextContents();
+  await page.locator(".task-label-line1").first().waitFor();
+  const before = (await page.locator(".task-label-line1").allTextContents()).join(" | ");
   if (!before.includes("agent-office") || !before.includes("kbm-server")) fail(`repo projects missing: ${before}`);
+  const countBefore = (await projects()).length;
 
   // 세션이 없는 p3을 사무실에서 누른 것처럼 연다.
   await harness.call("clickAgent", "p3");
@@ -20,9 +23,10 @@ export default async ({ page, shot, harness }) => {
   const p3 = reqs.filter((r) => r.agentId === "p3");
   if (p3.length !== 1 || p3[0].cwd !== undefined) fail(`p3 should open without a start folder: ${JSON.stringify(p3)}`);
 
-  // 홈 세션은 프로젝트 이름이 없다(p1·p2 두 개만).
-  const after = await page.locator(".work-group-project").allTextContents();
-  if (after.length !== 2) fail(`home session showed a project: ${after}`);
+  // 홈 세션은 프로젝트 이름이 없다(이름표 수가 그대로).
+  await page.waitForTimeout(300);
+  const after = await projects();
+  if (after.length !== countBefore) fail(`home session showed a project: ${after}`);
   await harness.store((s, id) => s.openTerminal(id), "p3");
   await page.waitForTimeout(300);
   await shot("session-home");

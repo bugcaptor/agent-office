@@ -20,7 +20,7 @@
     "proposedBy": "提议者：{{name}}",
     "selectAll": "全选",
     "selectedCount": "已选 {{selected}}/{{total}}",
-    "newRestingHint": "应用后会在茶水间创建、不带会话。打开终端之前不会运行启动命令。"
+    "newRestingHint": "应用后会在大厅休息区创建、不带会话。打开终端之前不会运行启动命令。"
   },
   "sections": {
     "identity": "身份",

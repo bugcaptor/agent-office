@@ -20,7 +20,7 @@
     "proposedBy": "Proposed by {{name}}",
     "selectAll": "Select all",
     "selectedCount": "{{selected}}/{{total}} selected",
-    "newRestingHint": "Applying creates the character in the break room without a session. Its startup command does not run until you open its terminal."
+    "newRestingHint": "Applying creates the character in the lobby lounge without a session. Its startup command does not run until you open its terminal."
   },
   "sections": {
     "identity": "Identity",

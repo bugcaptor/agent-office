@@ -729,11 +729,11 @@
       "make": "Créer un déclencheur",
       "cliHint": "Les personnages peuvent aussi le définir avec office-task trigger {{id}} set (il arrive toujours désactivé).",
       "confirm": {
-        "where": "Le script s'exécute dans un shell de connexion depuis le dossier racine du dépôt du responsable ({{name}}), sans entrée.",
+        "where": "Ce script s’exécute dans un shell de connexion, dans le dossier du dépôt de la racine de file ({{repo}} ; le dossier personnel s’il n’y a pas de dépôt). Il ne reçoit aucune entrée.",
+        "whereMissing": "Cette racine de file n’a pas de dépôt : le déclencheur ne s’exécutera pas, même activé. Choisissez d’abord un dépôt (ou Sans dépôt (accueil)) dans la tâche.",
         "what": "Chaque ligne JSON affichée devient une demande dans cette file ({{max}} max. par exécution), que le responsable traite une par une.",
         "off": "Modifier le script, la fréquence, le délai ou le responsable de la file le désactive de nouveau. Il ne tourne pas tant que la file est désactivée.",
-        "turnOn": "Lu, activer",
-        "noAssignee": "aucun responsable"
+        "turnOn": "Lu, activer"
       },
       "turnOn": "Activer",
       "turnOff": "Désactiver",

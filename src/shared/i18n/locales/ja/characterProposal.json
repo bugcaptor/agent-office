@@ -20,7 +20,7 @@
     "proposedBy": "提案者: {{name}}",
     "selectAll": "すべて選択",
     "selectedCount": "{{selected}}/{{total}} 選択中",
-    "newRestingHint": "適用すると、セッションなしで休憩室に作成されます。ターミナルを開くまで開始コマンドは実行されません。"
+    "newRestingHint": "適用すると、セッションなしでロビーのラウンジに作成されます。ターミナルを開くまで開始コマンドは実行されません。"
   },
   "sections": {
     "identity": "アイデンティティ",

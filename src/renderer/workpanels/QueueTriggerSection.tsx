@@ -10,6 +10,8 @@ import { useAppStore } from "../store/appStore";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { ruleText } from "./WorkScheduleSection";
 import { useQueueTriggerStore } from "./queueTriggerStore";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { repoLabel } from "./WorkEditor";
 import { queueTriggerChipClass, queueTriggerState, shortSchedule, triggerErrorParts, triggerRule } from "./queueTriggerView";
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
@@ -96,7 +98,7 @@ export function QueueTriggerSection({ root }: { root: WorkItem }) {
   const view = useQueueTriggerStore((s) => s.byRoot[root.id]);
   const loaded = useQueueTriggerStore((s) => s.loaded);
   const agents = useAppStore((s) => s.agents);
-  const assignee = root.assigneeAgentId ? agents[root.assigneeAgentId]?.name : undefined;
+  const registry = useRepoRegistry((s) => s.repos);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
@@ -222,7 +224,7 @@ export function QueueTriggerSection({ root }: { root: WorkItem }) {
       <pre className="work-trigger-script">{view.script}</pre>
     </details>}
     {confirmOn && !view.enabled && <div className="work-trigger-confirm" role="alert">
-      <p>{t("queue.trigger.confirm.where", { name: assignee ?? root.assigneeAgentId ?? t("queue.trigger.confirm.noAssignee") })}</p>
+      <p>{root.repo ? t("queue.trigger.confirm.where", { repo: repoLabel(t, registry, root.repo) }) : t("queue.trigger.confirm.whereMissing")}</p>
       <p>{t("queue.trigger.confirm.what", { max: view.maxPerRun })}</p>
       <p>{t("queue.trigger.confirm.off")}</p>
       <div className="work-dialog-actions">

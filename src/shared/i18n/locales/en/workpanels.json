@@ -729,11 +729,11 @@
       "make": "Make trigger",
       "cliHint": "Characters can also set it with office-task trigger {{id}} set (it always comes in turned off).",
       "confirm": {
-        "where": "The script runs in a login shell from the top-level folder of the assignee's ({{name}}) repository, with no input.",
+        "where": "This script runs in a login shell in the queue root's repository folder ({{repo}}; the home folder for no repository). It gets no input.",
+        "whereMissing": "This queue root has no repository, so the trigger will not run even when on. Set a repository (or No repository (home)) on the task first.",
         "what": "Every JSON line it prints becomes a request in this queue (up to {{max}} per run), which the assignee works through one by one.",
         "off": "Changing the script, schedule, time limit or the queue's assignee turns it off again. It does not run while the queue is off.",
-        "turnOn": "I've read it, turn on",
-        "noAssignee": "no assignee"
+        "turnOn": "I've read it, turn on"
       },
       "turnOn": "Turn on",
       "turnOff": "Turn off",

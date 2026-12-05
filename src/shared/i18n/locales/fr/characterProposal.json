@@ -20,7 +20,7 @@
     "proposedBy": "Proposé par {{name}}",
     "selectAll": "Tout sélectionner",
     "selectedCount": "{{selected}}/{{total}} sélectionnés",
-    "newRestingHint": "Une fois appliqué, le personnage est créé en salle de pause, sans session. Sa commande de démarrage ne s’exécute qu’à l’ouverture de son terminal."
+    "newRestingHint": "Une fois appliqué, le personnage est créé dans le salon du hall, sans session. Sa commande de démarrage ne s’exécute qu’à l’ouverture de son terminal."
   },
   "sections": {
     "identity": "Identité",
