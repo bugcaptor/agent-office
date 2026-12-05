@@ -254,9 +254,12 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     room("fern", 226, yB);
     lampXs.push(LOUNGE.x * S + 42, 168, RECEPTION.x * S + RECEPTION.w * S / 2);
   } else {
-    roomTop("pipe", 26, y0 + SLAB_PX);
+    // 냉매 관은 천장에서 내려와 에어컨 왼쪽 옆구리로 들어간다(관 오른쪽 끝 1px이 에어컨 밑에). 통풍구는 간판 아래 벽.
+    const ac = art.size("wall_ac");
+    const acX = 266 - ac.w / 2;
+    roomTop("pipe", acX + 0.5 - art.size("pipe").w / 2, y0 + SLAB_PX);
     roomTop("wall_ac", 266, y0 + 12);
-    roomTop("vent", 40, y0 + 14);
+    roomTop("vent", 38, y0 + 22);
     lampXs.push(96, 192);
   }
   // 천장등과 빛 원뿔.
@@ -274,9 +277,9 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   art.fill(back, strip, IN_X0, y0, IN_X1 - IN_X0 + S, SLAB_PX, exterior === 0xffffff ? undefined : mixColor(exterior, 0xffffff, 0.5));
   // 승강로.
   art.fill(back, "shaft", SHAFT_X, y0 + (index === 0 ? 0 : 0), S, yB - y0, mulColor(0xd0d4dc, mixColor(exterior, 0xffffff, 0.4)));
-  const lintel = new Graphics();
-  lintel.rect(SHAFT_X - 1, yB - 27, S + 2, 3).fill(0x6c7280).rect(SHAFT_X + 6, yB - 26, 4, 1).fill(0xffd76a);
-  back.addChild(lintel);
+  // 층 승강로 입구(인방·층 표시등·문설주, 왼쪽 벽에 호출 버튼 판) — 오른쪽 끝이 승강로 오른쪽 끝에 맞는다.
+  const landing = art.size("landing");
+  fp.shaded.push({ s: art.sprite("landing", SHAFT_X + S - landing.w, yB - landing.h, back), base: 0xffffff });
   // 외벽.
   const brick = underground ? mulColor(exterior, 0x9a9aa6) : exterior;
   art.fill(back, "brick", 0, y0, S, yB - y0, brick);

@@ -3,6 +3,8 @@
 //
 //   node scripts/tower-pixel.mjs check            — 부품마다 크기·기호 검사
 //   node scripts/tower-pixel.mjs preview [이름…]  — out/pixel/preview.png(부품별 8배, 체크무늬 바탕)와 out/pixel/<이름>.png(1배)
+//   node scripts/tower-pixel.mjs tile [이름…]     — out/pixel/tile.png: 타일 부품을 3×3(가로 띠는 4×2)으로 이어 붙여 4배로 — 이음매·반복 무늬 점검.
+//       이름을 안 주면 TILES 전부.
 //   node scripts/tower-pixel.mjs build            — 런타임 아틀라스 src/renderer/office/tower/art/towerPixelAtlas.generated.ts.
 //       직접 작화 부품 + 아직 안 그린 부품은 임시로 예전 생성 아틀라스(art/towerAtlas.generated.ts, tower-art.mjs 출력 — 런타임에서
 //       쓰지 않는다)의 프레임을 정수 2배(nearest)로 키워 같은 밀도에 둔다. 어느 부품이 임시인지 out/pixel/report.txt에 남긴다.
@@ -126,6 +128,30 @@ function blit(dst, W, H, src, x0, y0) {
     const s = (y * src.w + x) * 4; if (!src.px[s + 3]) continue;
     const o = (Y * W + X) * 4; dst[o] = src.px[s]; dst[o + 1] = src.px[s + 1]; dst[o + 2] = src.px[s + 2]; dst[o + 3] = 255;
   }
+}
+
+/** 이어 붙여 쓰는 타일 부품(`art.fill`). 가로 띠는 세로로 이어 붙이지 않는다. */
+const TILES = ["brick", "shaft", "wallpaper", "slab", "floor_planks", "baseboard"];
+const STRIPS = new Set(["slab", "floor_planks", "baseboard"]);
+
+function tilePreview(parts, scale = 4) {
+  const pad = 12, label = 14;
+  const cells = parts.map((p) => { const nx = STRIPS.has(p.name) ? 4 : 3, ny = STRIPS.has(p.name) ? 2 : 3; return { p, nx, ny, w: p.w * nx * scale, h: p.h * ny * scale }; });
+  const W = cells.reduce((a, c) => a + Math.max(c.w, (c.p.name.length + 4) * 8) + pad, pad);
+  const H = pad * 2 + label + Math.max(...cells.map((c) => c.h));
+  const img = new Uint8Array(W * H * 4);
+  for (let i = 0; i < W * H; i++) { img[i * 4] = 52; img[i * 4 + 1] = 56; img[i * 4 + 2] = 68; img[i * 4 + 3] = 255; }
+  let ox = pad;
+  for (const { p, w, h } of cells) {
+    text(img, W, ox, pad, p.name, [220, 224, 232]);
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const sx = ((xx / scale) | 0) % p.w, sy = ((yy / scale) | 0) % p.h, s = (sy * p.w + sx) * 4, o = ((pad + label + yy) * W + ox + xx) * 4;
+      if (!p.px[s + 3]) continue;
+      img[o] = p.px[s]; img[o + 1] = p.px[s + 1]; img[o + 2] = p.px[s + 2]; img[o + 3] = 255;
+    }
+    ox += Math.max(w, (p.name.length + 4) * 8) + pad;
+  }
+  return encodePng(W, H, img);
 }
 
 /** 예전 생성 아틀라스(임시 부품 출처). */
@@ -253,7 +279,7 @@ async function mock(sheets) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (mode === "mock") { await mock(rest); process.exit(0); }
-  const parts = loadParts(mode === "build" ? [] : rest);
+  const parts = loadParts(mode === "build" ? [] : mode === "tile" && !rest.length ? TILES : rest);
   let bad = 0;
   for (const p of parts) { if (p.errs.length) { bad++; console.log(`✗ ${p.name}: ${p.errs.slice(0, 6).join("; ")}${p.errs.length > 6 ? " …" : ""}`); } else console.log(`✓ ${p.name} ${p.w}x${p.h}`); }
   if (mode === "preview") {
@@ -261,6 +287,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     fs.writeFileSync(path.join(OUT, "preview.png"), preview(parts));
     for (const p of parts) fs.writeFileSync(path.join(OUT, `${p.name}.png`), encodePng(p.w, p.h, p.px));
     console.log(`→ ${path.relative(ROOT, path.join(OUT, "preview.png"))}`);
+  }
+  if (mode === "tile") {
+    fs.mkdirSync(OUT, { recursive: true });
+    fs.writeFileSync(path.join(OUT, "tile.png"), tilePreview(parts));
+    console.log(`→ ${path.relative(ROOT, path.join(OUT, "tile.png"))}`);
   }
   if (bad) process.exit(1);
   if (mode === "build") await build(parts);
