@@ -6,6 +6,7 @@
 //   node scripts/tower-pixel.mjs build            — 런타임 아틀라스 src/renderer/office/tower/art/towerPixelAtlas.generated.ts.
 //       직접 작화 부품 + 아직 안 그린 부품은 임시로 예전 생성 아틀라스(art/towerAtlas.generated.ts, tower-art.mjs 출력 — 런타임에서
 //       쓰지 않는다)의 프레임을 정수 2배(nearest)로 키워 같은 밀도에 둔다. 어느 부품이 임시인지 out/pixel/report.txt에 남긴다.
+//       타워에서 안 쓰는 예전 부품(DROPPED)은 빼 둔다.
 //   node scripts/tower-pixel.mjs mock [시트.png…]  — out/pixel/mock.png: 책상·의자 뒤에 캐릭터 64px(커스텀 시트 256→64, 4:1 면적
 //       평균 + 반투명 문턱, 엔진과 같은 규칙)를 앉혀 4배로. 시트를 안 주면 앱 sprites 폴더에서 몇 개 고른다.
 //
@@ -130,6 +131,9 @@ function blit(dst, W, H, src, x0, y0) {
 /** 예전 생성 아틀라스(임시 부품 출처). */
 const LEGACY = path.join(ROOT, "src/renderer/office/tower/art/towerAtlas.generated.ts");
 const GEN = path.join(ROOT, "src/renderer/office/tower/art/towerPixelAtlas.generated.ts");
+/** 타워에서 쓰지 않아 뺀 예전 부품(아틀라스에 넣지 않는다). 3단계 결정: 로비 줄 칸이 공용 책상과 겹쳐 줄 기둥·줄(stanchion·rope)을
+ * 둘 자리가 없고, 라운지(문~소파 사이)에 1인 소파(armchair)를 둘 폭이 없다. */
+const DROPPED = new Set(["armchair", "rope", "stanchion"]);
 /** 임시 부품 배율(예전 아틀라스 1px = 월드 1px → 그림 2px). */
 const TEMP_SCALE = 2;
 
@@ -159,6 +163,7 @@ async function build(parts) {
   const items = [];
   const report = [];
   for (const [name, f] of Object.entries(legacy.frames)) {
+    if (DROPPED.has(name)) { report.push(`뺌 ${name} (타워에서 안 씀)`); continue; }
     const p = hand.get(name);
     if (p) {
       items.push(p);

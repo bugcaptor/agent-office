@@ -28,7 +28,7 @@ import { TILE_SIZE, type DeskSlot } from "../map/mapData";
 import { OfficeWorld } from "../world/OfficeWorld";
 import { THEMES, type ThemeDef } from "../../theme/themes";
 import { SKY, STATE_COLORS, TowerArt, snapArt, repoWallTint, timeOfDay, type TimeOfDay, WALL_TINT } from "./art/towerArt";
-import { SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
+import { RECEPTION_PROPS_PX, SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
 import { createMockOfficeBus, type LabelAnchor, type MockOfficeBus, type OfficeAwardee, type OfficeBus, type ScreenRect } from "../bus";
 import { OFFLINE_ALPHA } from "../world/RemoteFloor";
 import { streetOrder, streetSplit, subjectOf, type StreetBuilding } from "./towerStreet";
@@ -699,8 +699,8 @@ export class TowerScene {
     label.position.set(1 - 2.25, -3.5);
     sign.addChild(label);
     board.poly([9, -7, 11.5, 0, 7, 0]).fill(0xb08a5a).poly([-7, 0, 7, 0, 9, -7, -5, -7]).fill(0xfff2d6);
-    // 안내 데스크 위(데스크 높이 17).
-    sign.position.set((rect.x + rect.w / 2) * S, (rect.y + rect.h) * S - this.art!.size("reception").h);
+    // 안내 데스크 상판 위(그림 위쪽 소품 높이만큼 아래).
+    sign.position.set((rect.x + rect.w / 2) * S, (rect.y + rect.h) * S - this.art!.size("reception").h + RECEPTION_PROPS_PX);
     sign.visible = this.vacationOn;
     this.keep(sign, this.overlayLayer);
     this.bossSign = sign;

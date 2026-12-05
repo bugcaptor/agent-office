@@ -25,6 +25,10 @@ import { ART_DENSITY, SKY, WALL_TINT, mixColor, repoWallTint, snapArt, type Time
 const S = TILE_SIZE;
 /** 띠 맨 위 바닥 단면 두께. */
 export const SLAB_PX = 6;
+/** 안내 데스크 그림 위쪽 소품(서류·종) 높이(월드 px) — 상판은 그 아래. 휴가 팻말이 상판 위에 선다. */
+export const RECEPTION_PROPS_PX = 3;
+/** 아치 창(`window_arch`) 바깥 반지름 = 아치 중심 높이(그림 px, 그림 위 끝에서). */
+const ARCH_R = 22;
 /** 바깥 그림이 건물 양옆으로 뻗는 폭. */
 const OUT_PAD = 1600;
 const IN_X0 = S;
@@ -200,7 +204,17 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     const { w, h } = art.size(name);
     const x = snapArt(cx - w / 2);
     const t = Math.max(0, Math.min(1, (ground - top) / 900 + 0.2));
-    glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(time, t));
+    if (name === "window_arch") {
+      // 아치 부분은 그림 px 줄마다 원 폭으로(틀 가운데까지 — 틀이 가장자리를 덮고, 틀 밖 벽에는 하늘이 새지 않는다).
+      const D = ART_DENSITY;
+      const r = ARCH_R - 2.5;
+      for (let j = 0; j < ARCH_R; j++) {
+        const dy = j + 0.5 - ARCH_R;
+        const hw = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+        if (hw > 0) glass.rect(x + w / 2 - hw / D, top + j / D, (2 * hw) / D, 1 / D).fill(skyAt(time, t));
+      }
+      glass.rect(x + 2, top + ARCH_R / D, w - 4, h - 2 - ARCH_R / D).fill(skyAt(time, t));
+    } else glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(time, t));
     glass.rect(x + 4, top + 4, 2, h - 9).fill({ color: 0xffffff, alpha: time === "day" ? 0.35 : 0.12 });
     room(name, cx, top + h);
   };
@@ -232,7 +246,9 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     windowAt("window_arch", 200, y0 + 12);
     roomTop("clock", 256, y0 + 16);
     roomTop("picture", 160, y0 + 18);
+    room("doormat", 26, yB);
     room("sofa", LOUNGE.x * S + 42, yB);
+    room("coffee_table", LOUNGE.x * S + 42, yB);
     room("floor_lamp", LOUNGE.x * S + 74, yB);
     room("coat_rack", LOUNGE.x * S + 88, yB);
     room("fern", 226, yB);
