@@ -86,11 +86,11 @@ pub struct CommandWrapperSpec {
     pub prefix_args: Vec<WrapperArg>,
     pub skip_if_present: Vec<String>,
     /// Some(env_name)이면, 렌더된 래퍼는 prefix를 붙이기 전에 그 env가 가리키는
-    /// 파일의 존재를 확인한다 — 없으면 경고 후 prefix 없이 원본 명령을 실행한다
-    /// (이슈 #40). observer 설정 파일이 사라진 셸에서 claude가 `--settings <없는
-    /// 파일>`로 하드 실패하는 대신 비관찰로 강등해 실행을 보장한다. prefix가
-    /// 비어 있으면 의미가 없으므로 렌더러가 무시한다.
+    /// 파일의 존재를 확인한다 — 없으면 경고 후 관찰 없이 실행한다(이슈 #40).
     pub skip_prefix_if_env_file_missing: Option<String>,
+    /// 위 파일이 없을 때 `prefix_args` 대신 붙일 인자. Pi는 `-e`를 빼도
+    /// 시스템 프롬프트를 유지한다. 다른 우회 경로에서는 쓰지 않는다.
+    pub prefix_args_if_file_missing: Vec<WrapperArg>,
     /// Some(env_name)이면, 렌더된 래퍼는 원본 명령을 실행하기 **전에** 호출
     /// 시점의 `$PWD`를 이 이름의 env로 export한다(agy: `workspacePaths`가 빈
     /// 배열로 올 때 서버가 쓸 cwd fallback, 스파이크 실측). POSIX 렌더러만 지원한다 — agy는 v1에서 Windows를

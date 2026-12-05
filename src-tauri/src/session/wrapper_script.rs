@@ -46,7 +46,11 @@ fn validate_wrapper(wrapper: &CommandWrapperSpec) {
         safe_command_identifier(&wrapper.command),
         "invalid wrapper command"
     );
-    for arg in &wrapper.prefix_args {
+    for arg in wrapper
+        .prefix_args
+        .iter()
+        .chain(&wrapper.prefix_args_if_file_missing)
+    {
         if let WrapperArg::Env(name) = arg {
             assert!(
                 safe_env_identifier(name),
@@ -145,10 +149,8 @@ pub fn render_powershell(wrappers: &[CommandWrapperSpec]) -> String {
             .map(ps_arg)
             .collect::<Vec<_>>()
             .join(" ");
-        // 이슈 #40: prefix env가 가리키는 설정 파일이 없으면 prefix/set_env
-        // 대입을 붙이지 않고 원본 명령을 실행한다(관찰 없이 실행 보장). kilo는
-        // prefix가 비어 있고 set_env_from_env만 있으므로, 이 가드도 그 경우를
-        // 함께 다룬다.
+        // 관찰 파일이 없으면 관찰 없는 시작 인자만 붙인다. Kilo는 인자가
+        // 없어도 set_env_from_env를 건너뛰어야 한다.
         if !prefix.is_empty() || !wrapper.set_env_from_env.is_empty() {
             if let Some(env_name) = &wrapper.skip_prefix_if_env_file_missing {
                 writeln!(
@@ -165,7 +167,12 @@ pub fn render_powershell(wrappers: &[CommandWrapperSpec]) -> String {
                     )),
                 )
                 .unwrap();
-                writeln!(script, "        & $cmd.Source @args").unwrap();
+                let fallback: String = wrapper
+                    .prefix_args_if_file_missing
+                    .iter()
+                    .map(|arg| format!("{} ", ps_arg(arg)))
+                    .collect();
+                writeln!(script, "        & $cmd.Source {fallback}@args").unwrap();
                 writeln!(script, "        return").unwrap();
                 writeln!(script, "    }}").unwrap();
             }
@@ -276,10 +283,8 @@ pub fn render_posix(wrappers: &[CommandWrapperSpec]) -> String {
             .iter()
             .map(|(target, source)| format!("{target}=\"${{{source}}}\" "))
             .collect();
-        // 이슈 #40: prefix env가 가리키는 설정 파일이 없으면 prefix/set_env
-        // 대입을 붙이지 않고 원본 명령을 실행한다(관찰 없이 실행 보장). kilo는
-        // prefix가 비어 있고 set_env_from_env만 있으므로, 이 가드도 그 경우를
-        // 함께 다룬다 — 둘 다 비어 있으면 의미가 없어 건너뛴다.
+        // 관찰 파일이 없으면 관찰 없는 시작 인자만 붙인다. Kilo는 인자가
+        // 없어도 set_env_from_env를 건너뛰어야 한다.
         if !prefix.is_empty() || !wrapper.set_env_from_env.is_empty() {
             if let Some(env_name) = &wrapper.skip_prefix_if_env_file_missing {
                 writeln!(script, "  if [ ! -f \"${{{env_name}}}\" ]; then").unwrap();
@@ -289,8 +294,17 @@ pub fn render_posix(wrappers: &[CommandWrapperSpec]) -> String {
                     wrapper.command,
                 )
                 .unwrap();
-                writeln!(script, "    {cwd_prefix}command {} \"$@\"; return", wrapper.command)
-                    .unwrap();
+                let fallback: String = wrapper
+                    .prefix_args_if_file_missing
+                    .iter()
+                    .map(|arg| format!("{} ", sh_arg(arg)))
+                    .collect();
+                writeln!(
+                    script,
+                    "    {cwd_prefix}command {} {fallback}\"$@\"; return",
+                    wrapper.command,
+                )
+                .unwrap();
                 writeln!(script, "  fi").unwrap();
             }
         }
@@ -546,6 +560,28 @@ mod tests {
             !render_powershell(&wrappers()).contains("Test-Path -LiteralPath"),
             "guard must not appear without the option",
         );
+    }
+
+    #[test]
+    fn powershell_falls_back_to_pi_prompt_without_loading_the_extension() {
+        let prompt_args = vec![
+            WrapperArg::Literal("--append-system-prompt".into()),
+            WrapperArg::Env("AGENT_OFFICE_PERSONA".into()),
+        ];
+        let mut prefix_args = vec![
+            WrapperArg::Literal("-e".into()),
+            WrapperArg::Env("AGENT_OFFICE_PI_EXT".into()),
+        ];
+        prefix_args.extend(prompt_args.clone());
+        let script = render_powershell(&[CommandWrapperSpec {
+            command: "pi".into(),
+            prefix_args,
+            skip_prefix_if_env_file_missing: Some("AGENT_OFFICE_PI_EXT".into()),
+            prefix_args_if_file_missing: prompt_args,
+            ..Default::default()
+        }]);
+        assert!(script.contains("        & $cmd.Source '--append-system-prompt' $env:AGENT_OFFICE_PERSONA @args\n        return"), "{script}");
+        assert!(script.contains("    & $cmd.Source '-e' $env:AGENT_OFFICE_PI_EXT '--append-system-prompt' $env:AGENT_OFFICE_PERSONA @args"), "{script}");
     }
 
     // ── kilo: set_env_from_env / skip_if_env_set (그 호출 한 번에만 env 대입) ──

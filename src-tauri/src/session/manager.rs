@@ -312,7 +312,7 @@ impl SessionManager {
     /// temp+rename 멱등 기록이라 같은 sid로 다시 불러도 안전하다). 어댑터
     /// 준비 실패는 로그만 남고 비관찰로 강등된다(ObserverRuntime 계약).
     ///
-    /// `task_chat`: 관찰 훅·Pi/Kilo/agy 배선·
+    /// `task_chat`: 관찰 훅·Pi/Kilo/agy 관찰 배선·
     /// `AGENT_OFFICE_HOOK_URL`·`AGENT_OFFICE_AGENT_ID`·persona를 빼고, 사무실 권한 설정 대신
     /// 대화용 설정을 붙인다. shim·PATH·공통 안내문은 그대로다.
     ///
@@ -361,7 +361,7 @@ impl SessionManager {
                         // `pi -e <없는 경로>`는 경고가 아니라 **하드 실패**다
                         // ("Extension path does not exist" 후 즉시 종료, pi v0.84.2
                         // 실측) — claude와 같은 강등 가드를 걸어, 파일이 사라지면
-                        // 관찰만 포기하고 pi 실행은 보장한다(이슈 #40과 동일 취지).
+                        // 관찰만 포기하고 pi 실행과 안내문은 유지한다(이슈 #40).
                         skip_prefix_if_env_file_missing: Some("AGENT_OFFICE_PI_EXT".into()),
                         ..Default::default()
                     });
@@ -578,7 +578,7 @@ impl SessionManager {
                 WrapperArg::Literal("--append-system-prompt".into()),
                 WrapperArg::Env("AGENT_OFFICE_PERSONA".into()),
             ];
-            merge_wrapper_args(&mut plan.wrappers, "claude", persona_args.into());
+            merge_wrapper_args(&mut plan.wrappers, "claude", persona_args.to_vec());
 
             // Codex에는 `--append-system-prompt`가 없다. 같은 자리(기본
             // 지침을 덮지 않고 **덧붙이는** 채널)는 `developer_instructions`
@@ -608,26 +608,17 @@ impl SessionManager {
                 "AGENT_OFFICE_AGY_SESSION_START".into(),
                 agy_session_start_payload(personality_prompt),
             ));
+
+            // Pi도 같은 지침을 덧붙인다. 관찰 확장이 없어지면 -e만 빠진다.
+            if let Some(pi) = plan.wrappers.iter_mut().find(|w| w.command == "pi") {
+                pi.prefix_args_if_file_missing = persona_args.to_vec();
+            }
+            merge_wrapper_args(&mut plan.wrappers, "pi", persona_args.into());
         }
 
-        // Pi·Kilo는 persona를 받지 않으므로 안내문만 따로 싣는다. Pi는 덧붙이기 플래그
-        // (pi 1.1.0 `--append-system-prompt`), Kilo는 앱 소유 플러그인의
-        // `experimental.chat.system.transform` 훅이 이 env를 읽는다(플러그인은 관찰이
-        // 켜졌을 때만 실린다). agy는 위 `AGENT_OFFICE_AGY_SESSION_START`로 Claude·Codex와
-        // 같은 persona + 안내문을 함께 받는다(Unix 전역 `SessionStart` 훅).
-        if let Some(office) = crate::office_instructions::appended_prompt(
-            None,
-            office_instructions.as_deref(),
-        ) {
+        // Kilo는 관찰 플러그인의 시스템 프롬프트 변환 훅으로 안내문만 받는다.
+        if let Some(office) = office_instructions {
             plan.env.push(("AGENT_OFFICE_OFFICE_PROMPT".into(), office));
-            merge_wrapper_args(
-                &mut plan.wrappers,
-                "pi",
-                vec![
-                    WrapperArg::Literal("--append-system-prompt".into()),
-                    WrapperArg::Env("AGENT_OFFICE_OFFICE_PROMPT".into()),
-                ],
-            );
         }
 
         // Codex 기본 workspace-write 샌드박스는 작업 폴더 밖 쓰기를 막는다. 안내문을
@@ -1568,8 +1559,7 @@ mod tests;
 mod real_pty_smoke;
 
 /// 같은 command의 래퍼가 이미 있으면 prefix_args를 이어 붙이고, 없으면 새
-/// 래퍼를 하나 만든다. persona 주입이 관찰 배선(어댑터가 만든 래퍼) 위에
-/// 얹히는 자리라 claude·codex 두 갈래가 같은 규칙을 쓴다.
+/// 래퍼를 하나 만든다. persona 주입은 CLI의 관찰 배선 위에 얹는다.
 fn merge_wrapper_args(
     wrappers: &mut Vec<CommandWrapperSpec>,
     command: &str,

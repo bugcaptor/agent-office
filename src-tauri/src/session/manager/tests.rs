@@ -357,14 +357,14 @@
     }
 
     #[tokio::test]
-    async fn persona_pushes_claude_and_codex_wrappers_when_observer_is_off() {
+    async fn persona_pushes_claude_codex_and_pi_wrappers_when_observer_is_off() {
         let (manager, control, recorded_wrappers, scratch) = build_observer_manager(false, vec![]);
         manager
             .create(req_with_persona("a1", Some("해적처럼 말한다.".into())))
             .unwrap();
 
         let wrappers = recorded_wrappers.lock();
-        assert_eq!(wrappers.len(), 2, "claude·codex 두 CLI 모두 persona를 받는다");
+        assert_eq!(wrappers.len(), 3);
         assert_eq!(wrappers[0].command, "claude");
         assert_eq!(
             wrappers[0].prefix_args,
@@ -382,6 +382,9 @@
                 WrapperArg::Env("AGENT_OFFICE_CODEX_PERSONA".into()),
             ]
         );
+        assert_eq!(wrappers[2].command, "pi");
+        assert_eq!(wrappers[2].prefix_args, wrappers[0].prefix_args);
+        assert_eq!(wrappers[2].skip_prefix_if_env_file_missing, None);
         drop(wrappers);
         let env = control.spawned_env();
         assert!(env.contains(&("AGENT_OFFICE_PERSONA".into(), "해적처럼 말한다.".into())));
@@ -503,7 +506,7 @@
     }
 
     #[tokio::test]
-    async fn office_instructions_alone_reach_claude_and_codex_with_inbox_writable() {
+    async fn office_instructions_reach_all_four_clis_with_inbox_writable_for_codex() {
         let (manager, control, recorded_wrappers, scratch) = build_observer_manager(false, vec![]);
         let manager = with_office(manager, &scratch);
         manager.create(req("a1", Some(false))).unwrap();
@@ -528,16 +531,11 @@
                 toml_path(&triggers)
             )
         );
-        assert_eq!(env_value(&control, "AGENT_OFFICE_OFFICE_PROMPT"), Some(appended.clone()));
+        assert_eq!(env_value(&control, "AGENT_OFFICE_OFFICE_PROMPT"), Some(appended));
         let wrappers = recorded_wrappers.lock();
         let pi = wrappers.iter().find(|w| w.command == "pi").unwrap();
-        assert_eq!(
-            pi.prefix_args,
-            vec![
-                WrapperArg::Literal("--append-system-prompt".into()),
-                WrapperArg::Env("AGENT_OFFICE_OFFICE_PROMPT".into()),
-            ]
-        );
+        let claude = wrappers.iter().find(|w| w.command == "claude").unwrap();
+        assert_eq!(pi.prefix_args, claude.prefix_args);
         let codex = wrappers.iter().find(|w| w.command == "codex").unwrap();
         assert_eq!(
             codex.prefix_args,
@@ -549,6 +547,54 @@
             ]
         );
         drop(wrappers);
+        cleanup_observer_fixture(&control, &scratch);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn pi_preserves_persona_and_office_guide_without_its_observer_extension() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::process::Command;
+
+        let (manager, control, wrappers, scratch) = build_observer_manager(true, vec![]);
+        let manager = with_office(manager, &scratch);
+        let persona = "차분하게 답한다.\nUse \"quotes\" and $HOME literally.";
+        manager
+            .create(req_with_persona("a1", Some(persona.into())))
+            .unwrap();
+        let expected = format!("{persona}\n\n{}", office_guide(&scratch));
+        let ext = PathBuf::from(env_value(&control, "AGENT_OFFICE_PI_EXT").unwrap());
+        assert!(ext.is_file());
+        let pi = scratch.join("bin").join("pi");
+        std::fs::write(&pi, "#!/bin/sh\nprintf '%s\\0' \"$@\"\n").unwrap();
+        std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let script = crate::session::wrapper_script::render_posix(&wrappers.lock())
+            + "\npi --append-system-prompt 'custom instructions' --resume\n";
+        for observed in [true, false] {
+            if !observed {
+                std::fs::remove_file(&ext).unwrap();
+            }
+            let output = Command::new("sh")
+                .args(["-c", &script])
+                .envs(control.spawned_env())
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{:?}", output);
+            let mut args = if observed {
+                vec!["-e", ext.to_str().unwrap()]
+            } else {
+                vec![]
+            };
+            args.extend([
+                "--append-system-prompt",
+                &expected,
+                "--append-system-prompt",
+                "custom instructions",
+                "--resume",
+            ]);
+            assert_eq!(output.stdout, (args.join("\0") + "\0").as_bytes());
+        }
         cleanup_observer_fixture(&control, &scratch);
     }
 
@@ -705,7 +751,7 @@
             wrappers[2].prefix_args,
             vec![
                 WrapperArg::Literal("--append-system-prompt".into()),
-                WrapperArg::Env("AGENT_OFFICE_OFFICE_PROMPT".into()),
+                WrapperArg::Env("AGENT_OFFICE_PERSONA".into()),
             ],
             "Pi 확장(-e) 없이 안내문만"
         );
