@@ -160,7 +160,8 @@ export function createImeBridge(deps: ImeBridgeDeps): ImeBridge {
         if (seq === "\x1b[6n" || seq === "\x1b[?6n") addPending("cpr");
         else if (seq === "\x1b[5n") addPending("status");
         else if (/^\x1b\[(?:0|>|>0)?c$/.test(seq)) addPending("attributes");
-        else if (/^\x1b\[\?\d+\$p$/.test(seq)) addPending("mode");
+        // DECRQM은 DEC 모드(`?`)와 ANSI 모드 둘 다 있다. codex 0.174는 시작할 때 ANSI 모드 질의(ESC[8$p)도 보낸다.
+        else if (/^\x1b\[\??\d+\$p$/.test(seq)) addPending("mode");
         else {
           const mode = /^\x1b\[\?([\d;]+)([hl])$/.exec(seq);
           // xterm의 마우스 추적은 한 값이라 어느 모드를 끄든 추적 전체가 꺼진다.
@@ -220,7 +221,7 @@ export function createImeBridge(deps: ImeBridgeDeps): ImeBridge {
       pendingColor--;
       return "terminalResponse";
     }
-    if (pending(pendingModeQuery) && /^\x1b\[\?\d+;\d+\$y$/.test(data)) {
+    if (pending(pendingModeQuery) && /^\x1b\[\??\d+;\d+\$y$/.test(data)) {
       pendingModeQuery--;
       return "terminalResponse";
     }

@@ -272,6 +272,18 @@ describe("imeBridge · xterm 자동 제어 응답 출처", () => {
     expect(h.sources).toEqual(["terminalResponse", "terminalResponse", "terminalResponse"]);
   });
 
+  it("codex 0.174 시작 질의(ANSI·DEC 모드 질의, DA, CPR, OSC 10·11)의 응답 전부를 자동 응답으로 분리한다", () => {
+    const h = harness({ isMac: false });
+    h.bridge.observeTerminalOutput("\x1b[?2004h\x1b[>4;0m\x1b[>7u\x1b[?1004h\x1b[?u\x1b[8$p\x1b[?1007$p\x1b[c\x1b[6n\x1b]10;?\x1b\\\x1b]11;?\x1b\\");
+    h.emitData("\x1b[8;0$y");
+    h.emitData("\x1b[?1007;2$y");
+    h.emitData("\x1b[?1;2c");
+    h.emitData("\x1b[1;1R");
+    h.emitData("\x1b]10;rgb:ffff/ffff/ffff\x1b\\");
+    h.emitData("\x1b]11;rgb:0000/0000/0000\x1b\\");
+    expect(h.sources).toEqual(Array(6).fill("terminalResponse"));
+  });
+
   it("무매개 secondary DA 요청과 4 KiB를 넘는 출력 앞쪽 질의도 놓치지 않는다", () => {
     const h = harness({ isMac: false });
     h.bridge.observeTerminalOutput("\x1b[>c" + "x".repeat(5_000));
