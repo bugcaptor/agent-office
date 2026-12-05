@@ -5,6 +5,7 @@
 // 확인하는 것: 🔔 단추로 켜기(권한 요청), 답을 기다리게 되면·턴이 끝나면 알림(첫 상태는 알리지 않음),
 // 보고 있을 땐 알리지 않음, 제목 "(N) …"(답 대기 + 안 보는 동안 끝난 턴), 화면을 다시 보면 끝난 턴을 지움,
 // 알림을 누르면 그 캐릭터 화면, 화면이 숨어 있어도 상태를 받아 알림.
+// 머리 대기 줄: 답 대기·입력 대기 캐릭터 단추(답 대기 먼저), 안 본 사이 끝난 턴 강조, 누르면 상세·현재 표시.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
@@ -78,6 +79,9 @@ const waitTitle = (t) => p.waitForFunction((t) => document.title === t, t, { tim
 
 // 첫 상태: 체리가 답을 기다림 → 제목 (1), 알림 없음(아직 꺼짐).
 await waitTitle("(1) 회사 맥북 · Agent Office");
+const attn = () => p.evaluate(() => [...document.querySelectorAll("#attn .attn-b")].map((b) => b.className.replace("attn-b ", "") + ":" + b.textContent.slice(1)));
+assert.deepEqual(await attn(), ["human:체리", "idle:보리"], "답 대기 먼저, 작업 중은 빠짐");
+assert.equal(await p.locator("#attn").getAttribute("aria-label"), "답·입력을 기다리는 에이전트");
 assert.equal(await p.locator("#notify").textContent(), "🔕 알림");
 await p.locator("#notify").click();
 assert.equal(await p.locator("#notify").textContent(), "🔔 알림");
@@ -100,6 +104,8 @@ await p.evaluate(() => { window.__look = false; });
 set("b", "needs-human", { message: "Bash 실행 허용?" });
 set("a", "idle"); characters[0].turn.since = Date.now() + 1; rev++;
 await waitTitle("(3) 회사 맥북 · Agent Office");
+assert.deepEqual(await attn(), ["human:보리", "human:체리", "idle fresh:에이다"]);
+await p.locator("header").screenshot({ path: `${outDir}/attn.png` });
 assert.deepEqual((await sent()).sort(), ["보리 · 답을 기다림 | Bash 실행 허용?", "에이다 · 턴 끝남 | 에이다의 목표"].sort());
 
 // 화면을 숨겨도 상태를 받아 알림(숨은 동안엔 4틱에 한 번).
@@ -117,6 +123,16 @@ await p.screenshot({ path: `${outDir}/list.png` });
 await p.evaluate(() => window.__sent.find((n) => n.title.startsWith("보리")).onclick());
 await p.waitForSelector("#head");
 assert.match(await p.locator("#head").textContent(), /보리/);
+
+// 머리 대기 줄 단추를 누르면 그 캐릭터 상세, 지금 보는 단추는 aria-current.
+await p.locator("#attn .attn-b", { hasText: "체리" }).click();
+await p.waitForFunction(() => /체리/.test(document.querySelector("#head")?.textContent || ""));
+assert.equal(await p.locator("#attn .attn-b", { hasText: "체리" }).getAttribute("aria-current"), "page");
+assert.equal(await p.locator("#attn .attn-b", { hasText: "보리" }).getAttribute("aria-current"), null);
+await p.setViewportSize({ width: 390, height: 844 });
+await p.locator("header").screenshot({ path: `${outDir}/attn-phone.png` });
+assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "대기 줄이 폰 폭을 넘기지 않음");
+await p.setViewportSize({ width: 1100, height: 700 });
 
 // 끄면 더 알리지 않는다.
 await p.locator("#notify").click();

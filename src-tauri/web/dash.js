@@ -6,6 +6,7 @@ const S = {
     tabs: { chars: "캐릭터", tasks: "업무", files: "파일", talks: "토의", usage: "사용량" },
     theme: { auto: "◐ 자동", light: "☀ 밝게", dark: "☾ 어둡게", hint: (now) => `화면 테마: ${now} · 눌러서 바꾸기(자동은 기기 설정을 따름)` },
     notify: { on: "🔔 알림", off: "🔕 알림", hintOn: "데스크톱 알림 켜짐 · 답을 기다리거나 턴이 끝나면 알림(이 화면을 보고 있을 땐 안 보냄) · 눌러서 끄기", hintOff: "데스크톱 알림 꺼짐 · 눌러서 켜기", hintNo: "이 브라우저에서는 알림을 쓸 수 없습니다(HTTPS 주소로 열어야 함)", turnedOn: "데스크톱 알림을 켰습니다", turnedOff: "데스크톱 알림을 껐습니다", denied: "브라우저가 알림을 막았습니다 · 사이트 설정에서 허용하세요", unsupported: "이 브라우저에서는 알림을 쓸 수 없습니다(HTTPS 주소로 열어야 함)", human: (name) => `${name} · 답을 기다림`, done: (name) => `${name} · 턴 끝남` },
+    attn: { label: "답·입력을 기다리는 에이전트", human: "답을 기다림", idle: "입력 대기", fresh: "안 본 사이 끝남" },
     phase: { working: "작업 중", "needs-human": "답을 기다림", idle: "입력 대기", ended: "종료됨", starting: "시작 중", off: "꺼짐", running: "켜짐" },
     back: "← 목록", log: "대화 로그", noLog: "이 터미널에는 읽을 대화 로그가 없습니다(Claude·Codex·Antigravity 전사가 없는 세션).", noItems: "아직 대화가 없습니다.",
     restart: "터미널 재시작", resume: "이어하기", terminate: "종료", interrupt: "작업 중단(Esc)", ctrlc: "Ctrl-C", launch: "CLI 실행", launchCli: "띄울 CLI", headOpen: "제어 펼치기", headClose: "제어 접기", toTop: "눌러서 맨 위로", miniCost: (cost, turns) => `${cost} · ${turns}턴`,
@@ -81,6 +82,7 @@ const S = {
     tabs: { chars: "Characters", tasks: "Tasks", files: "Files", talks: "Discussions", usage: "Usage" },
     theme: { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark", hint: (now) => `Theme: ${now} · tap to change (Auto follows the device)` },
     notify: { on: "🔔 Alerts", off: "🔕 Alerts", hintOn: "Desktop alerts on · when an agent waits for an answer or finishes a turn (not while you are looking at this page) · tap to turn off", hintOff: "Desktop alerts off · tap to turn on", hintNo: "Alerts aren't available in this browser (open the HTTPS address)", turnedOn: "Desktop alerts on", turnedOff: "Desktop alerts off", denied: "The browser blocked alerts · allow them in site settings", unsupported: "Alerts aren't available in this browser (open the HTTPS address)", human: (name) => `${name} · waiting for an answer`, done: (name) => `${name} · turn finished` },
+    attn: { label: "Agents waiting for you", human: "waiting for an answer", idle: "waiting for input", fresh: "finished while you were away" },
     phase: { working: "Working", "needs-human": "Waiting for answer", idle: "Waiting for input", ended: "Ended", starting: "Starting", off: "Off", running: "On" },
     back: "← List", log: "Conversation", noLog: "No conversation log for this terminal (no Claude/Codex/Antigravity transcript).", noItems: "No messages yet.",
     restart: "Restart terminal", resume: "Resume", terminate: "Terminate", interrupt: "Interrupt (Esc)", ctrlc: "Ctrl-C", launch: "Run CLI", launchCli: "CLI to run", headOpen: "Show controls", headClose: "Hide controls", toTop: "Tap to go to the top", miniCost: (cost, turns) => `${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`,
@@ -622,10 +624,12 @@ function render() {
     document.getElementById("nav").replaceChildren();
     main.classList.remove("wide", "tasks-wide");
     main.replaceChildren(renderLogin());
+    paintAttn();
     renderUsageBar();
     return;
   }
   renderNav();
+  paintAttn();
   setHeaderVar();
   main.classList.toggle("wide", view.tab === "chars" && !view.agent && splitOn);
   main.classList.toggle("tasks-wide", view.tab === "tasks");
@@ -1916,10 +1920,46 @@ function waitCount() {
 function paintTitle() {
   const n = waitCount();
   document.title = n ? `(${n}) ${baseTitle}` : baseTitle;
+  paintAttn();
   if (n !== badgeShown && navigator.setAppBadge) {
     badgeShown = n;
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
+}
+// ── 머리 대기 줄 ──
+// 머리 아래에 답을 기다리는(권한·선택지·사람 대기) 에이전트와 턴을 끝내고 입력을 기다리는 에이전트를 단추로 늘어놓는다.
+// 누르면 그 캐릭터 상세로 간다. 답 대기가 앞, 같은 무리 안에서는 그 상태가 된 지 최근인 순. 꺼진 머신의 캐릭터는 뺀다.
+let attnKey = null;
+function attnList() {
+  const out = [];
+  for (const c of allChars()) {
+    if (c.shellAssist || (c.remote && c.machine && !c.machine.online)) continue;
+    const p = phaseOf(c)[0];
+    if (p !== "human" && !(p === "idle" && c.turn && c.turn.phase === "idle")) continue;
+    out.push({ c, human: p === "human", since: (c.turn && c.turn.since) || 0 });
+  }
+  return out.sort((a, b) => (b.human - a.human) || (b.since - a.since));
+}
+function paintAttn() {
+  const box = document.getElementById("attn");
+  if (!box) return;
+  const list = unauthorized ? [] : attnList();
+  const key = JSON.stringify([view.tab === "chars" ? view.agent : null, list.map(({ c, human }) => [c.agentId, c.name, c.portrait, human, unseenDone.has(c.agentId), c.machine && c.machine.name, human ? waitingMessage(c) : ""])]);
+  if (key === attnKey) return;
+  attnKey = key;
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map(({ c, human }) => {
+    const fresh = !human && unseenDone.has(c.agentId);
+    const state = human ? S.attn.human : fresh ? S.attn.fresh : S.attn.idle;
+    const why = human ? waitingMessage(c) : null;
+    const title = [charName(c), state, why].filter(Boolean).join(" · ");
+    const current = view.tab === "chars" && view.agent === c.agentId;
+    return el("button", { type: "button", class: "attn-b " + (human ? "human" : "idle") + (fresh ? " fresh" : ""), title, "aria-label": title,
+      "aria-current": current ? "page" : null, onclick: () => openAgent(c.agentId) },
+      avatar(c), el("span", { class: "attn-n", text: c.name }));
+  }));
+  box.setAttribute("aria-label", S.attn.label);
+  setHeaderVar();
 }
 function clearSeen() { if (unseenDone.size && looking()) { unseenDone.clear(); paintTitle(); } }
 function seenAgent(agentId) { if (unseenDone.delete(agentId)) paintTitle(); }
