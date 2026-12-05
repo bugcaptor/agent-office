@@ -65,6 +65,11 @@ export interface OfficeWorldOptions {
   lift?: boolean;
   /** 줄 넘침 표지 문구(`+N명`). 호스트가 언어에 맞춰 넣는다(오피스 모듈은 i18n을 부르지 않는다). 없으면 `+N`. */
   queueMoreText?: QueueMoreFormat;
+  /**
+   * 답 대기 캐릭터를 보스(안내 데스크) 앞 줄에 세울지. 기본 true. false면(저장소 타워) 아무도 줄을 서지 않는다 — 책상 배정
+   * (`assignDesks`)이 답 대기 캐릭터에게도 자리를 주고, 캐릭터는 그 자리에서 `!`를 띄운다.
+   */
+  queue?: boolean;
 }
 
 /** 엘리베이터 칸의 지금 모습(그리기용). */
@@ -209,7 +214,7 @@ export class OfficeWorld {
    * pendingIds(도착 순) ∩ entities에서 매번 유도 — 엔티티 없는(다른 층·프로필 없음)
    * pending은 자동으로 걸러져 유령 자리를 만들지 않는다. 책상이 없는 캐릭터도 엔티티가 있어 줄을 선다. */
   private recomputeQueue(): void {
-    const order = this.vacationMode
+    const order = this.vacationMode || this.o.queue === false
       ? []
       : [...this.pendingIds].filter((id) => this.entities.has(id));
     // 슬롯 수는 씬(맵)이 정한다 — 폴백은 오피스 값.

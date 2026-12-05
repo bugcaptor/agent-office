@@ -7,7 +7,7 @@
 // 사이드뷰: 층 띠는 폭 20 타일이고 맨 아래 줄 하나만 걷는 바닥이다(그 위 줄들은 뒷벽 — 그림만 그린다). 양 끝(tx0·tx19)은
 // 외벽, 오른쪽 tx18은 엘리베이터 문이다. 저장소·회의실·서버실 층은 높이 3(48px), 로비는 4(64px).
 // 책상은 바닥 줄의 좌석이다(캐릭터가 책상 뒤에 앉아 정면이 보이고 책상 그림이 다리를 가린다). 저장소 층 책상은 4개이고, 그 층에서
-// 일하는 캐릭터가 더 많으면 그 층만 8개로 촘촘해진다. 그보다 많으면 남는 사람은 로비에서 쉰다.
+// 일하는 캐릭터가 더 많으면 그 층만 8개로 촘촘해진다. 그보다 많으면 남는 사람은 그 층 빈 바닥(선 자리 `stands`)에 선다.
 // 그림은 `TowerScene`(아틀라스 `art/`)이 그린다 — 의미 타일은 걷기·좌석 계약만 정한다.
 import { L, type DeskSlot, type MeetingRoom, type OfficeMap, type TileRect } from "../map/mapData";
 import { hashStringToSeed } from "../gen/prng";
@@ -54,6 +54,11 @@ export interface TowerFloor {
   deskCount: number;
   /** 이 층 책상(맵 `desks`의 일부, 인덱스는 맵 전체 기준). */
   desks: DeskSlot[];
+  /**
+   * 책상이 다 찼을 때 남는 사람이 서는 바닥 자리(좌석 칸이 아닌 바닥 줄 칸, 발은 바닥선). 맵 `desks`에 없고 인덱스는 음수라
+   * 빈 책상 누르기·노트북·수상 트로피와 섞이지 않는다. 층 모양이 같으면 같은 객체다(배정이 바뀐 줄 알지 않게).
+   */
+  stands: DeskSlot[];
 }
 
 export interface TowerLayout {
@@ -98,6 +103,14 @@ export function repoSeatXs(demand: number): number[] {
   return demand <= REPO_DESKS ? [5, 8, 11, 14] : [2, 4, 6, 8, 10, 12, 14, 16];
 }
 
+/** 선 자리 x: 바닥 줄 안쪽 칸(1~17) 중 좌석이 아닌 칸. 로비는 라운지를 비운다. */
+export function standXs(kind: TowerFloorKind, seats: readonly number[]): number[] {
+  const from = kind === "lobby" ? LOUNGE.x + LOUNGE.w : 1;
+  const out: number[] = [];
+  for (let tx = from; tx <= 17; tx++) if (!seats.includes(tx)) out.push(tx);
+  return out;
+}
+
 /** 로비 공용 책상 좌석 x. */
 export function lobbySeatXs(demand: number): number[] {
   return demand <= LOBBY_DESKS ? [8, 10, 12] : [7, 9, 11, 13];
@@ -118,12 +131,16 @@ export function buildTower(input: TowerShapeInput): TowerLayout {
   const rows: string[] = [];
   const floors: TowerFloor[] = [];
   const desks: DeskSlot[] = [];
+  let standIndex = -1;
   const push = (id: string, kind: TowerFloorKind, lines: string[], seats: readonly number[], repo?: TowerRepoInput) => {
     const y = rows.length;
     const walk = y + lines.length - 1;
     const mine: DeskSlot[] = seats.map((tx, i) => ({ index: desks.length + i, seat: { tx, ty: walk, sinkPx: -SEAT_LIFT_PX }, facing: "down" }));
     desks.push(...mine);
-    floors.push({ id, kind, repo, y, h: lines.length, deskCount: seats.length, desks: mine });
+    const stands: DeskSlot[] = seats.length
+      ? standXs(kind, seats).map((tx) => ({ index: standIndex--, seat: { tx, ty: walk, sinkPx: 0 }, facing: "down" }))
+      : [];
+    floors.push({ id, kind, repo, y, h: lines.length, deskCount: seats.length, desks: mine, stands });
     rows.push(...lines);
   };
   for (const repo of towerRepoOrder(input.repos)) {
@@ -178,7 +195,7 @@ export function floorIdOfRepoKey(repos: readonly TowerRepoInput[], repoKey: stri
   return repos.find((r) => r.key === repoKey)?.id ?? LOBBY_ID;
 }
 
-/** 책상에 앉을 캐릭터: 에이전트 CLI가 떠 있고(셸 캐릭터 아님) 그 세션 저장소 층. */
+/** 책상에 앉을 캐릭터: 에이전트 CLI가 떠 있거나(셸 캐릭터 아님) 답을 기다리는 캐릭터와 그 세션 저장소 층. */
 export interface TowerWorker {
   id: string;
   floorId: string;
@@ -186,7 +203,7 @@ export interface TowerWorker {
 
 export interface TowerSeat {
   floorId: string;
-  /** 층 안 책상 순번(0부터). 층이 커지거나 줄어도 같은 층이면 이 값으로 자리를 지킨다. */
+  /** 층 안 책상 순번(0부터). 층이 커지거나 줄어도 같은 층이면 이 값으로 자리를 지킨다. 책상 수 이상이면 선 자리(`stands`). */
   slot: number;
   desk: DeskSlot;
 }
@@ -201,7 +218,7 @@ export function towerDemand(workers: readonly TowerWorker[]): Map<string, number
 /**
  * 저장소 단위 책상 배정. 캐릭터는 자기 층 책상에만 앉는다(층이 없는 저장소 id는 로비 공용 책상). 같은 층 안에서는 직전
  * 자리(`prev`)를 지키고, 새로 앉는 캐릭터는 id 순으로 해시 선호 책상부터 빈 곳을 찾는다. 책상보다 사람이 많으면 남는 사람은
- * 결과에 없다(로비에서 쉰다). 입력 순서와 무관하다.
+ * 그 층 선 자리(`stands`, 왼쪽부터)에 선다 — 로비로 내려가지 않는다. 선 자리마저 모자라면 결과에 없다. 입력 순서와 무관하다.
  */
 export function assignTowerDesks(
   layout: TowerLayout,
@@ -223,25 +240,42 @@ export function assignTowerDesks(
     const floor = floors.get(floorId);
     if (!floor) continue;
     const n = floor.desks.length;
-    const taken = new Array<string | null>(n).fill(null);
+    const total = n + floor.stands.length;
+    const taken = new Array<string | null>(total).fill(null);
     const fresh: string[] = [];
     for (const id of ids) {
       const p = prev?.get(id);
       if (p && p.floorId === floorId && p.slot >= 0 && p.slot < n && taken[p.slot] === null) taken[p.slot] = id;
       else fresh.push(id);
     }
+    const left: string[] = [];
     for (const id of fresh) {
       const start = hashStringToSeed(id) % Math.max(1, n);
+      let placed = false;
       for (let k = 0; k < n; k++) {
         const s = (start + k) % n;
         if (taken[s] === null) {
           taken[s] = id;
+          placed = true;
           break;
         }
       }
+      if (!placed) left.push(id);
+    }
+    // 책상을 못 받은 사람: 직전 선 자리를 지키고, 나머지는 왼쪽 빈 선 자리부터.
+    const rest: string[] = [];
+    for (const id of left) {
+      const p = prev?.get(id);
+      if (p && p.floorId === floorId && p.slot >= n && p.slot < total && taken[p.slot] === null) taken[p.slot] = id;
+      else rest.push(id);
+    }
+    for (const id of rest) {
+      const s = taken.indexOf(null, n);
+      if (s === -1) break;
+      taken[s] = id;
     }
     taken.forEach((id, slot) => {
-      if (id) out.set(id, { floorId, slot, desk: floor.desks[slot] });
+      if (id) out.set(id, { floorId, slot, desk: slot < n ? floor.desks[slot] : floor.stands[slot - n] });
     });
   }
   return out;

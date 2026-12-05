@@ -51,8 +51,9 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
     if (!p) continue;
     const session = s.sessions[id];
     const alive = live(session?.status);
-    const repoKey = alive && !session?.home ? session?.repoKey : undefined;
     const waiting = s.pending.has(id);
+    // 세션이 끝났어도 답을 기다리는 동안은 그 세션 저장소 층 책상을 지킨다(알림을 지우면 로비로).
+    const repoKey = (alive || waiting) && !session?.home ? session?.repoKey : undefined;
     characters.push({
       id,
       profile: p as unknown as OfficeProfile,

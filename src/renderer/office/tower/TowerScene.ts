@@ -306,6 +306,8 @@ export class TowerScene {
       assignDesks: (candidates) => this.assign(candidates.map((c) => c.id)),
       lift: !(this.host.reducedMotion?.() ?? false),
       queueMoreText: this.snap.text.queueMore,
+      // 답 대기 캐릭터는 로비 줄 대신 자기 층 책상(책상이 다 찼으면 그 층 선 자리)에서 기다린다.
+      queue: false,
     });
   }
 
@@ -320,13 +322,13 @@ export class TowerScene {
     }
   }
 
-  /** 에이전트 CLI가 떠 있는 캐릭터 → 그 세션 저장소 층. */
+  /** 에이전트 CLI가 떠 있거나 답을 기다리는 캐릭터 → 그 세션 저장소 층. 둘 다 아니게 되면 로비 라운지로 간다. */
   private computeWorkers(): TowerWorker[] {
     const sub = this.sub;
-    return sub.characters.filter((c) => c.atWork).map((c) => ({ id: c.id, floorId: floorIdOfRepoKey(sub.repos, c.repoKey) }));
+    return sub.characters.filter((c) => c.atWork || c.waiting).map((c) => ({ id: c.id, floorId: floorIdOfRepoKey(sub.repos, c.repoKey) }));
   }
 
-  /** OfficeWorld의 책상 배정 자리: 이 층에 선 캐릭터 중 일하는 캐릭터만 자기 층 책상에 앉힌다. */
+  /** OfficeWorld의 책상 배정 자리: 이 층에 선 캐릭터 중 일하는·답 대기 캐릭터만 자기 층 책상(모자라면 선 자리)에 둔다. */
   private assign(present: readonly string[]): Map<string, DeskSlot> {
     const here = new Set(present);
     const plan = assignTowerDesks(this.layout, this.workers.filter((w) => here.has(w.id)), this.seats);
@@ -847,7 +849,11 @@ export class TowerScene {
       this.trophy.setVisible(false);
       return;
     }
-    const seat = resolveAwardeeSeat(this.awardee?.agentId ?? null, (id) => this.world.deskOf(id));
+    // 선 자리(음수 인덱스)에는 책상이 없다.
+    const seat = resolveAwardeeSeat(this.awardee?.agentId ?? null, (id) => {
+      const d = this.world.deskOf(id);
+      return d && d.index >= 0 ? d : null;
+    });
     if (!seat) {
       this.trophy.setVisible(false);
       return;

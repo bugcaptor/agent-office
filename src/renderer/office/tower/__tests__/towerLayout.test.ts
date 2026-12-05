@@ -8,6 +8,7 @@ import { Tile, TILE_SIZE } from "../../map/mapData";
 import { isWalkable } from "../../world/pathing";
 import {
   LOBBY_ID,
+  LOUNGE,
   MEETING_ID,
   SERVER_ID,
   TOWER_WIDTH,
@@ -188,9 +189,37 @@ describe("assignTowerDesks", () => {
     expect(new Set([...x.values()].map((d) => d.slot)).size).toBe(4);
   });
 
-  it("책상보다 사람이 많으면 남는 사람은 책상이 없다", () => {
+  it("책상보다 사람이 많으면 남는 사람은 로비가 아니라 그 층 선 자리에 선다", () => {
     const ws = ["p1", "p2", "p3", "p4", "p5"].map((id) => ({ id, floorId: "a" }));
-    expect(assignTowerDesks(t, ws).size).toBe(4);
+    const out = assignTowerDesks(t, ws);
+    expect(out.size).toBe(5);
+    const a = t.floors.find((f) => f.id === "a")!;
+    const standing = [...out.values()].filter((s) => s.slot >= a.desks.length);
+    expect(standing).toHaveLength(1);
+    expect(standing[0].floorId).toBe("a");
+    expect(a.stands).toContain(standing[0].desk);
+    // 선 자리는 좌석 칸이 아닌 그 층 바닥 줄, 발은 바닥선, 인덱스는 맵 책상과 겹치지 않는다.
+    expect(standing[0].desk.index).toBeLessThan(0);
+    expect(standing[0].desk.seat.sinkPx).toBe(0);
+    expect(a.desks.map((d) => d.seat.tx)).not.toContain(standing[0].desk.seat.tx);
+    expect(standing[0].desk.seat.ty).toBe(a.desks[0].seat.ty);
+  });
+
+  it("선 자리도 같은 층이면 직전 자리를 지키고, 층 모양이 같으면 같은 객체다", () => {
+    const ws = ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => ({ id, floorId: "a" }));
+    const first = assignTowerDesks(t, ws);
+    const prev = new Map([...first].map(([id, s]) => [id, { floorId: s.floorId, slot: s.slot }]));
+    const again = assignTowerDesks(t, [...ws].reverse(), prev);
+    for (const [id, s] of first) expect(again.get(id)!.desk).toBe(s.desk);
+    expect(buildTower({ repos: REPOS }).floors.find((f) => f.id === "a")!.stands.map((d) => d.seat.tx)).toEqual(
+      t.floors.find((f) => f.id === "a")!.stands.map((d) => d.seat.tx),
+    );
+  });
+
+  it("로비 선 자리는 라운지를 비운다", () => {
+    const lobby = t.floors.find((f) => f.id === LOBBY_ID)!;
+    expect(lobby.stands.length).toBeGreaterThan(0);
+    expect(Math.min(...lobby.stands.map((d) => d.seat.tx))).toBeGreaterThanOrEqual(LOUNGE.x + LOUNGE.w);
   });
 
   it("층이 없는 저장소 id면 로비 공용 책상으로", () => {

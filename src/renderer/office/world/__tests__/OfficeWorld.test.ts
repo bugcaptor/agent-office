@@ -639,6 +639,34 @@ describe("OfficeWorld.destroy", () => {
 
 // 실제 OFFICE_MAP 사용 — 픽스처 맵에서는 QUEUE_SLOTS 좌표가 map-rect 클램프에 걸린다.
 describe("boss desk queue orchestration", () => {
+  it("queue: false(타워)면 답 대기 캐릭터는 줄을 서지 않고 배정받은 자리에서 기다린다", () => {
+    const bus = createMockOfficeBus();
+    // 타워처럼: 답 대기 캐릭터도 책상을 받는다.
+    const pending = new Set<string>();
+    const world = new OfficeWorld({
+      bus,
+      characterLayer: new Container(),
+      overlayLayer: new Container(),
+      map: OFFICE_MAP,
+      queueMoreText: queueMore,
+      queue: false,
+      assignDesks: (cands) => new Map(cands.filter((c) => pending.has(c.id)).map((c, i) => [c.id, OFFICE_MAP.desks[i]])),
+    });
+    const ids = Array.from({ length: Math.min(OFFICE_MAP.desks.length, QUEUE_SLOTS.length + 1) }, (_, i) => `w${i}`);
+    world.syncAgents(ids.map(profile));
+    for (const id of ids) {
+      pending.add(id);
+      bus.triggerNotificationChanged(id, true);
+    }
+    settle(world);
+    expect(world.queueOverflowText).toBe("");
+    ids.forEach((id, i) => {
+      expect(posOf(world, id)).not.toEqual(queuePos(Math.min(i, QUEUE_SLOTS.length - 1)));
+      expect(world.deskOf(id)).toBe(OFFICE_MAP.desks[i]);
+      expect(world.behaviorOf(id)).toBe("sitting");
+    });
+  });
+
   it("알림 대기 → 도착 순서대로 줄 슬롯 0,1 배정", () => {
     const { world, bus } = makeWorld(OFFICE_MAP);
     world.syncAgents([profile("a"), profile("b")]);

@@ -43,6 +43,12 @@ describe("buildTowerSnapshot", () => {
     expect(chars.p4.atWork).toBe(false);
   });
 
+  it("세션이 끝났어도 답을 기다리면 그 세션 저장소 층을 지킨다(알림이 지워지면 없다)", () => {
+    const waiting = buildTowerSnapshot({ ...base, pending: new Set(["p2", "p3"]) }).characters.find((c) => c.id === "p3")!;
+    expect(waiting).toMatchObject({ repoKey: "github.com/x/c", atWork: false, waiting: true });
+    expect(buildTowerSnapshot(base).characters.find((c) => c.id === "p3")!.repoKey).toBeUndefined();
+  });
+
   it("홈 세션은 저장소가 없다", () => {
     const snap = buildTowerSnapshot({ ...base, sessions: { ...base.sessions, p1: { status: "running", repoKey: "github.com/x/a", home: true } } });
     expect(snap.characters.find((c) => c.id === "p1")!.repoKey).toBeUndefined();
