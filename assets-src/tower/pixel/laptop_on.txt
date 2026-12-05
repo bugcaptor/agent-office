@@ -1,0 +1,17 @@
+# laptop_on 24x16 노트북 열림·화면 켜짐(가장자리로 새는 빛, 로고 불)
+....xxxxxxxxxxxxxxxx....
+.xoooooooooooooooooooox.
+xouvvvvvvvvvvvvvvvvvvuox
+xouuuuuuuuuuuuuuuuuuuuox
+xouuuuuuuuuuuuuuuuuuuuox
+xouuuuuuuuuuuuuuuuuuuuox
+xouuuuuuuuuwwuuuuuuuuuox
+xouuuuuuuuuwwuuuuuuuuuox
+xouuuuuuuuuuuuuuuuuuuuox
+xouuuuuuuuuuuuuuuuuuuuox
+xouuuuuuuuuuuuuuuuuuuuox
+.otttttttttttttttttttto.
+oooooooooooooooooooooooo
+otttttttttttttttttttttto
+osssssssssssssssssssssso
+oooooooooooooooooooooooo

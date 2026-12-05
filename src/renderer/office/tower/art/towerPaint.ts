@@ -294,7 +294,7 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   if (f.kind === "meeting") {
     MEETING_SEATS_X.forEach((tx, i) => {
       if (i === 0 || i === MEETING_SEATS_X.length - 1) return;
-      front("chair", tx * S + S / 2, yB, yB - 10);
+      front("chair_meeting", tx * S + S / 2, yB, yB - 10);
     });
     front("meeting_table", (MEETING_SEATS_X[0] + MEETING_SEATS_X.length / 2) * S, yB, yB - 1);
   }
