@@ -99,7 +99,6 @@ const profile = (id: string, name: string, seed: string, deskIndex: number): Age
   seed,
   createdAt: 1720000000000 + deskIndex,
   deskIndex,
-  cwd: harnessCwd,
 });
 
 const AGENTS = [
@@ -143,10 +142,11 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
   workpanels: (lang) => {
     const b = base(lang);
     const dev = IS_WINDOWS ? "C:/Users/me/dev" : "/Users/me/dev";
-    const cwds = [`${dev}/agent-office`, `${dev}/kbm-server`, undefined];
+    // 캐릭터에는 작업 폴더가 없다: 프로젝트는 지금 세션의 시작 폴더다. p1·p2는 저장소에서, p3은 세션 없음.
+    const cwds = [`${dev}/agent-office`, `${dev}/kbm-server`];
     return {
       ...b,
-      state: { ...b.state, agents: AGENTS.map((a, i) => ({ ...a, cwd: cwds[i] })) },
+      adopted: cwds.map((cwd, i) => ({ agentId: AGENTS[i].id, sessionId: `s-wp${i}`, rows: 24, cols: 80, cwd })),
       settings: { ...b.settings, settings: { ...b.settings.settings } },
       usage: nearLimitClaude(b.usage),
       // 끝난 토의(결정 메모 있음)와 준비 상태 토의. 참가자 p1~p3은 AGENTS와 같다.
@@ -504,7 +504,7 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
             colors: { hair: "#3366aa", shirt: "#224466" },
             personalityPrompt: "Concise, curious, and fond of clean abstractions.",
             startupCommand: null,
-            cwd: "/tmp/gui-harness/rust-app",
+            shell: "pwsh",
           },
           images: [
             {
@@ -538,7 +538,7 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
             role: "Design reviewer",
             archetype: "android",
             colors: { hair: "#b084f5", shirt: "#2d3561" },
-            cwd: "/tmp/gui-harness/design",
+            shell: "zsh",
             startupCommand: "npm run storybook",
           },
           images: [

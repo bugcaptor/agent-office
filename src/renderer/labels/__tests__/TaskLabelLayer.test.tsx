@@ -11,8 +11,8 @@ import { initialTurnState } from "../../timeline/turnReducer";
 import { TaskLabelLayer } from "../TaskLabelLayer";
 import type { AgentProfile } from "@shared/types";
 
-function agent(id: string, cwd?: string): AgentProfile {
-  return { id, name: id, role: "", seed: "s", createdAt: 0, deskIndex: 0, cwd };
+function agent(id: string): AgentProfile {
+  return { id, name: id, role: "", seed: "s", createdAt: 0, deskIndex: 0 };
 }
 
 function seedStore(opts: {
@@ -20,12 +20,14 @@ function seedStore(opts: {
   label?: Partial<import("../../store/types").AgentTaskLabel>;
   phase?: "idle" | "working" | "waiting";
   cli?: string | null;
+  /** 세션 시작 폴더(캐릭터에는 작업 폴더가 없다). */
+  dir?: { cwd: string; home?: boolean };
 }) {
   useAppStore.setState({
-    agents: { a1: agent("a1", "/Users/me/dev/agent-office") },
+    agents: { a1: agent("a1") },
     agentOrder: ["a1"],
     sessions: {
-      a1: { agentId: "a1", status: opts.status ?? "running", cols: 80, rows: 24, lastActivityAt: 0 },
+      a1: { agentId: "a1", status: opts.status ?? "running", cols: 80, rows: 24, lastActivityAt: 0, ...(opts.dir ?? { cwd: "/Users/me/dev/agent-office" }) },
     },
     agentClis: opts.cli === null ? {} : { a1: opts.cli ?? "claude" },
     taskLabels: opts.label ? { a1: { sessionId: "s1", ...opts.label } } : {},
@@ -87,8 +89,8 @@ describe("TaskLabelLayer", () => {
     expect(container.querySelector(".task-label-line2")!.textContent).toBe("테스트 추가해줘");
   });
 
-  it("라벨 cwd(세션 실제 디렉터리)가 프로필 cwd보다 우선한다", () => {
-    // agent.cwd = /Users/me/dev/agent-office 인데 세션은 다른 곳으로 이동해 실행됐다.
+  it("라벨 cwd(hook이 본 실제 디렉터리)가 시작 폴더 밖이면 그쪽 이름을 쓴다", () => {
+    // 세션은 /Users/me/dev/agent-office 에서 떴는데 에이전트가 다른 곳으로 이동해 실행됐다.
     seedStore({
       label: { firstPromptText: "x", latestPromptText: "x", cwd: "/w/other-proj", goal: "작업" },
     });
@@ -109,12 +111,20 @@ describe("TaskLabelLayer", () => {
     expect(container.querySelector(".task-label-line2")).toBeNull();
   });
 
-  it("세션이 없으면 폴더명만 쉬는 이름표로 보인다(탕비실에서 골라 가기)", () => {
+  it("세션이 없으면 이름표가 없다(캐릭터에는 작업 폴더가 없다)", () => {
     seedStore({ status: "idle", label: { firstPromptText: "x", latestPromptText: "x" } });
     const { container } = render(<TaskLabelLayer bus={createMockOfficeBus()} />);
-    expect(container.querySelector(".task-label")!.className).toContain("phase-resting");
-    expect(container.querySelector(".task-label-line1")!.textContent).toBe("agent-office");
-    expect(container.querySelector(".task-label-line2")).toBeNull();
+    expect(container.querySelector(".task-label")).toBeNull();
+  });
+
+  it("홈에서 뜬 세션은 프로젝트명을 보이지 않는다(쉬면 이름표 없음, 일하면 목표만)", () => {
+    seedStore({ cli: null, dir: { cwd: "/Users/me", home: true }, label: { firstPromptText: "x", latestPromptText: "x", cwd: "/Users/me" } });
+    const { container } = render(<TaskLabelLayer bus={createMockOfficeBus()} />);
+    expect(container.querySelector(".task-label")).toBeNull();
+    act(() => {
+      seedStore({ dir: { cwd: "/Users/me", home: true }, label: { firstPromptText: "x", latestPromptText: "x", cwd: "/Users/me/dev/x", goal: "목표" } });
+    });
+    expect(container.querySelector(".task-label-line1")!.textContent).toBe("목표");
   });
 
   it("세션이 떠 있어도 에이전트 CLI가 없으면(셸 프롬프트) 쉬는 이름표다", () => {

@@ -591,6 +591,9 @@ fn validate_safe_file_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 새 제안에 `cwd`가 있으면. 세션 폴더는 일을 시작할 때 저장소로 정한다.
+pub const CWD_REMOVED: &str = "character-validation: cwd is no longer a character field (characters have no working folder; the repository is chosen when work starts)";
+
 fn normalize_note(note: Option<String>) -> Result<Option<String>, String> {
     let Some(raw) = note else { return Ok(None) };
     let trimmed = raw.trim();
@@ -738,7 +741,11 @@ pub fn normalize_and_validate_fields(
         portrait_request: normalize_opt_string("portraitRequest", &fields.portrait_request, MAX_PROMPT_TEXT)?,
         sprite_request: normalize_opt_string("spriteRequest", &fields.sprite_request, MAX_PROMPT_TEXT)?,
         minimi_request: normalize_opt_string("minimiRequest", &fields.minimi_request, MAX_PROMPT_TEXT)?,
-        cwd: normalize_opt_string("cwd", &fields.cwd, MAX_PATH_TEXT)?,
+        // 캐릭터와 저장소는 분리되어 캐릭터에는 작업 폴더가 없다. 예전 제안 파일을 읽으려고 필드만 남긴다.
+        cwd: match &fields.cwd {
+            None => None,
+            Some(_) => return Err(CWD_REMOVED.into()),
+        },
         startup_command: normalize_opt_string("startupCommand", &fields.startup_command, MAX_PATH_TEXT)?,
         shell: normalize_opt_string("shell", &fields.shell, MAX_SHORT_TEXT)?,
         default_agent: normalize_work_agent(&fields.default_agent)?,

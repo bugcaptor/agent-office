@@ -82,9 +82,6 @@
   },
   "terminal": {
     "section": "Terminal",
-    "cwd": "Dossier de départ",
-    "cwdPlaceholder": "Vide = dossier personnel (saisie ou collage possible)",
-    "browse": "Parcourir…",
     "startupCommand": "Commande de démarrage",
     "startupCommandPlaceholder": "ex. source ./init.sh ou mysetup.bat (facultatif, lancé à chaque nouveau terminal)",
     "startupCommandHint": "Exécutée automatiquement à chaque ouverture d'une session de terminal.",

@@ -11,7 +11,8 @@ import { reconcileWorkMonitor } from "./workMonitor";
 import { linkWorkSession } from "./sessionSummaryStore";
 import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
-import { isInsideCwd } from "../labels/labelText";
+import { workPlace } from "../repoRegistry/workPlace";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { isRemoteAgentId, sendRemoteWork } from "../link/remoteWork";
 
 interface Confirmation { itemId: string; title: string; agentName: string; target: WorkSendTarget }
@@ -26,7 +27,7 @@ export async function settleWorkSends(): Promise<void> {
   await Promise.all([...active.values()].map((job) => job.promise));
 }
 function snapshot(item: WorkItem, agent: AgentProfile): string {
-  return JSON.stringify([item.title, item.body, item.assigneeAgentId, item.agent, agent.id, agent.cwd, agent.shell, agent.defaultAgent, agent.startupCommand, agent.personalityPrompt]);
+  return JSON.stringify([item.title, item.body, item.assigneeAgentId, item.agent, item.repo, agent.id, agent.shell, agent.defaultAgent, agent.startupCommand, agent.personalityPrompt]);
 }
 /** 플랜 자동 진행이 이 캐릭터를 진행자로 쓰는 중인가. */
 export function planRunRunner(agentId: string): WorkItem | undefined {
@@ -46,14 +47,14 @@ function profileError(agent: AgentProfile | undefined, auto = false): string | u
   if (agent.startupCommand?.trim()) return "work-send-profile-unsupported";
   return undefined;
 }
-/** 사람이 보낸 업무로 새 세션을 열 위치. 시작 폴더 밖으로 옮겨 간 위치만 이어 가고,
- * 시작 폴더 안을 돌아다니던 위치(하위 폴더·워크트리)는 시작 폴더로 되돌린다.
- * 자동 진행은 늘 프로필 시작 폴더에서 연다. */
-function sendCwd(agentId: string): string | undefined {
-  const { taskLabels, agents } = useAppStore.getState();
-  const current = taskLabels[agentId]?.cwd;
-  const start = agents[agentId]?.cwd;
-  return current && start && !isInsideCwd(current, start) ? current : undefined;
+/** 업무로 새 세션을 열 위치: 업무 저장소(큐 요청은 큐 루트의 저장소)의 등록부 경로(+하위 경로).
+ * 저장소 없음·이 머신 등록부에 없는 저장소면 undefined(홈). 캐릭터에는 작업 폴더가 없다.
+ * TODO(startWork 단계): 브랜치·워크트리 준비와 지금 세션 폴더가 다를 때의 재시작 판정. */
+function itemCwd(item: WorkItem): string | undefined {
+  const all = useWorkItemStore.getState().items;
+  const owner = item.queueRoot ? all.find((i) => i.id === item.queueRoot) ?? item : item;
+  const place = workPlace(useRepoRegistry.getState().repos, item.repo ?? owner.repo);
+  return place.kind === "dir" ? place.path : undefined;
 }
 export function workSendDisabledReason(agent: AgentProfile | undefined): string | undefined { return profileError(agent); }
 /** 자동 보내기(작업 큐)가 보기 전에 알 수 있는 막힘. 자동 진행 중인지는 부르는 쪽이 따로 본다. */
@@ -128,7 +129,7 @@ export function requestWorkSend(itemId: string, options: WorkSendOptions = {}): 
         if (current.sessionId !== confirmed.sessionId || current.humanInputRevision !== confirmed.humanInputRevision) throw new Error("work-send-human-input");
         const { restartAgentSession } = await import("../agent/restartAgentSession");
         unchanged();
-        const result = await restartAgentSession(agent.id, { cwd: options.cwd ?? (options.auto ? undefined : sendCwd(agent.id)), strictCwd: true, expected: { sessionId: confirmed.sessionId!, humanInputRevision: confirmed.humanInputRevision } });
+        const result = await restartAgentSession(agent.id, { cwd: options.cwd ?? itemCwd(item), strictCwd: true, expected: { sessionId: confirmed.sessionId!, humanInputRevision: confirmed.humanInputRevision } });
         if (!result || result.state !== "running") throw new Error("work-send-create-failed");
         target = await tauriApi.inspectWorkSendTarget(agent.id);
         if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
@@ -139,7 +140,8 @@ export function requestWorkSend(itemId: string, options: WorkSendOptions = {}): 
         let result;
         try {
           useAppStore.getState().setSessionState({ agentId: agent.id, status: "starting" });
-          result = await runGuardedCreateSession(agent.id, options.cwd ? { cwd: options.cwd } : undefined, { strictCwd: true });
+          const cwd = options.cwd ?? itemCwd(item);
+          result = await runGuardedCreateSession(agent.id, cwd ? { cwd } : undefined, { strictCwd: true });
         } finally { release(); }
         if (!result || result.state !== "running") throw new Error("work-send-create-failed");
         target = await tauriApi.inspectWorkSendTarget(agent.id);

@@ -35,7 +35,6 @@ describe("portableFromDraft", () => {
       personalityPrompt: " 성격 ",
       keyboardSound: "typewriter",
       // 로컬 환경(제외 대상)
-      cwd: "/home/x/dev",
       shell: "pwsh",
       startupCommand: "source ./init.sh",
     });
@@ -78,7 +77,6 @@ describe("applyBundleToDraft", () => {
     const cur = draftWith({
       name: "Old",
       role: "old-role",
-      cwd: "/keep/me",
       shell: "git-bash",
       startupCommand: "keep.sh",
     });
@@ -97,7 +95,6 @@ describe("applyBundleToDraft", () => {
     expect(next.archetype).toBe("robot");
     expect(next.portraitRequest).toBe("a");
     // 로컬 환경은 그대로.
-    expect(next.cwd).toBe("/keep/me");
     expect(next.shell).toBe("git-bash");
     expect(next.startupCommand).toBe("keep.sh");
   });

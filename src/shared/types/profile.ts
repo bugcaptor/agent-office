@@ -31,7 +31,10 @@ export interface AgentProfile {
   createdAt: number;
   /** Reference only; actual seating is decided by B's assignDesks (deterministic hash). */
   deskIndex: number;
-  /** Session working directory. Absent/undefined = backend falls back to the home dir. */
+  /**
+   * @deprecated 예전 캐릭터 작업 폴더. 캐릭터와 저장소를 분리하면서 등록부로 옮겼고(repo-split 이주),
+   * 한 버전 동안 파일에 남기기만 하고 읽지 않는다. 세션 폴더는 `SessionRuntime.cwd`.
+   */
   cwd?: string;
   /** 셸 id(예: "pwsh", "git-bash", "wsl", "powershell"). 부재 = 자동/기본 셸. */
   shell?: string;

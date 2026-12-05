@@ -16,8 +16,6 @@ export interface DraftProfile {
   name: string;
   role: string;
   seed: string;
-  /** 시작 폴더 입력 값. 빈 문자열 = 홈 디렉터리. */
-  cwd?: string;
   /** 셸 선택 값. 빈 문자열 = 자동/기본 셸. */
   shell?: string;
   /** 시작 명령어(선택). 빈 문자열/공백 = 미지정 → 세션에서 주입 안 함. */
@@ -74,7 +72,6 @@ export function generateDraft(): DraftProfile {
     name: pick(words.names),
     role: pick(words.roles),
     seed: nanoid(8),
-    cwd: "",
     shell: "",
     startupCommand: "",
     personalityPrompt: t("profile:generate.personalityPrompt", { word: personality }),
@@ -100,7 +97,6 @@ export function normalizeColors(colors: ColorOverrides | undefined): ColorOverri
 }
 
 export function draftToProfile(d: DraftProfile, deskIndex: number): AgentProfile {
-  const cwd = (d.cwd ?? "").trim();
   const shell = (d.shell ?? "").trim();
   const startupCommand = (d.startupCommand ?? "").trim();
   const personalityPrompt = (d.personalityPrompt ?? "").trim();
@@ -121,7 +117,6 @@ export function draftToProfile(d: DraftProfile, deskIndex: number): AgentProfile
     deskIndex,
     archetype,
     ...(colors ? { colors } : {}),
-    ...(cwd ? { cwd } : {}),
     ...(shell ? { shell } : {}),
     ...(startupCommand ? { startupCommand } : {}),
     ...(personalityPrompt ? { personalityPrompt } : {}),

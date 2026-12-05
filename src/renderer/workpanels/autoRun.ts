@@ -508,7 +508,7 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   recordTurnSample(rootId, runner, worker);
   const readReply = remote
     ? remoteLastReply(runner, cli, current.id)
-    : tauriApi.workLastReply(runner, cli, (session ? useSessionSummaryStore.getState().summaries[session]?.cwd : undefined) ?? state.taskLabels[runner]?.cwd ?? profile?.cwd ?? "");
+    : tauriApi.workLastReply(runner, cli, (session ? useSessionSummaryStore.getState().summaries[session]?.cwd : undefined) ?? state.taskLabels[runner]?.cwd ?? state.sessions[runner]?.cwd ?? "");
   const reply = await readReply.catch((error: unknown) => { console.warn("auto-run: reply read failed", error); return null; });
   // 이번 턴을 보낸 뒤에 쓰인 보고만 읽는다. 지난 턴의 보고가 새 턴의 증거로 쓰이지 않게 한다.
   const report = await tauriApi.autoRunReport(current.id, run.sentAt ?? 0).catch((error: unknown) => { console.warn("auto-run: report read failed", error); return null; });

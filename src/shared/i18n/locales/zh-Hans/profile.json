@@ -82,9 +82,6 @@
   },
   "terminal": {
     "section": "终端",
-    "cwd": "起始文件夹",
-    "cwdPlaceholder": "留空则使用主目录（可直接输入或粘贴）",
-    "browse": "浏览…",
     "startupCommand": "启动命令",
     "startupCommandPlaceholder": "例如：source ./init.sh 或 mysetup.bat（可选，每个新终端都会执行）",
     "startupCommandHint": "每次打开新的终端会话时都会自动执行。",

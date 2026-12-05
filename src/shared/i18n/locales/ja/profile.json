@@ -82,9 +82,6 @@
   },
   "terminal": {
     "section": "ターミナル",
-    "cwd": "開始フォルダー",
-    "cwdPlaceholder": "空ならホームディレクトリ（直接入力・貼り付けも可）",
-    "browse": "参照…",
     "startupCommand": "起動コマンド",
     "startupCommandPlaceholder": "例：source ./init.sh または mysetup.bat（任意、新しいターミナルごとに実行）",
     "startupCommandHint": "新しいターミナルセッションが開くたびに自動で実行されます。",

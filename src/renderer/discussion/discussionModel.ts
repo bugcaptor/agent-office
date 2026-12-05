@@ -85,7 +85,8 @@ export function newDiscussionDraft(order: readonly string[], profiles: Profiles,
   return {
     topic: "",
     context: "",
-    cwd: (moderatorId && profiles[moderatorId].cwd) || "",
+    // 캐릭터에는 작업 폴더가 없다: 토의 폴더는 사람이 고른다(비우면 홈).
+    cwd: "",
     moderator: moderatorId ? participantDraft(moderatorId, profiles, roles, true) : null,
     debaters: [],
     limits: defaultDiscussionLimits(),

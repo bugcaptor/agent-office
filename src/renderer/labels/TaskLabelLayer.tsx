@@ -9,7 +9,7 @@
 import { useEffect, useRef } from "react";
 import { useAppStore } from "../store/appStore";
 import type { LabelAnchor, OfficeBus } from "../office/bus";
-import { deriveTaskLabelLines, effectiveCwd, projectAnchorCwd, projectNameFromCwd } from "./labelText";
+import { deriveTaskLabelLines, effectiveCwd, projectCwd, projectNameFromCwd } from "./labelText";
 import "./labels.css";
 
 const GOAL_FALLBACK_MAX = 24; // 원문 폴백 절단(1줄 목표 자리)
@@ -46,18 +46,20 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
     const status = sessions[agent.id]?.status;
     const live = status === "starting" || status === "running";
     const label = taskLabels[agent.id];
-    const cwd = effectiveCwd(label, agent.cwd);
-    const branch = cwd ? gitBranches[cwd] : undefined;
+    // 세션 시작 폴더 기준(캐릭터에는 작업 폴더가 없다). 세션이 없으면 폴더도 없다.
+    const dir = live ? sessions[agent.id] : undefined;
+    const cwd = effectiveCwd(label, dir?.cwd);
+    const branch = cwd && !dir?.home ? gitBranches[cwd] : undefined;
     const working = live && (agent.shellAssist ? true : !!agentClis[agent.id]);
     if (!working) {
-      // 쉬는 캐릭터: 작업 폴더 이름(저장소면 브랜치까지)만.
-      const project = projectNameFromCwd(projectAnchorCwd(label?.cwd, agent.cwd));
+      // 쉬는 캐릭터: 세션 폴더 이름(저장소면 브랜치까지)만. 홈·세션 없음이면 없다.
+      const project = projectNameFromCwd(projectCwd(label, dir));
       if (!project) return [];
       return [{ id: agent.id, line1: branch ? `${project} (${branch})` : project, line2: undefined, phase: "resting" }];
     }
     // 두 줄 파생 규칙은 labelText.deriveTaskLabelLines로 일원화(이슈 #44 T1).
     // 표시 결과는 종전과 동일하되 터미널 요약 표시와 규칙을 공유한다.
-    const { line1, line2 } = deriveTaskLabelLines(label, agent.cwd, {
+    const { line1, line2 } = deriveTaskLabelLines(label, dir, {
       goalMax: GOAL_FALLBACK_MAX,
       currentMax: CURRENT_FALLBACK_MAX,
       branch,

@@ -71,6 +71,7 @@ pub struct ListEntry {
     pub agent_id: String,
     pub name: String,
     pub role: String,
+    /// 지금 세션의 시작 폴더(세션이 없으면 없다).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
     /// 실행 중 세션이 있으면 그 상태("running"/"starting"/…), 없으면 null.

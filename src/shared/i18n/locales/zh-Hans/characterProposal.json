@@ -40,7 +40,6 @@
     "portraitRequest": "头像附加提示词",
     "spriteRequest": "精灵图附加提示词",
     "minimiRequest": "迷你分身附加提示词",
-    "cwd": "工作目录",
     "startupCommand": "启动命令",
     "shell": "Shell",
     "defaultAgent": "默认代理",

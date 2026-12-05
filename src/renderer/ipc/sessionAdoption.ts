@@ -20,9 +20,12 @@ export async function adoptDetachedSessions(): Promise<void> {
     const adopted = await tauriApi.adoptDetachedSessions();
     if (adopted.length === 0) return;
     for (const info of adopted) {
-      useAppStore
-        .getState()
-        .setSessionState({ agentId: info.agentId, status: "running" });
+      useAppStore.getState().setSessionState({
+        agentId: info.agentId,
+        status: "running",
+        // 입양 때의 상태 이벤트가 구독보다 먼저 나갔어도 시작 폴더를 잃지 않게 시드에도 싣는다.
+        ...(info.cwd ? { dir: { cwd: info.cwd, repoKey: info.repoKey, home: info.home } } : {}),
+      });
       useAppStore.getState().setSessionSize(info.agentId, info.cols, info.rows);
       // 세션 사용량(터미널 요약 바):
       // 이 방어적 시드 루프도 session-state 이벤트와 마찬가지로 sessionId를

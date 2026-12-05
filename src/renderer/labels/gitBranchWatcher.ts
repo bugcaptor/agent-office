@@ -33,13 +33,13 @@ export const GIT_UPSTREAM_POLL_INTERVAL_MS = 5 * 60_000;
 /** 폴링·가지치기가 보는 스토어 조각(테스트가 통짜 스토어 없이 부를 수 있게). */
 export interface GitBranchSource {
   agents: Record<string, AgentProfile>;
-  sessions: Record<string, Pick<SessionRuntime, "status">>;
+  sessions: Record<string, Pick<SessionRuntime, "status" | "cwd">>;
   taskLabels: Record<string, AgentTaskLabel>;
 }
 
 /**
  * 조회 대상 cwd 목록: 라이브(starting/running) 세션을 가진 에이전트의 실효
- * cwd(`taskLabels[id]?.cwd ?? agents[id].cwd`)를 중복 없이 모은다. 종료된 탭은
+ * cwd(`taskLabels[id]?.cwd ?? sessions[id].cwd`(세션 시작 폴더))를 중복 없이 모은다. 종료된 탭은
  * 대상이 아니다 — 그 라벨은 이미 stale이라 브랜치를 새로 물을 이유가 없다.
  * 순서는 `agents` 열거 순서(안정적) 그대로라 결과 비교가 흔들리지 않는다.
  */
@@ -48,7 +48,7 @@ export function liveAgentCwds(s: GitBranchSource): string[] {
   for (const id of Object.keys(s.agents)) {
     const status = s.sessions[id]?.status;
     if (status !== "starting" && status !== "running") continue;
-    const cwd = effectiveCwd(s.taskLabels[id], s.agents[id]?.cwd);
+    const cwd = effectiveCwd(s.taskLabels[id], s.sessions[id]?.cwd);
     if (cwd) seen.add(cwd);
   }
   return [...seen];

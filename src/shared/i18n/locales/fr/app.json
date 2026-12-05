@@ -17,12 +17,11 @@
       "confirm": "Redémarrer",
       "warning": "La session en cours s’arrête et l’historique d’affichage est effacé.",
       "body": "Redémarrer le terminal de <strong>{{name}}</strong> ?",
-      "bodyDifferent": "<strong>{{name}}</strong> travaille dans un dossier différent du dossier de démarrage configuré. Où redémarrer le terminal ?",
+      "bodyDifferent": "<strong>{{name}}</strong> travaille dans un autre dossier que celui où cette session a démarré. Où redémarrer le terminal ?",
       "currentFolder": "Dossier actuel : {{path}}",
-      "startFolder": "Dossier de démarrage : {{path}}",
-      "saveAndRestart": "Définir le dossier actuel comme dossier de démarrage",
-      "restartHere": "Redémarrer ici cette fois",
-      "restartFromStart": "Redémarrer dans le dossier configuré"
+      "startFolder": "Dossier de démarrage de la session : {{path}}",
+      "restartHere": "Redémarrer dans le dossier actuel",
+      "restartFromStart": "Redémarrer dans le dossier de démarrage de la session"
     },
     "resume": {
       "title": "Reprendre la session précédente",

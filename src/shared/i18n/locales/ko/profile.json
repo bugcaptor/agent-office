@@ -82,9 +82,6 @@
   },
   "terminal": {
     "section": "터미널",
-    "cwd": "시작 폴더",
-    "cwdPlaceholder": "비워두면 홈 디렉터리 (직접 입력·붙여넣기 가능)",
-    "browse": "찾아보기…",
     "startupCommand": "시작 명령어",
     "startupCommandPlaceholder": "예: source ./init.sh 또는 mysetup.bat (선택, 새 터미널마다 실행)",
     "startupCommandHint": "새 터미널 세션이 열릴 때마다 자동으로 실행됩니다.",

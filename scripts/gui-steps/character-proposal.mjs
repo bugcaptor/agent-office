@@ -30,11 +30,12 @@ export default async ({ page, shot, harness }) => {
   const dialog = page.locator(".cprop-dialog");
   await dialog.waitFor();
 
-  // role 필드를 카드 안에서 고치고, cwd 체크를 푼다.
+  // role 필드를 카드 안에서 고치고, shell 체크를 푼다(캐릭터에는 작업 폴더 필드가 없다).
   const roleRow = dialog.locator('[data-field-key="role"]');
   await roleRow.getByRole("button", { name: /고치기|Edit/ }).click();
   await roleRow.locator('input[type="text"]').fill("Staff Rust Engineer");
-  await dialog.locator('[data-field-key="cwd"] input[type="checkbox"]').uncheck();
+  if (await dialog.locator('[data-field-key="cwd"]').count()) fail("cwd row is still shown");
+  await dialog.locator('[data-field-key="shell"] input[type="checkbox"]').uncheck();
   await dialog.locator("img.cprop-thumb").first().waitFor();
   await shot("cp-04-review-self-card");
   await dialog.locator(".cprop-body").evaluate((el) => { el.scrollTop = el.scrollHeight; });
@@ -46,10 +47,10 @@ export default async ({ page, shot, harness }) => {
 
   const afterSelf = await harness.store((s) => s.agents.p1);
   if (afterSelf.role !== "Staff Rust Engineer") fail(`role not updated: ${afterSelf.role}`);
-  if (afterSelf.cwd !== "/tmp/gui-harness") fail(`unchecked cwd was overwritten: ${afterSelf.cwd}`);
+  if (afterSelf.shell !== undefined) fail(`unchecked shell was overwritten: ${afterSelf.shell}`);
   if (afterSelf.startupCommand !== undefined) fail(`startupCommand was not cleared: ${afterSelf.startupCommand}`);
   const resolves1 = await page.evaluate(() => window.__guiProposals.resolves);
-  if (resolves1.length !== 1 || resolves1[0].fieldResults.role?.decision !== "edited" || resolves1[0].fieldResults.cwd?.decision !== "rejected") {
+  if (resolves1.length !== 1 || resolves1[0].fieldResults.role?.decision !== "edited" || resolves1[0].fieldResults.shell?.decision !== "rejected") {
     fail(`unexpected resolve results: ${JSON.stringify(resolves1)}`);
   }
 

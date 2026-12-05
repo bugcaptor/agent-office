@@ -474,14 +474,12 @@ pub(super) fn profile(ctx: &Dash, agent_id: &str) -> Option<AgentProfile> {
     ctx.ctl.store.load().agents.into_iter().find(|a| a.id == agent_id)
 }
 
-/// 일반 에이전트가 고를 수 있는 작업 폴더: 홈, 그다음 캐릭터들의 작업 폴더(겹치면 한 번).
+/// 일반 에이전트가 고를 수 있는 작업 폴더: 홈, 그다음 등록부 저장소 폴더(층 순서, 겹치면 한 번).
 fn folders(ctx: &Dash) -> Vec<String> {
     let mut out = vec![crate::session::manager::home_dir()];
-    for agent in ctx.ctl.store.load().agents {
-        let Some(cwd) = agent.cwd.filter(|c| !c.trim().is_empty()) else { continue };
-        let cwd = crate::session::manager::expand_tilde(cwd);
-        if !out.contains(&cwd) {
-            out.push(cwd);
+    for repo in crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default() {
+        if !repo.path.trim().is_empty() && !out.contains(&repo.path) {
+            out.push(repo.path);
         }
     }
     out

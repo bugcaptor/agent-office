@@ -40,7 +40,6 @@
     "portraitRequest": "초상화 추가 프롬프트",
     "spriteRequest": "스프라이트 추가 프롬프트",
     "minimiRequest": "미니미 추가 프롬프트",
-    "cwd": "시작 폴더",
     "startupCommand": "시작 명령어",
     "shell": "셸",
     "defaultAgent": "기본 에이전트",

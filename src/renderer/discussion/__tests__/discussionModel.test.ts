@@ -13,8 +13,8 @@ const roles: DiscussionRole[] = [
   { id: "free", name: "자유", perspective: "", stance: "free", criteria: "" },
 ];
 const profiles = {
-  a: profile("a", { defaultRoleId: "critic", cwd: "/a" }),
-  b: profile("b", { defaultRoleId: "mod", cwd: "/b", defaultAgent: { cli: "agy" } }),
+  a: profile("a", { defaultRoleId: "critic" }),
+  b: profile("b", { defaultRoleId: "mod", defaultAgent: { cli: "agy" } }),
   c: profile("c", { defaultRoleId: "free", defaultAgent: { cli: "pi", effort: "high" } }),
 };
 
@@ -54,10 +54,11 @@ describe("discussion model", () => {
     expect(withRole(touched, "critic", profiles, roles)).toMatchObject({ roleId: "critic", agent: { cli: "claude", model: "opus" } });
   });
 
-  it("starts a new draft with the default-moderator member and their folder", () => {
+  it("starts a new draft with the default-moderator member and an empty folder (home)", () => {
     const draft = newDiscussionDraft(["a", "b", "c"], profiles, roles);
     expect(draft.moderator).toMatchObject({ agentId: "b", roleId: "mod" });
-    expect(draft).toMatchObject({ cwd: "/b", debaters: [], limits: defaultDiscussionLimits() });
+    // 캐릭터에는 작업 폴더가 없다: 사람이 고르지 않으면 홈에서 연다.
+    expect(draft).toMatchObject({ cwd: "", debaters: [], limits: defaultDiscussionLimits() });
     expect(defaultDiscussionLimits()).toEqual({ maxRounds: 4, maxMinutes: 30, maxCostUsd: 5, usageGuard: true });
     expect(newDiscussionDraft(["a"], { a: profiles.a }, []).moderator).toMatchObject({ agentId: "a", roleId: undefined });
     expect(newDiscussionDraft([], {}, roles).moderator).toBeNull();
@@ -79,7 +80,8 @@ describe("discussion model", () => {
     draft.debaters = [participantDraft("a", profiles, roles, false), { ...participantDraft("c", profiles, roles, false), agent: { cli: "pi", model: "  ", effort: "high" } }];
     const d = discussionFromDraft(draft, 7);
     expect(d.id).toMatch(/^disc-/);
-    expect(d).toMatchObject({ topic: "방향", state: "ready", round: 0, transcript: [], costUsd: 0, createdAt: 7, updatedAt: 7, cwd: "/b", moderatorAgentId: "b" });
+    expect(d).toMatchObject({ topic: "방향", state: "ready", round: 0, transcript: [], costUsd: 0, createdAt: 7, updatedAt: 7, moderatorAgentId: "b" });
+    expect(d.cwd).toBeUndefined();
     expect(d.participants).toEqual([
       { agentId: "b", roleId: "mod", agent: { cli: "agy" } },
       { agentId: "a", roleId: "critic", agent: { cli: "codex", model: "gpt" } },

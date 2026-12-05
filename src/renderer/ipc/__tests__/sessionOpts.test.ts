@@ -1,6 +1,7 @@
 // src/renderer/ipc/__tests__/sessionOpts.test.ts
 //
-// TDD for `sessionOptsFor`: cwd/shell → createSession opts 변환 헬퍼.
+// `sessionOptsFor`: 프로필(셸·시작 명령·성격) + 이번 생성의 시작 폴더 → createSession opts.
+// 캐릭터에는 작업 폴더가 없다: 시작 폴더는 override로만 들어온다(없으면 백엔드가 홈에서 연다).
 import { describe, expect, it } from "vitest";
 import { sessionOptsFor } from "../sessionOpts";
 
@@ -15,20 +16,21 @@ describe("sessionOptsFor", () => {
     });
   });
 
-  it("returns undefined when the agent has neither cwd nor shell", () => {
+  it("returns undefined when the agent has nothing to pass", () => {
     expect(sessionOptsFor({})).toBeUndefined();
   });
 
-  it("includes only cwd when only cwd is set", () => {
-    expect(sessionOptsFor({ cwd: "/a/b" })).toEqual({ cwd: "/a/b" });
+  it("ignores a legacy profile cwd (characters have no working folder)", () => {
+    const legacy = { shell: "pwsh", cwd: "/old/profile" } as Parameters<typeof sessionOptsFor>[0];
+    expect(sessionOptsFor(legacy)).toEqual({ shell: "pwsh" });
   });
 
   it("includes only shell when only shell is set", () => {
     expect(sessionOptsFor({ shell: "pwsh" })).toEqual({ shell: "pwsh" });
   });
 
-  it("includes both cwd and shell when both are set", () => {
-    expect(sessionOptsFor({ cwd: "/a/b", shell: "wsl" })).toEqual({ cwd: "/a/b", shell: "wsl" });
+  it("combines the start folder override with the profile shell", () => {
+    expect(sessionOptsFor({ shell: "wsl" }, { cwd: "/a/b" })).toEqual({ cwd: "/a/b", shell: "wsl" });
   });
 
   it("includes only startupCommand when only startupCommand is set", () => {
@@ -43,14 +45,8 @@ describe("sessionOptsFor", () => {
     });
   });
 
-  it("includes cwd, shell and startupCommand when all are set", () => {
-    expect(
-      sessionOptsFor({ cwd: "/a/b", shell: "wsl", startupCommand: "mysetup.bat" }),
-    ).toEqual({ cwd: "/a/b", shell: "wsl", startupCommand: "mysetup.bat" });
-  });
-
-  it("omits empty-string cwd/shell/startupCommand (falsy)", () => {
-    expect(sessionOptsFor({ cwd: "", shell: "", startupCommand: "" })).toBeUndefined();
+  it("omits empty-string shell/startupCommand and an empty cwd override (falsy)", () => {
+    expect(sessionOptsFor({ shell: "", startupCommand: "" }, { cwd: "" })).toBeUndefined();
   });
 
   describe("startupCommand override (Claude 이어하기)", () => {
@@ -60,12 +56,11 @@ describe("sessionOptsFor", () => {
           {
             name: "Compiler",
             role: "Platform",
-            cwd: "/work",
             shell: "zsh",
             startupCommand: "source ./init.sh",
             personalityPrompt: "차분히",
           },
-          { startupCommand: "claude --resume abc-123" },
+          { startupCommand: "claude --resume abc-123", cwd: "/work" },
         ),
       ).toEqual({
         agentName: "Compiler",
@@ -78,8 +73,7 @@ describe("sessionOptsFor", () => {
     });
 
     it("프로필에 startupCommand가 없어도 override를 주입한다", () => {
-      expect(sessionOptsFor({ cwd: "/work" }, { startupCommand: "claude --resume x" })).toEqual({
-        cwd: "/work",
+      expect(sessionOptsFor({}, { startupCommand: "claude --resume x" })).toEqual({
         startupCommand: "claude --resume x",
       });
     });
@@ -91,7 +85,7 @@ describe("sessionOptsFor", () => {
     });
 
     it("override가 undefined면 인자 하나짜리 호출과 동일하게 동작한다", () => {
-      expect(sessionOptsFor({ cwd: "/work" }, undefined)).toEqual({ cwd: "/work" });
+      expect(sessionOptsFor({ shell: "zsh" }, undefined)).toEqual({ shell: "zsh" });
     });
   });
 
@@ -99,24 +93,6 @@ describe("sessionOptsFor", () => {
     expect(sessionOptsFor({ name: "Compiler", role: "Platform" })).toEqual({
       agentName: "Compiler",
       agentRole: "Platform",
-    });
-  });
-
-  it("keeps cwd shell and startup command with the profile snapshot", () => {
-    expect(
-      sessionOptsFor({
-        name: "Compiler",
-        role: "Platform",
-        cwd: "/work",
-        shell: "zsh",
-        startupCommand: "source ./init.sh",
-      }),
-    ).toEqual({
-      agentName: "Compiler",
-      agentRole: "Platform",
-      cwd: "/work",
-      shell: "zsh",
-      startupCommand: "source ./init.sh",
     });
   });
 });

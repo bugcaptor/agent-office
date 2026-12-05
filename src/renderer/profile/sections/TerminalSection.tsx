@@ -1,7 +1,7 @@
 // src/renderer/profile/sections/TerminalSection.tsx
 //
-// 터미널 — 시작 폴더·시작 명령어·셸, 그리고 이 캐릭터의 소리(키보드 사운드 팩).
-// 앱 바깥 환경에 닿는 값만 모여 있다.
+// 터미널 — 시작 명령어·셸, 그리고 이 캐릭터의 소리(키보드 사운드 팩).
+// 앱 바깥 환경에 닿는 값만 모여 있다. 캐릭터에는 작업 폴더가 없다(세션 폴더는 일을 시작할 때 저장소로 정한다).
 import { useTranslation } from "react-i18next";
 
 import { KEYBOARD_SOUND_PACK_OPTIONS, packLabel } from "../../sound/packs";
@@ -15,36 +15,19 @@ export function TerminalSection({
   draft,
   setDraft,
   shells,
-  onBrowseCwd,
   editingAgentId,
 }: {
   draft: DraftProfile;
   setDraft: Dispatch<SetStateAction<DraftProfile>>;
   shells: AvailableShell[];
-  onBrowseCwd: () => void;
   editingAgentId: string | undefined;
 }) {
   const { t } = useTranslation("profile");
   return (
     <>
-    {/* ── 터미널: 시작 폴더 · 시작 명령어 · 셸 ─────────────── */}
+    {/* ── 터미널: 시작 명령어 · 셸 ─────────────── */}
     <section className="form-section">
       <h3 className="form-section-title">{t("terminal.section")}</h3>
-      <div className="form-field">
-        <label>
-          <span className="form-label-text">{t("terminal.cwd")}</span>
-          <div className="form-control-row">
-            <input
-              value={draft.cwd ?? ""}
-              onChange={(e) => setDraft({ ...draft, cwd: e.target.value })}
-              placeholder={t("terminal.cwdPlaceholder")}
-            />
-            <button type="button" className="pixel-btn" onClick={onBrowseCwd}>
-              {t("terminal.browse")}
-            </button>
-          </div>
-        </label>
-      </div>
       <div className="form-field">
         <label>
           <span className="form-label-text">{t("terminal.startupCommand")}</span>

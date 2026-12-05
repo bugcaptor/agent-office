@@ -21,7 +21,7 @@ import type { AvailableShell, PaletteSlot } from "@shared/types";
 
 /** 편집 중인 캐릭터 초안과 그 파생값. 다이얼로그가 뜬 동안 사는 상태다 —
  *  저장(`onSave`)에 닿기 전까지 스토어에는 아무것도 반영되지 않는다. */
-export function useProfileDraft(editingAgentId: string | undefined, initialCwd?: string) {
+export function useProfileDraft(editingAgentId: string | undefined) {
   const [draft, setDraft] = useState<DraftProfile>(() => generateDraft());
   const [spriteUrl, setSpriteUrl] = useState<string>("");
   const [shells, setShells] = useState<AvailableShell[]>([]);
@@ -50,7 +50,6 @@ export function useProfileDraft(editingAgentId: string | undefined, initialCwd?:
       name: agent.name,
       role: agent.role,
       seed: agent.seed,
-      cwd: agent.cwd ?? "",
       shell: agent.shell ?? "",
       startupCommand: agent.startupCommand ?? "",
       // 레거시 메모는 백엔드(`ProfileStore::load`)가 이미 성격 프롬프트로
@@ -67,12 +66,6 @@ export function useProfileDraft(editingAgentId: string | undefined, initialCwd?:
       shellAssist: agent.shellAssist === true,
     });
   }, [editingAgentId]);
-
-  // IDE-connection creation starts from the selected session's work folder.
-  // This only applies to a new draft; editing must always use the saved profile.
-  useEffect(() => {
-    if (!editingAgentId && initialCwd) setDraft((current) => ({ ...current, cwd: initialCwd }));
-  }, [editingAgentId, initialCwd]);
 
   // seed 또는 archetype 변경 시 라이브 스프라이트 프리뷰 (B의 순수 함수 — 동기, 아키타입 반영)
   useEffect(() => {
@@ -107,17 +100,6 @@ export function useProfileDraft(editingAgentId: string | undefined, initialCwd?:
   const regenSeed = () => setDraft((d) => ({ ...d, seed: nanoid(8) }));
   const regenAll = () => setDraft(generateDraft());
 
-  // 시작 폴더를 네이티브 폴더 선택 다이얼로그로 지정 — 텍스트 입력과 병행.
-  // 현재 입력값이 실존 폴더면 그 위치에서 다이얼로그를 연다.
-  const onBrowseCwd = async () => {
-    try {
-      const picked = await tauriApi.pickDirectory(draft.cwd?.trim() || undefined);
-      if (picked) setDraft((d) => ({ ...d, cwd: picked }));
-    } catch (err) {
-      console.warn("ProfileDialog: pickDirectory failed", err);
-    }
-  };
-
   return {
     draft,
     setDraft,
@@ -130,6 +112,5 @@ export function useProfileDraft(editingAgentId: string | undefined, initialCwd?:
     setSlotColor,
     regenSeed,
     regenAll,
-    onBrowseCwd,
   };
 }

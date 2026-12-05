@@ -36,7 +36,7 @@ import { useQueueTriggerStore } from "./queueTriggerStore";
 import { queueTriggerChipClass, queueTriggerState } from "./queueTriggerView";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
-import { projectAnchorCwd, projectNameFromCwd } from "../labels/labelText";
+import { projectCwd, projectNameFromCwd } from "../labels/labelText";
 import { DiscussionSection } from "../discussion/DiscussionSection";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { remoteSendBlocked } from "../link/remoteWork";
@@ -57,6 +57,7 @@ export function WorkItemsPanel() {
   const { t: tActivity } = useTranslation("activity");
   const { items, loaded, error, selectedId, add, edit, remove, select, reorder, load } = useWorkItemStore();
   const agents = useAppStore((s) => s.agents);
+  const sessions = useAppStore((s) => s.sessions);
   const agentOrder = useAppStore((s) => s.agentOrder);
   const openTerminal = useAppStore((s) => s.openTerminal);
   const taskLabels = useAppStore((s) => s.taskLabels);
@@ -212,10 +213,13 @@ export function WorkItemsPanel() {
       {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} />}
     </article>;
   };
-  // 프로젝트는 머리 위 라벨과 같은 규칙: 세션 cwd가 프로필 cwd 밖으로 나갔을 때만 세션 쪽 폴더 이름.
+  // 프로젝트는 머리 위 라벨과 같은 규칙: 지금 세션의 시작 폴더 기준, hook cwd가 그 밖으로 나갔을 때만 그쪽 폴더 이름.
+  // 세션이 없거나 홈에서 떴으면 없다(캐릭터에는 작업 폴더가 없다).
   const projectOf = (agentId: string) => {
-    const cwd = projectAnchorCwd(taskLabels[agentId]?.cwd, agents[agentId]?.cwd);
-    return { cwd, name: projectNameFromCwd(cwd) };
+    const sess = sessions[agentId];
+    const live = sess?.status === "starting" || sess?.status === "running";
+    const cwd = live ? projectCwd(taskLabels[agentId], sess) : undefined;
+    return cwd ? { cwd, name: projectNameFromCwd(cwd) } : undefined;
   };
   // 작업 큐: 요청(완료돼 떨어져 나간 것 포함)은 담당이 비어 있어도 루트의 묶음에 둔다. 끝나지 않은 요청은 루트 아래로 들인다.
   const queueRoots = new Map(items.filter((item) => item.queue).map((item) => [item.id, item]));
@@ -224,10 +228,10 @@ export function WorkItemsPanel() {
   const groupOf = (item: WorkItem): string => { const root = queueRootOf(item); const owner = root ?? item; return owner.received ? RECEIVED_GROUP : assigneeKey(owner, known); };
   // 저장소별 묶기: 업무에 정한 저장소(원격 배정 주소가 아는 저장소일 때) → 담당 캐릭터 저장소 → 저장소 없음.
   const byRepo = groupBy === "repo";
-  const dirRepos = useDirRepos(Object.keys(agents).map((id) => projectOf(id).cwd), byRepo && !remoteBoard);
+  const dirRepos = useDirRepos(Object.keys(agents).flatMap((id) => projectOf(id)?.cwd ?? []), byRepo && !remoteBoard);
   const repoOfAgent = (id?: string): RepoRef | undefined => {
     if (!id) return undefined;
-    if (agents[id]) { const cwd = projectOf(id).cwd; return cwd ? dirRepos[cwd] : undefined; }
+    if (agents[id]) { const cwd = projectOf(id)?.cwd; return cwd ? dirRepos[cwd] : undefined; }
     return findRemote(remoteOffice, id)?.character.repo ?? undefined;
   };
   const knownRepos = [...Object.values(dirRepos), ...remoteOffice.machines.flatMap((m) => m.characters.flatMap((c) => c.repo ? [c.repo] : []))];

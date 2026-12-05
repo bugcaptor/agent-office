@@ -58,7 +58,7 @@ beforeEach(() => {
   api.deleteDiscussion.mockReset().mockResolvedValue(undefined);
   useAppStore.setState({
     agents: {
-      a1: agent("a1", "Ada", { defaultRoleId: "mod", cwd: adaCwd }),
+      a1: agent("a1", "Ada", { defaultRoleId: "mod" }),
       a2: agent("a2", "Bo", { defaultRoleId: "critic" }),
       a3: agent("a3", "Cy", { defaultAgent: { cli: "agy" } }),
     },
@@ -76,8 +76,9 @@ describe("DiscussionSection", () => {
     expect(container.querySelector(".discussion-group")).toBeNull();
     act(() => useDiscussionStore.getState().openDialog({ kind: "new" }));
     const topic = await screen.findByPlaceholderText(/무엇을 정하거나/);
-    // 사회자는 기본 역할이 사회자인 Ada, 작업 폴더는 Ada의 폴더.
-    expect((screen.getByDisplayValue(adaCwd) as HTMLInputElement).value).toBe(adaCwd);
+    // 사회자는 기본 역할이 사회자인 Ada. 작업 폴더는 비어 있다(캐릭터에는 작업 폴더가 없다, 비우면 홈).
+    const cwd = within(dialog()).getByPlaceholderText("비우면 홈 폴더") as HTMLInputElement;
+    expect(cwd.value).toBe("");
     const create = within(dialog()).getByRole("button", { name: "만들기" }) as HTMLButtonElement;
     expect(create.disabled).toBe(true);
     expect(screen.getByText("주제를 적으세요.")).toBeTruthy();
@@ -88,11 +89,10 @@ describe("DiscussionSection", () => {
     expect(screen.getByText("토론자 (2/4)")).toBeTruthy();
     // 세 명이 다 들어가 더 넣을 팀원이 없다.
     expect((screen.getByRole("button", { name: "토론자 추가" }) as HTMLButtonElement).disabled).toBe(true);
-    const cwd = screen.getByDisplayValue(adaCwd);
     fireEvent.change(cwd, { target: { value: "./repo" } });
     expect(create.disabled).toBe(true);
     expect(cwd.getAttribute("aria-invalid")).toBe("true");
-    fireEvent.change(cwd, { target: { value: adaCwd } });
+    fireEvent.change(cwd, { target: { value: adaCwd } }); // 사람이 고른 폴더는 그대로 저장된다.
     const limitSummary = within(dialog()).getByText("최대 4라운드 · 30분 · $5");
     expect(limitSummary.closest("details")!.open).toBe(false);
     fireEvent.click(limitSummary);

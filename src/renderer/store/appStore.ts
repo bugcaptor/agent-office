@@ -295,7 +295,8 @@ interface AppState {
   removeMinimiPreview(agentId: string): void;
 
   // ---- session actions ----
-  setSessionState(e: { agentId: string; status: SessionStatus }): void;
+  /** `dir`(백엔드 상태 이벤트가 실은 세션 시작 폴더)이 있으면 함께 바꾼다. 없으면 지난 값을 둔다. */
+  setSessionState(e: { agentId: string; status: SessionStatus; dir?: { cwd: string; repoKey?: string; home?: boolean } }): void;
   setSessionSize(agentId: string, cols: number, rows: number): void;
   /** 에이전트 CLI가 떴다(이름)·내려갔다(null). */
   setAgentCli(agentId: string, cli: string | null): void;
@@ -576,7 +577,7 @@ export const useAppStore = create<AppState>()(
         return { agentClis };
       }),
 
-    setSessionState: ({ agentId, status }) =>
+    setSessionState: ({ agentId, status, dir }) =>
       set((s) => {
         const prev = s.sessions[agentId];
         if (!prev) return s;
@@ -587,6 +588,7 @@ export const useAppStore = create<AppState>()(
               ...prev,
               status,
               lastActivityAt: Date.now(),
+              ...(dir ? { cwd: dir.cwd, repoKey: dir.repoKey, home: dir.home } : {}),
             },
           },
         };

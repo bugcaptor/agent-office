@@ -178,16 +178,14 @@ fn num_of(data: &Value, key: &str) -> Result<u64, String> {
     data.get(key).and_then(Value::as_u64).ok_or_else(|| "bad-request".into())
 }
 
-/// 웹 탐색·머신 간 지시가 고를 수 있는 곳: 받은 파일 폴더와 캐릭터 작업 폴더.
+/// 웹 탐색·머신 간 지시가 고를 수 있는 곳: 받은 파일 폴더와 등록부 저장소 폴더.
 pub fn allowed_roots(files: &FilesState) -> Vec<(String, PathBuf)> {
     let mut out = vec![("받은 파일".to_string(), files.receive_root())];
     if let Some(ctl) = files.ctl() {
-        for p in ctl.store.load().agents {
-            if let Some(cwd) = p.cwd.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                let path = PathBuf::from(cwd);
-                if !out.iter().any(|(_, r)| r == &path) {
-                    out.push((p.name.clone(), path));
-                }
+        for r in crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default() {
+            let path = PathBuf::from(r.path.trim());
+            if !r.path.trim().is_empty() && !out.iter().any(|(_, p)| p == &path) {
+                out.push((r.name.clone(), path));
             }
         }
     }

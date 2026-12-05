@@ -82,9 +82,6 @@
   },
   "terminal": {
     "section": "Terminal",
-    "cwd": "Start folder",
-    "cwdPlaceholder": "Empty means the home directory (you can type or paste a path)",
-    "browse": "Browse…",
     "startupCommand": "Startup command",
     "startupCommandPlaceholder": "e.g. source ./init.sh or mysetup.bat (optional, runs in every new terminal)",
     "startupCommandHint": "Runs automatically every time a new terminal session opens.",

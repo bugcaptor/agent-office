@@ -889,21 +889,24 @@ pub fn run() {
                 );
             }
 
-            // 작업 큐 트리거: 켜진 트리거를 주기마다 돌려 큐 요청을 만든다. 실행 폴더는 큐 담당의 저장소 최상위
-            // (저장소가 아니면 작업 폴더). 바뀜·실패 알림은 렌더러 이벤트로 넘긴다(앱 알림은 렌더러가 띄운다).
+            // 작업 큐 트리거: 켜진 트리거를 주기마다 돌려 큐 요청을 만든다. 실행 폴더는 큐 루트 업무 저장소의
+            // 등록부 경로(저장소 없음이면 홈), 셸은 큐 담당의 것. 바뀜·실패 알림은 렌더러 이벤트로 넘긴다(앱 알림은 렌더러가 띄운다).
             {
                 let ctl = control_ctx.clone();
                 let (changed, alert) = (handle.clone(), handle.clone());
                 crate::queue_trigger::runner().init(
                     &control_ctx.app_data_dir,
                     crate::queue_trigger::run::Hooks {
-                        resolve: Box::new(move |agent| {
-                            let t = crate::repo_scripts::target_of(&ctl, agent)?;
-                            let folder = match t.root {
-                                Some(root) => std::path::PathBuf::from(root),
-                                None => crate::webdash::snapshot::agent_cwd(&ctl, agent).map(std::path::PathBuf::from).ok_or("unknown-agent")?,
+                        resolve: Box::new(move |agent, repo| {
+                            let profile = ctl.store.load().agents.into_iter().find(|a| a.id == agent).ok_or("unknown-agent")?;
+                            let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list()?;
+                            use crate::repo_registry::WorkPlace;
+                            let folder = match repo.map(|r| crate::repo_registry::work_place(&registry, r)) {
+                                Some(WorkPlace::Dir(dir)) => dir,
+                                Some(WorkPlace::Home) => std::path::PathBuf::from(crate::session::manager::home_dir()),
+                                Some(WorkPlace::Unknown) | None => return Err("queue-trigger-repo-missing".into()),
                             };
-                            Ok(crate::queue_trigger::run::Place { folder, shell: t.shell })
+                            Ok(crate::queue_trigger::run::Place { folder, shell: profile.shell })
                         }),
                         changed: Box::new(move |root| {
                             let _ = changed.emit(ipc::commands::EVENT_QUEUE_TRIGGERS_CHANGED, root);

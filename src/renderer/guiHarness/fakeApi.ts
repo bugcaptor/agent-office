@@ -50,6 +50,7 @@ import linkBoardFixture from "@shared/contract-fixtures/link-board.json";
 import { emitTauriEvent } from "./tauriStub";
 import { loadScenario } from "./scenarios";
 import { sameWorkValue } from "../workpanels/workItemSync";
+import { IS_WINDOWS } from "../shared/platform";
 
 const harness = window.__guiHarness!;
 
@@ -229,6 +230,12 @@ const outputSubs = new Map<string, Set<(data: string, bytes: number) => void>>()
 const backlog = new Map(Object.entries(scenario.output));
 const sessions = new Map(scenario.adopted.map((s) => [s.agentId, s.sessionId]));
 let sessionSeq = 100;
+/** 가짜 홈 폴더. 시작 폴더를 받지 않은 세션은 여기서 뜬다(캐릭터에는 작업 폴더가 없다). */
+const FAKE_HOME = IS_WINDOWS ? "C:/Users/me" : "/Users/me";
+/** 세션 시작 폴더(agentId → cwd). 되찾은 세션은 시나리오 값, 없으면 홈. */
+const sessionDirs = new Map(scenario.adopted.map((s) => [s.agentId, s.cwd ?? FAKE_HOME]));
+/** `createSession`이 받은 요청(시작 폴더 확인용). */
+const createSessionRequests: { agentId: string; cwd?: string }[] = [];
 // Markdown 편집기(문서 뷰어 버튼 확인용). 어떤 경로든 같은 예시 문서를 돌려준다.
 const markdownSample = "# Doc viewer\n\n- [x] GFM table\n- [ ] Mermaid\n\n```mermaid\ngraph LR; A-->B\n```\n";
 /** `docViewOpen`이 받은 `root/relPath`(스크립트가 읽어 확인한다). */
@@ -271,6 +278,11 @@ function emitSessionState(agentId: string, next: SessionState, exitCode = 0): vo
   const sessionId = sessions.get(agentId) ?? `s${sessionSeq++}`;
   sessions.set(agentId, sessionId);
   const event: SessionStateEvent = { sessionId, agentId, state: next, at: Date.now() };
+  const cwd = sessionDirs.get(agentId);
+  if (cwd) {
+    event.cwd = cwd;
+    if (cwd === FAKE_HOME) event.home = true;
+  }
   if (next === "exited") event.exit = { sessionId, exitCode, intentional: false };
   emitTauriEvent(Events.sessionState, event);
   // 가짜 백엔드: 세션이 돌면 에이전트 CLI도 떠 있고, 끝나면 사라진다(실제는 포그라운드 프로세스로 판정).
@@ -448,12 +460,15 @@ const impl: Partial<AgentOfficeApi> = {
   async deleteMinimi() {},
 
   // ── 세션 ──
-  async createSession(agentId) {
+  async createSession(agentId, opts) {
     const sessionId = `s${sessionSeq++}`;
     sessions.set(agentId, sessionId);
+    const cwd = opts?.cwd || FAKE_HOME;
+    sessionDirs.set(agentId, cwd);
+    createSessionRequests.push({ agentId, cwd: opts?.cwd });
     setTimeout(() => {
       emitSessionState(agentId, "running");
-      pushOutput(agentId, "\x1b[1;32m$\x1b[0m ");
+      pushOutput(agentId, `\x1b[1;34m${cwd === FAKE_HOME ? "~" : cwd}\x1b[0m \x1b[1;32m$\x1b[0m `);
     }, 0);
     return { sessionId, state: "starting" };
   },
@@ -991,6 +1006,9 @@ Object.assign(harness, {
   chatViewStore: async () => (await import("../chatView/chatViewStore")).useChatViewStore,
   emitSessionState,
   emitAgentCli,
+  createSessionRequests,
+  /** 사무실에서 캐릭터를 누른 것과 같은 경로(`officeBus.emitAgentClicked`). */
+  clickAgent: async (agentId: string) => (await import("../ipc/sessionBridge")).officeBus.emitAgentClicked(agentId),
   notify,
   /** 스크립트에서 스토어를 직접 조작할 때(예: `openTerminal`). */
   store: async () => (await import("../store/appStore")).useAppStore,

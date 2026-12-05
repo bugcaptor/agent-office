@@ -456,7 +456,9 @@ describe("installMascotBridge · 신호등(lights)", () => {
   });
 
   it("mascotLightsMode/mascotLightsProjects 변경이 신호등 칸에 즉시 반영된다", () => {
-    seed([mkProfile({ id: "a1", cwd: "/dev/proj" })]);
+    seed([mkProfile({ id: "a1" })]);
+    // 프로젝트 칸은 지금 세션의 시작 폴더를 따른다(캐릭터에는 작업 폴더가 없다).
+    useAppStore.setState({ sessions: { a1: { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0, cwd: "/dev/proj" } } });
     setWorking("a1", 10);
     const h = harness();
     const off = installMascotBridge(h.io);
@@ -500,8 +502,23 @@ describe("installMascotBridge · 신호등(lights)", () => {
     off();
   });
 
-  it("taskLabels가 바뀌어도 신호등 결과가 같으면 재방출하지 않는다", () => {
+  it("홈에서 뜬 세션은 프로젝트 칸에 들지 않는다", () => {
     seed([mkProfile({ id: "a1", cwd: "/dev/proj" })]);
+    useAppStore.setState({ sessions: { a1: { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0, cwd: "/Users/me", home: true } } });
+    setWorking("a1", 10);
+    setLightsSettings({ mascotLightsMode: "projects", mascotLightsProjects: ["/dev/proj"] });
+    const h = harness();
+    const off = installMascotBridge(h.io);
+    // 고른 프로젝트 칸은 남지만 이 캐릭터는 거기 속하지 않는다.
+    expect(h.last()?.lights[0]).toMatchObject({ id: "/dev/proj", clickAgentId: null });
+    expect(h.last()?.lights[0].state).not.toBe("working");
+    off();
+  });
+
+  it("taskLabels가 바뀌어도 신호등 결과가 같으면 재방출하지 않는다", () => {
+    seed([mkProfile({ id: "a1" })]);
+    // 프로젝트 칸은 지금 세션의 시작 폴더를 따른다(캐릭터에는 작업 폴더가 없다).
+    useAppStore.setState({ sessions: { a1: { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0, cwd: "/dev/proj" } } });
     setLightsSettings({ mascotLightsMode: "projects", mascotLightsProjects: ["/dev/proj"] });
     setWorking("a1", 10);
     const h = harness();

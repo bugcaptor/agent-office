@@ -86,7 +86,6 @@ export function TerminalSummaryBar() {
   const taskLabels = useAppStore((s) => s.taskLabels);
   const sessions = useAppStore((s) => s.sessions);
   const timeTracking = useAppStore((s) => s.timeTracking);
-  const agents = useAppStore((s) => s.agents);
   // 머리 위 라벨과 같은 cwd→브랜치 맵(gitBranchWatcher가 채운다).
   const gitBranches = useAppStore((s) => s.gitBranches);
   const gitUpstreams = useAppStore((s) => s.gitUpstreams);
@@ -97,11 +96,13 @@ export function TerminalSummaryBar() {
 
   if (!activeId) return null;
   const label = taskLabels[activeId];
-  const cwd = effectiveCwd(label, agents[activeId]?.cwd);
-  const { line1, line2 } = deriveTaskLabelLines(label, agents[activeId]?.cwd, {
+  // 세션 시작 폴더 기준(캐릭터에는 작업 폴더가 없다).
+  const dir = sessions[activeId];
+  const cwd = effectiveCwd(label, dir?.cwd);
+  const { line1, line2 } = deriveTaskLabelLines(label, dir, {
     goalMax: SUMMARY_GOAL_MAX,
     currentMax: SUMMARY_CURRENT_MAX,
-    branch: cwd ? gitBranches[cwd] : undefined,
+    branch: cwd && !dir?.home ? gitBranches[cwd] : undefined,
   });
   // 세션이 starting/running이 아니면 실황(line2)은 stale이다 — 목표(line1)만
   // 흐리게 남긴다(완료 세션 탭도 스트립에 남아있다).

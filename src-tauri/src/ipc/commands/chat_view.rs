@@ -20,23 +20,9 @@ use crate::observer::permission::{AskDecision, PendingAsk};
 use crate::state::AppState;
 use crate::webdash::log::LogPage;
 
-/// 전사를 찾을 작업 폴더: 세션이 cd 한 곳, 없으면 캐릭터 프로필, 그것도 없으면 홈.
+/// 전사를 찾을 작업 폴더: 지금(없으면 이 앱이 마지막으로 띄운) 세션의 시작 폴더, 그것도 없으면 홈.
 fn agent_cwd(app_state: &AppState, agent_id: &str) -> String {
-    let ctl = &app_state.control_ctx;
-    ctl.gate
-        .sink()
-        .cwd_of(agent_id)
-        .or_else(|| {
-            ctl.store
-                .load()
-                .agents
-                .into_iter()
-                .find(|a| a.id == agent_id)
-                .and_then(|a| a.cwd)
-                .filter(|c| !c.trim().is_empty())
-                .map(crate::session::manager::expand_tilde)
-        })
-        .unwrap_or_else(crate::session::manager::home_dir)
+    app_state.control_ctx.manager.last_cwd_of(agent_id).unwrap_or_else(crate::session::manager::home_dir)
 }
 
 /// 다른 머신 캐릭터(`기기id:캐릭터id`, 호스트 오피스의 머신별 층)면 (원격 보기, 기기, 그 머신의 캐릭터 id).

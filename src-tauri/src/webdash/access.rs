@@ -142,7 +142,7 @@ pub fn need(method: &Method, path: &str) -> Need {
             // 저장소 스크립트는 사람이 앱에서 켠 것만 돈다(웹에서 내용을 넣을 수 없다).
             // 실패 설명(LLM)도 같다. 캐릭터에게 맡기기(`handoff`)는 글을 넣는 일이라 전체 등급.
             ["scripts", _, op] if matches!(*op, "run" | "stop" | "explain") => Level::Control,
-            // 캐릭터 설정 제안 적용·거절: 기본은 조작 등급. 작업 설정 필드(cwd·startupCommand·shell)를
+            // 캐릭터 설정 제안 적용·거절: 기본은 조작 등급. 작업 설정 필드(startupCommand·shell, 예전 cwd)를
             // 적용할 때만 핸들러에서 `proposal_apply_level`로 전체 등급을 추가로 요구한다.
             ["proposals", _, op] if matches!(*op, "apply" | "reject") => Level::Control,
             _ => Level::Full,
@@ -152,11 +152,12 @@ pub fn need(method: &Method, path: &str) -> Need {
 }
 
 /// 캐릭터 제안 적용 시 선택된 필드 키 목록에 따라 필요한 등급.
-/// 작업 설정 필드(`cwd`·`startupCommand`·`shell`)가 하나라도 선택되면 전체 등급(`Full`), 나머지는 조작 등급(`Control`).
+/// 작업 설정 필드(`startupCommand`·`shell`)가 하나라도 선택되면 전체 등급(`Full`), 나머지는 조작 등급(`Control`).
+/// `cwd`는 더 캐릭터 필드가 아니지만 예전 제안에 남아 있을 수 있어 같은 등급으로 막는다.
 pub fn proposal_apply_level(selected_fields: &[String]) -> Level {
     if selected_fields
         .iter()
-        .any(|f| crate::character_proposal::WORK_SETTING_FIELDS.contains(&f.as_str()))
+        .any(|f| f == "cwd" || crate::character_proposal::WORK_SETTING_FIELDS.contains(&f.as_str()))
     {
         Level::Full
     } else {

@@ -40,7 +40,6 @@
     "portraitRequest": "ポートレート追加プロンプト",
     "spriteRequest": "スプライト追加プロンプト",
     "minimiRequest": "ミニミ追加プロンプト",
-    "cwd": "作業フォルダ",
     "startupCommand": "起動コマンド",
     "shell": "シェル",
     "defaultAgent": "デフォルトエージェント",

@@ -13,8 +13,9 @@ import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
 import { useWorkSendStore, requestWorkSend, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
 import { useWorkMonitorStore } from "../workMonitor";
+import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
-const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0, cwd: "/work", defaultAgent: { cli: "codex", model: "custom", effort: "high" } };
+const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0, defaultAgent: { cli: "codex", model: "custom", effort: "high" } };
 const shell: WorkSendTarget = { sessionId: "s", humanInputRevision: 0, restartRequired: false, hasUncommitted: false };
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; }
 function item(title = "Task") { const id = useWorkItemStore.getState().add(title)!; useWorkItemStore.getState().edit(id, { assigneeAgentId: "a", body: "First\nSecond" }); return id; }
@@ -25,7 +26,7 @@ beforeEach(() => {
   api.inspectWorkSendTarget.mockResolvedValue(shell); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
   restart.mockResolvedValue({ sessionId: "new", state: "running" }); create.mockResolvedValue({ sessionId: "new", state: "running" });
   reserve.mockReturnValue(vi.fn()); flushProfile.mockResolvedValue(undefined);
-  useAppStore.setState(initialApp, true); useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"] });
+  useAppStore.setState(initialApp, true); useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"] }); useRepoRegistry.setState({ repos: [] });
   useWorkItemStore.setState({ ...initialWork, loaded: true }, true);
   useWorkSendStore.setState({ busy: {}, confirmation: null }); useWorkMonitorStore.setState({ sessions: {} });
 });
@@ -80,28 +81,34 @@ describe("업무 보내기", () => {
     expect(useWorkItemStore.getState().items[0].status).toBe("todo");
   });
   it("재시작 확인의 세션/revision을 넘기고 생성 결과와 같은 새 세션에만 보낸다", async () => {
-    const id = item(); const old = { ...shell, humanInputRevision: 5, restartRequired: true };
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
+    const id = item(); useWorkItemStore.getState().edit(id, { repo: { key: "github.com/acme/app" } });
+    const old = { ...shell, humanInputRevision: 5, restartRequired: true };
     api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
     api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
-    useAppStore.setState({ taskLabels: { a: { sessionId: "s", cwd: "/current" } } });
     const job = requestWorkSend(id); await confirming(); decideWorkSend(true); await job;
-    expect(restart).toHaveBeenCalledWith("a", { cwd: "/current", strictCwd: true, expected: { sessionId: "s", humanInputRevision: 5 } });
+    expect(restart).toHaveBeenCalledWith("a", { cwd: "/repo/app", strictCwd: true, expected: { sessionId: "s", humanInputRevision: 5 } });
     expect(api.sendWorkItem.mock.calls[0][0]).toMatchObject({ sessionId: "new", freshSession: true });
   });
-  it("새 세션 위치: 시작 폴더 안을 돌던 위치와 자동 진행은 시작 폴더에서, 시작 폴더 밖으로 옮긴 위치는 사람이 보낼 때만 이어 간다", async () => {
+  it("새 세션 위치: 업무 저장소의 등록부 경로(+하위 경로), 저장소 없음·모르는 저장소는 홈. 사람·자동 진행이 같다", async () => {
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
     const old = { ...shell, restartRequired: true };
-    const send = async (cwd: string, auto: boolean) => {
+    const send = async (repo: import("@shared/types").WorkRepo | undefined, auto: boolean) => {
       restart.mockClear();
       const id = item();
+      if (repo) useWorkItemStore.getState().edit(id, { repo });
       api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
       api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
-      useAppStore.setState({ taskLabels: { a: { sessionId: "s", cwd } } });
+      // 캐릭터가 어디에 cd 해 있든 상관없다.
+      useAppStore.setState({ taskLabels: { a: { sessionId: "s", cwd: "/elsewhere" } } });
       await requestWorkSend(id, auto ? { auto: true } : { restartConfirmed: true });
       return restart.mock.calls[0]?.[1]?.cwd;
     };
-    expect(await send("/work/.worktrees/t-1/scripts", false)).toBeUndefined();
-    expect(await send("/elsewhere", false)).toBe("/elsewhere");
-    expect(await send("/elsewhere", true)).toBeUndefined();
+    expect(await send({ url: "git@github.com:acme/app.git", subpath: "web" }, false)).toBe("/repo/app/web");
+    expect(await send({ key: "github.com/acme/app" }, true)).toBe("/repo/app");
+    expect(await send({ none: true }, false)).toBeUndefined();
+    expect(await send({ key: "github.com/acme/other" }, false)).toBeUndefined();
+    expect(await send(undefined, true)).toBeUndefined();
   });
   it("시작 폴더가 없으면 홈으로 가지 않고 그 이유를 남긴다", async () => {
     const id = item(); const old = { ...shell, restartRequired: true };

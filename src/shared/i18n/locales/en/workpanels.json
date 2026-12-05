@@ -792,7 +792,8 @@
         "queue-trigger-bad-timeout": "The time limit is 1 to 60 minutes.",
         "queue-trigger-incomplete": "A new trigger needs a script and a schedule.",
         "queue-trigger-not-ready": "The app is still starting. Try again in a moment.",
-        "queue-trigger-no-folder": "The assignee has no working folder.",
+        "queue-trigger-no-folder": "The run folder does not exist (it was deleted or moved).",
+        "queue-trigger-repo-missing": "The queue has no repository, or its repository is not in this machine's repository list. Set the queue's repository.",
         "queue-trigger-spawn-failed": "The script could not be started."
       }
     },

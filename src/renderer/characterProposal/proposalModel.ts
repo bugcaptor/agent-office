@@ -42,7 +42,6 @@ export const PROPOSAL_FIELD_SPECS: readonly ProposalFieldSpec[] = [
   { key: "portraitRequest", section: "imagePrompts", nullable: true },
   { key: "spriteRequest", section: "imagePrompts", nullable: true },
   { key: "minimiRequest", section: "imagePrompts", nullable: true },
-  { key: "cwd", section: "workSettings", nullable: true },
   { key: "startupCommand", section: "workSettings", nullable: true },
   { key: "shell", section: "workSettings", nullable: true },
   { key: "defaultAgent", section: "workSettings", nullable: true },
@@ -273,7 +272,6 @@ export function buildProfilePatch(
       case "portraitRequest":
       case "spriteRequest":
       case "minimiRequest":
-      case "cwd":
       case "startupCommand":
       case "shell":
       case "defaultRoleId":
@@ -317,7 +315,6 @@ export function buildNewAgentProfile(
     portraitRequest: (valOf("portraitRequest") as string | null | undefined) ?? "",
     spriteRequest: (valOf("spriteRequest") as string | null | undefined) ?? "",
     minimiRequest: (valOf("minimiRequest") as string | null | undefined) ?? "",
-    cwd: (valOf("cwd") as string | null | undefined) ?? "",
     startupCommand: (valOf("startupCommand") as string | null | undefined) ?? "",
     shell: (valOf("shell") as string | null | undefined) ?? "",
     defaultAgent: (valOf("defaultAgent") as WorkAgent | null | undefined) ?? undefined,

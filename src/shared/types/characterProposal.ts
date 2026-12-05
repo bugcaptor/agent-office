@@ -45,8 +45,7 @@ export interface CharacterProposalFields {
   portraitRequest?: string | null;
   spriteRequest?: string | null;
   minimiRequest?: string | null;
-  // 작업 설정
-  cwd?: string | null;
+  // 작업 설정(캐릭터에는 작업 폴더가 없다 — 예전 제안 파일의 `cwd`는 보이지도 적용하지도 않는다)
   startupCommand?: string | null;
   shell?: string | null;
   defaultAgent?: WorkAgent | null;
@@ -123,4 +122,4 @@ export interface CharacterProposalsFile {
 }
 
 /** 웹 상태판에서 전체 등급(full) 기기만 적용할 수 있는 작업 설정 필드 키 목록. */
-export const WORK_SETTING_PROPOSAL_FIELDS = ['cwd', 'startupCommand', 'shell'] as const;
+export const WORK_SETTING_PROPOSAL_FIELDS = ['startupCommand', 'shell'] as const;

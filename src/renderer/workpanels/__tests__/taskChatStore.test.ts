@@ -13,6 +13,7 @@ vi.mock("../../terminal/TerminalRegistry", () => ({ terminalRegistry: registry }
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
 import { useSessionSummaryStore } from "../sessionSummaryStore";
+import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
 import {
   MAX_TASK_CHATS, closeTaskChat, installTaskChatTracking, liveTaskChatCount, openTaskChat, requestCloseTaskChat,
   taskChatBlockedReason, taskChatErrorText, useTaskChatStore,
@@ -38,7 +39,7 @@ beforeEach(() => {
   api.saveWorkItems.mockResolvedValue(undefined);
   useAppStore.setState({
     ...initialApp,
-    agents: { a1: { id: "a1", name: "Hana", role: "", seed: "x", createdAt: now, deskIndex: 0, cwd: "/profile", shell: "zsh", defaultAgent: { cli: "codex", model: "gpt" } } },
+    agents: { a1: { id: "a1", name: "Hana", role: "", seed: "x", createdAt: now, deskIndex: 0, shell: "zsh", defaultAgent: { cli: "codex", model: "gpt" } } },
     agentOrder: ["a1"], recentAgentIds: ["a1"], activeTerminalAgentId: null,
   }, true);
   useWorkItemStore.setState({ ...initialWork, items: [], loaded: true }, true);
@@ -49,12 +50,13 @@ beforeEach(() => {
 afterEach(() => { off(); vi.useRealTimers(); });
 
 describe("태스크 대화 열기", () => {
-  it("작업 폴더는 최신 연결 세션 요약 → 담당 프로필 → 홈, 에이전트는 태스크 → 프로필 기본 → Claude 순으로 푼다", async () => {
+  it("작업 폴더는 최신 연결 세션 요약 → 업무 저장소의 등록부 경로 → 홈, 에이전트는 태스크 → 프로필 기본 → Claude 순으로 푼다", async () => {
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
     const summary = (sessionId: string, cwd?: string): SessionSummary => ({ sessionId, agentId: "a1", agentName: "Hana", cwd, startedAt: now - 1000, prompts: [] });
     useSessionSummaryStore.setState({ summaries: { s1: summary("s1", "/old"), s2: summary("s2", "/new"), s3: summary("s3") } });
     useWorkItemStore.setState({ items: [
       task("t1", { assigneeAgentId: "a1", sessionIds: ["s1", "s2", "s3"], agent: { cli: "claude", model: " opus " } }),
-      task("t2", { assigneeAgentId: "a1" }),
+      task("t2", { assigneeAgentId: "a1", repo: { key: "github.com/acme/app" } }),
       task("t3"),
     ] });
     await openTaskChat("t1");
@@ -63,7 +65,7 @@ describe("태스크 대화 열기", () => {
       { sessionId: "s1", agentId: "a1", sentAt: now - 1000 }, { sessionId: "s2", agentId: "a1", sentAt: now - 1000 }, { sessionId: "s3", agentId: "a1", sentAt: now - 1000 },
     ]);
     await openTaskChat("t2");
-    expect(lastRequest()).toMatchObject({ cwd: "/profile", agent: { cli: "codex", model: "gpt" } });
+    expect(lastRequest()).toMatchObject({ cwd: "/repo/app", agent: { cli: "codex", model: "gpt" } });
     await openTaskChat("t3");
     expect(lastRequest().cwd).toBeUndefined();
     expect(lastRequest().agent).toEqual({ cli: "claude" });

@@ -26,6 +26,8 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { Events } from "@shared/ipc";
 import { useAppStore } from "../store/appStore";
+import type { AgentProfile } from "@shared/types";
+import type { SessionRuntime } from "../store/types";
 import { pickMascotTarget } from "../store/selectors";
 import { computeMascotLights } from "../store/mascotLights";
 import { pickMascotSpeech } from "../store/mascotSpeech";
@@ -198,7 +200,7 @@ export function installMascotBridge(io: MascotBridgeIo = defaultIo()): () => voi
       labelMode: s.appSettings.mascotLightsLabel,
       projects: s.appSettings.mascotLightsProjects,
       agentOrder: s.agentOrder,
-      agents: s.agents,
+      agents: agentsWithSessionDir(s.agents, s.sessions),
       timeTracking: s.timeTracking,
       notifications: s.notifications,
       taskLabels: s.taskLabels,
@@ -322,4 +324,18 @@ export function installMascotBridge(io: MascotBridgeIo = defaultIo()): () => voi
     clearLinger();
     resetSpeech();
   };
+}
+
+/** 신호등 입력의 캐릭터 `cwd` = 지금 세션의 시작 폴더(캐릭터에는 작업 폴더가 없다). 세션이 없거나 홈이면 비운다. */
+function agentsWithSessionDir(
+  agents: Record<string, AgentProfile>,
+  sessions: Record<string, SessionRuntime>,
+): Record<string, AgentProfile & { cwd?: string }> {
+  const out: Record<string, AgentProfile & { cwd?: string }> = {};
+  for (const [id, agent] of Object.entries(agents)) {
+    const sess = sessions[id];
+    const live = sess?.status === "starting" || sess?.status === "running";
+    out[id] = { ...agent, cwd: live && !sess.home ? sess.cwd : undefined };
+  }
+  return out;
 }

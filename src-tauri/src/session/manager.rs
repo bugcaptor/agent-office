@@ -42,9 +42,12 @@ pub(super) struct Session {
     pub(super) control: Arc<dyn PtyControl>,
     pub(super) cleanup_paths: Vec<std::path::PathBuf>,
     pub(super) kill_requested: AtomicBool,
-    /// 시작 작업 디렉터리(세션 수명 동안 불변 -- `cd`는 추적하지 않는다).
+    /// 이번 세션의 시작 폴더(세션 수명 동안 불변 -- `cd`는 추적하지 않는다). 캐릭터 프로필과 상관없이
+    /// 세션을 띄운 쪽이 고른 저장소 폴더, 고르지 않았으면 홈이다.
     /// 핸드오프 시 Handoff 메시지의 진단/List용 메타데이터로 실어 보낸다.
     pub(super) cwd: String,
+    /// 시작 폴더의 저장소 key(`repo_registry::session_repo`: 등록부 항목 → git). 홈이거나 저장소가 아니면 None.
+    pub(super) repo_key: Option<String>,
     /// 이 앱이 PTY를 띄운 시각(유닉스 ms). 대화 보기가 그 전에 끝난 전사를 이 세션 것으로
     /// 붙이지 않는 기준이다. 입양한 세션은 셸이 언제 떴는지 몰라 None.
     started_ms: Option<u64>,
@@ -115,6 +118,8 @@ pub struct SessionManager {
     /// agentId별 출력 sink — 세션 수명과 독립. subscribe 이전 pending attach와
     /// 세션 재생성 시 채널 재사용을 위해 세션이 아니라 여기에 보관한다.
     sinks: Mutex<HashMap<AgentId, Arc<OutputSink>>>,
+    /// 캐릭터별 마지막 세션 시작 폴더(세션이 끝나도 남는다). 끝난 세션의 전사를 찾을 때 쓴다(앱이 켜져 있는 동안만).
+    last_cwds: Mutex<HashMap<AgentId, String>>,
     shell_resolver:
         Arc<dyn Fn(Option<&str>, &[CommandWrapperSpec]) -> shells::ResolvedShell + Send + Sync>,
     /// 세션 핸드오프(unix 전용)와 `AGENT_OFFICE_APP_DATA` env 주입에
@@ -179,6 +184,7 @@ impl SessionManager {
             sessions: Mutex::new(HashMap::new()),
             lifecycle: Mutex::new(()),
             sinks: Mutex::new(HashMap::new()),
+            last_cwds: Mutex::new(HashMap::new()),
             shell_resolver: Arc::new(shells::resolve_observed),
             app_data_dir: None,
             task_cli: None,
@@ -328,7 +334,7 @@ impl SessionManager {
         agent_id: &str,
         personality_prompt: Option<&str>,
         task_chat: bool,
-        cwd: Option<&std::path::Path>,
+        repo: Option<&crate::link::repos::RepoId>,
     ) -> PreparedPlan {
         // 대화 세션은 관찰이 꺼진 세션처럼 준비한다 -- 훅 URL이 없으면 forwarder도 아무것도 보내지 않는다.
         let observer_url = if task_chat { None } else { (self.get_observer_url)() };
@@ -502,11 +508,11 @@ impl SessionManager {
         // 켜진 기능만 담은 안내 하나(목차 + 꼭 지킬 규칙). 업무 보드·문서 뷰어는 늘 싣는다.
         // `office-help`는 안내가 실리는 세션이면 함께 둔다(지금 켜진 기능·머신·캐릭터를 실행 시점에 본다).
         let help_shim = if discussion { None } else { ensure(&self.help_cli, "help") };
-        // 저장소 메모: 이 머신이 켰을 때(토의·태스크 대화 세션은 빼고). 시작 폴더의 저장소 목차를 붙인다.
+        // 저장소 메모: 이 머신이 켰을 때(토의·태스크 대화 세션은 빼고). 세션 저장소(시작 폴더, 홈이면 없음)의 목차를 붙인다.
         let memo_on = !discussion && !task_chat && self.app_data_dir.as_deref().is_some_and(crate::repo_memo::enabled);
         let memo_shim = if memo_on { ensure(&self.memo_cli, "memo") } else { None };
-        let memo_index = match (&memo_shim, self.app_data_dir.as_deref(), cwd) {
-            (Some(_), Some(data), Some(dir)) => crate::repo_memo::index_block(data, dir),
+        let memo_index = match (&memo_shim, self.app_data_dir.as_deref(), repo) {
+            (Some(_), Some(data), Some(repo)) => crate::repo_memo::index_block_for(data, repo),
             _ => None,
         };
         // Codex 샌드박스가 메모를 쓰게 할 곳(정본, 연동 클라이언트면 사본·올릴 쓰기 폴더).
@@ -781,13 +787,21 @@ impl SessionManager {
         }
 
         let session_id = Uuid::new_v4().to_string(); // uuid는 URL-safe → hook 라우팅 키로 안전
+        // 시작 폴더: 요청이 고른 폴더, 없으면 홈(캐릭터 프로필에는 시작 폴더가 없다).
+        let cwd = req.cwd.clone().map(expand_tilde).unwrap_or_else(home_dir);
+        let repo = if req.task_chat || crate::types::is_side_session_id(&req.agent_id) { None } else { self.session_repo(&cwd) };
+        if let (Some(repo), Some(data)) = (&repo, self.app_data_dir.as_deref()) {
+            if let Err(e) = crate::repo_registry::touch(data, &repo.key, now_ms()) {
+                eprintln!("agent-office: repo last-used update failed: {e}");
+            }
+        }
         let prepared =
             self.prepare_session_plan(
                 &session_id,
                 &req.agent_id,
                 req.personality_prompt.as_deref(),
                 req.task_chat,
-                Some(std::path::Path::new(&req.cwd.clone().map(expand_tilde).unwrap_or_else(home_dir))),
+                repo.as_ref(),
             );
 
         // prepare_session이 파일을 만든 뒤 spawn이 Err 또는 panic으로 끝나도
@@ -810,7 +824,6 @@ impl SessionManager {
         };
 
         let resolved = (self.shell_resolver)(req.shell.as_deref(), &prepared.wrappers);
-        let cwd = req.cwd.clone().map(expand_tilde).unwrap_or_else(home_dir);
         let PreparedPlan {
             mut env,
             cleanup_paths: plan_cleanup_paths,
@@ -855,6 +868,7 @@ impl SessionManager {
             req.agent_id.clone(),
             plan_cleanup_paths,
             actual_cwd,
+            repo.map(|r| r.key),
             size,
             spawned,
             None, // eof_stop_gate: create() 경로는 RealWaiter가 독립적으로 exit 판정
@@ -941,6 +955,7 @@ impl SessionManager {
         agent_id: AgentId,
         cleanup_paths: Vec<std::path::PathBuf>,
         cwd: String,
+        repo_key: Option<String>,
         size: (u16, u16),
         spawned: SpawnedPty,
         eof_stop_gate: Option<Arc<AtomicBool>>,
@@ -980,6 +995,7 @@ impl SessionManager {
             )
             .map(Arc::new)
         });
+        self.last_cwds.lock().insert(agent_id.clone(), cwd.clone());
         // 입양(initial_output 있음)은 데몬이 넘겨준 이미 돌던 셸이라 시작 시각을 모른다.
         let started_ms = initial_output.is_none().then(now_ms);
         let session = Arc::new(Session {
@@ -992,6 +1008,7 @@ impl SessionManager {
             kill_requested: AtomicBool::new(false),
             log: log.clone(),
             cwd,
+            repo_key,
             started_ms,
             shell_path: Mutex::new(None),
             size: Mutex::new(size),
@@ -1338,10 +1355,26 @@ impl SessionManager {
     }
 
 
-    /// 세션의 시작 작업 디렉터리(자동화 점검용, kbm). 외부(논리) 세션·없는
-    /// 세션은 None. `expand_tilde`가 이미 적용된 실제 경로다.
+    /// 이번 세션의 시작 폴더(세션을 띄운 쪽이 고른 저장소 폴더, 없으면 홈). 캐릭터 프로필 값이 아니다.
+    /// 외부(논리) 세션·없는 세션은 None. `expand_tilde`가 이미 적용된 실제 경로다.
     pub fn cwd_of(&self, agent_id: &str) -> Option<String> {
         self.find(agent_id).map(|s| s.cwd.clone())
+    }
+
+    /// 지금 세션의 시작 폴더, 세션이 없으면 이 앱이 마지막으로 띄운 세션의 시작 폴더(전사 찾기용).
+    pub fn last_cwd_of(&self, agent_id: &str) -> Option<String> {
+        self.cwd_of(agent_id).or_else(|| self.last_cwds.lock().get(agent_id).cloned())
+    }
+
+    /// 이번 세션 시작 폴더의 저장소 key. 홈이거나 저장소가 아니거나 세션이 없으면 None.
+    pub fn repo_key_of(&self, agent_id: &str) -> Option<String> {
+        self.find(agent_id).and_then(|s| s.repo_key.clone())
+    }
+
+    /// 시작 폴더 → 세션 저장소(블로킹 — 등록부에 없으면 git을 부른다). 앱 데이터 폴더가 없으면 None.
+    pub(super) fn session_repo(&self, cwd: &str) -> Option<crate::link::repos::RepoId> {
+        let data = self.app_data_dir.as_deref()?;
+        crate::repo_registry::session_repo(data, std::path::Path::new(cwd), std::path::Path::new(&home_dir()))
     }
 
     /// 지금 세션의 (sid, PTY를 띄운 시각). 시각은 이 앱이 띄운 세션만 안다.
@@ -1444,6 +1477,9 @@ impl SessionManager {
             at: now_ms(),
             // PTY 세션 -- 외부(논리) 세션 표시는 external.rs가 붙인다.
             external: None,
+            cwd: Some(sess.cwd.clone()),
+            repo_key: sess.repo_key.clone(),
+            home: is_home(&sess.cwd).then_some(true),
         });
     }
 }
@@ -1510,13 +1546,18 @@ fn cleanup_paths(paths: &[std::path::PathBuf]) {
     }
 }
 
+/// 이 폴더가 홈인가(끝 `/` 차이는 무시).
+pub(crate) fn is_home(dir: &str) -> bool {
+    std::path::Path::new(dir) == std::path::Path::new(&home_dir())
+}
+
 pub(crate) fn home_dir() -> String {
     std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_else(|_| ".".into())
 }
 
-/// Expand a leading `~` in a profile's configured cwd against the same
+/// Expand a leading `~` in a session start folder against the same
 /// home-directory source `home_dir()` uses -- portable_pty spawns with a
 /// literal `~` path fail (session immediately exits with no explanation),
 /// but the 시작 폴더 UI invites `~/dev/foo`-style input. Only bare `~` and

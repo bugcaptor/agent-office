@@ -14,8 +14,8 @@ import {
 import type { GitBranchSource } from "../gitBranchWatcher";
 import type { AgentProfile, AgentTaskLabel, SessionStatus } from "../../store/types";
 
-function agent(id: string, cwd?: string): AgentProfile {
-  return { id, name: id, role: "", seed: id, createdAt: 0, deskIndex: 0, cwd };
+function agent(id: string): AgentProfile {
+  return { id, name: id, role: "", seed: id, createdAt: 0, deskIndex: 0 };
 }
 
 function src(
@@ -23,8 +23,9 @@ function src(
 ): GitBranchSource {
   const s: GitBranchSource = { agents: {}, sessions: {}, taskLabels: {} };
   for (const r of rows) {
-    s.agents[r.id] = agent(r.id, r.cwd);
-    s.sessions[r.id] = { status: r.status };
+    s.agents[r.id] = agent(r.id);
+    // `cwd` = 세션 시작 폴더(캐릭터에는 작업 폴더가 없다).
+    s.sessions[r.id] = { status: r.status, cwd: r.cwd };
     if (r.labelCwd) s.taskLabels[r.id] = { sessionId: "s1", cwd: r.labelCwd } as AgentTaskLabel;
   }
   return s;
@@ -41,7 +42,7 @@ describe("liveAgentCwds", () => {
     expect(liveAgentCwds(s)).toEqual(["/w/one", "/w/two"]);
   });
 
-  it("세션 실제 cwd(taskLabels)가 프로필 cwd를 이기고, 중복은 하나로 접힌다", () => {
+  it("hook이 본 실제 cwd(taskLabels)가 세션 시작 폴더를 이기고, 중복은 하나로 접힌다", () => {
     const s = src([
       { id: "a", cwd: "/w/profile", status: "running", labelCwd: "/w/actual" },
       { id: "b", cwd: "/w/actual", status: "running" },

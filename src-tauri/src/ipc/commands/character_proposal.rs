@@ -212,8 +212,8 @@ mod tests {
                 "propose".into(),
                 "--role".into(),
                 "Rust architect".into(),
-                "--cwd".into(),
-                "/new".into(),
+                "--shell".into(),
+                "/bin/zsh".into(),
                 "--clear".into(),
                 "startupCommand".into(),
             ],
@@ -252,7 +252,7 @@ mod tests {
             },
         );
         results.insert(
-            "cwd".into(),
+            "shell".into(),
             CharacterProposalFieldResult {
                 decision: CharacterFieldDecision::Rejected,
                 applied_value: None,
@@ -279,7 +279,7 @@ mod tests {
         assert!(status_text.contains("[self · applied]"), "{status_text}");
         assert!(status_text.contains("role: edited -> \"Staff Rust Engineer\""), "{status_text}");
         assert!(status_text.contains("startupCommand: applied"), "{status_text}");
-        assert!(status_text.contains("cwd: rejected"), "{status_text}");
+        assert!(status_text.contains("shell: rejected"), "{status_text}");
 
         // 4) `office-character show`로 바뀐 프로필 확인.
         let mut show_out = Vec::new();
@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(shcode, 0, "stderr: {}", String::from_utf8_lossy(&show_err));
         let show_text = String::from_utf8(show_out).unwrap();
         assert!(show_text.contains("role: Staff Rust Engineer"), "{show_text}");
-        assert!(show_text.contains("cwd: /old"), "{show_text}");
+        assert!(!show_text.contains("cwd:"), "캐릭터에는 작업 폴더가 없다: {show_text}");
         assert!(show_text.contains("startupCommand: (none)"), "{show_text}");
     }
 }

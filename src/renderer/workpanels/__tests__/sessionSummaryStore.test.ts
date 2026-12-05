@@ -10,11 +10,12 @@ import { useSessionSummaryStore, installSessionSummaryRecorder, flushSessionSumm
 const initial = useAppStore.getState();
 const now = 1_800_000_000_000;
 let off: (() => void) | undefined;
-function emit(state: SessionStateEvent["state"], at = now, sessionId = "s1") { callbacks.forEach((cb) => cb({state,at,sessionId,agentId:"a1"})); }
+// 백엔드 상태 이벤트는 세션 시작 폴더를 싣는다(캐릭터에는 작업 폴더가 없다).
+function emit(state: SessionStateEvent["state"], at = now, sessionId = "s1") { callbacks.forEach((cb) => cb({state,at,sessionId,agentId:"a1",cwd:"/work"})); }
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(now);
   load.mockReset().mockResolvedValue([]); append.mockReset().mockResolvedValue(undefined);
-  useAppStore.setState({ ...initial, agents: { a1: { id:"a1",name:"Before",role:"",seed:"x",createdAt:now,deskIndex:0,cwd:"/work" } } }, true);
+  useAppStore.setState({ ...initial, agents: { a1: { id:"a1",name:"Before",role:"",seed:"x",createdAt:now,deskIndex:0 } } }, true);
   useSessionSummaryStore.setState({summaries:{},liveIds:[],error:false});
 });
 afterEach(async () => { await flushSessionSummaries(); off?.(); off=undefined; await Promise.resolve(); vi.clearAllTimers(); vi.useRealTimers(); });

@@ -94,14 +94,16 @@ export function AgentTabStrip() {
         // 탭 툴팁(이슈 #44 T2): 머리 위 라벨과 같은 파생 규칙으로 2줄을 만들어
         // native title로 붙인다(폭 넉넉히). 세션이 starting/running이 아니면
         // 실황(line2)은 stale이므로 line1만. 라벨이 없으면 title 생략.
-        const cwd = effectiveCwd(taskLabels[id], agent?.cwd);
+        // 세션 시작 폴더 기준(캐릭터에는 작업 폴더가 없다).
+        const dir = sessions[id];
+        const cwd = effectiveCwd(taskLabels[id], dir?.cwd);
         const { line1, line2 } = deriveTaskLabelLines(
           taskLabels[id],
-          agent?.cwd,
+          dir,
           {
             goalMax: 80,
             currentMax: 120,
-            branch: cwd ? gitBranches[cwd] : undefined,
+            branch: cwd && !dir?.home ? gitBranches[cwd] : undefined,
           },
         );
         const status = sessions[id]?.status;
@@ -208,13 +210,13 @@ export function AgentTabStrip() {
   const setMemoVisible = useMemoStore((s) => s.setVisible);
   const toggleMemo = useMemoStore((s) => s.toggleVisible);
   const openMemoArchive = useMemoStore((s) => s.openArchive);
-  // 활성 에이전트의 cwd(문서 버튼 활성 조건). 없으면 버튼 비활성. 대화 탭은 대화의 작업 폴더.
+  // 활성 에이전트의 세션 시작 폴더(문서 버튼 활성 조건). 없으면 버튼 비활성. 대화 탭은 대화의 작업 폴더.
   const activeCwd = activeChat
     ? activeChat.cwd
     : activeDiscussion
       ? activeDiscussionCwd
       : activeId
-      ? agents[activeId]?.cwd
+      ? sessions[activeId]?.cwd
       : undefined;
   // 이름 없는 프로필로 오버레이(일기·메모·세션 로그)를 열 때 쓸 표시명 폴백.
   const characterFallback = t("menu.characterFallback");
@@ -225,7 +227,8 @@ export function AgentTabStrip() {
   } | null>(null);
   const workdirViewer = useAppStore((s) => s.appSettings.workdirViewer);
   const folderEditor = useAppStore((s) => s.appSettings.folderEditor);
-  const menuWorkdir = menu ? agents[menu.agentId]?.cwd : undefined;
+  // 세션 시작 폴더(세션이 없으면 마지막 세션 것). 캐릭터에는 작업 폴더가 없다.
+  const menuWorkdir = menu ? sessions[menu.agentId]?.cwd : undefined;
   const menuEditorDir = menu ? effectiveCwd(taskLabels[menu.agentId], menuWorkdir) : undefined;
   const editorName = folderEditor === "sublime" ? "Sublime Text" : "VS Code";
   const [folderError, setFolderError] = useState("");
@@ -634,6 +637,7 @@ export function AgentTabStrip() {
                   kind: "confirm-resume",
                   agentId: menu.agentId,
                   sessionId: entry.sessionId,
+                  ...(entry.cwd ? { cwd: entry.cwd } : {}),
                 });
               },
             },
@@ -701,9 +705,9 @@ export function AgentTabStrip() {
               // 인앱 PTY(터미널 재시작/종료)와 구분되는 외부 OS 터미널 앱.
               label: t("menu.osTerminal"),
               icon: "⌨️",
-              disabled: !agents[menu.agentId]?.cwd,
+              disabled: !menuWorkdir,
               onSelect: () => {
-                const cwd = agents[menu.agentId]?.cwd;
+                const cwd = menuWorkdir;
                 if (!cwd) return;
                 void tauriApi
                   .openInTerminal(cwd)
@@ -720,9 +724,9 @@ export function AgentTabStrip() {
                   {
                     label: t("menu.run"),
                     icon: "▶",
-                    disabled: !agents[menu.agentId]?.cwd,
+                    disabled: !menuWorkdir,
                     onSelect: () => {
-                      const cwd = agents[menu.agentId]?.cwd;
+                      const cwd = menuWorkdir;
                       if (cwd) openRunPalette(cwd, menu.agentId);
                     },
                   },

@@ -14,6 +14,8 @@ import { useSessionSummaryStore } from "./sessionSummaryStore";
 import { workItemTitle } from "./workItemDraft";
 import { planItems } from "./autoRun";
 import { sendErrorText } from "./sendErrorText";
+import { workPlace } from "../repoRegistry/workPlace";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 
 /** 동시에 살아 있는 대화 세션 상한(PTY·스레드 보호). 네이티브 `MAX_TASK_CHATS`와 같다. */
 export const MAX_TASK_CHATS = 4;
@@ -89,15 +91,15 @@ export function taskChatTitle(chat: Pick<TaskChat, "taskId" | "title">): string 
 function isAbsolutePath(path: string | undefined): path is string {
   return !!path && (path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith("\\\\"));
 }
-/** 작업 폴더: 최신 연결 세션 요약의 cwd → 담당 프로필 cwd → 없음(네이티브가 홈으로 연다). */
+/** 작업 폴더: 최신 연결 세션 요약의 cwd → 업무 저장소의 등록부 경로 → 없음(네이티브가 홈으로 연다). */
 export function resolveTaskChatCwd(item: WorkItem): string | undefined {
   const summaries = useSessionSummaryStore.getState().summaries;
   for (let n = item.sessionIds.length - 1; n >= 0; n--) {
     const cwd = summaries[item.sessionIds[n]]?.cwd;
     if (isAbsolutePath(cwd)) return cwd;
   }
-  const cwd = item.assigneeAgentId ? useAppStore.getState().agents[item.assigneeAgentId]?.cwd : undefined;
-  return isAbsolutePath(cwd) ? cwd : undefined;
+  const place = workPlace(useRepoRegistry.getState().repos, item.repo);
+  return place.kind === "dir" && isAbsolutePath(place.path) ? place.path : undefined;
 }
 
 /** 이 태스크가 속한 자동 진행의 루트. 지금 진행 중인 실행을 먼저, 그다음 최근에 시작한 것을 고른다. */

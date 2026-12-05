@@ -7,7 +7,8 @@
 // 재시작과 순서는 동일하다: disposeSession → registry.destroy →
 // bumpTerminalEpoch → setSessionState(starting) → createSession(override).
 // 셸 래퍼가 `claude`에 --settings/페르소나를 투명 주입하므로 프로필의 다른
-// 옵션(cwd/shell/personalityPrompt)은 그대로 유지된다.
+// 옵션(shell/personalityPrompt)은 그대로 유지된다. Claude는 대화를 프로젝트 폴더별로 찾으므로
+// 캡처 때의 작업 폴더(`cwd`)에서 연다(없거나 지워졌으면 홈).
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { terminalRegistry } from "../terminal/TerminalRegistry";
@@ -28,7 +29,7 @@ export function buildResumeStartupCommand(sessionId: string): string | null {
  * sessionId 형식이 유효하지 않으면 콘솔 경고만 남기고 아무것도 하지 않는다
  * (기존 세션을 건드리지 않는다).
  */
-export async function resumeAgentSession(agentId: string, sessionId: string): Promise<void> {
+export async function resumeAgentSession(agentId: string, sessionId: string, cwd?: string): Promise<void> {
   const startupCommand = buildResumeStartupCommand(sessionId);
   if (!startupCommand) {
     console.warn(
@@ -58,7 +59,7 @@ export async function resumeAgentSession(agentId: string, sessionId: string): Pr
     // ④ 새 세션 시작. 상태를 먼저 starting으로 만들어 ensureSession과의 경합을
     //    막고, 이번 1회에만 startupCommand override로 `claude --resume`을 주입한다.
     useAppStore.getState().setSessionState({ agentId, status: "starting" });
-    await runGuardedCreateSession(agentId, { startupCommand });
+    await runGuardedCreateSession(agentId, { startupCommand, ...(cwd ? { cwd } : {}) });
   } finally {
     release();
   }

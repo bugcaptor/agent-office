@@ -25,7 +25,7 @@ pub const OFF_CODE: &str = "character-proposal-off";
 /// 첨부 PNG 크기 상한(8 MiB — Codex 1024×1536 원본도 크롭 전 그대로 보관할 수 있게).
 pub const MAX_ATTACHMENT_BYTES: usize = 8 * 1024 * 1024;
 /// 웹 상태판에서 전체 등급(full)만 체크할 수 있는 작업 설정 필드 키.
-pub const WORK_SETTING_FIELDS: &[&str] = &["cwd", "startupCommand", "shell"];
+pub const WORK_SETTING_FIELDS: &[&str] = &["startupCommand", "shell"];
 
 /// 저장소 루트 경로(`<app_data>/character-proposals`).
 pub fn root(app_data: &Path) -> PathBuf {

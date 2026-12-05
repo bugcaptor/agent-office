@@ -41,14 +41,14 @@ pub async fn repository_audit_list(
     app_state: State<'_, AppState>,
 ) -> Result<Vec<RepositoryAuditEntry>, String> {
     let event_root = app_state.session_event_root.clone();
-    let profile_cwds = app_state
-        .store
-        .load()
-        .agents
+    // 점검할 저장소: 등록부 저장소들(+ 세션 기록에 남은 폴더, audit_repositories가 더한다).
+    let registry_dirs = crate::repo_registry::RepoStore::new(&app_state.control_ctx.app_data_dir)
+        .list()
+        .unwrap_or_default()
         .into_iter()
-        .filter_map(|agent| agent.cwd.map(|cwd| (cwd, 0)))
+        .map(|r| (r.path, 0))
         .collect();
-    tauri::async_runtime::spawn_blocking(move || Ok(audit_repositories(&event_root, profile_cwds)))
+    tauri::async_runtime::spawn_blocking(move || Ok(audit_repositories(&event_root, registry_dirs)))
         .await
         .map_err(|e| format!("저장소 점검을 실행하지 못했습니다: {e}"))?
 }
@@ -104,10 +104,10 @@ fn push_failure_detail(stdout: &[u8]) -> String {
 
 fn audit_repositories(
     event_root: &Path,
-    profile_cwds: Vec<(String, u64)>,
+    registry_dirs: Vec<(String, u64)>,
 ) -> Vec<RepositoryAuditEntry> {
     let mut candidates = event_cwds(event_root);
-    for (cwd, at) in profile_cwds {
+    for (cwd, at) in registry_dirs {
         candidates
             .entry(cwd)
             .and_modify(|known| *known = (*known).max(at))

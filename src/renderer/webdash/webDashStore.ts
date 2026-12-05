@@ -58,11 +58,13 @@ function webDashUsage(agentId: string): WebDashUsage | undefined {
 
 /** 스토어의 작업 라벨 → 웹에 보일 라벨. 일반 에이전트는 사용량만 싣는다. */
 function webDashLabels(): Record<string, WebDashLabel> {
-  const { taskLabels, gitBranches, gitUpstreams, agents } = useAppStore.getState();
+  const { taskLabels, gitBranches, gitUpstreams, agents, sessions } = useAppStore.getState();
   const out: Record<string, WebDashLabel> = {};
   for (const agentId of Object.keys(agents)) {
     const label = taskLabels[agentId];
-    const cwd = label?.cwd ?? agents[agentId]?.cwd;
+    // hook이 본 폴더, 없으면 지금 세션의 시작 폴더(캐릭터에는 작업 폴더가 없다).
+    const live = sessions[agentId]?.status === "starting" || sessions[agentId]?.status === "running";
+    const cwd = label?.cwd ?? (live ? sessions[agentId]?.cwd : undefined);
     const goal = label?.goal ?? label?.goalFallback;
     const branch = cwd ? gitBranches[cwd] : undefined;
     const upstream = branch && cwd ? gitUpstreams[cwd] : undefined;

@@ -196,29 +196,9 @@ describe("random initial values (profile-create)", () => {
     });
   });
 
-  it("passes the trimmed 시작 폴더 value as createSession's cwd opt (Task 3)", async () => {
-    const { getByLabelText, getByText } = render(<ProfileDialog />);
-    fireEvent.change(getByLabelText("이름"), { target: { value: "새 에이전트" } });
-    // 새 캐릭터는 성격 프롬프트가 랜덤으로 채워진다 — opts를 최소로 보려면 비운다.
-    fireEvent.change(getByLabelText("성격 프롬프트"), { target: { value: "" } });
-    fireEvent.change(getByLabelText("시작 폴더"), { target: { value: "  /a/b  " } });
-
-    await act(async () => {
-      fireEvent.click(getByText("저장"));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    await waitFor(() => expect(useAppStore.getState().modal.kind).toBe("none"));
-
-    const state = useAppStore.getState();
-    const id = state.agentOrder[0];
-    expect(state.agents[id].cwd).toBe("/a/b");
-    expect(createSession).toHaveBeenCalledWith(id, {
-      agentName: "새 에이전트",
-      agentRole: state.agents[id].role,
-      cwd: "/a/b",
-    });
+  it("has no 시작 폴더 field: characters have no working folder", () => {
+    const { queryByLabelText } = render(<ProfileDialog />);
+    expect(queryByLabelText("시작 폴더")).toBeNull();
   });
 
   it("passes the trimmed 시작 명령어 value as createSession's startupCommand opt", async () => {
@@ -272,7 +252,7 @@ describe("random initial values (profile-create)", () => {
     });
   });
 
-  it("omits cwd but keeps the profile snapshot when 시작 폴더 is blank (Task 3)", async () => {
+  it("creates the first session without a cwd (the backend opens it at home)", async () => {
     const { getByLabelText, getByText } = render(<ProfileDialog />);
     fireEvent.change(getByLabelText("이름"), { target: { value: "새 에이전트" } });
     // 새 캐릭터는 성격 프롬프트가 랜덤으로 채워진다 — opts를 최소로 보려면 비운다.
@@ -591,19 +571,14 @@ describe("editing mode (profile-edit)", () => {
     expect((getByLabelText("성격 프롬프트") as HTMLTextAreaElement).value).toBe(
       "차분한 성격"
     );
-    expect((getByLabelText("시작 폴더") as HTMLInputElement).value).toBe("");
     expect(generateSpritePreview).toHaveBeenCalledWith("existing-seed");
   });
 
-  it("loads the existing profile's cwd into 시작 폴더 when set (Task 3)", () => {
-    useAppStore.getState().updateAgent("a1", { cwd: "/existing/dir" });
-    const { getByLabelText } = render(<ProfileDialog />);
-    expect((getByLabelText("시작 폴더") as HTMLInputElement).value).toBe("/existing/dir");
-  });
-
-  it("saving in edit mode updates cwd without starting a new session (Task 3)", async () => {
-    const { getByLabelText, getByText } = render(<ProfileDialog />);
-    fireEvent.change(getByLabelText("시작 폴더"), { target: { value: "  /new/dir  " } });
+  it("saving in edit mode leaves a legacy profile cwd alone and starts no session", async () => {
+    useAppStore.getState().updateAgent("a1", { cwd: "/legacy/dir" });
+    const { getByLabelText, getByText, queryByLabelText } = render(<ProfileDialog />);
+    expect(queryByLabelText("시작 폴더")).toBeNull();
+    fireEvent.change(getByLabelText("역할"), { target: { value: "lead" } });
 
     await act(async () => {
       fireEvent.click(getByText("저장"));
@@ -612,7 +587,7 @@ describe("editing mode (profile-edit)", () => {
 
     await waitFor(() => expect(useAppStore.getState().modal.kind).toBe("none"));
 
-    expect(useAppStore.getState().agents["a1"].cwd).toBe("/new/dir");
+    expect(useAppStore.getState().agents["a1"].role).toBe("lead");
     expect(createSession).not.toHaveBeenCalled();
   });
 

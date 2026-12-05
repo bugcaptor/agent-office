@@ -792,7 +792,8 @@
         "queue-trigger-bad-timeout": "Le délai est de 1 à 60 minutes.",
         "queue-trigger-incomplete": "Un nouveau déclencheur a besoin d'un script et d'une fréquence.",
         "queue-trigger-not-ready": "L'application démarre encore. Réessayez dans un instant.",
-        "queue-trigger-no-folder": "Le responsable n'a pas de dossier de travail.",
+        "queue-trigger-no-folder": "Le dossier d'exécution n'existe pas (supprimé ou déplacé).",
+        "queue-trigger-repo-missing": "La file n'a pas de dépôt, ou son dépôt n'est pas dans la liste des dépôts de cette machine. Définissez le dépôt de la file.",
         "queue-trigger-spawn-failed": "Le script n'a pas pu démarrer."
       }
     },

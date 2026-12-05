@@ -29,7 +29,7 @@ vi.mock("../../diary/diaryFlusher", () => ({
   sharedDiaryFlusher: () => ({ flushAgent: (...args: unknown[]) => flushAgent(...args) }),
 }));
 
-const { restartAgentSession } = await import("../restartAgentSession");
+const { restartAgentSession, sessionStartCwd } = await import("../restartAgentSession");
 
 function mkProfile(id: string, overrides: Partial<AgentProfile> = {}): AgentProfile {
   return {
@@ -58,7 +58,7 @@ beforeEach(() => {
 describe("restartAgentSession 오케스트레이션", () => {
   it("disposeSession → destroy → bumpTerminalEpoch → starting → createSession(cwd) 순서로 진행한다", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/work/a1" }));
+    s.addAgent(mkProfile("a1"));
 
     const order: string[] = [];
     disposeSession.mockImplementationOnce(async (id: string) => {
@@ -72,7 +72,7 @@ describe("restartAgentSession 오케스트레이션", () => {
       order.push(`epoch-at-create:${useAppStore.getState().terminalEpochs.a1}`);
     });
 
-    await restartAgentSession("a1");
+    await restartAgentSession("a1", { cwd: "/work/a1" });
 
     expect(order).toEqual([
       "dispose:a1",
@@ -85,7 +85,7 @@ describe("restartAgentSession 오케스트레이션", () => {
     expect(useAppStore.getState().sessions.a1.status).toBe("starting");
   });
 
-  it("cwd 없는 에이전트도 프로필 스냅샷으로 createSession을 호출한다", async () => {
+  it("시작 폴더를 넘기지 않으면 cwd 없이(백엔드가 홈에서) 프로필 스냅샷으로 createSession을 호출한다", async () => {
     const s = useAppStore.getState();
     s.addAgent(mkProfile("a1"));
 
@@ -110,11 +110,11 @@ describe("restartAgentSession 오케스트레이션", () => {
     });
   });
 
-  it("cwd와 shell이 모두 설정된 에이전트는 createSession opts에 둘 다 포함한다", async () => {
+  it("시작 폴더와 프로필 shell을 createSession opts에 둘 다 포함한다", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/work/a1", shell: "wsl" }));
+    s.addAgent(mkProfile("a1", { shell: "wsl" }));
 
-    await restartAgentSession("a1");
+    await restartAgentSession("a1", { cwd: "/work/a1" });
 
     expect(createSession).toHaveBeenCalledWith("a1", {
       agentName: "Agent a1",
@@ -124,9 +124,9 @@ describe("restartAgentSession 오케스트레이션", () => {
     });
   });
 
-  it("현재 폴더 override는 이번 재시작 createSession에만 프로필 cwd보다 우선한다", async () => {
+  it("현재 폴더 override는 이번 재시작 createSession에만 쓰이고 프로필에는 쓰지 않는다", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/profile/start" }));
+    s.addAgent(mkProfile("a1"));
 
     await restartAgentSession("a1", { cwd: "/observed/current" });
 
@@ -135,12 +135,12 @@ describe("restartAgentSession 오케스트레이션", () => {
       agentRole: "eng",
       cwd: "/observed/current",
     });
-    expect(useAppStore.getState().agents.a1.cwd).toBe("/profile/start");
+    expect(useAppStore.getState().agents.a1.cwd).toBeUndefined();
   });
 
   it("재시작 직후에는 이전 세션 라벨의 stale cwd를 실제 새 시작 cwd로 보정한다", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/profile/start" }));
+    s.addAgent(mkProfile("a1"));
     useAppStore.setState({
       taskLabels: { a1: { sessionId: "old", cwd: "/old/session", goal: "작업 중" } },
     });
@@ -154,14 +154,25 @@ describe("restartAgentSession 오케스트레이션", () => {
     });
   });
 
-  it("override 없는 재시작은 이전 세션 라벨 cwd를 프로필 시작 폴더로 보정한다", async () => {
+  it("세션 시작 폴더(sessionStartCwd)로 재시작하면 이전 세션 라벨 cwd를 그 폴더로 보정한다", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/profile/start" }));
-    useAppStore.setState({ taskLabels: { a1: { sessionId: "old", cwd: "/old/session" } } });
+    s.addAgent(mkProfile("a1"));
+    useAppStore.setState({
+      sessions: { a1: { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0, cwd: "/session/start" } },
+      taskLabels: { a1: { sessionId: "old", cwd: "/old/session" } },
+    });
 
-    await restartAgentSession("a1");
+    await restartAgentSession("a1", { cwd: sessionStartCwd("a1") });
 
-    expect(useAppStore.getState().taskLabels.a1?.cwd).toBe("/profile/start");
+    expect(createSession).toHaveBeenCalledWith("a1", expect.objectContaining({ cwd: "/session/start" }));
+    expect(useAppStore.getState().taskLabels.a1?.cwd).toBe("/session/start");
+  });
+
+  it("홈에서 뜬 세션의 시작 폴더는 넘기지 않는다(그래도 홈에서 뜬다)", () => {
+    useAppStore.setState({
+      sessions: { a1: { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0, cwd: "/Users/me", home: true } },
+    });
+    expect(sessionStartCwd("a1")).toBeUndefined();
   });
 
   it("disposeSession이 실패해도 재시작은 계속 진행된다", async () => {
@@ -243,7 +254,7 @@ describe("restartAgentSession 오케스트레이션", () => {
   });
 
   it("폐기 이벤트 뒤 클릭과 중복 재시작은 새 세션을 앞질러 만들지 않는다", async () => {
-    useAppStore.getState().addAgent(mkProfile("a1", { cwd: "/profile" }));
+    useAppStore.getState().addAgent(mkProfile("a1"));
     let finishDispose!: () => void;
     disposeSession.mockReturnValueOnce(new Promise<void>((resolve) => { finishDispose = resolve; }));
     const restarting = restartAgentSession("a1", { cwd: "/chosen" });

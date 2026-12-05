@@ -214,6 +214,88 @@ pub fn reorder(app_data: &Path, ids: &[String]) -> Result<Vec<RepoEntry>, String
     })
 }
 
+// ── 세션 폴더 ↔ 등록부 ──
+
+/// `dir`을 품은(같거나 그 아래) 가장 깊은 등록부 항목(순수).
+pub fn entry_for_dir<'a>(repos: &'a [RepoEntry], dir: &Path) -> Option<&'a RepoEntry> {
+    repos
+        .iter()
+        .filter(|r| !r.path.is_empty() && dir.starts_with(Path::new(&r.path)))
+        .max_by_key(|r| Path::new(&r.path).components().count())
+}
+
+fn kind_str(kind: RepoKind) -> &'static str {
+    match kind {
+        RepoKind::Remote => "remote",
+        RepoKind::Local => "local",
+        RepoKind::Folder => "folder",
+    }
+}
+
+/// 세션 시작 폴더의 저장소(블로킹 — 등록부에 없으면 git을 부른다). 홈이거나 저장소가 아니면 None.
+/// 등록부 항목이 있으면 그 key·이름(kind `folder` 포함), 없으면 git으로 찾은 `RepoId`(remote|local).
+pub fn session_repo(app_data: &Path, dir: &Path, home: &Path) -> Option<RepoId> {
+    if dir.as_os_str().is_empty() || dir == home {
+        return None;
+    }
+    let repos = RepoStore::new(app_data).list().unwrap_or_default();
+    if let Some(e) = entry_for_dir(&repos, dir) {
+        return Some(RepoId { key: e.key.clone(), name: e.name.clone(), kind: kind_str(e.kind) });
+    }
+    let id = crate::repo_memo::repo_of_dir(app_data, dir);
+    (id.kind != "none").then_some(id)
+}
+
+/// 그 저장소를 방금 썼다고 적는다(`last_used_at`). 등록부에 없으면 아무것도 쓰지 않는다.
+pub fn touch(app_data: &Path, key: &str, at_ms: u64) -> Result<(), String> {
+    let store = RepoStore::new(app_data);
+    if !store.list()?.iter().any(|r| r.key == key) {
+        return Ok(());
+    }
+    store.update(|repos| {
+        for r in repos.iter_mut().filter(|r| r.key == key) {
+            r.last_used_at = Some(at_ms);
+        }
+        Ok(())
+    })
+}
+
+/// 업무 `repo`(`{url}`·`{key}`·`{none:true}`, `subpath`)를 이 머신에서 열 폴더.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkPlace {
+    /// 저장소 없음(홈에서 연다).
+    Home,
+    /// 등록부 경로(+하위 경로).
+    Dir(PathBuf),
+    /// 이 머신 등록부에 없는 저장소(또는 모양이 다른 값).
+    Unknown,
+}
+
+/// 업무 `repo` 값 → 이 머신 폴더(순수). `{url}`은 원격 정규형으로 등록부 key와 맞춘다.
+pub fn work_place(repos: &[RepoEntry], repo: &serde_json::Value) -> WorkPlace {
+    if repo.get("none").and_then(|v| v.as_bool()) == Some(true) {
+        return WorkPlace::Home;
+    }
+    let key = match (repo.get("key").and_then(|v| v.as_str()), repo.get("url").and_then(|v| v.as_str())) {
+        (Some(k), _) if !k.is_empty() => k.to_string(),
+        (_, Some(url)) => match repos::normalize_remote(url) {
+            Some(k) => k,
+            None => return WorkPlace::Unknown,
+        },
+        _ => return WorkPlace::Unknown,
+    };
+    let Some(entry) = repos.iter().find(|r| r.key == key) else { return WorkPlace::Unknown };
+    let mut dir = PathBuf::from(&entry.path);
+    if let Some(sub) = repo.get("subpath").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
+        // 하위 경로는 저장소 안 상대 경로만(`..`·절대 경로는 버린다).
+        let rel = Path::new(sub);
+        if rel.is_relative() && !rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            dir.push(rel);
+        }
+    }
+    WorkPlace::Dir(dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,6 +336,52 @@ mod tests {
         assert!(l.key.starts_with("local:m1:"), "{}", l.key);
         assert_eq!(l.order, 1.0, "새 저장소는 맨 위");
         assert_eq!(RepoStore::new(data.path()).list().unwrap().len(), 2);
+    }
+
+    fn entry(id: &str, key: &str, path: &str, kind: RepoKind) -> RepoEntry {
+        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None }
+    }
+
+    #[test]
+    fn entry_for_dir_picks_the_deepest_containing_entry() {
+        let repos = vec![entry("outer", "k-outer", "/w/app", RepoKind::Local), entry("inner", "k-inner", "/w/app/vendor/lib", RepoKind::Local)];
+        assert_eq!(entry_for_dir(&repos, Path::new("/w/app/src")).unwrap().id, "outer");
+        assert_eq!(entry_for_dir(&repos, Path::new("/w/app/vendor/lib/x")).unwrap().id, "inner");
+        assert_eq!(entry_for_dir(&repos, Path::new("/w/app")).unwrap().id, "outer");
+        assert!(entry_for_dir(&repos, Path::new("/w/application")).is_none(), "경로 경계로만 맞춘다");
+    }
+
+    #[test]
+    fn session_repo_skips_home_and_prefers_the_registry() {
+        let data = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let plain = work.path().join("plain");
+        std::fs::create_dir_all(plain.join("sub")).unwrap();
+        assert_eq!(session_repo(data.path(), work.path(), work.path()), None, "홈은 저장소 없음");
+        assert_eq!(session_repo(data.path(), &plain, work.path()), None, "git 아님·등록부 없음");
+        let key = folder_key("m1", plain.to_str().unwrap());
+        RepoStore::new(data.path())
+            .update(|r| {
+                r.push(RepoEntry { name: "평범".into(), ..entry("r-1", &key, plain.to_str().unwrap(), RepoKind::Folder) });
+                Ok(())
+            })
+            .unwrap();
+        let got = session_repo(data.path(), &plain.join("sub"), work.path()).unwrap();
+        assert_eq!((got.key.as_str(), got.name.as_str(), got.kind), (key.as_str(), "평범", "folder"));
+        touch(data.path(), &key, 42).unwrap();
+        touch(data.path(), "no-such", 43).unwrap();
+        assert_eq!(RepoStore::new(data.path()).list().unwrap()[0].last_used_at, Some(42));
+    }
+
+    #[test]
+    fn work_place_resolves_key_url_none_and_subpath() {
+        let repos = vec![RepoEntry { remote_url: Some("github.com/acme/app".into()), ..entry("r-1", "github.com/acme/app", "/w/app", RepoKind::Remote) }];
+        assert_eq!(work_place(&repos, &serde_json::json!({ "none": true })), WorkPlace::Home);
+        assert_eq!(work_place(&repos, &serde_json::json!({ "key": "github.com/acme/app" })), WorkPlace::Dir("/w/app".into()));
+        assert_eq!(work_place(&repos, &serde_json::json!({ "url": "git@github.com:acme/app.git", "subpath": "web" })), WorkPlace::Dir("/w/app/web".into()));
+        assert_eq!(work_place(&repos, &serde_json::json!({ "key": "github.com/acme/app", "subpath": "../x" })), WorkPlace::Dir("/w/app".into()));
+        assert_eq!(work_place(&repos, &serde_json::json!({ "key": "github.com/acme/other" })), WorkPlace::Unknown);
+        assert_eq!(work_place(&repos, &serde_json::json!({})), WorkPlace::Unknown);
     }
 
     #[test]

@@ -321,7 +321,7 @@ describe("officeBus.emitAgentClicked / ensureSession (Fix 1b)", () => {
     await flush();
   });
 
-  it("passes the profile's cwd from the store when starting a session (Task 3)", async () => {
+  it("clicking a character opens the session at home: a legacy profile cwd is not passed", async () => {
     useAppStore
       .getState()
       .hydrate({ agents: [mkProfile({ id: "a1", cwd: "/tmp/proj" })], version: 1 });
@@ -332,7 +332,6 @@ describe("officeBus.emitAgentClicked / ensureSession (Fix 1b)", () => {
     expect(mockApi.createSession).toHaveBeenCalledWith("a1", {
       agentName: "Test Agent",
       agentRole: "backend",
-      cwd: "/tmp/proj",
     });
     await flush();
   });
@@ -353,7 +352,7 @@ describe("officeBus.emitAgentClicked / ensureSession (Fix 1b)", () => {
     await flush();
   });
 
-  it("passes both cwd and shell together when both are set on the profile", async () => {
+  it("passes the profile shell but not a legacy profile cwd", async () => {
     useAppStore
       .getState()
       .hydrate({ agents: [mkProfile({ id: "a1", cwd: "/tmp/proj", shell: "wsl" })], version: 1 });
@@ -364,7 +363,6 @@ describe("officeBus.emitAgentClicked / ensureSession (Fix 1b)", () => {
     expect(mockApi.createSession).toHaveBeenCalledWith("a1", {
       agentName: "Test Agent",
       agentRole: "backend",
-      cwd: "/tmp/proj",
       shell: "wsl",
     });
     await flush();
@@ -697,30 +695,20 @@ describe("runGuardedCreateSession / 지워진 시작 폴더", () => {
   const gone = (path: string) => `session-cwd-missing:${path}`;
   beforeEach(() => { vi.spyOn(console, "warn").mockImplementation(() => {}); });
 
-  it("이어받은 위치가 지워졌으면 프로필 시작 폴더로 다시 연다", async () => {
-    useAppStore.getState().hydrate({ agents: [mkProfile({ id: "a1", cwd: "/work" })], version: 1 });
-    mockApi.createSession.mockRejectedValueOnce(gone("/work/.worktrees/t-1/scripts")).mockResolvedValueOnce({ sessionId: "s1", state: "running" });
+  it("strictCwd면 시작 폴더가 없을 때 홈으로 가지 않고 이유를 던진다(프로필 cwd는 보지 않는다)", async () => {
+    useAppStore.getState().hydrate({ agents: [mkProfile({ id: "a1", cwd: "/legacy/profile" })], version: 1 });
+    mockApi.createSession.mockRejectedValue(gone("/elsewhere"));
 
-    const res = await runGuardedCreateSession("a1", { cwd: "/work/.worktrees/t-1/scripts" }, { strictCwd: true });
-
-    expect(res).toEqual({ sessionId: "s1", state: "running" });
-    expect(mockApi.createSession.mock.calls.map((c) => c[1]?.cwd)).toEqual(["/work/.worktrees/t-1/scripts", "/work"]);
-  });
-
-  it("strictCwd면 프로필 시작 폴더도 없을 때 홈으로 가지 않고 이유를 던진다", async () => {
-    useAppStore.getState().hydrate({ agents: [mkProfile({ id: "a1", cwd: "/work" })], version: 1 });
-    mockApi.createSession.mockRejectedValue(gone("/work"));
-
-    await expect(runGuardedCreateSession("a1", { cwd: "/elsewhere" }, { strictCwd: true })).rejects.toThrow("work-send-cwd-missing:/work");
-    expect(mockApi.createSession.mock.calls.map((c) => c[1]?.cwd)).toEqual(["/elsewhere", "/work"]);
+    await expect(runGuardedCreateSession("a1", { cwd: "/elsewhere" }, { strictCwd: true })).rejects.toThrow("work-send-cwd-missing:/elsewhere");
+    expect(mockApi.createSession.mock.calls.map((c) => c[1]?.cwd)).toEqual(["/elsewhere"]);
     expect(useAppStore.getState().sessions.a1.status).toBe("exited");
   });
 
   it("사람이 여는 터미널은 시작 폴더가 없으면 홈에서 연다", async () => {
-    useAppStore.getState().hydrate({ agents: [mkProfile({ id: "a1", cwd: "/work" })], version: 1 });
+    useAppStore.getState().hydrate({ agents: [mkProfile({ id: "a1" })], version: 1 });
     mockApi.createSession.mockRejectedValueOnce(gone("/work")).mockResolvedValueOnce({ sessionId: "s1", state: "running" });
 
-    await runGuardedCreateSession("a1");
+    await runGuardedCreateSession("a1", { cwd: "/work" });
 
     expect(mockApi.createSession.mock.calls.map((c) => c[1]?.cwd)).toEqual(["/work", undefined]);
   });

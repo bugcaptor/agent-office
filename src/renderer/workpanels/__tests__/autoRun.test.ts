@@ -19,7 +19,7 @@ import { observeWorkSession, useWorkMonitorStore } from "../workMonitor";
 import { busyRunRoot, checkJobWaits, checkPermissionWaits, jobWaitMinutes, escalateAutoRun, installAutoRun, isAutoRunStepping, judgePrompt, pauseAutoRun, planItems, resumeAutoRun, runSteps, startAutoRun, startBlockedReason } from "../autoRun";
 
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
-const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0, cwd: "/work" };
+const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 };
 const other: AgentProfile = { ...profile, id: "b", name: "Bea", deskIndex: 1 };
 const shell: WorkSendTarget = { sessionId: "s", humanInputRevision: 0, restartRequired: false, hasUncommitted: false };
 const judged = (decision: AutoRunJudgeResult["decision"], message = "", note = ""): AutoRunJudgeResult => ({ decision, message, note, costUsd: 0.01 });
@@ -52,7 +52,8 @@ beforeEach(() => {
   api.sendWorkFollowUp.mockResolvedValue({ sessionId: "s", submittedAt: Date.now() });
   restart.mockResolvedValue({ sessionId: "s", state: "running" }); reserve.mockReturnValue(vi.fn()); flushProfile.mockResolvedValue(undefined);
   useAppStore.setState(initialApp, true);
-  useAppStore.setState({ agents: { a: profile, b: other }, agentOrder: ["a", "b"], appSettings: { ...initialApp.appSettings, observerEnabled: true } });
+  // 캐릭터에는 작업 폴더가 없다: 진행자 세션의 시작 폴더는 세션 상태가 들고 있다.
+  useAppStore.setState({ agents: { a: profile, b: other }, agentOrder: ["a", "b"], sessions: { a: { agentId: "a", status: "idle", cols: 80, rows: 24, lastActivityAt: 0, cwd: "/work" } }, appSettings: { ...initialApp.appSettings, observerEnabled: true } });
   useWorkItemStore.setState({ ...initialWork, loaded: true }, true);
   useWorkSendStore.setState({ busy: {}, confirmation: null }); useWorkMonitorStore.setState({ sessions: {} });
   off = installAutoRun();

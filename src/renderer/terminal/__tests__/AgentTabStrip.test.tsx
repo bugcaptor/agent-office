@@ -503,21 +503,33 @@ describe("탭 툴팁(이슈 #44 T2)", () => {
   });
 });
 
+/** 세션 시작 폴더를 심는다(캐릭터에는 작업 폴더가 없다). */
+function withSessionDir(agentId: string, cwd: string) {
+  useAppStore.setState((st) => ({
+    sessions: {
+      ...st.sessions,
+      [agentId]: { ...(st.sessions[agentId] ?? { agentId, status: "running", cols: 80, rows: 24, lastActivityAt: 0 }), cwd },
+    },
+  }));
+}
+
 describe("탭 우클릭 컨텍스트 메뉴", () => {
   it("실행 레시피가 꺼져 있으면 '실행…' 항목 자체가 없다", () => {
     const s = useAppStore.getState();
-    s.addAgent({ ...mkProfile("a1"), cwd: "/Users/me/proj" });
+    s.addAgent(mkProfile("a1"));
     s.openTerminal("a1");
+    withSessionDir("a1", "/Users/me/proj");
     const { getAllByRole, queryByRole } = render(<AgentTabStrip />);
 
     fireEvent.contextMenu(getAllByRole("tab")[0]);
     expect(queryByRole("menuitem", { name: "실행…" })).toBeNull();
   });
 
-  it("실행 레시피가 켜져 있으면 cwd 캐릭터의 팔레트를 연다", () => {
+  it("실행 레시피가 켜져 있으면 세션 시작 폴더의 팔레트를 연다", () => {
     const s = useAppStore.getState();
-    s.addAgent({ ...mkProfile("a1"), cwd: "/Users/me/proj" });
+    s.addAgent(mkProfile("a1"));
     s.openTerminal("a1");
+    withSessionDir("a1", "/Users/me/proj");
     useAppStore.setState({
       appSettings: { ...useAppStore.getState().appSettings, runRecipesEnabled: true },
     });
@@ -586,10 +598,11 @@ describe("탭 우클릭 컨텍스트 메뉴", () => {
     expect(queryByRole("menu")).toBeNull();
   });
 
-  it("cwd가 있는 프로필: 'VS Code로 열기' 선택 시 해당 경로로 openFolderInEditor를 호출하고 메뉴는 닫힌다", () => {
+  it("시작 폴더가 있는 세션: 'VS Code로 열기' 선택 시 해당 경로로 openFolderInEditor를 호출하고 메뉴는 닫힌다", () => {
     const s = useAppStore.getState();
-    s.addAgent({ ...mkProfile("a1"), cwd: "/Users/me/proj" });
+    s.addAgent(mkProfile("a1"));
     s.openTerminal("a1");
+    withSessionDir("a1", "/Users/me/proj");
     const { getAllByRole, getByRole, queryByRole } = render(<AgentTabStrip />);
 
     fireEvent.contextMenu(getAllByRole("tab")[0]);
@@ -599,10 +612,11 @@ describe("탭 우클릭 컨텍스트 메뉴", () => {
     expect(queryByRole("menu")).toBeNull();
   });
 
-  it("현재 세션 cwd가 프로필 시작 폴더와 다르면 'VS Code로 열기'는 현재 폴더를 연다", () => {
+  it("현재 세션 cwd가 세션 시작 폴더와 다르면 'VS Code로 열기'는 현재 폴더를 연다", () => {
     const s = useAppStore.getState();
-    s.addAgent({ ...mkProfile("a1"), cwd: "/Users/me/start" });
+    s.addAgent(mkProfile("a1"));
     s.openTerminal("a1");
+    withSessionDir("a1", "/Users/me/start");
     useAppStore.setState({ taskLabels: { a1: { sessionId: "s1", cwd: "/Users/me/current" } } });
     const { getAllByRole, getByRole } = render(<AgentTabStrip />);
 
@@ -612,10 +626,11 @@ describe("탭 우클릭 컨텍스트 메뉴", () => {
     expect(openFolderInEditor).toHaveBeenCalledWith("/Users/me/current", "vscode");
   });
 
-  it("시스템 탐색기는 프로필 폴더를, Sublime Text는 현재 세션 폴더를 연다", () => {
+  it("시스템 탐색기는 세션 시작 폴더를, Sublime Text는 현재 세션 폴더를 연다", () => {
     const s = useAppStore.getState();
-    s.addAgent({ ...mkProfile("a1"), cwd: "/start" });
+    s.addAgent(mkProfile("a1"));
     s.openTerminal("a1");
+    withSessionDir("a1", "/start");
     useAppStore.setState({
       appSettings: { ...s.appSettings, workdirViewer: "system", folderEditor: "sublime" },
       taskLabels: { a1: { sessionId: "s1", cwd: "/current" } },
@@ -629,7 +644,7 @@ describe("탭 우클릭 컨텍스트 메뉴", () => {
     expect(openFolderInEditor).toHaveBeenCalledWith("/current", "sublime");
   });
 
-  it("프로필 cwd가 없어도 현재 세션 cwd가 있으면 'VS Code로 열기'가 활성화된다", () => {
+  it("시작 폴더가 없어도 현재 세션 cwd가 있으면 'VS Code로 열기'가 활성화된다", () => {
     const s = useAppStore.getState();
     s.addAgent(mkProfile("a1"));
     s.openTerminal("a1");
@@ -643,7 +658,7 @@ describe("탭 우클릭 컨텍스트 메뉴", () => {
     expect(openFolderInEditor).toHaveBeenCalledWith("/Users/me/current", "vscode");
   });
 
-  it("cwd 미설정 프로필: 'VS Code로 열기'가 비활성화되고 클릭해도 호출되지 않는다", () => {
+  it("시작 폴더도 라벨 cwd도 없으면 'VS Code로 열기'가 비활성화되고 클릭해도 호출되지 않는다", () => {
     seedThreeTabs(); // mkProfile은 cwd 미설정
     const { getAllByRole, getByRole } = render(<AgentTabStrip />);
 
@@ -722,6 +737,7 @@ describe("탭 우클릭 컨텍스트 메뉴", () => {
       kind: "confirm-resume",
       agentId: "a1",
       sessionId: "2f8c1a20-abcd",
+      cwd: "/work/a1",
     });
     expect(queryByRole("menu")).toBeNull();
   });

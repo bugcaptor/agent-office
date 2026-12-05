@@ -409,6 +409,8 @@ agent-office ctl — 실행 중인 Agent Office를 조종하는 CLI (이슈 #55)
   list                            프로필과 실행 중 세션 상태를 나열한다
   create <agentId> [--cwd P] [--shell S] [--startup-command C]
                      [--name N] [--role R] [--cols N] [--rows N]
+                                  세션을 띄운다. --cwd는 이번 세션의 시작 폴더
+                                  (없으면 홈 — 캐릭터에는 작업 폴더가 없다)
   send <agentId> <text> [--enter] 세션 stdin에 text를 주입(--enter=개행 추가)
   dispose <agentId>               세션을 종료한다
   notifications <agentId>         대기 중 알림을 나열한다

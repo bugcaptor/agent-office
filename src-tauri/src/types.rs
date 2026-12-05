@@ -108,6 +108,15 @@ pub struct SessionStateEvent {
     /// 빠진다(기존 계약 무변경, additive).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external: Option<bool>,
+    /// 이번 세션의 시작 폴더(PTY 세션만). 캐릭터와 저장소는 분리되어 있어 프런트는 이것으로 이름표·묶음을 정한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// 시작 폴더의 저장소 key(등록부 → git). 홈·저장소 아님이면 없다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_key: Option<String>,
+    /// 시작 폴더가 홈이면 true(이름표에 프로젝트 이름을 보이지 않는다).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
 }
 
 /// 한 턴이 소비한 토큰 사용량. TS `SessionModelTokens`와 동일(camelCase).
@@ -632,6 +641,14 @@ pub struct AdoptedSessionInfo {
     pub session_id: SessionId,
     pub rows: u16,
     pub cols: u16,
+    /// 되찾은 세션의 시작 폴더·저장소 key·홈 여부(`SessionStateEvent`와 같다). 입양 때의 상태 이벤트가
+    /// 렌더러 구독보다 먼저 나갈 수 있어 시드에도 싣는다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
 }
 
 /// PTY 출력 청크(배치). backend→webview, tauri::ipc::Channel로 전송.
@@ -683,7 +700,8 @@ pub struct AgentProfile {
     pub seed: String,
     pub created_at: u64,
     pub desk_index: u32,
-    /// 세션 작업 디렉터리. 미지정 시 백엔드가 홈 디렉터리로 폴백(manager.rs).
+    /// 예전 캐릭터 작업 폴더(읽지 않는다). 캐릭터·저장소 분리 이주(`repo_registry::migrate`)가 등록부로 옮겼고,
+    /// 한 버전 동안 파일에 남기기만 한다. 세션 폴더는 세션을 띄울 때 정한다(`SessionManager::cwd_of`).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cwd: Option<String>,
     /// **레거시 전용**: 예전 "외모 힌트". 초상/스프라이트 양쪽 프롬프트에 함께
@@ -986,6 +1004,9 @@ mod tests {
             exit: None,
             at: 1,
             external: None,
+            cwd: None,
+            repo_key: None,
+            home: None,
         };
         let json = serde_json::to_string(&ev).unwrap();
         assert_eq!(
@@ -1006,6 +1027,9 @@ mod tests {
             exit: None,
             at: 1,
             external: Some(true),
+            cwd: None,
+            repo_key: None,
+            home: None,
         };
         let json = serde_json::to_string(&ev).unwrap();
         assert_eq!(

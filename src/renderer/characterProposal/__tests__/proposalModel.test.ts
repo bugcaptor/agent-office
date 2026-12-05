@@ -156,7 +156,7 @@ describe("proposalModel", () => {
       fields: {
         name: "Luna",
         role: "designer",
-        cwd: "/work/design",
+        shell: "pwsh",
         startupCommand: "npm run dev",
         shellAssist: true,
       },
@@ -164,14 +164,15 @@ describe("proposalModel", () => {
     });
     const profile = buildNewAgentProfile(
       p,
-      { name: true, role: true, cwd: true, startupCommand: false, shellAssist: true },
+      { name: true, role: true, shell: true, startupCommand: false, shellAssist: true },
       { ...initialEditedValues(p), role: "lead designer" },
       3,
     );
 
     expect(profile.name).toBe("Luna");
     expect(profile.role).toBe("lead designer");
-    expect(profile.cwd).toBe("/work/design");
+    expect(profile.shell).toBe("pwsh");
+    expect("cwd" in profile).toBe(false);
     expect(profile.startupCommand).toBeUndefined();
     expect(profile.shellAssist).toBe(true);
     expect(profile.deskIndex).toBe(3);

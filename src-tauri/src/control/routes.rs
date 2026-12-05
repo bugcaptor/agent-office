@@ -47,7 +47,8 @@ pub(super) async fn list(State(ctx): State<Arc<ControlContext>>) -> Json<serde_j
                 agent_id: a.id.clone(),
                 name: a.name.clone(),
                 role: a.role.clone(),
-                cwd: a.cwd.clone(),
+                // 지금 세션의 시작 폴더(프로필에는 작업 폴더가 없다).
+                cwd: live.and_then(|_| ctx.manager.cwd_of(&a.id)),
                 state: live.map(|(_, s)| session_state_str(*s).to_string()),
                 session_id: live.map(|(sid, _)| sid.clone()),
             }

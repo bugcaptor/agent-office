@@ -42,8 +42,9 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const agentId = request.agentId ?? "";
       if (!app.agents[agentId]) return { error: "unknown-agent" };
       if (request.op === "restart") {
-        const { restartAgentSession } = await import("../agent/restartAgentSession");
-        fireAndForget("restart", restartAgentSession(agentId));
+        const { restartAgentSession, sessionStartCwd } = await import("../agent/restartAgentSession");
+        const cwd = sessionStartCwd(agentId);
+        fireAndForget("restart", restartAgentSession(agentId, cwd ? { cwd } : undefined));
       } else if (request.op === "terminate") {
         const status = app.sessions[agentId]?.status ?? "idle";
         if (!["starting", "running"].includes(status)) return { error: "not-running" };
@@ -54,7 +55,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
         const entry = entries[agentId];
         if (!entry) return { error: "no-resume-session" };
         const { resumeAgentSession } = await import("../agent/resumeAgentSession");
-        fireAndForget("resume", resumeAgentSession(agentId, entry.sessionId));
+        fireAndForget("resume", resumeAgentSession(agentId, entry.sessionId, entry.cwd));
       }
       return {};
     }

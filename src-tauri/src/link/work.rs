@@ -101,7 +101,13 @@ impl ClientWork {
     }
 
     fn rescan(&self, ctl: &ControlContext) -> BTreeMap<String, Vec<PathBuf>> {
-        let starts: Vec<PathBuf> = ctl.store.load().agents.into_iter().filter_map(|a| a.cwd).map(PathBuf::from).collect();
+        // 클론을 찾을 곳: 등록부 저장소들과 지금 세션들의 시작 폴더(홈은 빼고).
+        let mut starts: Vec<PathBuf> = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default().into_iter().map(|r| PathBuf::from(r.path)).collect();
+        for a in ctl.store.load().agents {
+            if let Some(cwd) = ctl.manager.cwd_of(&a.id).filter(|c| !crate::session::manager::is_home(c)) {
+                starts.push(PathBuf::from(cwd));
+            }
+        }
         let event_root = self.app_data.join("session-events").join("v1");
         let found = super::repos::scan(&super::repos::candidates(&starts, Some(&event_root)));
         *self.repos.lock().unwrap() = Some((Instant::now(), found.clone()));
@@ -215,12 +221,18 @@ impl ClientWork {
         Some(if inside && root.join(sub).is_dir() { root.join(sub) } else { root })
     }
 
-    /// 업무 하나의 작업 폴더(블로킹). 저장소가 없으면 캐릭터 시작 폴더.
+    /// 업무 하나의 작업 폴더(블로킹). 원격 저장소가 없으면(저장소 없음) 홈. `start`는 캐릭터의 지금 세션 폴더로,
+    /// 같은 저장소 클론이 여럿일 때 그 안의 것을 먼저 고른다.
     fn work_dir(&self, ctl: &ControlContext, task_id: &str, repo: Option<&Value>, start: Option<&str>) -> Result<String, String> {
-        let Some(repo) = repo.filter(|r| r.get("url").and_then(Value::as_str).is_some_and(|u| !u.trim().is_empty())) else {
-            return start.map(str::to_string).filter(|s| !s.is_empty()).ok_or_else(|| "link-no-work-dir".to_string());
+        // 원격 주소: `url`, 또는 원격 정규형인 `key`(`local:`·`folder:` 키는 이 머신 밖에서 뜻이 없다).
+        let url = repo.and_then(|r| {
+            r.get("url").and_then(Value::as_str).filter(|u| !u.trim().is_empty()).or_else(|| {
+                r.get("key").and_then(Value::as_str).filter(|k| !k.is_empty() && !k.starts_with("local:") && !k.starts_with("folder:"))
+            })
+        });
+        let (Some(repo), Some(url)) = (repo, url) else {
+            return Ok(crate::session::manager::home_dir());
         };
-        let url = repo.get("url").and_then(Value::as_str).unwrap_or("");
         let key = super::repos::normalize_remote(url).ok_or("link-repo-invalid")?;
         let mut roots = self.repos(ctl, false).get(&key).cloned();
         if roots.is_none() {
@@ -296,13 +308,15 @@ async fn work_send(work: &Arc<ClientWork>, ctl: &Arc<ControlContext>, dash: &Arc
         return Err("bad-request".into());
     }
     let agent = str_field(data, "agentId")?.to_string();
-    let profile = ctl.store.load().agents.into_iter().find(|p| p.id == agent).ok_or("work-send-agent-missing")?;
+    if !ctl.store.load().agents.iter().any(|p| p.id == agent) {
+        return Err("work-send-agent-missing".into());
+    }
     // 이 머신의 관찰 훅이 꺼져 있으면 턴이 끝난 것을 알 수 없어 호스트 자동 진행이 멈춘다.
     if !ctl.settings.read().unwrap().observer_enabled {
         return Err("auto-run-observer-off".into());
     }
     let repo = data.get("repo").cloned();
-    let start = profile.cwd.clone();
+    let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_home(c));
     let cwd = {
         let (work, ctl, task_id) = (work.clone(), ctl.clone(), task_id.clone());
         tokio::task::spawn_blocking(move || work.work_dir(&ctl, &task_id, repo.as_ref(), start.as_deref()))

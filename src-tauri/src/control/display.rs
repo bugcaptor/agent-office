@@ -33,7 +33,7 @@ pub(super) async fn characters(State(ctx): State<Arc<ControlContext>>) -> Json<s
         .load()
         .agents
         .iter()
-        .map(display_character)
+        .map(|p| display_character(p, ctx.manager.cwd_of(&p.id)))
         .collect();
     ok(DisplayCharactersResult { characters })
 }
@@ -115,12 +115,13 @@ pub(super) async fn focus(
     })
 }
 
-fn display_character(profile: &AgentProfile) -> DisplayCharacter {
+/// `cwd`는 지금 세션의 시작 폴더(세션이 없으면 None). 캐릭터 프로필에는 작업 폴더가 없다.
+fn display_character(profile: &AgentProfile, cwd: Option<String>) -> DisplayCharacter {
     DisplayCharacter {
         agent_id: profile.id.clone(),
         name: profile.name.clone(),
         role: profile.role.clone(),
-        cwd: profile.cwd.clone(),
+        cwd,
         revision: appearance_revision(profile),
         seed: profile.seed.clone(),
         archetype: profile.archetype.clone(),

@@ -355,11 +355,11 @@ pub struct Target {
     pub shell: Option<String>,
 }
 
-/// 캐릭터의 작업 폴더 → 저장소(블로킹 — git을 부른다).
+/// 캐릭터의 지금(없으면 마지막) 세션 시작 폴더 → 저장소(블로킹 — git을 부른다). 홈에서 뜬 세션은 저장소 없음.
 pub fn target_of(ctl: &ControlContext, agent: &str) -> Result<Target, String> {
     let profile = ctl.store.load().agents.into_iter().find(|a| a.id == agent).ok_or("unknown-agent")?;
     let cwd = crate::webdash::snapshot::agent_cwd(ctl, agent).ok_or("unknown-agent")?;
-    let found = crate::link::repos::repo_of(Path::new(&cwd));
+    let found = if crate::session::manager::is_home(&cwd) { None } else { crate::link::repos::repo_of(Path::new(&cwd)) };
     let machine_id = crate::repo_memo::machine_id(&ctl.app_data_dir);
     let repo = RepoId::from_found(
         found.as_ref().map(|(r, u)| (r.to_str().unwrap_or(""), u.as_deref())),

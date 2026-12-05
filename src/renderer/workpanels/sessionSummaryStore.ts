@@ -9,8 +9,8 @@ let active: { flush(): Promise<void>; pending(): boolean; put(summary: SessionSu
 export function hasPendingSessionSummaries(): boolean { return active?.pending() ?? false; }
 export function linkWorkSession(workItemId: string, agentId: string, sessionId: string, at: number): void {
   const old = useSessionSummaryStore.getState().summaries[sessionId];
-  const profile = useAppStore.getState().agents[agentId];
-  const summary: SessionSummary = { ...(old ?? { sessionId, agentId, agentName: profile?.name ?? agentId, cwd: profile?.cwd, startedAt: at, prompts: [] }), workItemId };
+  const { agents, sessions } = useAppStore.getState();
+  const summary: SessionSummary = { ...(old ?? { sessionId, agentId, agentName: agents[agentId]?.name ?? agentId, cwd: sessions[agentId]?.cwd, startedAt: at, prompts: [] }), workItemId };
   active?.put(summary);
 }
 export async function flushSessionSummaries(): Promise<void> { await active?.flush(); }
@@ -67,9 +67,11 @@ export async function installSessionSummaryRecorder(): Promise<() => void> {
     const replaced = live ? liveIds.filter((id) => id !== e.sessionId && summaries[id]?.agentId === e.agentId) : [];
     useSessionSummaryStore.setState({ liveIds: live ? [...new Set([...liveIds.filter((id) => !replaced.includes(id)), e.sessionId])] : liveIds.filter((id) => id !== e.sessionId) });
     for (const id of replaced) if (summaries[id].endedAt === undefined) put({ ...summaries[id], endedAt: e.at });
-    const base = previous ?? { sessionId: e.sessionId, agentId: e.agentId, agentName: agents[e.agentId]?.name ?? e.agentId, cwd: agents[e.agentId]?.cwd, startedAt: e.at, prompts: [] };
+    // 작업 폴더는 백엔드가 실은 세션 시작 폴더(캐릭터에는 작업 폴더가 없다).
+    const base = previous ?? { sessionId: e.sessionId, agentId: e.agentId, agentName: agents[e.agentId]?.name ?? e.agentId, cwd: e.cwd, startedAt: e.at, prompts: [] };
     // exited→disposed에서 실제 종료 시각을 덮어쓰지 않는다.
     if (!previous || (!live && previous.endedAt === undefined)) put({ ...base, ...(!live ? { endedAt: e.at } : {}) });
+    else if (!previous.cwd && e.cwd) put({ ...previous, cwd: e.cwd });
   }
   function observe() {
     const { taskLabels, agents, sessions, sessionUsage } = useAppStore.getState();
@@ -83,7 +85,7 @@ export async function installSessionSummaryRecorder(): Promise<() => void> {
     }
     for (const [agentId, label] of Object.entries(taskLabels)) {
       const previous = useSessionSummaryStore.getState().summaries[label.sessionId];
-      const base: SessionSummary = previous ?? { sessionId: label.sessionId, agentId, agentName: agents[agentId]?.name ?? agentId, cwd: label.cwd ?? agents[agentId]?.cwd, startedAt: label.latestPromptAt ?? Date.now(), prompts: [] };
+      const base: SessionSummary = previous ?? { sessionId: label.sessionId, agentId, agentName: agents[agentId]?.name ?? agentId, cwd: label.cwd ?? sessions[agentId]?.cwd, startedAt: label.latestPromptAt ?? Date.now(), prompts: [] };
       let next = base;
       if (label.latestPromptText && label.latestPromptAt !== undefined && seenPrompts.get(label.sessionId) !== label.latestPromptAt) {
         seenPrompts.set(label.sessionId, label.latestPromptAt);

@@ -105,7 +105,8 @@ const specs: Spec[] = [
     otherModal: { kind: "confirm-delete", agentId: "a1" },
     confirmLabel: "재시작",
     action: restartAgentSession,
-    args: ["a1"],
+    // 세션이 없으면 시작 폴더도 없어 홈에서 연다.
+    args: ["a1", undefined],
     warning: /실행 중인 세션이 종료되고 스크롤백이 지워집니다/,
     alwaysWarns: false,
     showsName: true,
@@ -118,7 +119,7 @@ const specs: Spec[] = [
     otherModal: { kind: "confirm-restart", agentId: "a1" },
     confirmLabel: "이어하기",
     action: resumeAgentSession,
-    args: ["a1", "abc-123"],
+    args: ["a1", "abc-123", undefined],
     warning: /실행 중인 세션이 종료되고 스크롤백이 지워집니다/,
     alwaysWarns: false,
     showsName: true,
@@ -244,70 +245,65 @@ describe.each(specs)("$label", (spec: Spec) => {
 // ---- 종류별로 진짜 다른 동작 ----
 
 describe("ConfirmRestartDialog cwd 선택", () => {
-  function openDifferentCwds(profileCwd = "/profile/start", currentCwd = "/work/current") {
+  // 캐릭터에는 작업 폴더가 없다: 비교 대상은 이번 세션의 시작 폴더다.
+  function openDifferentCwds(startCwd = "/session/start", currentCwd = "/work/current") {
     const s = useAppStore.getState();
-    s.addAgent({ ...mkProfile("a1", "코난"), cwd: profileCwd });
-    useAppStore.setState({ taskLabels: { a1: { sessionId: "s1", cwd: currentCwd } } });
+    s.addAgent(mkProfile("a1", "코난"));
+    useAppStore.setState({
+      sessions: { a1: { agentId: "a1", status: "running", cols: 80, rows: 24, lastActivityAt: 0, cwd: startCwd } },
+      taskLabels: { a1: { sessionId: "s1", cwd: currentCwd } },
+    });
     s.openModal({ kind: "confirm-restart", agentId: "a1" });
   }
 
-  it("다른 현재 cwd면 세 재시작 선택지와 취소를 보여준다", () => {
+  it("다른 현재 cwd면 두 재시작 선택지와 취소를 보여준다(시작 폴더로 저장은 없다)", () => {
     openDifferentCwds();
     const { container } = render(<ConfirmRestartDialog />);
 
     expect(screen.getByText("현재 폴더: /work/current")).toBeTruthy();
-    expect(screen.getByText("시작 폴더: /profile/start")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "현재 폴더를 시작 폴더로 설정" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "이번만 현재 폴더에서 재시작" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "설정된 시작 폴더에서 재시작" })).toBeTruthy();
+    expect(screen.getByText("세션 시작 폴더: /session/start")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "세션 시작 폴더에서 재시작" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "현재 폴더에서 재시작" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "현재 폴더를 시작 폴더로 설정" })).toBeNull();
     expect(container.querySelector(".confirm-restart-cwd-choice")).not.toBeNull();
     expect(container.querySelector(".confirm-restart-cwd-actions")).not.toBeNull();
     expect(container.querySelectorAll(".confirm-restart-cwd-path")).toHaveLength(2);
   });
 
-  it("현재 폴더를 시작 폴더로 저장하면 프로필을 갱신하고 그 cwd로 재시작한다", () => {
+  it("현재 폴더를 고르면 프로필을 건드리지 않고 그 cwd로 재시작한다", () => {
     openDifferentCwds();
     render(<ConfirmRestartDialog />);
 
-    fireEvent.click(screen.getByRole("button", { name: "현재 폴더를 시작 폴더로 설정" }));
+    fireEvent.click(screen.getByRole("button", { name: "현재 폴더에서 재시작" }));
 
-    expect(useAppStore.getState().agents.a1.cwd).toBe("/work/current");
+    expect(useAppStore.getState().agents.a1.cwd).toBeUndefined();
     expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/work/current" });
     expect(useAppStore.getState().modal).toEqual({ kind: "none" });
   });
 
-  it("이번만 현재 폴더를 선택하면 프로필은 보존하고 cwd override만 전달한다", () => {
+  it("세션 시작 폴더를 고르면 그 폴더로 재시작한다", () => {
     openDifferentCwds();
     render(<ConfirmRestartDialog />);
 
-    fireEvent.click(screen.getByRole("button", { name: "이번만 현재 폴더에서 재시작" }));
+    fireEvent.click(screen.getByRole("button", { name: "세션 시작 폴더에서 재시작" }));
 
-    expect(useAppStore.getState().agents.a1.cwd).toBe("/profile/start");
-    expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/work/current" });
+    expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/session/start" });
   });
 
-  it("설정 시작 폴더를 선택하면 cwd override 없이 재시작한다", () => {
-    openDifferentCwds();
-    render(<ConfirmRestartDialog />);
-
-    fireEvent.click(screen.getByRole("button", { name: "설정된 시작 폴더에서 재시작" }));
-
-    expect(restartAgentSession).toHaveBeenCalledWith("a1", undefined);
-  });
-
-  it("같은 경로의 끝 슬래시 차이는 무시하고 기존 확인만 보인다", () => {
+  it("같은 경로의 끝 슬래시 차이는 무시하고 기존 확인만 보인다(시작 폴더에서 재시작)", () => {
     openDifferentCwds("/Users/codex/dev/proj/", "/Users/codex/dev/proj");
     render(<ConfirmRestartDialog />);
 
-    expect(screen.queryByRole("button", { name: "이번만 현재 폴더에서 재시작" })).toBeNull();
-    expect(screen.getByRole("button", { name: "재시작" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "현재 폴더에서 재시작" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "재시작" }));
+    expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/Users/codex/dev/proj/" });
   });
 
   it("현재 폴더가 시작 폴더의 하위면 선택지 없이 기존 확인만 보인다", () => {
     openDifferentCwds("/Users/codex/dev/proj", "/Users/codex/dev/proj/packages/app");
     render(<ConfirmRestartDialog />);
 
-    expect(screen.queryByRole("button", { name: "이번만 현재 폴더에서 재시작" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "현재 폴더에서 재시작" })).toBeNull();
     expect(screen.getByRole("button", { name: "재시작" })).toBeTruthy();
   });
 
@@ -315,19 +311,19 @@ describe("ConfirmRestartDialog cwd 선택", () => {
     openDifferentCwds("/Users/codex/dev/proj", "/Users/codex/dev/proj2");
     render(<ConfirmRestartDialog />);
 
-    expect(screen.getByRole("button", { name: "이번만 현재 폴더에서 재시작" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "현재 폴더에서 재시작" })).toBeTruthy();
   });
 });
 
 describe("ConfirmResumeDialog", () => {
-  it("확인 시 캡처된 native sessionId를 함께 넘긴다", () => {
+  it("확인 시 캡처된 native sessionId와 그 세션의 폴더를 함께 넘긴다", () => {
     const s = useAppStore.getState();
     s.addAgent(mkProfile("a1", "코난"));
-    s.openModal({ kind: "confirm-resume", agentId: "a1", sessionId: "abc-123" });
+    s.openModal({ kind: "confirm-resume", agentId: "a1", sessionId: "abc-123", cwd: "/work/a1" });
 
     render(<ConfirmResumeDialog />);
     fireEvent.click(screen.getByRole("button", { name: "이어하기" }));
 
-    expect(resumeAgentSession).toHaveBeenCalledWith("a1", "abc-123");
+    expect(resumeAgentSession).toHaveBeenCalledWith("a1", "abc-123", "/work/a1");
   });
 });

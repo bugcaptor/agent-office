@@ -71,7 +71,7 @@ describe("buildResumeStartupCommand (sessionId 형식 검증)", () => {
 describe("resumeAgentSession 오케스트레이션", () => {
   it("dispose → destroy → bumpTerminalEpoch → starting → createSession(resume override) 순서로 진행한다", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/work/a1", startupCommand: "claude" }));
+    s.addAgent(mkProfile("a1", { startupCommand: "claude" }));
 
     const order: string[] = [];
     disposeSession.mockImplementationOnce(async (id: string) => {
@@ -84,7 +84,8 @@ describe("resumeAgentSession 오케스트레이션", () => {
       order.push(`epoch-at-create:${useAppStore.getState().terminalEpochs.a1}`);
     });
 
-    await resumeAgentSession("a1", "abc-123");
+    // 이어할 세션이 기록한 폴더에서 연다(캐릭터에는 작업 폴더가 없다).
+    await resumeAgentSession("a1", "abc-123", "/work/a1");
 
     expect(order).toEqual([
       "dispose:a1",
@@ -96,11 +97,11 @@ describe("resumeAgentSession 오케스트레이션", () => {
     expect(useAppStore.getState().sessions.a1.status).toBe("starting");
   });
 
-  it("프로필의 startupCommand를 resume 명령으로 대체한다(cwd/shell 유지)", async () => {
+  it("프로필의 startupCommand를 resume 명령으로 대체한다(넘긴 폴더·shell 유지)", async () => {
     const s = useAppStore.getState();
-    s.addAgent(mkProfile("a1", { cwd: "/work/a1", shell: "zsh", startupCommand: "claude" }));
+    s.addAgent(mkProfile("a1", { shell: "zsh", startupCommand: "claude" }));
 
-    await resumeAgentSession("a1", "abc-123");
+    await resumeAgentSession("a1", "abc-123", "/work/a1");
 
     expect(createSession).toHaveBeenCalledWith("a1", {
       agentName: "Agent a1",

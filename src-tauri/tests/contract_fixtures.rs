@@ -94,6 +94,9 @@ fn session_state_event_exit_matches_fixture() {
         at: 1720000000001,
         // PTY 세션 -- None이면 직렬화에서 빠져 기존 픽스처와 동일하다.
         external: None,
+        cwd: None,
+        repo_key: None,
+        home: None,
     };
     assert_value_eq(fixture_json, serde_json::to_value(&value).unwrap());
 }
@@ -183,6 +186,9 @@ fn adopted_session_info_matches_fixture() {
         session_id: "s1".into(),
         rows: 24,
         cols: 80,
+        cwd: Some("/Users/me/dev/app".into()),
+        repo_key: Some("github.com/acme/app".into()),
+        home: None,
     };
     assert_value_eq(fixture_json, serde_json::to_value(&value).unwrap());
 }

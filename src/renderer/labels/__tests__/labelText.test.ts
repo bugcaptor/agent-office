@@ -244,23 +244,33 @@ describe("deriveTaskLabelLines", () => {
     ).toBe("proj · 로그인 고쳐줘");
   });
 
-  it("cwd 폴백: 라벨 cwd 부재 시 fallbackCwd(프로필 cwd)를 쓴다", () => {
-    // 라벨 cwd가 있으면 그게 이긴다.
+  it("cwd 폴백: 라벨 cwd 부재 시 세션 시작 폴더를 쓴다", () => {
+    // 라벨 cwd가 시작 폴더 밖이면 그게 이긴다.
     expect(
-      deriveTaskLabelLines(label({ cwd: "/w/other-proj", goal: "작업" }), "/w/profile-proj", opts)
+      deriveTaskLabelLines(label({ cwd: "/w/other-proj", goal: "작업" }), { cwd: "/w/session-proj" }, opts)
         .line1
     ).toBe("other-proj · 작업");
-    // 라벨 cwd 부재 → 폴백.
-    expect(deriveTaskLabelLines(label({ goal: "작업" }), "/w/profile-proj", opts).line1).toBe(
-      "profile-proj · 작업"
+    // 라벨 cwd 부재 → 세션 시작 폴더.
+    expect(deriveTaskLabelLines(label({ goal: "작업" }), { cwd: "/w/session-proj" }, opts).line1).toBe(
+      "session-proj · 작업"
     );
   });
 
-  it("세션이 워크트리로 옮겨가도 프로젝트명은 프로필 폴더명, 브랜치는 워크트리 것", () => {
+  it("세션이 홈에서 떴으면 프로젝트명을 보이지 않는다(cd 해도)", () => {
+    expect(
+      deriveTaskLabelLines(label({ cwd: "/Users/u/elsewhere", goal: "작업" }), { cwd: "/Users/u", home: true }, opts)
+        .line1
+    ).toBe("작업");
+    expect(
+      deriveTaskLabelLines(label({ cwd: "/Users/u" }), { cwd: "/Users/u", home: true }, { ...opts, branch: "main" }).line1
+    ).toBeUndefined();
+  });
+
+  it("세션이 워크트리로 옮겨가도 프로젝트명은 시작 폴더명, 브랜치는 워크트리 것", () => {
     expect(
       deriveTaskLabelLines(
         label({ cwd: "/w/agent-office/.claude/worktrees/fix-x", goal: "버그 수정" }),
-        "/w/agent-office",
+        { cwd: "/w/agent-office" },
         { ...opts, branch: "worktree-fix-x" }
       ).line1
     ).toBe("agent-office (worktree-fix-x) · 버그 수정");
@@ -331,7 +341,7 @@ describe("deriveTaskLabelLines", () => {
       line2: undefined,
     });
     // cwd만 있으면 line1은 프로젝트명, line2는 undefined.
-    expect(deriveTaskLabelLines(undefined, "/w/proj", opts)).toEqual({
+    expect(deriveTaskLabelLines(undefined, { cwd: "/w/proj" }, opts)).toEqual({
       line1: "proj",
       line2: undefined,
     });

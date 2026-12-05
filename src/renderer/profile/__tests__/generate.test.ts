@@ -47,9 +47,8 @@ describe("generateDraft", () => {
     expect(draft.seed).toMatch(/^[A-Za-z0-9_-]{8}$/);
   });
 
-  it("initializes cwd as an empty string (Task 3)", () => {
-    const draft = generateDraft();
-    expect(draft.cwd).toBe("");
+  it("has no working folder field", () => {
+    expect("cwd" in generateDraft()).toBe(false);
   });
 
   it("initializes shell as an empty string", () => {
@@ -114,27 +113,9 @@ describe("draftToProfile", () => {
   });
 });
 
-describe("draftToProfile cwd handling (Task 3)", () => {
-  it("trims surrounding whitespace from cwd", () => {
-    const profile = draftToProfile(
-      { name: "Foo", role: "Bar", seed: "seed", cwd: "  /a/b  " },
-      0
-    );
-    expect(profile.cwd).toBe("/a/b");
-  });
-
-  it("omits the cwd field entirely when it is empty after trimming", () => {
-    const profile = draftToProfile(
-      { name: "Foo", role: "Bar", seed: "seed", cwd: "   " },
-      0
-    );
-    expect(profile.cwd).toBeUndefined();
-    expect("cwd" in profile).toBe(false);
-  });
-
-  it("omits the cwd field entirely when it was never set (undefined draft.cwd)", () => {
+describe("draftToProfile has no working folder", () => {
+  it("never writes a cwd (characters have no working folder)", () => {
     const profile = draftToProfile({ name: "Foo", role: "Bar", seed: "seed" }, 0);
-    expect(profile.cwd).toBeUndefined();
     expect("cwd" in profile).toBe(false);
   });
 });

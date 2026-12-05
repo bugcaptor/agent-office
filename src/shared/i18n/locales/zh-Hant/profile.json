@@ -82,9 +82,6 @@
   },
   "terminal": {
     "section": "終端機",
-    "cwd": "起始資料夾",
-    "cwdPlaceholder": "留空就用家目錄（可直接輸入或貼上）",
-    "browse": "瀏覽…",
     "startupCommand": "啟動指令",
     "startupCommandPlaceholder": "例：source ./init.sh 或 mysetup.bat（選填，每個新終端機都會執行）",
     "startupCommandHint": "每次開啟新的終端機工作階段時都會自動執行。",

@@ -215,11 +215,15 @@ pub fn resolve_repo(app_data: &Path, query: &str) -> Result<RepoId, (String, Str
 
 /// 세션 안내문에 붙일 이 저장소 메모 목차(블로킹 — git을 부른다). 저장소가 아니면 None.
 pub fn index_block(app_data: &Path, dir: &Path) -> Option<String> {
-    let repo = repo_of_dir(app_data, dir);
-    if repo.kind == "none" {
+    index_block_for(app_data, &repo_of_dir(app_data, dir))
+}
+
+/// 이미 아는 저장소(세션 저장소)의 목차. git 저장소(remote|local)만 메모가 있다.
+pub fn index_block_for(app_data: &Path, repo: &RepoId) -> Option<String> {
+    if !matches!(repo.kind, "remote" | "local") {
         return None;
     }
-    Some(format_index(&repo, read(app_data, &repo).as_ref()))
+    Some(format_index(repo, read(app_data, repo).as_ref()))
 }
 
 /// 목차 모양: 항목 제목·요약(최근 고친 것부터, `INDEX_MAX_ENTRIES`개·`INDEX_MAX_BYTES` 안)과 컨텍스트 유무 한 줄.

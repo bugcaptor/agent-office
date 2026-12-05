@@ -393,16 +393,16 @@ pub(crate) fn conclude(
 
 // ── 앱 안의 실행기 ──
 
-/// 실행 폴더와 셸(큐 담당 캐릭터에서 정한다).
+/// 실행 폴더(큐 루트 업무의 저장소)와 셸(큐 담당 캐릭터).
 #[derive(Debug, Clone)]
 pub struct Place {
     pub folder: PathBuf,
     pub shell: Option<String>,
 }
 
-type Resolve = Box<dyn Fn(&str) -> Result<Place, String> + Send + Sync>;
+type Resolve = Box<dyn Fn(&str, Option<&serde_json::Value>) -> Result<Place, String> + Send + Sync>;
 
-/// 앱이 거는 것: 담당 → 실행 폴더, 바뀜 알림(`queue-triggers-changed`), 사람 알림(`queue-trigger-alert`).
+/// 앱이 거는 것: (담당, 큐 저장소) → 실행 폴더·셸, 바뀜 알림(`queue-triggers-changed`), 사람 알림(`queue-trigger-alert`).
 pub struct Hooks {
     pub resolve: Resolve,
     pub changed: Box<dyn Fn(&str) + Send + Sync>,
@@ -514,7 +514,7 @@ impl Runner {
     fn place_for(&self, root: &super::QueueRoot) -> Result<Place, String> {
         let agent = root.assignee.as_deref().ok_or("queue-trigger-no-assignee")?;
         let hooks = self.hooks.get().ok_or("queue-trigger-not-ready")?;
-        (hooks.resolve)(agent)
+        (hooks.resolve)(agent, root.repo.as_ref())
     }
 
     /// 자리를 잡는다(큐마다 하나). 이미 돌면 Err.
@@ -818,7 +818,7 @@ mod tests {
         runner().init(
             &data,
             Hooks {
-                resolve: Box::new(|_| Ok(Place { folder: std::env::temp_dir(), shell: Some("/bin/sh".into()) })),
+                resolve: Box::new(|_, _| Ok(Place { folder: std::env::temp_dir(), shell: Some("/bin/sh".into()) })),
                 changed: Box::new(|_| {}),
                 alert: Box::new(move |a| seen_alerts.lock().unwrap().push(a.clone())),
             },

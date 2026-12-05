@@ -29,7 +29,29 @@ export function projectNameFromCwd(cwd: string | undefined): string | undefined 
 }
 
 /**
- * 라벨이 실제로 가리키는 작업 폴더. 세션 실제 cwd 우선, 부재 시 프로필 cwd.
+ * 이번 세션의 시작 폴더(`SessionRuntime.cwd`·`home`). 캐릭터에는 작업 폴더가 없어
+ * 이름표·업무 패널의 프로젝트 이름은 이것을 기준으로 정한다.
+ */
+export interface SessionDir {
+  cwd?: string;
+  /** 시작 폴더가 홈이다 — 프로젝트 이름을 보이지 않는다. */
+  home?: boolean;
+}
+
+/**
+ * 프로젝트 이름을 뽑을 폴더. 세션이 홈에서 떴으면 없다(에이전트가 다른 폴더로 cd 해도
+ * 세션 폴더 기준이라 보이지 않는다). 아니면 `projectAnchorCwd(라벨 cwd, 세션 시작 폴더)`.
+ */
+export function projectCwd(
+  label: AgentTaskLabel | undefined,
+  dir: SessionDir | undefined
+): string | undefined {
+  if (dir?.home) return undefined;
+  return projectAnchorCwd(label?.cwd, dir?.cwd);
+}
+
+/**
+ * 라벨이 실제로 가리키는 작업 폴더. hook이 본 실제 cwd 우선, 부재 시 세션 시작 폴더.
  * 브랜치 맵(cwd→브랜치)을 조회하는 호출부가 같은 키를 쓰도록 여기 한 곳에 둔다 —
  * 브랜치는 세션이 지금 있는 폴더의 것이어야 하므로 프로젝트명 앵커
  * (projectAnchorCwd)와는 규칙이 다르다.
@@ -63,7 +85,7 @@ export function cwdSameOrUnder(current: string, start: string): boolean {
 }
 
 /**
- * sessionCwd가 profileCwd와 같거나 그 하위인가.
+ * sessionCwd가 profileCwd(기준 폴더 — 지금은 세션 시작 폴더)와 같거나 그 하위인가.
  * profileCwd가 `~`/`~/...`이면 프런트는 홈 경로를 모르므로 `~` 뒤 나머지(suffix)가
  * sessionCwd 안에 경로 경계로 등장하고 그 뒤가 끝이거나 `/`인지로 판정한다
  * (`~` 단독이면 홈 전체라 항상 안으로 본다).
@@ -89,8 +111,9 @@ export function isInsideCwd(sessionCwd: string, profileCwd: string): boolean {
 
 /**
  * 프로젝트명을 뽑을 기준 cwd(정체성 앵커). 한쪽만 있으면 그쪽,
- * 세션 cwd가 프로필 cwd 안(같거나 하위 — 워크트리·서브폴더)이면 프로필 cwd,
- * 정말 다른 곳으로 이탈했으면 세션 cwd. 브랜치 조회 키(effectiveCwd)와는 별개다.
+ * hook이 본 cwd가 세션 시작 폴더 안(같거나 하위 — 워크트리·서브폴더)이면 시작 폴더,
+ * 정말 다른 곳으로 이탈했으면 hook cwd. 브랜치 조회 키(effectiveCwd)와는 별개다.
+ * (매개변수 이름은 예전 그대로다: `profileCwd` = 세션 시작 폴더.)
  */
 export function projectAnchorCwd(
   sessionCwd: string | undefined,
@@ -178,9 +201,9 @@ export function requestSentence(text: string | undefined): string | undefined {
  * TaskLabelLayer와 터미널 요약 표시가 같은 규칙을 공유하도록 한 곳에 모은 것
  * (이슈 #44 T1/T2). 절단 폭은 표시처마다 다르므로 opts로 받는다.
  *
- * - line1 = 프로젝트명 · 목표. 프로젝트명은 `projectAnchorCwd(label.cwd,
- *   fallbackCwd)`의 basename — 세션이 프로필 cwd 하위(워크트리 등)로 옮겨가도
- *   프로필 cwd 이름을 유지하고, 다른 프로젝트로 이탈했을 때만 세션 cwd를 쓴다.
+ * - line1 = 프로젝트명 · 목표. 프로젝트명은 `projectCwd(label, dir)`의 basename —
+ *   세션이 시작 폴더 하위(워크트리 등)로 옮겨가도 시작 폴더 이름을 유지하고, 다른
+ *   프로젝트로 이탈했을 때만 hook cwd를 쓴다. 세션이 홈에서 떴으면 프로젝트명이 없다.
  *   목표는 LLM 요약 > 저장된 요청 문장 폴백 > 첫 프롬프트의 요청 문장.
  *   `opts.branch`를 주면 프로젝트명 뒤에 `(브랜치)`를 붙인다 — 호출부가
  *   effectiveCwd(세션 cwd 우선)로 조회한 값이라 워크트리로 옮기면 그 브랜치가
@@ -194,12 +217,12 @@ export function requestSentence(text: string | undefined): string | undefined {
  */
 export function deriveTaskLabelLines(
   label: AgentTaskLabel | undefined,
-  fallbackCwd: string | undefined,
+  dir: SessionDir | undefined,
   opts: { goalMax: number; currentMax: number; branch?: string }
 ): { line1?: string; line2?: string } {
-  // 프로젝트명은 정체성 앵커 기준 — 세션 cwd가 프로필 cwd 하위면 프로필 cwd를
-  // 유지한다(워크트리로 cd해도 폴더명이 브랜치명으로 덮이지 않도록).
-  const baseProject = projectNameFromCwd(projectAnchorCwd(label?.cwd, fallbackCwd));
+  // 프로젝트명은 정체성 앵커 기준 — hook cwd가 세션 시작 폴더 하위면 시작 폴더를
+  // 유지한다(워크트리로 cd해도 폴더명이 브랜치명으로 덮이지 않도록). 홈 세션은 없음.
+  const baseProject = projectNameFromCwd(projectCwd(label, dir));
   const project =
     baseProject && opts.branch ? `${baseProject} (${opts.branch})` : baseProject;
   const goal =

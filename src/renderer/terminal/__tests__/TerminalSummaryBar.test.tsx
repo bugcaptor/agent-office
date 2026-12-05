@@ -24,8 +24,8 @@ import { formatTokens, formatUsd } from "../../analytics/pricing";
 import type { SessionUsageTotals } from "../../usage/sessionCost";
 import { TerminalSummaryBar } from "../TerminalSummaryBar";
 
-function agent(id: string, cwd?: string): AgentProfile {
-  return { id, name: id, role: "", seed: "s", createdAt: 0, deskIndex: 0, cwd };
+function agent(id: string): AgentProfile {
+  return { id, name: id, role: "", seed: "s", createdAt: 0, deskIndex: 0 };
 }
 
 const initialState = useAppStore.getState();
@@ -42,13 +42,15 @@ function seed(opts: {
   label?: Partial<import("../../store/types").AgentTaskLabel>;
   phase?: "idle" | "working" | "waiting";
   sessionCostEnabled?: boolean;
+  noDir?: boolean;
 }) {
   const s = useAppStore.getState();
   useAppStore.setState({
     activeTerminalAgentId: opts.activeId === undefined ? "a1" : opts.activeId,
-    agents: { a1: agent("a1", "/Users/me/dev/agent-office") },
+    agents: { a1: agent("a1") },
     sessions: {
-      a1: { agentId: "a1", status: opts.status ?? "running", cols: 80, rows: 24, lastActivityAt: 0 },
+      // 세션 시작 폴더(캐릭터에는 작업 폴더가 없다). 라벨 없음을 보는 테스트는 noDir로 비운다.
+      a1: { agentId: "a1", status: opts.status ?? "running", cols: 80, rows: 24, lastActivityAt: 0, ...(opts.noDir ? {} : { cwd: "/Users/me/dev/agent-office" }) },
     },
     taskLabels: opts.label ? { a1: { sessionId: "s1", ...opts.label } } : {},
     timeTracking: { a1: { ...initialTurnState(), phase: opts.phase ?? "working" } },
@@ -92,10 +94,8 @@ describe("TerminalSummaryBar", () => {
   // xterm rows가 줄어 PTY resize가 나가고, pi 기본 TUI는 resize마다 스크롤백을
   // 지운다 — 그래서 조건부 렌더 대신 visibility 토글이다.
   it("라벨이 없으면(표시할 것 없음) 내용 없이 자리만 남긴 바를 렌더한다", () => {
-    seed({ label: undefined, status: "running" });
-    // cwd만 있는 라벨 없는 상태 — line1은 프로젝트명이 나오므로 라벨 없음 검증을
-    // 위해 agents에서도 cwd를 비운다.
-    useAppStore.setState({ agents: { a1: agent("a1") } });
+    // 시작 폴더만 있어도 line1은 프로젝트명이 나오므로 라벨 없음 검증을 위해 폴더도 비운다.
+    seed({ label: undefined, status: "running", noDir: true });
     const { container } = render(<TerminalSummaryBar />);
     const bar = container.querySelector(".terminal-summary-bar");
     expect(bar).not.toBeNull();
@@ -104,8 +104,7 @@ describe("TerminalSummaryBar", () => {
   });
 
   it("라벨이 생겨도 바가 새로 나타나지 않는다(레이아웃/터미널 rows 불변)", () => {
-    seed({ label: undefined, status: "running" });
-    useAppStore.setState({ agents: { a1: agent("a1") } });
+    seed({ label: undefined, status: "running", noDir: true });
     const { container, rerender } = render(<TerminalSummaryBar />);
     expect(container.querySelectorAll(".terminal-summary-bar")).toHaveLength(1);
 
@@ -178,9 +177,8 @@ describe("TerminalSummaryBar 사용량 스팬 (이슈 #44 2단계)", () => {
   });
 
   it("라벨이 없어도 사용량만 있으면 바가 보인다(hidden 클래스 없음)", () => {
-    seed({ label: undefined, status: "running", sessionCostEnabled: true });
+    seed({ label: undefined, status: "running", sessionCostEnabled: true, noDir: true });
     useAppStore.setState({
-      agents: { a1: agent("a1") }, // cwd도 비워 라벨 부재를 확실히 한다.
       sessionUsage: {
         a1: { sessionId: "s1", totals: mkTotals({ input: 1000, output: 500, costUsd: 0.01, turns: 2, model: "claude-opus-5" }) },
       },

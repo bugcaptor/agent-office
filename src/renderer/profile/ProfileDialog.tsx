@@ -51,7 +51,6 @@ export function ProfileDialog() {
   );
 
   const editing = modal.kind === "profile-edit";
-  const createContext = modal.kind === "profile-create" ? modal : undefined;
   const editingAgentId = modal.kind === "profile-edit" ? modal.agentId : undefined;
   const editingAgent = useAppStore((s) =>
     editingAgentId ? s.agents[editingAgentId] : undefined
@@ -78,8 +77,7 @@ export function ProfileDialog() {
     setSlotColor,
     regenSeed,
     regenAll,
-    onBrowseCwd,
-  } = useProfileDraft(editingAgentId, createContext?.initialCwd);
+  } = useProfileDraft(editingAgentId);
 
   // 외형 이미지 3종은 다루는 절차가 같아 한 훅이 종류를 인자로 받아 처리한다.
   // 결과는 AppearanceSection이 통째로 받아 자기 안에서 풀어 쓴다.
@@ -113,7 +111,6 @@ export function ProfileDialog() {
 
   const onSave = async () => {
     if (editing && editingAgent) {
-      const trimmedCwd = (draft.cwd ?? "").trim();
       const trimmedShell = (draft.shell ?? "").trim();
       const trimmedStartupCommand = (draft.startupCommand ?? "").trim();
       const trimmedPersonalityPrompt = (draft.personalityPrompt ?? "").trim();
@@ -134,7 +131,6 @@ export function ProfileDialog() {
         seed: draft.seed,
         archetype: chosenArchetype,
         colors: normalizeColors(draft.colors),
-        cwd: trimmedCwd || undefined,
         shell: trimmedShell || undefined,
         startupCommand: trimmedStartupCommand || undefined,
         personalityPrompt: trimmedPersonalityPrompt || undefined,
@@ -257,7 +253,6 @@ export function ProfileDialog() {
           draft={draft}
           setDraft={setDraft}
           shells={shells}
-          onBrowseCwd={onBrowseCwd}
           editingAgentId={editingAgentId}
         />
 

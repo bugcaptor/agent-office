@@ -792,7 +792,8 @@
         "queue-trigger-bad-timeout": "时限为 1 到 60 分钟。",
         "queue-trigger-incomplete": "新触发器需要脚本和周期。",
         "queue-trigger-not-ready": "应用仍在启动，请稍后再试。",
-        "queue-trigger-no-folder": "负责角色没有工作文件夹。",
+        "queue-trigger-no-folder": "运行文件夹不存在(已被删除或移动)。",
+        "queue-trigger-repo-missing": "队列没有指定仓库,或其仓库不在本机的仓库列表中。请设置队列的仓库。",
         "queue-trigger-spawn-failed": "无法启动脚本。"
       }
     },

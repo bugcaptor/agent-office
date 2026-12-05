@@ -35,6 +35,12 @@ export interface SessionRuntime {
   cols: number;
   rows: number;
   lastActivityAt: number;
+  /** 이번(없으면 마지막) 세션의 시작 폴더. 캐릭터에는 작업 폴더가 없고, 세션을 띄운 쪽이 고른 저장소 폴더, 아니면 홈이다. */
+  cwd?: string;
+  /** 시작 폴더의 저장소 key(등록부 → git). 홈·저장소 아님이면 없다. */
+  repoKey?: string;
+  /** 시작 폴더가 홈이다(이름표·업무 패널에 프로젝트 이름을 보이지 않는다). */
+  home?: boolean;
 }
 
 /**
@@ -55,11 +61,11 @@ export interface Notification {
 
 export type ModalState =
   | { kind: "none" }
-  | { kind: "profile-create"; initialCwd?: string }
+  | { kind: "profile-create" }
   | { kind: "profile-edit"; agentId: string }
   | { kind: "confirm-delete"; agentId: string }
   | { kind: "confirm-restart"; agentId: string }
-  | { kind: "confirm-resume"; agentId: string; sessionId: string }
+  | { kind: "confirm-resume"; agentId: string; sessionId: string; cwd?: string }
   | { kind: "confirm-quit" }
   /** 태스크 대화 탭 닫기(CLI가 살아 있을 때). agentId는 `task-chat-…`. */
   | { kind: "confirm-close-task-chat"; agentId: string }

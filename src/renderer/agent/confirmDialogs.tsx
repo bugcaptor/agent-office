@@ -139,26 +139,24 @@ export function ConfirmRestartDialog() {
   const modal = useAppStore((s) => s.modal);
   const agentId = modal.kind === "confirm-restart" ? modal.agentId : undefined;
   const { name, running } = useConfirmTarget(agentId);
-  // hook이 관측한 현재 cwd가 있으면 프로필 시작 폴더보다 우선한다. 세션 라벨은
+  // hook이 관측한 현재 cwd와 이번 세션의 시작 폴더(캐릭터에는 작업 폴더가 없다). 세션 라벨은
   // 세션 교체 시 리셋되므로 여기서는 현재 세션의 관측값으로 쓸 수 있다.
   const currentCwd = useAppStore((s) => (agentId ? s.taskLabels[agentId]?.cwd : undefined));
-  const startCwd = useAppStore((s) => (agentId ? s.agents[agentId]?.cwd : undefined));
-  const updateAgent = useAppStore((s) => s.updateAgent);
+  const startCwd = useAppStore((s) => (agentId ? s.sessions[agentId]?.cwd : undefined));
   const closeModal = useAppStore((s) => s.closeModal);
 
   if (modal.kind !== "confirm-restart") return null;
 
-  // 에이전트가 작업 중 시작 폴더의 하위로 들어간 경우는 제안하지 않는다.
+  // 에이전트가 작업 중 시작 폴더의 하위로 들어간 경우는 묻지 않는다.
   const needsCwdChoice =
     currentCwd !== undefined &&
     startCwd !== undefined &&
     !cwdSameOrUnder(currentCwd, startCwd);
 
   if (needsCwdChoice) {
-    const restart = (cwd?: string, saveAsStart = false) => {
+    const restart = (cwd: string) => {
       if (!agentId) return;
-      if (saveAsStart && currentCwd) updateAgent(agentId, { cwd: currentCwd });
-      void restartAgentSession(agentId, cwd ? { cwd } : undefined);
+      void restartAgentSession(agentId, { cwd });
       closeModal();
     };
 
@@ -191,14 +189,11 @@ export function ConfirmRestartDialog() {
             </p>
           )}
           <div className="dialog-actions confirm-restart-cwd-actions">
-            <button className="pixel-btn primary" onClick={() => restart(currentCwd, true)}>
-              {t("confirm.restart.saveAndRestart")}
+            <button className="pixel-btn primary" onClick={() => restart(startCwd)}>
+              {t("confirm.restart.restartFromStart")}
             </button>
             <button className="pixel-btn" onClick={() => restart(currentCwd)}>
               {t("confirm.restart.restartHere")}
-            </button>
-            <button className="pixel-btn" onClick={() => restart()}>
-              {t("confirm.restart.restartFromStart")}
             </button>
             <button className="pixel-btn" onClick={closeModal}>
               {t("confirm.cancel")}
@@ -215,7 +210,8 @@ export function ConfirmRestartDialog() {
       title={t("confirm.restart.title")}
       confirmLabel={t("confirm.restart.confirm")}
       onConfirm={() => {
-        if (agentId) void restartAgentSession(agentId);
+        // 이번 세션의 시작 폴더에서 다시 연다(홈 세션이면 홈).
+        if (agentId) void restartAgentSession(agentId, startCwd ? { cwd: startCwd } : undefined);
       }}
       warning={running && t("confirm.restart.warning")}
     >
@@ -237,6 +233,7 @@ export function ConfirmResumeDialog() {
   const modal = useAppStore((s) => s.modal);
   const agentId = modal.kind === "confirm-resume" ? modal.agentId : undefined;
   const sessionId = modal.kind === "confirm-resume" ? modal.sessionId : undefined;
+  const resumeCwd = modal.kind === "confirm-resume" ? modal.cwd : undefined;
   const { name, running } = useConfirmTarget(agentId);
 
   if (modal.kind !== "confirm-resume") return null;
@@ -247,7 +244,7 @@ export function ConfirmResumeDialog() {
       title={t("confirm.resume.title")}
       confirmLabel={t("confirm.resume.confirm")}
       onConfirm={() => {
-        if (agentId && sessionId) void resumeAgentSession(agentId, sessionId);
+        if (agentId && sessionId) void resumeAgentSession(agentId, sessionId, resumeCwd);
       }}
       warning={running && t("confirm.resume.warning")}
     >

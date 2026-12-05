@@ -162,6 +162,8 @@ pub struct QueueRoot {
     pub name: String,
     pub assignee: Option<String>,
     pub enabled: bool,
+    /// 큐 루트 업무의 저장소(`{url}`·`{key}`·`{none:true}`). 트리거는 그 저장소의 등록부 폴더에서 돈다.
+    pub repo: Option<serde_json::Value>,
 }
 
 /// 화면·CLI에 보이는 트리거. TS `QueueTriggerView` 미러.
@@ -302,6 +304,7 @@ pub fn queue_roots(app_data: &Path) -> Vec<QueueRoot> {
                 name: display_name(text("title"), text("body")),
                 assignee: Some(text("assigneeAgentId").to_string()).filter(|a| !a.is_empty()),
                 enabled: queue.get("enabled").and_then(|v| v.as_bool()) == Some(true),
+                repo: item.get("repo").filter(|r| r.is_object()).cloned(),
             })
         })
         .filter(|r| !r.id.is_empty())

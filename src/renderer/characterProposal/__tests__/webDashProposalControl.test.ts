@@ -37,7 +37,7 @@ function makeAgent(id: string): AgentProfile {
     seed: "seed-1",
     createdAt: 100,
     deskIndex: 0,
-    cwd: "/old",
+    shell: "zsh",
   };
 }
 
@@ -47,7 +47,7 @@ function makeProposal(overrides: Partial<CharacterProposal> = {}): CharacterProp
     proposerAgentId: "a1",
     proposerName: "에이다",
     kind: "self",
-    fields: { role: "아키텍트", cwd: "/new" },
+    fields: { role: "아키텍트", shell: "pwsh" },
     images: [],
     status: "pending",
     createdAt: 1000,
@@ -88,21 +88,21 @@ describe("handleProposalControl", () => {
       requestId: "r1",
       op: "proposal-apply",
       proposalId: "cp-1",
-      fieldSelections: { role: true, cwd: false },
+      fieldSelections: { role: true, shell: false },
       editedValues: { role: "수석 개발자" },
       imageSelections: {},
     });
 
     expect(res.error).toBeUndefined();
     expect(useAppStore.getState().agents.a1.role).toBe("수석 개발자");
-    expect(useAppStore.getState().agents.a1.cwd).toBe("/old");
+    expect(useAppStore.getState().agents.a1.shell).toBe("zsh");
     expect(mockFlush).toHaveBeenCalledTimes(1);
     expect(mockResolve).toHaveBeenCalledWith(
       "cp-1",
       "applied",
       {
         role: { decision: "edited", appliedValue: "수석 개발자" },
-        cwd: { decision: "rejected" },
+        shell: { decision: "rejected" },
       },
       undefined,
     );
@@ -154,7 +154,7 @@ describe("handleProposalControl", () => {
     expect(res.error).toBeUndefined();
     expect(mockResolve).toHaveBeenCalledWith("cp-1", "rejected", {
       role: { decision: "rejected" },
-      cwd: { decision: "rejected" },
+      shell: { decision: "rejected" },
     });
   });
 

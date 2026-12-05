@@ -38,6 +38,7 @@ export interface ComputeMascotLightsInput {
     string,
     | {
         name?: string;
+        /** 지금 세션의 시작 폴더(홈·세션 없음이면 비움 — 부르는 쪽이 채운다). 캐릭터 프로필 값이 아니다. */
         cwd?: string;
         /** 칸에 띄울 얼굴을 다시 만드는 데 필요한 스프라이트 좌표. */
         seed?: string;
@@ -179,7 +180,7 @@ function agentNameOf(agentId: string, agents: ComputeMascotLightsInput["agents"]
 
 /**
  * 에이전트의 프로젝트명(정체성 앵커 기준, labelText.ts와 같은 규칙) —
- * `projectAnchorCwd(세션 cwd, 프로필 cwd)`의 basename. 둘 다 없으면 undefined.
+ * `projectAnchorCwd(hook cwd, 세션 시작 폴더)`의 basename. 둘 다 없으면 undefined.
  */
 function agentProjectNameOf(
   agentId: string,
@@ -187,7 +188,9 @@ function agentProjectNameOf(
   taskLabels: ComputeMascotLightsInput["taskLabels"],
 ): string | undefined {
   const agent = agents[agentId];
-  return projectNameFromCwd(projectAnchorCwd(taskLabels[agentId]?.cwd, agent?.cwd));
+  // 세션 시작 폴더가 없으면(세션 없음·홈) 프로젝트 이름도 없다.
+  if (!agent?.cwd) return undefined;
+  return projectNameFromCwd(projectAnchorCwd(taskLabels[agentId]?.cwd, agent.cwd));
 }
 
 /**

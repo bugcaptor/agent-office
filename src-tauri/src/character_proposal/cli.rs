@@ -40,7 +40,7 @@ Only one pending proposal is kept per proposer and kind (`self` or `new`); a new
 
 Cross-machine transfer:
   `machines` lists linked machines. `send <machine> [--self | <character>]` exports the character's
-  portable profile (omitting local cwd/shell/startupCommand) plus custom images to that linked machine,
+  portable profile (omitting local shell/startupCommand) plus custom images to that linked machine,
   where it arrives as a new-character proposal for a person to review and create.
   If neither `--self` nor `<character>` is given, your own character (`AGENT_OFFICE_AGENT_ID`) is sent.
 
@@ -49,10 +49,11 @@ Field options for `propose`:
   Appearance:   --archetype <id|text>  --skin <#rrggbb>  --hair <#rrggbb>  --shirt <#rrggbb>
                 --seed <text>  --keyboard-sound <id>
   Image prompts:--portrait-request <text>  --sprite-request <text>  --minimi-request <text>
-  Work settings:--cwd <path>  --startup-command <cmd>  --shell <id>
+  Work settings:--startup-command <cmd>  --shell <id>
                 --default-cli <claude|codex|agy|kilo|pi>  --default-model <id>  --default-effort <level>
                 --default-role <roleId>  --shell-assist <true|false>
-  Clear field:  --clear <field> (repeatable; e.g. startupCommand, cwd, colors, defaultAgent)
+  Clear field:  --clear <field> (repeatable; e.g. startupCommand, colors, defaultAgent)
+  (A character has no working folder: the session folder is the repository chosen when work starts.)
   Reason memo:  --note <text>
   JSON stdin:   `-` or `--stdin` reads a JSON object (`{fields:{...}, note}` or flat field keys).
 
@@ -232,7 +233,6 @@ fn cmd_show(
                 "portraitRequest": profile.portrait_request,
                 "spriteRequest": profile.sprite_request,
                 "minimiRequest": profile.minimi_request,
-                "cwd": profile.cwd,
                 "startupCommand": profile.startup_command,
                 "shell": profile.shell,
                 "defaultAgent": profile.default_agent,
@@ -276,7 +276,6 @@ fn cmd_show(
         if has_sprite { "custom" } else { "procedural" },
         if has_minimi { "custom" } else { "default" },
     );
-    let _ = writeln!(out, "  cwd: {}", opt(profile.cwd.as_deref()));
     let _ = writeln!(out, "  startupCommand: {}", opt(profile.startup_command.as_deref()));
     let _ = writeln!(out, "  shell: {}", opt(profile.shell.as_deref()));
     match &profile.default_agent {
@@ -353,7 +352,7 @@ fn parse_propose(args: &[String]) -> Result<ProposeOpts, String> {
             "--portrait-request" => o.fields.portrait_request = Some(Some(value("--portrait-request")?)),
             "--sprite-request" => o.fields.sprite_request = Some(Some(value("--sprite-request")?)),
             "--minimi-request" => o.fields.minimi_request = Some(Some(value("--minimi-request")?)),
-            "--cwd" => o.fields.cwd = Some(Some(value("--cwd")?)),
+            "--cwd" => return Err("--cwd is gone: characters have no working folder (the repository is chosen when work starts)".into()),
             "--startup-command" => o.fields.startup_command = Some(Some(value("--startup-command")?)),
             "--shell" => o.fields.shell = Some(Some(value("--shell")?)),
             "--default-cli" => o.default_cli = Some(parse_cli_enum(&value("--default-cli")?)?),
@@ -382,7 +381,6 @@ fn apply_clear(fields: &mut CharacterProposalFields, key: &str) -> Result<(), St
         "portraitRequest" | "portrait-request" => fields.portrait_request = Some(None),
         "spriteRequest" | "sprite-request" => fields.sprite_request = Some(None),
         "minimiRequest" | "minimi-request" => fields.minimi_request = Some(None),
-        "cwd" => fields.cwd = Some(None),
         "startupCommand" | "startup-command" => fields.startup_command = Some(None),
         "shell" => fields.shell = Some(None),
         "defaultAgent" | "default-agent" => fields.default_agent = Some(None),
@@ -1346,7 +1344,15 @@ mod tests {
         assert_eq!(first["proposal"]["fields"]["defaultAgent"]["model"], "claude-opus-5");
 
         // 2) Second propose via JSON stdin supersedes the first.
-        let stdin_json = r#"{"fields":{"role":"Rust architect","cwd":"/work/v2"},"note":"from json"}"#;
+        // 캐릭터에는 작업 폴더가 없다: `cwd` 제안은 거절된다.
+        let (code, _, err) = call(&["propose", "-"], &env, r#"{"fields":{"cwd":"/work/v2"}}"#, &ok_gen, 1900);
+        assert_ne!(code, 0);
+        assert!(err.contains("no longer a character field"), "{err}");
+        let (code, _, err) = call(&["propose", "--cwd", "/work/v2"], &env, "", &ok_gen, 1900);
+        assert_ne!(code, 0);
+        assert!(err.contains("--cwd is gone"), "{err}");
+
+        let stdin_json = r#"{"fields":{"role":"Rust architect","shell":"/bin/zsh"},"note":"from json"}"#;
         let (code, out, err) = call(&["propose", "-", "--json"], &env, stdin_json, &ok_gen, 2000);
         assert_eq!(code, 0, "{err}");
         let second: Value = serde_json::from_str(out.trim()).unwrap();
@@ -1364,7 +1370,7 @@ mod tests {
             },
         );
         results.insert(
-            "cwd".into(),
+            "shell".into(),
             CharacterProposalFieldResult { decision: CharacterFieldDecision::Rejected, applied_value: None },
         );
         store
@@ -1377,7 +1383,7 @@ mod tests {
         assert!(out.contains(&second_id), "{out}");
         assert!(out.contains("applied"), "{out}");
         assert!(out.contains("role: edited -> \"Systems Lead\""), "{out}");
-        assert!(out.contains("cwd: rejected"), "{out}");
+        assert!(out.contains("shell: rejected"), "{out}");
 
         // 5) Another character (`agent-bo`) does NOT see Ada's proposals.
         let bo_env = Env { app_data: Some(tmp.path().to_path_buf()), agent_id: Some("agent-bo".into()), cwd: tmp.path().to_path_buf() };

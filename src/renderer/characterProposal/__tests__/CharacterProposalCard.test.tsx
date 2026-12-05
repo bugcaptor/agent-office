@@ -76,7 +76,7 @@ function mkAgent(overrides: Partial<AgentProfile> = {}): AgentProfile {
     createdAt: 1000,
     deskIndex: 0,
     archetype: "human",
-    cwd: "/old/cwd",
+    shell: "zsh",
     startupCommand: "echo old",
     ...overrides,
   };
@@ -127,7 +127,7 @@ describe("CharacterProposalCard & Ticker", () => {
       fields: {
         role: "Rust architect",
         startupCommand: null,
-        cwd: "/new/cwd",
+        shell: "pwsh",
       },
       images: [
         {
@@ -167,9 +167,9 @@ describe("CharacterProposalCard & Ticker", () => {
     fireEvent.change(roleInput, { target: { value: "Staff Rust Engineer" } });
     expect(roleRow.textContent).toContain("수정됨");
 
-    // Uncheck `cwd` so it gets rejected.
-    const cwdRow = document.querySelector('[data-field-key="cwd"]') as HTMLElement;
-    fireEvent.click(within(cwdRow).getByRole("checkbox"));
+    // Uncheck `shell` so it gets rejected.
+    const shellRow = document.querySelector('[data-field-key="shell"]') as HTMLElement;
+    fireEvent.click(within(shellRow).getByRole("checkbox"));
 
     // Wait for portrait preview load and crop via PortraitEditor.
     const portraitRow = document.querySelector('[data-image-kind="portrait"]') as HTMLElement;
@@ -187,10 +187,10 @@ describe("CharacterProposalCard & Ticker", () => {
 
     await waitFor(() => expect(resolveMock).toHaveBeenCalledTimes(1));
 
-    // Profile updated via existing store path; `cwd` untouched, `startupCommand` cleared.
+    // Profile updated via existing store path; `shell` untouched, `startupCommand` cleared.
     const updated = useAppStore.getState().agents.p1;
     expect(updated.role).toBe("Staff Rust Engineer");
-    expect(updated.cwd).toBe("/old/cwd");
+    expect(updated.shell).toBe("zsh");
     expect(updated.startupCommand).toBeUndefined();
     expect(savePortraitMock).toHaveBeenCalledWith("p1", "QUJD");
     expect(saveStateMock).toHaveBeenCalled();
@@ -202,7 +202,7 @@ describe("CharacterProposalCard & Ticker", () => {
       {
         role: { decision: "edited", appliedValue: "Staff Rust Engineer" },
         startupCommand: { decision: "applied" },
-        cwd: { decision: "rejected" },
+        shell: { decision: "rejected" },
         portrait: { decision: "edited", appliedValue: "cropped" },
         sprite: { decision: "rejected" },
       },

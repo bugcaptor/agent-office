@@ -247,6 +247,9 @@ mod tests {
             exit: None,
             at: 1_783_728_000_001,
             external: None,
+            cwd: None,
+            repo_key: None,
+            home: None,
         });
         for (offset, source) in [NotificationSource::Bell, NotificationSource::Stop]
             .into_iter()
@@ -396,6 +399,9 @@ mod tests {
                 exit: None,
                 at: 1_783_728_000_000 + offset as u64,
                 external: None,
+                cwd: None,
+                repo_key: None,
+                home: None,
             });
         }
         assert_eq!(

@@ -5,7 +5,7 @@
 // - `GET /api/proposals/:id/image/:kind`: 스테이징 이미지 PNG(`portrait` | `sprite` | `minimi`).
 // - `GET /api/proposals/:id/current-image/:kind`: `self` 제안 대상 캐릭터의 현재 이미지 PNG.
 // - `POST /api/proposals/:id/apply`: 선택·수정한 필드·이미지를 렌더러(`web-dash-control`)로 적용.
-//   기본은 조작 등급(`Control`), 작업 설정 필드(`cwd`·`startupCommand`·`shell`)가 선택되면 전체 등급(`Full`) 필수.
+//   기본은 조작 등급(`Control`), 작업 설정 필드(`startupCommand`·`shell`)가 선택되면 전체 등급(`Full`) 필수.
 // - `POST /api/proposals/:id/reject`: 제안 거절(조작 등급).
 
 use std::collections::HashMap;
@@ -64,7 +64,6 @@ fn current_profile_view(agent: &AgentProfile) -> Value {
         "portraitRequest": agent.portrait_request,
         "spriteRequest": agent.sprite_request,
         "minimiRequest": agent.minimi_request,
-        "cwd": agent.cwd,
         "startupCommand": agent.startup_command,
         "shell": agent.shell,
         "defaultAgent": agent.default_agent,
@@ -388,7 +387,6 @@ mod tests {
             fields: CharacterProposalFields {
                 name: Some("루나".into()),
                 role: Some("아키텍트".into()),
-                cwd: Some(Some("/tmp/proj".into())),
                 startup_command: Some(Some("claude".into())),
                 shell: Some(Some("/bin/zsh".into())),
                 ..Default::default()
@@ -408,13 +406,13 @@ mod tests {
     fn control_level_can_apply_normal_fields_but_not_work_settings() {
         let p = sample_proposal(CharacterProposalKind::SelfEdit);
         let ok_body = ApplyBody {
-            field_selections: HashMap::from([("role".into(), true), ("cwd".into(), false)]),
+            field_selections: HashMap::from([("role".into(), true), ("startupCommand".into(), false)]),
             edited_values: HashMap::new(),
             image_selections: HashMap::new(),
         };
         assert!(validate_apply(&p, &ok_body, Level::Control).is_ok());
 
-        for work_key in ["cwd", "startupCommand", "shell"] {
+        for work_key in ["startupCommand", "shell"] {
             let blocked = ApplyBody {
                 field_selections: HashMap::from([(work_key.into(), true)]),
                 edited_values: HashMap::new(),
@@ -526,7 +524,7 @@ mod tests {
         assert_eq!(payload["enabled"], true);
         assert_eq!(payload["proposals"].as_array().unwrap().len(), 1);
         assert_eq!(payload["proposals"][0]["current"]["role"], "개발");
-        assert_eq!(payload["workSettingFields"], json!(["cwd", "startupCommand", "shell"]));
+        assert_eq!(payload["workSettingFields"], json!(["startupCommand", "shell"]));
         assert!(payload["rev"].as_str().is_some_and(|r| r.len() == 16));
     }
 }

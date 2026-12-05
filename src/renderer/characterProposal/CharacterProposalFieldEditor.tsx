@@ -14,7 +14,6 @@ import type {
   PaletteSlot,
   WorkAgent,
 } from "@shared/types";
-import { tauriApi } from "../ipc/tauriApi";
 import { ArchetypePicker } from "../profile/ArchetypePicker";
 import { ColorPickerDialog } from "../profile/ColorPickerDialog";
 import { WorkAgentFields } from "../workpanels/WorkAgentFields";
@@ -265,33 +264,6 @@ export function ProposalFieldInlineEditor({
               </option>
             ))}
           </select>
-        </div>
-      );
-
-    case "cwd":
-      return (
-        <div className="cprop-inline-editor cprop-inline-row">
-          <input
-            type="text"
-            value={typeof value === "string" ? value : ""}
-            placeholder={t("profile:terminal.cwdPlaceholder")}
-            onChange={(e) => onChange(e.target.value)}
-          />
-          <button
-            type="button"
-            className="pixel-btn cprop-mini-btn"
-            onClick={() => {
-              void tauriApi
-                .pickDirectory(typeof value === "string" && value.trim() ? value.trim() : undefined)
-                .then((picked) => {
-                  if (picked) onChange(picked);
-                })
-                .catch(() => {});
-            }}
-          >
-            {t("profile:terminal.browse")}
-          </button>
-          {clearBtn}
         </div>
       );
 

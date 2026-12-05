@@ -453,13 +453,16 @@ it("캐릭터 묶음의 ＋는 업무가 없는 캐릭터에도 보이며 그 �
 });
 
 it("캐릭터 묶음 머리에 담당 프로젝트를 보이고 상태 칩을 검토 대기 → 진행 중 → 할 일 순으로 단다", async () => {
-  const profile = (id: string, name: string, cwd?: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0, cwd });
+  const profile = (id: string, name: string) => ({ id, name, role: "dev", seed: id, createdAt: 1, deskIndex: 0 });
+  const live = (agentId: string, cwd: string, home?: boolean) => ({ agentId, status: "running" as const, cols: 80, rows: 24, lastActivityAt: 0, cwd, ...(home ? { home } : {}) });
   useWorkGroupStore.setState({ collapsed: [] });
   useAppStore.setState({
     appSettings: { ...initial.appSettings },
-    agents: { a: profile("a", "Ada", "/dev/agent-office"), b: profile("b", "Bob", "/dev/kbm"), c: profile("c", "Cy") },
-    agentOrder: ["a", "b", "c"],
-    // 프로필 폴더 안(워크트리)이면 프로필 이름을 지키고, 밖으로 나가면 세션 폴더를 따른다.
+    agents: { a: profile("a", "Ada"), b: profile("b", "Bob"), c: profile("c", "Cy"), d: profile("d", "Di") },
+    agentOrder: ["a", "b", "c", "d"],
+    // 프로젝트는 지금 세션의 시작 폴더(캐릭터에는 작업 폴더가 없다). 시작 폴더 안(워크트리)이면 그 이름을 지키고,
+    // 밖으로 나가면 hook cwd를 따른다. 세션이 없거나(c) 홈에서 떴으면(d) 보이지 않는다.
+    sessions: { a: live("a", "/dev/agent-office"), b: live("b", "/dev/kbm"), d: live("d", "/Users/me", true) },
     taskLabels: { a: { sessionId: "s1", cwd: "/dev/agent-office/.claude/worktrees/x" }, b: { sessionId: "s2", cwd: "/dev/other" } },
   });
   useWorkItemStore.setState({ loaded: true });
@@ -470,7 +473,7 @@ it("캐릭터 묶음 머리에 담당 프로젝트를 보이고 상태 칩을 �
   store.select(null);
   render(<UIChrome />);
   const projects = [...document.querySelectorAll(".work-group-project")];
-  expect(projects.map((p) => p.textContent)).toEqual(["agent-office", "other", "홈 폴더"]);
+  expect(projects.map((p) => p.textContent)).toEqual(["agent-office", "other"]);
   expect(projects[0].getAttribute("title")).toBe("/dev/agent-office");
   const ada = document.querySelector(".work-agent-group")!;
   expect([...ada.querySelectorAll(".work-card")].map((c) => c.className.match(/status-(\w+)/)![1])).toEqual(["review", "in_progress", "todo"]);

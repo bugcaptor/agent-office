@@ -37,7 +37,6 @@ const FIELDS_KEYS: Record<keyof CharacterProposalFields, true> = {
   portraitRequest: true,
   spriteRequest: true,
   minimiRequest: true,
-  cwd: true,
   startupCommand: true,
   shell: true,
   defaultAgent: true,
@@ -65,7 +64,8 @@ describe("character-proposals-file.json contract fixture", () => {
   it("fills every CharacterProposal, Fields, Image, and FieldResult key in the full entry", () => {
     const full = fixture.proposals[0];
     expect(Object.keys(full).sort()).toEqual(Object.keys(PROPOSAL_KEYS).sort());
-    expect(Object.keys(full.fields).sort()).toEqual(Object.keys(FIELDS_KEYS).sort());
+    // `cwd`는 예전 제안 파일에만 있는 키다(캐릭터에는 작업 폴더가 없다). Rust는 읽기만 하고 TS는 무시한다.
+    expect(Object.keys(full.fields).filter((k) => k !== "cwd").sort()).toEqual(Object.keys(FIELDS_KEYS).sort());
     expect(Object.keys(full.images[0]).sort()).toEqual(Object.keys(IMAGE_KEYS).sort());
     expect(full.fieldResults).toBeDefined();
     expect(Object.keys(full.fieldResults!.name).sort()).toEqual(Object.keys(FIELD_RESULT_KEYS).sort());

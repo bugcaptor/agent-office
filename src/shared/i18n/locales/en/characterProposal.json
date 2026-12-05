@@ -40,7 +40,6 @@
     "portraitRequest": "Portrait prompt",
     "spriteRequest": "Sprite prompt",
     "minimiRequest": "Minimi prompt",
-    "cwd": "Working folder",
     "startupCommand": "Startup command",
     "shell": "Shell",
     "defaultAgent": "Default agent",

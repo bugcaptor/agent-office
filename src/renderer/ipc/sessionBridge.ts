@@ -146,12 +146,11 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
  *   결과만 돌려주므로, 이 반영이 없으면 "starting"에 영구 고착된다.
  * - 실패/타임아웃: exited로 되돌려 이후 클릭·재시작이 재시도할 수 있게 한다.
  *
- * overrides는 이번 1회 생성에만 프로필 값을 대체한다. `startupCommand`는
- * Claude 세션 이어하기에, `cwd`는 현재 작업 폴더에서의 재시작에 쓰인다.
+ * overrides의 `startupCommand`는 Claude 세션 이어하기에 쓰인다.
  *
- * 시작 폴더가 지워졌으면(백엔드 `session-cwd-missing:<경로>`) 프로필 시작
- * 폴더로 다시 시도한다. 그것도 없으면 사람이 여는 터미널은 홈에서 열고,
- * `strictCwd`(업무 보내기)는 홈에서 CLI를 띄우지 않도록
+ * 시작 폴더는 넘겨받은 `overrides.cwd`, 없으면 홈이다(프로필 시작 폴더는 없다).
+ * 그 폴더가 지워졌으면(백엔드 `session-cwd-missing:<경로>`) 사람이 여는 터미널은
+ * 홈에서 열고, `strictCwd`(업무 보내기)는 홈에서 CLI를 띄우지 않도록
  * `work-send-cwd-missing:<경로>`를 던진다. 다른 실패는 undefined로 끝난다.
  */
 export async function runGuardedCreateSession(
@@ -160,14 +159,9 @@ export async function runGuardedCreateSession(
   options?: { strictCwd?: boolean },
 ): Promise<import("@shared/types").CreateSessionResult | undefined> {
   const agent = useAppStore.getState().agents[agentId];
-  // 시작 폴더 후보: 이번 위치 → 프로필 시작 폴더 → (사람이 여는 터미널만) 홈.
+  // 시작 폴더 후보: 이번 위치 → (사람이 여는 터미널만) 홈.
   const wanted = [sessionOptsFor(agent, overrides)];
-  if (overrides?.cwd) wanted.push(sessionOptsFor(agent, { ...overrides, cwd: undefined }));
-  const fallback = wanted[wanted.length - 1];
-  if (!options?.strictCwd && fallback?.cwd) {
-    const { cwd: _cwd, ...rest } = fallback;
-    wanted.push(Object.keys(rest).length ? rest : undefined);
-  }
+  if (!options?.strictCwd && overrides?.cwd) wanted.push(sessionOptsFor(agent, { ...overrides, cwd: undefined }));
   const candidates = wanted.filter((o, i) => wanted.findIndex((p) => p?.cwd === o?.cwd) === i);
   for (const [index, opts] of candidates.entries()) {
     const last = index === candidates.length - 1;
@@ -338,6 +332,7 @@ export function installSessionBridge(): () => void {
     useAppStore.getState().setSessionState({
       agentId: e.agentId,
       status: e.state === "disposed" ? "exited" : e.state,
+      ...(e.cwd ? { dir: { cwd: e.cwd, repoKey: e.repoKey, home: e.home === true } } : {}),
     });
     // 시간 추적: 세션 종료(exited/disposed) 시 열린 턴 강제 정산(백엔드 e.at 사용).
     useAppStore.getState().applySessionTiming(e.agentId, e.state, e.at);

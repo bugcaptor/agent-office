@@ -356,6 +356,9 @@ mod tests {
             exit: None,
             at: 30,
             external: None,
+            cwd: None,
+            repo_key: None,
+            home: None,
         });
         assert_eq!(tracker.get("s1").unwrap().phase, TurnPhase::Ended);
         assert!(rx.has_changed().unwrap());

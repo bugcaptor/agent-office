@@ -792,7 +792,8 @@
         "queue-trigger-bad-timeout": "時限為 1 到 60 分鐘。",
         "queue-trigger-incomplete": "新觸發器需要腳本與週期。",
         "queue-trigger-not-ready": "應用程式仍在啟動，請稍後再試。",
-        "queue-trigger-no-folder": "負責角色沒有工作資料夾。",
+        "queue-trigger-no-folder": "執行資料夾不存在(已被刪除或移動)。",
+        "queue-trigger-repo-missing": "佇列沒有指定儲存庫,或其儲存庫不在本機的儲存庫清單中。請設定佇列的儲存庫。",
         "queue-trigger-spawn-failed": "無法啟動腳本。"
       }
     },

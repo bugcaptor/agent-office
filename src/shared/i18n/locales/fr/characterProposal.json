@@ -40,7 +40,6 @@
     "portraitRequest": "Prompt du portrait",
     "spriteRequest": "Prompt du sprite",
     "minimiRequest": "Prompt du minimi",
-    "cwd": "Dossier de travail",
     "startupCommand": "Commande de démarrage",
     "shell": "Shell",
     "defaultAgent": "Agent par défaut",

@@ -250,11 +250,13 @@ impl SessionManager {
         // 건너뛰므로 둘 다 없을 때를 따로 가릴 필요가 없다.
         let mut initial_output = adopted.snapshot;
         initial_output.extend_from_slice(&adopted.buffer);
+        let repo_key = self.session_repo(&adopted.cwd).map(|r| r.key);
         let (session, _started) = self.install_session(
             adopted.session_id,
             agent_id.to_string(),
             cleanup_paths,
             adopted.cwd,
+            repo_key,
             size,
             spawned,
             Some(stop_gate),
@@ -265,6 +267,9 @@ impl SessionManager {
             session_id: session.session_id.clone(),
             rows: size.1,
             cols: size.0,
+            cwd: Some(session.cwd.clone()),
+            repo_key: session.repo_key.clone(),
+            home: super::manager::is_home(&session.cwd).then_some(true),
         })
     }
 }

@@ -7,13 +7,13 @@ import type { CreateSessionOptions } from "@shared/types";
 
 /** 프로필 스냅샷과 런타임 옵션을 createSession opts로 변환. 전부 없으면 undefined.
  *
- * override는 이번 1회 생성에만 프로필 값을 대체한다. `startupCommand`는
- * Claude 세션 이어하기에, `cwd`는 현재 작업 폴더에서의 재시작에 쓰인다. */
+ * 시작 폴더는 프로필이 아니라 이번 생성에서 넘겨받은 `overrides.cwd`뿐이다(없으면 홈).
+ * 캐릭터와 저장소는 분리되어 있어 프로필 `cwd`는 더 읽지 않는다.
+ * `startupCommand` override는 Claude 세션 이어하기에 쓰인다. */
 export function sessionOptsFor(
   a?: {
     name?: string;
     role?: string;
-    cwd?: string;
     shell?: string;
     startupCommand?: string;
     personalityPrompt?: string;
@@ -25,7 +25,7 @@ export function sessionOptsFor(
   const o: CreateSessionOptions = {};
   if (a?.name) o.agentName = a.name;
   if (a?.role) o.agentRole = a.role;
-  if (overrides?.cwd || a?.cwd) o.cwd = overrides?.cwd || a?.cwd;
+  if (overrides?.cwd) o.cwd = overrides.cwd;
   if (a?.shell) o.shell = a.shell;
   if (startupCommand) o.startupCommand = startupCommand;
   if (a?.personalityPrompt) o.personalityPrompt = a.personalityPrompt;

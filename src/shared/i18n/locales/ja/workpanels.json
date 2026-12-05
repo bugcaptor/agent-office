@@ -792,7 +792,8 @@
         "queue-trigger-bad-timeout": "制限時間は 1〜60 分です。",
         "queue-trigger-incomplete": "新しいトリガーにはスクリプトと周期が必要です。",
         "queue-trigger-not-ready": "アプリの準備中です。少し後でもう一度試してください。",
-        "queue-trigger-no-folder": "担当キャラクターの作業フォルダーがありません。",
+        "queue-trigger-no-folder": "実行フォルダーがありません(削除または移動されました)。",
+        "queue-trigger-repo-missing": "キューにリポジトリが決まっていないか、このマシンのリポジトリ一覧にないリポジトリです。キューのリポジトリを決めてください。",
         "queue-trigger-spawn-failed": "スクリプトを開始できませんでした。"
       }
     },

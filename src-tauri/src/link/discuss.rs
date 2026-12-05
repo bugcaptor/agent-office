@@ -172,7 +172,8 @@ async fn open(
     }
     let repo = data.get("repo").cloned();
     let cwd = {
-        let (work, ctl, start) = (work.clone(), ctl.clone(), profile.cwd.clone());
+        let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_home(c));
+        let (work, ctl, start) = (work.clone(), ctl.clone(), start);
         tokio::task::spawn_blocking(move || -> Option<PathBuf> {
             let repo = repo?;
             let url = repo.get("url").and_then(Value::as_str)?;
@@ -181,7 +182,6 @@ async fn open(
         .await
         .map_err(|e| e.to_string())?
         .map(|p| p.to_string_lossy().into_owned())
-        .or_else(|| profile.cwd.clone().filter(|c| !c.is_empty()))
     };
     let input = prepare_open(data, &profile, cwd.clone())?;
     let (topic, discussion_id) = (input.discussion.topic.clone(), input.discussion.id.clone());

@@ -92,13 +92,21 @@ pub(crate) fn repo_json(found: Option<&FoundRepo>, machine_id: &str, machine_nam
     json!({ "key": id.key, "name": id.name, "kind": id.kind })
 }
 
-/// 저장소를 볼 폴더: 세션이 cd 한 곳, 없으면 프로필, 그것도 없으면 홈(세션이 뜨는 곳).
-fn repo_dirs(ctl: &ControlContext, agents: &[crate::types::AgentProfile]) -> Vec<(String, String)> {
+/// 세션 저장소(`SessionManager::repo_key_of`)가 등록부에 있으면 그 항목의 이름으로, 아니면 git으로 찾은 것으로.
+fn session_repo_json(registry: &[crate::repo_registry::RepoEntry], key: Option<&str>, found: Option<&FoundRepo>, machine_id: &str, machine_name: &str) -> Value {
+    match key.and_then(|k| registry.iter().find(|r| r.key == k)) {
+        Some(e) => json!({ "key": e.key, "name": e.name, "kind": e.kind }),
+        None => repo_json(found, machine_id, machine_name),
+    }
+}
+
+/// 저장소를 볼 폴더: 지금 세션의 시작 폴더와 그 저장소 key. 세션이 없거나 홈에서 뜬 캐릭터는 빠진다(저장소 없음).
+fn repo_dirs(ctl: &ControlContext, agents: &[crate::types::AgentProfile]) -> Vec<(String, String, Option<String>)> {
     agents
         .iter()
-        .map(|a| {
-            let cwd = ctl.gate.sink().cwd_of(&a.id).or_else(|| a.cwd.clone()).filter(|c| !c.trim().is_empty());
-            (a.id.clone(), cwd.unwrap_or_else(crate::session::manager::home_dir))
+        .filter_map(|a| {
+            let cwd = ctl.gate.sink().cwd_of(&a.id).filter(|c| !c.trim().is_empty() && !crate::session::manager::is_home(c))?;
+            Some((a.id.clone(), cwd, ctl.manager.repo_key_of(&a.id)))
         })
         .collect()
 }
@@ -114,10 +122,11 @@ pub(crate) async fn character_repos(ctl: &Arc<ControlContext>, dash: &Arc<WebDas
         let machine_id = crate::link::files::current().map(|f| f.machine_id.clone()).unwrap_or_default();
         let machine_name = super::computer_name();
         cwds.into_iter()
-            .map(|(agent, cwd)| {
+            .filter_map(|(agent, cwd, _)| {
+                // 메모는 git 저장소만 있다(등록부의 folder 항목은 빼고 git으로 본다).
                 let found = dash2.repos.get(&cwd);
                 let id = crate::link::repos::RepoId::from_found(found.as_ref().map(|(r, u)| (r.as_str(), u.as_deref())), &machine_id, &machine_name);
-                (names.get(&agent).cloned().unwrap_or(agent), id.into())
+                (id.kind != "none").then(|| (names.get(&agent).cloned().unwrap_or(agent), id.into()))
             })
             .collect()
     })
@@ -159,9 +168,14 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
             let probes = probe_shells(&ctl, &dash.probes, &running);
             let machine_id = crate::link::files::current().map(|f| f.machine_id.clone()).unwrap_or_default();
             let machine_name = super::computer_name();
+            let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
             let repos: HashMap<String, Value> = cwds
                 .into_iter()
-                .map(|(agent, cwd)| (agent, repo_json(dash.repos.get(&cwd).as_ref(), &machine_id, &machine_name)))
+                .map(|(agent, cwd, key)| {
+                    // 등록부에 있으면 git을 부르지 않는다.
+                    let found = if key.as_deref().is_some_and(|k| registry.iter().any(|r| r.key == k)) { None } else { dash.repos.get(&cwd) };
+                    (agent, session_repo_json(&registry, key.as_deref(), found.as_ref(), &machine_id, &machine_name))
+                })
                 .collect();
             (probes, repos)
         })
@@ -202,7 +216,8 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 "agentId": a.id,
                 "name": a.name,
                 "role": a.role,
-                "cwd": a.cwd,
+                // 이번 세션의 시작 폴더(세션이 없으면 null). 캐릭터 프로필에는 작업 폴더가 없다.
+                "cwd": session.and_then(|_| ctl.gate.sink().cwd_of(&a.id)),
                 "hasStartupCommand": a.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()),
                 "portrait": a.portrait_updated_at,
                 "defaultCli": a.default_agent.as_ref().map(|w| w.cli.clone()),
@@ -249,16 +264,13 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
     LocalView { characters, office_agent, output_at }
 }
 
-/// 전사를 찾을 작업 폴더: 세션이 cd 한 곳, 없으면 캐릭터 프로필, 그것도 없으면 홈. 모르는 캐릭터면 None
-/// (일반 에이전트는 프로필이 없어 세션 것만 본다).
+/// 전사를 찾을 작업 폴더: 지금(없으면 마지막) 세션의 시작 폴더, 그것도 없으면 홈. 모르는 캐릭터면 None.
 pub(crate) fn agent_cwd(ctl: &ControlContext, agent: &str) -> Option<String> {
-    let profile_cwd = if crate::types::is_office_agent_id(agent) {
-        None
-    } else {
-        ctl.store.load().agents.into_iter().find(|a| a.id == agent)?.cwd
-    };
-    // Codex 전사는 작업 폴더로 찾는다. 세션이 cd 했으면 그 폴더가 맞다.
-    Some(ctl.gate.sink().cwd_of(agent).or(profile_cwd).unwrap_or_else(crate::session::manager::home_dir))
+    if !crate::types::is_office_agent_id(agent) && !ctl.store.load().agents.iter().any(|a| a.id == agent) {
+        return None;
+    }
+    // Codex 전사는 작업 폴더로 찾는다.
+    Some(ctl.manager.last_cwd_of(agent).unwrap_or_else(crate::session::manager::home_dir))
 }
 
 /// 대화 로그를 붙일 곳: 작업 폴더(`agent_cwd`)와 지금 터미널 세션. 세션이 바뀌면 로그 수집기가

@@ -20,7 +20,14 @@ import { terminalRegistry } from "../terminal/TerminalRegistry";
 import { runGuardedCreateSession, reserveSessionReplacement } from "../ipc/sessionBridge";
 import { sharedDiaryFlusher } from "../diary/diaryFlusher";
 
-/** `cwd`는 이번 create에만 쓰는 재시작 위치이며 프로필을 바꾸지 않는다.
+/** 이 캐릭터의 지금(없으면 마지막) 세션 시작 폴더. 홈이면 undefined(그래도 홈에서 뜬다).
+ * 캐릭터에는 작업 폴더가 없어, 사람이 고르지 않은 재시작은 이 폴더에서 다시 연다. */
+export function sessionStartCwd(agentId: string): string | undefined {
+  const s = useAppStore.getState().sessions[agentId];
+  return s?.cwd && !s.home ? s.cwd : undefined;
+}
+
+/** `cwd`는 이번 create에만 쓰는 재시작 위치다(없으면 홈).
  * `strictCwd`는 시작 폴더가 모두 없을 때 홈으로 가지 않고 던진다(runGuardedCreateSession). */
 export async function restartAgentSession(
   agentId: string,

@@ -46,6 +46,12 @@ export interface SessionStateEvent {
   state: SessionState;
   exit?: SessionExitInfo;
   at: number;
+  /** 이번 세션의 시작 폴더(PTY 세션만). */
+  cwd?: string;
+  /** 시작 폴더의 저장소 key(등록부 → git). 홈·저장소 아님이면 없다. */
+  repoKey?: string;
+  /** 시작 폴더가 홈이면 true. */
+  home?: boolean;
 }
 
 /**
@@ -313,6 +319,10 @@ export interface AdoptedSessionInfo {
   sessionId: SessionId;
   rows: number;
   cols: number;
+  /** 되찾은 세션의 시작 폴더·저장소 key·홈 여부(`SessionStateEvent`와 같다). */
+  cwd?: string;
+  repoKey?: string;
+  home?: boolean;
 }
 
 /**
