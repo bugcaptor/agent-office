@@ -20,8 +20,9 @@ export const enum Tile {
 
 export interface DeskSlot {
   index: number; // 0..N-1
-  // 캐릭터가 앉는 타일(의자 위치) — 그리드 좌표
-  seat: { tx: number; ty: number };
+  // 캐릭터가 앉는 타일(의자 위치) — 그리드 좌표. sinkPx: 착석 때 발을 좌석 타일 아래 끝보다 내리는 px(없으면 위에서 보는
+  // 사무실 값 SEAT_SINK_PX). 사이드뷰 타워는 음수 — 의자 위로 올려 앉혀 앞의 책상이 허리 아래를 가린다.
+  seat: { tx: number; ty: number; sinkPx?: number };
   // 바라보는 방향 (좌석이 책상 위쪽이므로 보통 'down' — 정면이 보인다)
   facing: 'up' | 'down' | 'left' | 'right';
 }
@@ -64,6 +65,8 @@ export interface MeetingSeat {
   tx: number;
   ty: number;
   facing: 'down' | 'left' | 'right';
+  /** 착석 발 내림 px(DeskSlot.sinkPx와 같다). 있으면 방향과 무관하게 쓴다. */
+  sinkPx?: number;
 }
 
 /** 토의 회의실: 바닥 사각형 + 의자(0번 = 사회자 자리, 나머지 = 토론자 순서). */

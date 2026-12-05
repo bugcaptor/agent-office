@@ -1,7 +1,8 @@
 // src/renderer/office/tower/__tests__/towerLayout.test.ts
 //
-// 타워 순수 배치: 층 순서(위층부터 저장소 → 회의실 → 로비 → 지하 서버실), 층 띠 모양(폭 20 × 높이 4, 책상이
-// 모자라면 그 층만 책상 줄 하나 더), 고정 층의 회의실·보스 책상·줄·탕비실 위치, 저장소 단위 책상 배정.
+// 타워 순수 배치(사이드뷰): 층 순서(위층부터 저장소 → 회의실 → 로비 → 지하 서버실), 층 띠 모양(폭 20 × 높이 3, 로비 4,
+// 맨 아래 줄만 걷는 바닥, 책상이 모자라면 그 층만 촘촘하게 8개), 고정 층의 회의실·안내 데스크·줄·라운지 위치, 저장소 단위
+// 책상 배정.
 import { describe, expect, it } from "vitest";
 import { Tile, TILE_SIZE } from "../../map/mapData";
 import { isWalkable } from "../../world/pathing";
@@ -45,63 +46,74 @@ describe("buildTower", () => {
     expect(t.map.tiles[t.map.height - 1].every((c) => c === Tile.Wall)).toBe(true);
   });
 
-  it("저장소 층은 높이 4에 책상 4개, 첫 줄은 벽(층 슬래브)", () => {
+  it("저장소 층은 높이 3, 바닥 줄 하나만 걷고 책상 4개는 그 줄의 좌석", () => {
     const t = buildTower({ repos: [repo("a", 0)] });
     const f = t.floors[0];
-    expect(f.h).toBe(4);
-    expect(f.deskRows).toBe(1);
+    expect(f.h).toBe(3);
+    expect(f.deskCount).toBe(4);
     expect(f.desks).toHaveLength(4);
-    expect(t.map.tiles[f.y].every((c) => c === Tile.Wall)).toBe(true);
+    const walk = f.y + f.h - 1;
+    for (let ty = f.y; ty < walk; ty++) for (let tx = 0; tx < TOWER_WIDTH; tx++) expect(isWalkable(t.map, tx, ty)).toBe(false);
+    for (let tx = 1; tx <= 18; tx++) expect(isWalkable(t.map, tx, walk)).toBe(true);
+    expect(isWalkable(t.map, 0, walk)).toBe(false);
+    expect(isWalkable(t.map, 19, walk)).toBe(false);
     for (const d of f.desks) {
-      expect(d.seat.ty).toBe(f.y + 1);
-      expect(t.map.tiles[d.seat.ty + 1][d.seat.tx]).toBe(Tile.DeskTop);
+      expect(d.seat.ty).toBe(walk);
+      expect(d.seat.sinkPx).toBeLessThan(0); // 의자 위로 앉는다
     }
   });
 
-  it("책상이 모자란 층만 책상 줄을 하나 더 둔다(높이 6, 책상 8)", () => {
+  it("책상이 모자란 층만 촘촘하게 8개(높이는 그대로)", () => {
     const t = buildTower({ repos: REPOS, demand: new Map([["b", 5]]) });
     const byId = new Map(t.floors.map((f) => [f.id, f]));
-    expect(byId.get("b")!.h).toBe(6);
+    expect(byId.get("b")!.h).toBe(3);
     expect(byId.get("b")!.desks).toHaveLength(8);
-    expect(byId.get("a")!.h).toBe(4);
-    expect(byId.get("c")!.h).toBe(4);
+    expect(byId.get("a")!.desks).toHaveLength(4);
+    const xs = byId.get("b")!.desks.map((d) => d.seat.tx);
+    expect(new Set(xs).size).toBe(8);
+    for (const x of xs) expect(x >= 1 && x <= 17).toBe(true);
   });
 
-  it("엘리베이터 칸: 각 층 오른쪽 끝(tx18)은 맨 아래 줄만 걸을 수 있다", () => {
+  it("엘리베이터 문(tx18)은 층마다 바닥 줄, 문 왼쪽 칸도 걸을 수 있다", () => {
     const t = buildTower({ repos: REPOS });
-    for (const f of t.floors) {
-      for (let ty = f.y + 1; ty < f.y + f.h; ty++) {
-        const last = ty === f.y + f.h - 1;
-        expect(isWalkable(t.map, 18, ty)).toBe(last);
-      }
+    expect(t.map.elevator!.tx).toBe(18);
+    expect(t.map.elevator!.doorRows).toEqual(t.floors.map((f) => f.y + f.h - 1));
+    expect(t.floors[t.map.elevator!.home].id).toBe(LOBBY_ID);
+    for (const ty of t.map.elevator!.doorRows) {
+      expect(isWalkable(t.map, 18, ty)).toBe(true);
+      expect(isWalkable(t.map, 17, ty)).toBe(true);
     }
   });
 
-  it("로비에 보스 책상·줄·탕비실·공용 책상, 회의실 층에 회의실이 있다", () => {
+  it("로비(높이 4)에 안내 데스크·줄·라운지·공용 책상, 회의실 층에 회의실이 있다 — 모두 바닥 줄", () => {
     const t = buildTower({ repos: REPOS });
     const lobby = t.floors.find((f) => f.id === LOBBY_ID)!;
     const meeting = t.floors.find((f) => f.id === MEETING_ID)!;
-    const inBand = (ty: number, f: { y: number; h: number }) => ty > f.y && ty < f.y + f.h;
+    expect(lobby.h).toBe(4);
+    const lobbyWalk = lobby.y + lobby.h - 1;
     const boss = t.map.bossDesk!;
-    expect(inBand(boss.y, lobby) && inBand(boss.y + boss.h - 1, lobby)).toBe(true);
+    expect(boss.y + boss.h - 1).toBe(lobbyWalk);
     for (const s of t.map.queueSlots!) {
-      expect(inBand(s.ty, lobby)).toBe(true);
+      expect(s.ty).toBe(lobbyWalk);
       expect(isWalkable(t.map, s.tx, s.ty)).toBe(true);
     }
     const br = t.map.breakRoom!;
-    expect(inBand(br.y, lobby) && inBand(br.y + br.h - 1, lobby)).toBe(true);
+    expect(br.y).toBe(lobbyWalk);
+    expect(br.h).toBe(1);
     expect(lobby.desks.length).toBe(3);
-    for (const d of lobby.desks) expect(inBand(d.seat.ty, lobby)).toBe(true);
+    for (const d of lobby.desks) expect(d.seat.ty).toBe(lobbyWalk);
     const room = t.map.meetingRoom!;
-    expect(inBand(room.rect.y, meeting) && inBand(room.rect.y + room.rect.h - 1, meeting)).toBe(true);
+    expect(room.rect.y).toBe(meeting.y + meeting.h - 1);
     for (const s of room.seats) expect(t.map.tiles[s.ty][s.tx]).toBe(Tile.MeetingFloor);
+    expect(room.seats[0].facing).toBe("right");
+    expect(room.seats[room.seats.length - 1].facing).toBe("left");
   });
 
-  it("공용 책상도 모자라면 로비에 줄을 더한다", () => {
+  it("공용 책상도 모자라면 로비에서 촘촘하게 4개", () => {
     const t = buildTower({ repos: [], demand: new Map([[LOBBY_ID, 4]]) });
     const lobby = t.floors.find((f) => f.id === LOBBY_ID)!;
-    expect(lobby.desks.length).toBe(6);
-    expect(t.map.desks).toHaveLength(6);
+    expect(lobby.desks.length).toBe(4);
+    expect(t.map.desks).toHaveLength(4);
   });
 
   it("맵의 책상은 층 책상을 모은 것이고 인덱스가 순서대로다", () => {

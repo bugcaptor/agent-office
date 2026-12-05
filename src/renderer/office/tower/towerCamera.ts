@@ -10,7 +10,7 @@
 // 그림(띠 높이·색)은 다음 단계(타워 그림 제로베이스)에서 바뀔 수 있어 띠 높이는 상수 하나로 둔다.
 
 /** 지붕 장식이 맵 위로 나오는 높이(월드 px). */
-export const ROOF_PX = 10;
+export const ROOF_PX = 40;
 /** 이 배율보다 작으면 멀리 보기. */
 export const FAR_THRESHOLD = 1;
 /** 멀리 보기 배율 표식. */

@@ -40,3 +40,6 @@ AGENTS.md
 
 # Local reports (architecture review etc.), not tracked
 reports/
+
+# Tower art build outputs (box previews, atlas png) — regenerate with scripts/tower-art.mjs
+assets-src/tower/out/

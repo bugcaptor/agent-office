@@ -1,0 +1,331 @@
+{
+ "colors": 64,
+ "sheets": {
+  "furniture": [
+   {
+    "box": 0,
+    "name": "desk",
+    "w": 32,
+    "h": 13
+   },
+   {
+    "box": 1,
+    "name": "chair",
+    "w": 16,
+    "h": 13
+   },
+   {
+    "box": 2,
+    "name": "laptop",
+    "w": 10,
+    "h": 7
+   },
+   {
+    "box": 3,
+    "name": "laptop_on",
+    "w": 10,
+    "h": 7
+   },
+   {
+    "box": 4,
+    "name": "laptop_closed",
+    "w": 12,
+    "h": 2
+   },
+   {
+    "box": 5,
+    "name": "plant_small",
+    "w": 10,
+    "h": 12
+   },
+   {
+    "box": 6,
+    "name": "plant_tall",
+    "w": 12,
+    "h": 20
+   },
+   {
+    "box": 7,
+    "name": "whiteboard",
+    "w": 28,
+    "h": 18
+   },
+   {
+    "box": 8,
+    "name": "bookshelf",
+    "w": 14,
+    "h": 23
+   },
+   {
+    "box": 9,
+    "name": "lamp_off",
+    "w": 12,
+    "h": 12
+   },
+   {
+    "box": 10,
+    "name": "lamp_on",
+    "w": 12,
+    "h": 12
+   },
+   {
+    "box": 11,
+    "name": "clock",
+    "w": 8,
+    "h": 8
+   },
+   {
+    "box": 12,
+    "name": "cooler",
+    "w": 9,
+    "h": 20
+   },
+   {
+    "box": 13,
+    "name": "picture",
+    "w": 12,
+    "h": 10
+   }
+  ],
+  "building": [
+   {
+    "box": 0,
+    "name": "brick",
+    "w": 16,
+    "h": 16
+   },
+   {
+    "box": 1,
+    "name": "floor_planks",
+    "w": 32,
+    "h": 6
+   },
+   {
+    "box": 2,
+    "name": "slab",
+    "w": 32,
+    "h": 6
+   },
+   {
+    "box": 3,
+    "name": "wallpaper",
+    "w": 16,
+    "h": 16
+   },
+   {
+    "box": 4,
+    "name": "baseboard",
+    "w": 32,
+    "h": 4
+   },
+   {
+    "box": 5,
+    "name": "window",
+    "w": 26,
+    "h": 16
+   },
+   {
+    "box": 6,
+    "name": "window_arch",
+    "w": 24,
+    "h": 27
+   },
+   {
+    "box": 7,
+    "name": "car_closed",
+    "w": 16,
+    "h": 23
+   },
+   {
+    "box": 8,
+    "name": "car_open",
+    "w": 16,
+    "h": 23
+   },
+   {
+    "box": 9,
+    "name": "landing",
+    "w": 20,
+    "h": 21
+   },
+   {
+    "box": 10,
+    "name": "rack",
+    "w": 18,
+    "h": 29
+   },
+   {
+    "box": 11,
+    "name": "wall_ac",
+    "w": 16,
+    "h": 10
+   },
+   {
+    "box": 12,
+    "name": "shaft",
+    "w": 16,
+    "h": 30
+   }
+  ],
+  "lobby": [
+   {
+    "box": 0,
+    "name": "sofa",
+    "w": 44,
+    "h": 20
+   },
+   {
+    "box": 1,
+    "name": "coffee_table",
+    "w": 20,
+    "h": 7
+   },
+   {
+    "box": 2,
+    "name": "floor_lamp",
+    "w": 8,
+    "h": 20
+   },
+   {
+    "box": 3,
+    "name": "reception",
+    "w": 40,
+    "h": 17
+   },
+   {
+    "box": 4,
+    "name": "stanchion",
+    "w": 5,
+    "h": 13
+   },
+   {
+    "box": 5,
+    "name": "rope",
+    "w": 18,
+    "h": 6
+   },
+   {
+    "box": 6,
+    "name": "door",
+    "w": 24,
+    "h": 31
+   },
+   {
+    "box": 7,
+    "name": "meeting_table",
+    "w": 96,
+    "h": 13,
+    "crop": [
+     0,
+     0.34,
+     1,
+     1
+    ]
+   },
+   {
+    "box": 8,
+    "name": "armchair",
+    "w": 14,
+    "h": 14
+   },
+   {
+    "box": 9,
+    "name": "doormat",
+    "w": 20,
+    "h": 3
+   },
+   {
+    "box": 10,
+    "name": "coat_rack",
+    "w": 7,
+    "h": 18
+   },
+   {
+    "box": 11,
+    "name": "fern",
+    "w": 12,
+    "h": 15
+   }
+  ],
+  "outside": [
+   {
+    "box": 0,
+    "name": "water_tank",
+    "w": 30,
+    "h": 31
+   },
+   {
+    "box": 1,
+    "name": "condenser",
+    "w": 18,
+    "h": 13
+   },
+   {
+    "box": 2,
+    "name": "antenna",
+    "w": 7,
+    "h": 20
+   },
+   {
+    "box": 3,
+    "name": "parapet",
+    "w": 32,
+    "h": 8
+   },
+   {
+    "box": 4,
+    "name": "tree",
+    "w": 32,
+    "h": 42
+   },
+   {
+    "box": 5,
+    "name": "street_lamp",
+    "w": 6,
+    "h": 25
+   },
+   {
+    "box": 6,
+    "name": "sidewalk",
+    "w": 32,
+    "h": 7
+   },
+   {
+    "box": 7,
+    "name": "soil",
+    "w": 16,
+    "h": 16
+   },
+   {
+    "box": 8,
+    "name": "grass",
+    "w": 32,
+    "h": 6
+   },
+   {
+    "box": 9,
+    "name": "skyline",
+    "w": 128,
+    "h": 23
+   },
+   {
+    "box": 10,
+    "name": "bush",
+    "w": 18,
+    "h": 10
+   },
+   {
+    "box": 11,
+    "name": "pipe",
+    "w": 10,
+    "h": 9
+   },
+   {
+    "box": 12,
+    "name": "vent",
+    "w": 12,
+    "h": 10
+   }
+  ]
+ }
+}

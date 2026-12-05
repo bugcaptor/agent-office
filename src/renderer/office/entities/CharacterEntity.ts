@@ -66,7 +66,7 @@ export const SEAT_SINK_PX = 6;
 /** 회의실 의자에서 발 위치(월드 px). 북쪽 의자(아래를 봄)는 책상 좌석처럼 발을 테이블 쪽으로 내려 다리가 가려진다. */
 export function meetingSeatFeetPx(seat: MeetingSeat): { x: number; y: number } {
   const p = tileCenterPx(seat);
-  return { x: p.x, y: p.y + TILE_SIZE / 2 + (seat.facing === "down" ? SEAT_SINK_PX : 0) };
+  return { x: p.x, y: p.y + TILE_SIZE / 2 + (seat.sinkPx ?? (seat.facing === "down" ? SEAT_SINK_PX : 0)) };
 }
 
 // "..." 생각 말풍선 점멸 주기(캐릭터마다 seeded rand로 편차를 둔다).
@@ -76,6 +76,9 @@ const THINK_VISIBLE_MIN_MS = 2000;
 const THINK_VISIBLE_MAX_MS = 2500;
 
 type TargetKind = "seat" | "break" | "queue" | "meeting";
+
+/** 책상 좌석(`DeskSlot.seat`): 타일 + 착석 발 내림(px, 없으면 SEAT_SINK_PX). */
+type SeatPos = GridPos & { sinkPx?: number };
 
 /** 토의 참가 표시. 회의실 의자는 맵에 회의실이 있을 때만 있다(없으면 제자리에서 말풍선만). */
 export interface CharacterDiscussionRole {
@@ -126,7 +129,7 @@ export class CharacterEntity {
     readonly agentId: string,
     private assets: CharacterAssets,
     // null = 책상 없음(핫데스킹으로 자리를 못 받음).
-    private seat: GridPos | null,
+    private seat: SeatPos | null,
     private map: OfficeMap,
     private rand: () => number,
     // 월드가 소유한 탕비실 타일 예약 집합(tileKey). 모든 캐릭터가 공유해
@@ -167,7 +170,7 @@ export class CharacterEntity {
     if (seat) {
       // Seated placement (feet sunk toward the desk so it overlaps the legs).
       const p = tileCenterPx(seat);
-      this.root.position.set(p.x, p.y + TILE_SIZE / 2 + SEAT_SINK_PX);
+      this.root.position.set(p.x, p.y + TILE_SIZE / 2 + (seat.sinkPx ?? SEAT_SINK_PX));
     } else {
       // 책상 없음: 탕비실에 서서 시작한다.
       this.placeInBreakRoom();
@@ -300,7 +303,7 @@ export class CharacterEntity {
    * 좌석으로 걸어간다. 휴식 중이면 그대로 두고, 복귀 시점에 새 좌석을 쓴다.
    * null = 책상을 잃음: 앉아 있거나 자리로 가던 중이면 탕비실(토의 중이면 회의실)로 비켜 준다.
    * 책상 없이 쉬던 캐릭터가 책상을 받으면, 활성일 때 FSM이 다음 틱에 자리로 데려간다. */
-  setSeat(seat: GridPos | null): void {
+  setSeat(seat: SeatPos | null): void {
     if (seat === this.seat || (seat && this.seat && seat.tx === this.seat.tx && seat.ty === this.seat.ty)) return;
     this.seat = seat;
     const atOrToSeat = this.state === "sitting" || (isTraveling(this.state) && this.targetKind === "seat");
@@ -459,7 +462,7 @@ export class CharacterEntity {
     if (!this.seat) return;
     this.releaseBreakTile();
     const p = tileCenterPx(this.seat);
-    this.targetPx = { x: p.x, y: p.y + TILE_SIZE / 2 + SEAT_SINK_PX };
+    this.targetPx = { x: p.x, y: p.y + TILE_SIZE / 2 + (this.seat.sinkPx ?? SEAT_SINK_PX) };
     this.targetKind = "seat";
   }
 

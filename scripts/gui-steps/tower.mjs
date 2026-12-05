@@ -21,6 +21,24 @@ export default async ({ page, shot }) => {
   await page.waitForTimeout(400);
   await shot("tower");
 
+  // 시간대(앱 테마 → 낮·밤·노을·단색 화면)와 가까이 보기.
+  const setTheme = (id) => page.evaluate(async (t) => (await window.__guiHarness.store()).getState().setTheme(t), id);
+  for (const theme of ["midnight", "sakura", "pipboy"]) {
+    await setTheme(theme);
+    await page.waitForTimeout(300);
+    await shot(`tower-${theme}`);
+  }
+  await setTheme("daylight");
+  await page.evaluate(() => {
+    const h = document.querySelector(".tower-canvas")?.towerHandle;
+    h?.focusFloor("r-ao");
+    h?.zoomBy(1);
+  });
+  await page.waitForTimeout(300);
+  await shot("tower-close");
+  await page.evaluate(() => document.querySelector(".tower-canvas")?.towerHandle?.fit());
+  await page.waitForTimeout(200);
+
   // 간판 클릭 → 오른쪽 패널 저장소 탭에 agent-office 상세.
   at = await locate("r-ao");
   const box = await page.locator(".tower-canvas canvas").boundingBox();

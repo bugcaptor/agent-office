@@ -1,0 +1,126 @@
+// src/renderer/office/tower/art/towerArt.ts
+//
+// 타워 그림 재료: 아틀라스(`towerAtlas.generated.ts`, Codex 이미지 생성 → `scripts/tower-art.mjs`로 격자·팔레트 정리)의 부품
+// 텍스처와, 시간대(앱 테마 → 낮·노을·밤·단색 화면)별 하늘·그늘 색, 저장소 벽 색. 예전 사무실 타일 그리기·테마 팔레트를 쓰지
+// 않는다 — 테마는 타워 색을 바꾸지 않고 시간대만 고른다.
+//
+// 호스트 독립: Pixi와 생성 모듈만 쓴다(스토어·i18n 없음). 텍스처는 씬마다 새로 올린다 — 씬 파기 때 함께 버려진다.
+import { Container, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
+import { TOWER_ATLAS_FRAMES, TOWER_ATLAS_PNG, type TowerArtName } from "./towerAtlas.generated";
+import { hashStringToSeed } from "../../gen/prng";
+
+export type { TowerArtName };
+
+/** 시간대. 앱 테마에서 고른다(`timeOfDay`). */
+export type TimeOfDay = "day" | "dusk" | "night" | "crt";
+
+export function timeOfDay(themeId: string): TimeOfDay {
+  if (themeId === "midnight") return "night";
+  if (themeId === "sakura") return "dusk";
+  if (themeId === "pipboy") return "crt";
+  return "day";
+}
+
+export interface SkyColors {
+  /** 하늘 위·아래(세로 단계로 섞는다). */
+  top: number;
+  bottom: number;
+  /** 바깥 물건(벽돌 외벽·나무·도시 실루엣)에 곱할 색. 낮은 0xffffff. */
+  shade: number;
+  /** 불 꺼진 방에 덮는 어둠의 진하기. */
+  darkAlpha: number;
+  stars: boolean;
+}
+
+export const SKY: Record<TimeOfDay, SkyColors> = {
+  day: { top: 0x5fb6f0, bottom: 0xcfeefc, shade: 0xffffff, darkAlpha: 0.18, stars: false },
+  dusk: { top: 0x4c3f86, bottom: 0xffbe9c, shade: 0xf0c4c8, darkAlpha: 0.3, stars: false },
+  night: { top: 0x070a1e, bottom: 0x26305c, shade: 0x6d7499, darkAlpha: 0.62, stars: true },
+  crt: { top: 0x020a04, bottom: 0x0d2a16, shade: 0x5b8a66, darkAlpha: 0.62, stars: true },
+};
+
+/** 단색 화면(핍보이) 시간대에 화면 전체에 덮는 초록(곱하기에 가까운 반투명). */
+export const CRT_TINT = { color: 0x2fd46a, alpha: 0.22 } as const;
+
+/** 저장소 벽지 색(밝은 벽지에 곱한다). key 해시로 고른다 — 같은 저장소는 어디서나 같은 색. */
+const REPO_WALLS = [0xf7d8d0, 0xd6edd2, 0xd2e1f5, 0xefd9ee, 0xf6e8c8, 0xcfeae6, 0xe2d9f5, 0xf4dac4] as const;
+export function repoWallTint(key: string): number {
+  return REPO_WALLS[hashStringToSeed(key) % REPO_WALLS.length];
+}
+export const WALL_TINT = { lobby: 0xf6ead4, meeting: 0xdfe7f2, server: 0x6f7686 } as const;
+
+/** 상태 불빛 색(모든 시간대에서 그대로). */
+export const STATE_COLORS = {
+  alert: 0xff8a1f,
+  lit: 0xffd76a,
+  unread: 0x4aa3ff,
+  dim: 0x8c7f55,
+  dark: 0x3a3f50,
+  working: 0x3ddc84,
+} as const;
+
+export function mixColor(a: number, b: number, t: number): number {
+  const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+export class TowerArt {
+  private constructor(private tex: Record<TowerArtName, Texture>, private source: ImageSource) {}
+
+  static async load(): Promise<TowerArt> {
+    const img = new Image();
+    img.src = TOWER_ATLAS_PNG;
+    await img.decode();
+    const source = new ImageSource({ resource: img, scaleMode: "nearest" });
+    const tex = {} as Record<TowerArtName, Texture>;
+    for (const [name, f] of Object.entries(TOWER_ATLAS_FRAMES) as [TowerArtName, { x: number; y: number; w: number; h: number }][]) {
+      tex[name] = new Texture({ source, frame: new Rectangle(f.x, f.y, f.w, f.h) });
+    }
+    return new TowerArt(tex, source);
+  }
+
+  size(name: TowerArtName): { w: number; h: number } {
+    const f = TOWER_ATLAS_FRAMES[name];
+    return { w: f.w, h: f.h };
+  }
+
+  texture(name: TowerArtName): Texture {
+    return this.tex[name];
+  }
+
+  /** 부품 하나(왼쪽 위 기준). */
+  sprite(name: TowerArtName, x: number, y: number, parent?: Container, tint?: number): Sprite {
+    const s = new Sprite(this.tex[name]);
+    s.position.set(Math.round(x), Math.round(y));
+    if (tint !== undefined) s.tint = tint;
+    parent?.addChild(s);
+    return s;
+  }
+
+  /** 바닥선(아래 끝)·가운데 x 기준으로 놓는다. */
+  stand(name: TowerArtName, cx: number, bottom: number, parent?: Container, tint?: number): Sprite {
+    const { w, h } = this.size(name);
+    return this.sprite(name, cx - w / 2, bottom - h, parent, tint);
+  }
+
+  /** 사각형을 부품으로 채운다(오른쪽·아래 끝은 잘라 맞춤). */
+  fill(parent: Container, name: TowerArtName, x: number, y: number, w: number, h: number, tint?: number): void {
+    const f = TOWER_ATLAS_FRAMES[name];
+    for (let yy = 0; yy < h; yy += f.h) {
+      for (let xx = 0; xx < w; xx += f.w) {
+        const cw = Math.min(f.w, w - xx);
+        const chh = Math.min(f.h, h - yy);
+        const t = cw === f.w && chh === f.h ? this.tex[name] : new Texture({ source: this.source, frame: new Rectangle(f.x, f.y, cw, chh) });
+        const s = new Sprite(t);
+        s.position.set(x + xx, y + yy);
+        if (tint !== undefined) s.tint = tint;
+        parent.addChild(s);
+      }
+    }
+  }
+
+  destroy(): void {
+    for (const t of Object.values(this.tex)) t.destroy(false);
+    this.source.destroy();
+  }
+}

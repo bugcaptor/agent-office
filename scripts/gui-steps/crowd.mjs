@@ -32,13 +32,17 @@ export default async ({ page, shot, harness }) => {
       await page.waitForTimeout(200);
     }
   };
-  /** 지금 층에 count명이 보이고 어느 둘도 같은 칸에 겹쳐 서지 않았다. */
+  /** 지금 층에 count명이 보이고 서 있는(걷지 않는) 어느 둘도 같은 칸에 겹쳐 서지 않았다. 타워는 사이드뷰 바닥 한 줄이라
+   * 산책하며 지나가는 캐릭터는 잠깐 겹쳐 보인다 — 걷는 중인 캐릭터는 겹침 검사에서 뺀다. */
   const assertSpread = async (label, count) => {
     const list = await anchors();
     if (count !== undefined) assert.equal(list.length, count, `${label}: 보이는 캐릭터 수`);
+    const states = await page.evaluate(() => document.querySelector(".tower-canvas")?.towerHandle?.debugInfo().agents ?? {});
+    const moving = (id) => states[id]?.state === "walking" || (states[id]?.state ?? "").startsWith("lift");
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const [a, b] = [list[i], list[j]];
+        if (moving(a.id) || moving(b.id)) continue;
         assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 12, `${label}: ${a.id}·${b.id}가 겹쳐 섰다 (${a.x},${a.y})`);
       }
     }

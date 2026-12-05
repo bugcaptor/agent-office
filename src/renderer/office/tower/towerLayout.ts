@@ -4,19 +4,28 @@
 // Pixi·DOM·스토어 없이 입력만으로 정해진다(앱과 웹이 같은 결과를 그린다).
 //
 // 층은 위에서부터 저장소 층(등록부 order가 큰 것 = 위층) → 회의실 → 로비 → 지하 서버실, 맨 아래에 기초 한 줄이다.
-// 층 띠는 폭 20 타일이고 첫 줄은 벽(층 슬래브, 간판·창문 불빛 자리), 오른쪽 끝(tx18)은 엘리베이터 칸이라 맨 아래 줄만
-// 걸을 수 있다. 저장소 층은 높이 4(책상 4개 + 복도)이고, 그 층에서 일하는 캐릭터가 책상보다 많으면 그 층만 책상 줄을 더한다.
-// 의미 타일 계약(`mapData.Tile`)은 사무실 맵과 같다 — 기존 타일 그리기·경로·탕비실·줄·회의실 코드가 그대로 돈다.
-import { L, deriveDesks, meetingRoomAt, type DeskSlot, type MeetingRoom, type OfficeMap, type TileRect } from "../map/mapData";
+// 사이드뷰: 층 띠는 폭 20 타일이고 맨 아래 줄 하나만 걷는 바닥이다(그 위 줄들은 뒷벽 — 그림만 그린다). 양 끝(tx0·tx19)은
+// 외벽, 오른쪽 tx18은 엘리베이터 문이다. 저장소·회의실·서버실 층은 높이 3(48px), 로비는 4(64px).
+// 책상은 바닥 줄의 좌석이다(캐릭터가 책상 뒤에 앉아 정면이 보이고 책상 그림이 다리를 가린다). 저장소 층 책상은 4개이고, 그 층에서
+// 일하는 캐릭터가 더 많으면 그 층만 8개로 촘촘해진다. 그보다 많으면 남는 사람은 로비에서 쉰다.
+// 그림은 `TowerScene`(아틀라스 `art/`)이 그린다 — 의미 타일은 걷기·좌석 계약만 정한다.
+import { L, type DeskSlot, type MeetingRoom, type OfficeMap, type TileRect } from "../map/mapData";
 import { hashStringToSeed } from "../gen/prng";
 
 export const TOWER_WIDTH = 20;
-/** 저장소 층 책상 줄 하나의 책상 수. */
-export const REPO_DESKS_PER_ROW = 4;
-/** 로비 공용 책상 줄 하나의 책상 수(저장소 없음·모르는 저장소에서 일하는 캐릭터). */
-export const LOBBY_DESKS_PER_ROW = 3;
-/** 엘리베이터 칸(층마다 맨 아래 줄만 걸을 수 있다). */
+/** 저장소 층 기본 책상 수와 촘촘하게 둘 때의 상한. */
+export const REPO_DESKS = 4;
+export const REPO_DESKS_MAX = 8;
+/** 로비 공용 책상 수(저장소 없음·모르는 저장소에서 일하는 캐릭터)와 상한. */
+export const LOBBY_DESKS = 3;
+export const LOBBY_DESKS_MAX = 4;
+/** 엘리베이터 문 칸(층마다 바닥 줄). */
 export const ELEVATOR_TX = 18;
+/** 사이드뷰 착석: 발을 바닥선보다 이만큼 올린다(의자 위). 앞의 책상·탁자(높이 13)가 허리 아래를 가린다. */
+export const SEAT_LIFT_PX = 9;
+/** 층 높이(타일). */
+export const FLOOR_H = 3;
+export const LOBBY_H = 4;
 
 export const LOBBY_ID = "@lobby";
 export const MEETING_ID = "@meeting";
@@ -41,8 +50,8 @@ export interface TowerFloor {
   y: number;
   /** 층 띠 높이(타일, 벽 줄 포함). */
   h: number;
-  /** 책상 줄 수(저장소 층·로비). 회의실·서버실은 0. */
-  deskRows: number;
+  /** 책상 수(저장소 층·로비). 회의실·서버실은 0. */
+  deskCount: number;
   /** 이 층 책상(맵 `desks`의 일부, 인덱스는 맵 전체 기준). */
   desks: DeskSlot[];
 }
@@ -69,74 +78,78 @@ export function towerRepoOrder(repos: readonly TowerRepoInput[]): TowerRepoInput
 }
 
 const WALL_ROW = "W".repeat(TOWER_WIDTH);
-// 안쪽(tx1..17) 17칸 줄 모양.
-const OPEN = "F".repeat(17);
-const REPO_DESK_ROW = "FDDFFDDFFDDFFDDFF";
-const LOBBY_DESK_ROW = "FDDFFDDFFDDFFFFFF";
-const LOBBY_DESK_ROW_BOSS = "FDDFFDDFFDDFFFFBF"; // tx16 = 보스 책상 위
-const LOBBY_QUEUE_ROW = "FFFFFFFFFFFFFFFBF"; // tx16 = 보스 책상 아래, 줄은 tx15부터 서쪽
-const LOBBY_LOUNGE_1 = "FRRRRRRRRRRFFFFFF";
-const LOBBY_LOUNGE_2 = "FRRRRRRRRRRFTTFFF";
-const LOBBY_COUNTER = "PFCCCCCCFFFFFFFFF";
-const MEETING_1 = "FFMMMMMFFFFFFFFPF";
-const MEETING_2 = "FFMTTTMFFFFFFFFFF";
-const MEETING_3 = "FFMMMMMFFFFFFFFFF";
-const QUEUE_SLOTS = 8;
+/** 로비 줄 칸(안내 데스크 왼쪽으로). 더 길면 끝에 "+N" 표지 — 바닥 한 줄이라 쉬는 자리를 남긴다. */
+const QUEUE_SLOTS = 4;
 
-/** 안쪽 줄들 → 층 띠(벽 줄 + 줄마다 왼쪽 벽·엘리베이터 칸·오른쪽 벽). 엘리베이터 칸은 맨 아래 줄만 열린다. */
-function strip(inner: readonly string[]): string[] {
-  return [WALL_ROW, ...inner.map((row, i) => `W${row}${i === inner.length - 1 ? "F" : "W"}W`)];
+/** 바닥 줄: 외벽 · 안쪽 17칸 · 엘리베이터 문 · 외벽. `marks`는 안쪽 칸(tx) → 의미 글자. */
+function floorRow(marks: Readonly<Record<number, string>> = {}): string {
+  let inner = "";
+  for (let tx = 1; tx <= 17; tx++) inner += marks[tx] ?? "F";
+  return `W${inner}FW`;
 }
 
-function deskRowsFor(demand: number, perRow: number): number {
-  return Math.max(1, Math.ceil(demand / perRow));
+/** 높이 h 띠: 뒷벽 h-1줄 + 바닥 줄. */
+function band(h: number, floor: string): string[] {
+  return [...Array.from({ length: h - 1 }, () => WALL_ROW), floor];
 }
 
-function repoStrip(rows: number): string[] {
-  const inner: string[] = [];
-  for (let r = 0; r < rows; r++) inner.push(OPEN, REPO_DESK_ROW);
-  inner.push(OPEN);
-  return strip(inner);
+/** 저장소 층 좌석 x(책상 가운데). 4개는 넉넉하게, 그 이상은 촘촘하게 8개. */
+export function repoSeatXs(demand: number): number[] {
+  return demand <= REPO_DESKS ? [5, 8, 11, 14] : [2, 4, 6, 8, 10, 12, 14, 16];
 }
 
-function lobbyStrip(rows: number): string[] {
-  const inner: string[] = [];
-  for (let r = 0; r < rows; r++) inner.push(OPEN, r === rows - 1 ? LOBBY_DESK_ROW_BOSS : LOBBY_DESK_ROW);
-  inner.push(LOBBY_QUEUE_ROW, LOBBY_LOUNGE_1, LOBBY_LOUNGE_2, LOBBY_COUNTER);
-  return strip(inner);
+/** 로비 공용 책상 좌석 x. */
+export function lobbySeatXs(demand: number): number[] {
+  return demand <= LOBBY_DESKS ? [8, 10, 12] : [7, 9, 11, 13];
 }
+
+/** 로비 라운지(쉬는 캐릭터) 칸 범위. */
+export const LOUNGE = { x: 1, w: 6 } as const;
+/** 로비 안내 데스크(보스) 칸. 바닥 줄 바로 위 뒷벽에 두어 걷기를 막지 않는다. */
+export const RECEPTION = { x: 15, w: 2 } as const;
+/** 회의실 의자 칸(0번 = 사회자). */
+export const MEETING_SEATS_X = [6, 7, 8, 9, 10] as const;
+/** 서버 랙 칸. */
+export const RACKS_X = [4, 7, 10, 13] as const;
 
 /** 타워 맵과 층 목록을 만든다. 같은 입력이면 같은 결과(등록부 순서와 무관). */
 export function buildTower(input: TowerShapeInput): TowerLayout {
   const demand = input.demand ?? new Map<string, number>();
   const rows: string[] = [];
-  const floors: Omit<TowerFloor, "desks">[] = [];
-  const push = (id: string, kind: TowerFloorKind, lines: string[], deskRows: number, repo?: TowerRepoInput) => {
-    floors.push({ id, kind, repo, y: rows.length, h: lines.length, deskRows });
+  const floors: TowerFloor[] = [];
+  const desks: DeskSlot[] = [];
+  const push = (id: string, kind: TowerFloorKind, lines: string[], seats: readonly number[], repo?: TowerRepoInput) => {
+    const y = rows.length;
+    const walk = y + lines.length - 1;
+    const mine: DeskSlot[] = seats.map((tx, i) => ({ index: desks.length + i, seat: { tx, ty: walk, sinkPx: -SEAT_LIFT_PX }, facing: "down" }));
+    desks.push(...mine);
+    floors.push({ id, kind, repo, y, h: lines.length, deskCount: seats.length, desks: mine });
     rows.push(...lines);
   };
   for (const repo of towerRepoOrder(input.repos)) {
-    const r = deskRowsFor(demand.get(repo.id) ?? 0, REPO_DESKS_PER_ROW);
-    push(repo.id, "repo", repoStrip(r), r, repo);
+    push(repo.id, "repo", band(FLOOR_H, floorRow()), repoSeatXs(demand.get(repo.id) ?? 0), repo);
   }
-  const meetingY = rows.length;
-  push(MEETING_ID, "meeting", strip([MEETING_1, MEETING_2, MEETING_3]), 0);
-  const lobbyRows = deskRowsFor(demand.get(LOBBY_ID) ?? 0, LOBBY_DESKS_PER_ROW);
-  const lobbyY = rows.length;
-  push(LOBBY_ID, "lobby", lobbyStrip(lobbyRows), lobbyRows);
-  const serverY = rows.length;
-  push(SERVER_ID, "server", strip([OPEN, OPEN, OPEN]), 0);
+  const meetingWalk = rows.length + FLOOR_H - 1;
+  push(MEETING_ID, "meeting", band(FLOOR_H, floorRow(Object.fromEntries(MEETING_SEATS_X.map((x) => [x, "M"])))), []);
+  const lobbyWalk = rows.length + LOBBY_H - 1;
+  push(LOBBY_ID, "lobby", band(LOBBY_H, floorRow()), lobbySeatXs(demand.get(LOBBY_ID) ?? 0));
+  const serverWalk = rows.length + FLOOR_H - 1;
+  push(SERVER_ID, "server", band(FLOOR_H, floorRow()), []);
   rows.push(WALL_ROW); // 기초
 
   const tiles = rows.map(L);
-  const desks = deriveDesks(tiles);
-  const bossTop = lobbyY + 2 * lobbyRows; // 마지막 공용 책상 줄
-  const bossDesk: TileRect = { x: 16, y: bossTop, w: 1, h: 2 };
-  const queueY = bossTop + 1;
-  const queueSlots = Array.from({ length: QUEUE_SLOTS }, (_, i) => ({ tx: 15 - i, ty: queueY }));
-  const breakRoom: TileRect = { x: 2, y: queueY + 1, w: 10, h: 2 };
-  const meetingRoom: MeetingRoom = meetingRoomAt(3, meetingY + 1);
-  const withDesks: TowerFloor[] = floors.map((f) => ({ ...f, desks: desks.filter((d) => d.seat.ty > f.y && d.seat.ty < f.y + f.h) }));
+  const bossDesk: TileRect = { x: RECEPTION.x, y: lobbyWalk - 1, w: RECEPTION.w, h: 2 };
+  const queueSlots = Array.from({ length: QUEUE_SLOTS }, (_, i) => ({ tx: RECEPTION.x - 1 - i, ty: lobbyWalk }));
+  const breakRoom: TileRect = { x: LOUNGE.x, y: lobbyWalk, w: LOUNGE.w, h: 1 };
+  const meetingRoom: MeetingRoom = {
+    rect: { x: MEETING_SEATS_X[0], y: meetingWalk, w: MEETING_SEATS_X.length, h: 1 },
+    seats: MEETING_SEATS_X.map((tx, i) => ({
+      tx,
+      ty: meetingWalk,
+      facing: i === 0 ? ("right" as const) : i === MEETING_SEATS_X.length - 1 ? ("left" as const) : ("down" as const),
+      sinkPx: -SEAT_LIFT_PX,
+    })),
+  };
   const map: OfficeMap = {
     width: TOWER_WIDTH,
     height: tiles.length,
@@ -149,8 +162,8 @@ export function buildTower(input: TowerShapeInput): TowerLayout {
     floorBands: floors.map((f) => ({ y: f.y, h: f.h })),
     elevator: { tx: ELEVATOR_TX, doorRows: floors.map((f) => f.y + f.h - 1), home: floors.findIndex((f) => f.id === LOBBY_ID) },
   };
-  const racks = [2, 4, 6, 8].map((tx) => ({ tx, ty: serverY + 3 }));
-  return { floors: withDesks, map, shapeKey: floors.map((f) => `${f.id}:${f.h}`).join("|"), racks };
+  const racks = RACKS_X.map((tx) => ({ tx, ty: serverWalk }));
+  return { floors, map, shapeKey: floors.map((f) => `${f.id}:${f.h}:${f.deskCount}`).join("|"), racks };
 }
 
 /** 타일 줄 → 그 줄이 속한 층(기초·맵 밖이면 null). */
