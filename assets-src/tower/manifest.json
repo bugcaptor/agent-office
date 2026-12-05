@@ -1,18 +1,21 @@
 {
  "colors": 64,
+ "resample": "vote",
  "sheets": {
   "furniture": [
    {
     "box": 0,
     "name": "desk",
     "w": 32,
-    "h": 13
+    "h": 13,
+    "sym": true
    },
    {
     "box": 1,
     "name": "chair",
     "w": 16,
-    "h": 13
+    "h": 13,
+    "sym": true
    },
    {
     "box": 2,
@@ -30,61 +33,65 @@
     "box": 4,
     "name": "laptop_closed",
     "w": 12,
-    "h": 2
+    "h": 2,
+    "sym": true
    },
    {
     "box": 5,
     "name": "plant_small",
-    "w": 10,
-    "h": 12
+    "w": 12,
+    "h": 15
    },
    {
     "box": 6,
     "name": "plant_tall",
-    "w": 12,
-    "h": 20
+    "w": 15,
+    "h": 25
    },
    {
     "box": 7,
     "name": "whiteboard",
-    "w": 28,
-    "h": 18
+    "w": 34,
+    "h": 22
    },
    {
     "box": 8,
     "name": "bookshelf",
-    "w": 14,
-    "h": 23
+    "w": 17,
+    "h": 28
    },
    {
     "box": 9,
     "name": "lamp_off",
-    "w": 12,
-    "h": 12
+    "w": 14,
+    "h": 14,
+    "sym": true
    },
    {
     "box": 10,
     "name": "lamp_on",
-    "w": 12,
-    "h": 12
+    "w": 14,
+    "h": 14,
+    "sym": true
    },
    {
     "box": 11,
     "name": "clock",
-    "w": 8,
-    "h": 8
+    "w": 12,
+    "h": 12
    },
    {
     "box": 12,
     "name": "cooler",
-    "w": 9,
-    "h": 20
+    "w": 11,
+    "h": 24,
+    "sym": true
    },
    {
     "box": 13,
     "name": "picture",
-    "w": 12,
-    "h": 10
+    "w": 15,
+    "h": 12
    }
   ],
   "building": [
@@ -122,25 +129,29 @@
     "box": 5,
     "name": "window",
     "w": 26,
-    "h": 16
+    "h": 16,
+    "sym": true
    },
    {
     "box": 6,
     "name": "window_arch",
     "w": 24,
-    "h": 27
+    "h": 27,
+    "sym": true
    },
    {
     "box": 7,
     "name": "car_closed",
     "w": 16,
-    "h": 23
+    "h": 23,
+    "median": true
    },
    {
     "box": 8,
     "name": "car_open",
     "w": 16,
-    "h": 23
+    "h": 23,
+    "median": true
    },
    {
     "box": 9,
@@ -151,20 +162,21 @@
    {
     "box": 10,
     "name": "rack",
-    "w": 18,
-    "h": 29
+    "w": 22,
+    "h": 35
    },
    {
     "box": 11,
     "name": "wall_ac",
-    "w": 16,
-    "h": 10
+    "w": 24,
+    "h": 15
    },
    {
     "box": 12,
     "name": "shaft",
     "w": 16,
-    "h": 30
+    "h": 30,
+    "median": true
    }
   ],
   "lobby": [
@@ -172,43 +184,50 @@
     "box": 0,
     "name": "sofa",
     "w": 44,
-    "h": 20
+    "h": 20,
+    "sym": true
    },
    {
     "box": 1,
     "name": "coffee_table",
     "w": 20,
-    "h": 7
+    "h": 7,
+    "sym": true
    },
    {
     "box": 2,
     "name": "floor_lamp",
-    "w": 8,
-    "h": 20
+    "w": 10,
+    "h": 25,
+    "sym": true
    },
    {
     "box": 3,
     "name": "reception",
     "w": 40,
-    "h": 17
+    "h": 17,
+    "sym": true
    },
    {
     "box": 4,
     "name": "stanchion",
     "w": 5,
-    "h": 13
+    "h": 13,
+    "sym": true
    },
    {
     "box": 5,
     "name": "rope",
     "w": 18,
-    "h": 6
+    "h": 6,
+    "sym": true
    },
    {
     "box": 6,
     "name": "door",
     "w": 24,
-    "h": 31
+    "h": 31,
+    "sym": true
    },
    {
     "box": 7,
@@ -220,7 +239,8 @@
      0.34,
      1,
      1
-    ]
+    ],
+    "sym": true
    },
    {
     "box": 8,
@@ -237,14 +257,15 @@
    {
     "box": 10,
     "name": "coat_rack",
-    "w": 7,
-    "h": 18
+    "w": 9,
+    "h": 23,
+    "sym": true
    },
    {
     "box": 11,
     "name": "fern",
-    "w": 12,
-    "h": 15
+    "w": 15,
+    "h": 19
    }
   ],
   "outside": [
@@ -252,7 +273,8 @@
     "box": 0,
     "name": "water_tank",
     "w": 30,
-    "h": 31
+    "h": 31,
+    "median": true
    },
    {
     "box": 1,
@@ -282,7 +304,8 @@
     "box": 5,
     "name": "street_lamp",
     "w": 6,
-    "h": 25
+    "h": 25,
+    "sym": true
    },
    {
     "box": 6,
@@ -323,8 +346,9 @@
    {
     "box": 12,
     "name": "vent",
-    "w": 12,
-    "h": 10
+    "w": 15,
+    "h": 12,
+    "sym": true
    }
   ]
  }

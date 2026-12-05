@@ -97,6 +97,28 @@ if (mode === "prompt") {
   process.exit(0);
 }
 
+// 줄인 뒤 정리(legacy, manifest "resample": "vote"일 때): 외톨이 점(상하좌우가 다 투명) 지우기, 막힌 구멍(상하좌우가 다 불투명) 메우기,
+// `sym`이면 좌우 대칭(기본 왼쪽 반을 오른쪽으로, "right"면 반대). 타일은 손대지 않는다.
+function cleanup(px, w, h, it) {
+  if ((manifest.resample ?? "median") !== "vote" || it.tile || it.noClean) return px;
+  const a = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : px[(y * w + x) * 4 + 3]);
+  const out = px.slice();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4; const n = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
+    const on = n.filter(([u, v]) => a(u, v));
+    if (px[o + 3] && on.length === 0) out[o + 3] = 0;
+    else if (!px[o + 3] && on.length === 4) {
+      const cnt = new Map(); for (const [u, v] of on) { const q = (v * w + u) * 4; const k = px.slice(q, q + 3).join(","); cnt.set(k, (cnt.get(k) ?? 0) + 1); }
+      const [k] = [...cnt].sort((p, q) => q[1] - p[1])[0]; const c = k.split(",").map(Number); out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+    }
+  }
+  if (it.sym) for (let y = 0; y < h; y++) for (let x = 0; x < w >> 1; x++) {
+    const [src, dst] = it.sym === "right" ? [w - 1 - x, x] : [x, w - 1 - x];
+    for (let c = 0; c < 4; c++) out[(y * w + dst) * 4 + c] = out[(y * w + src) * 4 + c];
+  }
+  return out;
+}
+
 const { chromium } = await import("playwright-core");
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage();
@@ -153,6 +175,39 @@ window.resample = (s, b, w, h, inset) => {
     out[o] = med(R); out[o + 1] = med(G); out[o + 2] = med(B); out[o + 3] = 255;
   }
   return Array.from(out);
+};
+// legacy vote(manifest "resample": "vote"): 상자를 목표 w×h 칸으로 나누고, 부품 픽셀을 작은 팔레트(LABELS색)로 k-means한 라벨의
+// 칸마다 가운데 가중(텐트) 투표로 이긴 라벨의 색(라벨 중심색)을 칸 색으로. 배경이 이기면 투명. 원본 피치(약 6px)와 칸 크기(10~14px)가
+// 정수배가 아니라 중앙값으로 줄이면 외곽선이 한쪽만 남고 색이 섞이는데, 이렇게 하면 부품마다 평평한 몇 가지 색만 남는다.
+// 외곽선처럼 어두운 라벨은 dark 배(기본 1.6) 가중해 얇은 선이 투표에서 지지 않게 한다.
+window.voteResample = (s, b, w, h, inset, LABELS = 16, dark = 1.6) => {
+  const { W, d } = s;
+  const X0 = b.x0 + inset, Y0 = b.y0 + inset, bw = b.x1 - b.x0 + 1 - 2 * inset, bh = b.y1 - b.y0 + 1 - 2 * inset; const cx = bw / w, cy = bh / h;
+  const pts = [], idx = new Int32Array(bw * bh).fill(-1);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const q = ((Y0 + y) * W + X0 + x) * 4; if (isBg(d[q], d[q + 1], d[q + 2])) continue; idx[y * bw + x] = pts.length; pts.push([d[q], d[q + 1], d[q + 2]]); }
+  const out = new Array(w * h * 4).fill(0); if (!pts.length) return out;
+  const dist = (p, c) => { const a = p[0] - c[0], g = p[1] - c[1], e = p[2] - c[2]; return 2 * a * a + 4 * g * g + 3 * e * e; };
+  const K = Math.min(LABELS, pts.length); let cen = [pts[0].slice()]; const md = pts.map((p) => dist(p, cen[0]));
+  while (cen.length < K) { let bi = 0; for (let i = 1; i < pts.length; i++) if (md[i] > md[bi]) bi = i; if (md[bi] === 0) break; cen.push(pts[bi].slice()); for (let i = 0; i < pts.length; i++) md[i] = Math.min(md[i], dist(pts[i], pts[bi])); }
+  const near = (p) => { let bi = 0, bd = 1e12; for (let k = 0; k < cen.length; k++) { const dd = dist(p, cen[k]); if (dd < bd) { bd = dd; bi = k; } } return bi; };
+  let lab = new Int16Array(pts.length);
+  for (let it = 0; it < 12; it++) { const sum = cen.map(() => [0, 0, 0, 0]); pts.forEach((p, n) => { const l = near(p); lab[n] = l; const t = sum[l]; t[0] += p[0]; t[1] += p[1]; t[2] += p[2]; t[3]++; }); cen = cen.map((c, k) => sum[k][3] ? [sum[k][0] / sum[k][3], sum[k][1] / sum[k][3], sum[k][2] / sum[k][3]] : c); }
+  pts.forEach((p, n) => { lab[n] = near(p); });
+  const bgLike = cen.map((c) => c[0] - c[1] > 45 && c[2] - c[1] > 35 && c[0] > 120 && c[2] > 100);
+  const lum = cen.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]); const lmax = Math.max(...lum), lmin = Math.min(...lum);
+  const wLab = lum.map((l) => 1 + (dark - 1) * (lmax > lmin ? (lmax - l) / (lmax - lmin) : 0) ** 2);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const ax = i * cx, zx = (i + 1) * cx, ay = j * cy, zy = (j + 1) * cy; const mx = (ax + zx) / 2, my = (ay + zy) / 2, hx = cx / 2 + 0.5, hy = cy / 2 + 0.5;
+    const votes = new Map(); let bg = 0;
+    for (let y = Math.max(0, Math.floor(ay - 0.5)); y <= Math.min(bh - 1, Math.ceil(zy)); y++) for (let x = Math.max(0, Math.floor(ax - 0.5)); x <= Math.min(bw - 1, Math.ceil(zx)); x++) {
+      const wt = Math.max(0, 1 - Math.abs(x + 0.5 - mx) / hx) * Math.max(0, 1 - Math.abs(y + 0.5 - my) / hy); if (wt <= 0) continue;
+      const n = idx[y * bw + x]; if (n < 0 || bgLike[lab[n]]) { bg += wt; continue; } const l = lab[n]; votes.set(l, (votes.get(l) ?? 0) + wt * wLab[l]);
+    }
+    let win = -1, wv = 0; for (const [l, v] of votes) if (v > wv) { wv = v; win = l; }
+    if (win < 0 || bg > wv * 1.15) continue;
+    const o = (j * w + i) * 4; out[o] = Math.round(cen[win][0]); out[o + 1] = Math.round(cen[win][1]); out[o + 2] = Math.round(cen[win][2]); out[o + 3] = 255;
+  }
+  return out;
 };
 window.drawBoxesLegacy = async (s, boxes) => {
   const c = new OffscreenCanvas(s.W, s.H); const g = c.getContext("2d");
@@ -429,17 +484,18 @@ if (mode === "check") {
     const items = itemsOf(sh);
     if (methodOf(sh) === "legacy") {
       // legacy: 크게 그린 부품을 목표 크기로 줄인다(크기 검증 없음)
-      const res = await page.evaluate(async ({ url, items, MIN_AREA, MERGE_GAP }) => {
+      const res = await page.evaluate(async ({ url, items, MIN_AREA, MERGE_GAP, how }) => {
         const s = await loadSheet(url); const bx = components(s, MIN_AREA, MERGE_GAP);
         return items.map((it) => { let b = bx[it.box]; if (!b) return { name: it.name, error: "no box " + it.box };
           if (it.crop) b = cropBox(b, it.crop);
-          return { name: it.name, w: it.w, h: it.h, box: [b.x1 - b.x0 + 1, b.y1 - b.y0 + 1], px: resample(s, b, it.w, it.h, it.inset ?? 0) }; });
-      }, { url: b64(path.join(SRC, "raw", sh + ".png")), items, MIN_AREA, MERGE_GAP });
+          return { name: it.name, w: it.w, h: it.h, box: [b.x1 - b.x0 + 1, b.y1 - b.y0 + 1], px: how === "vote" && !it.median ? voteResample(s, b, it.w, it.h, it.inset ?? 0, it.labels ?? 16, it.dark ?? 1.6) : resample(s, b, it.w, it.h, it.inset ?? 0) }; });
+      }, { url: b64(path.join(SRC, "raw", sh + ".png")), items, MIN_AREA, MERGE_GAP, how: manifest.resample ?? "median" });
       report.push(`== ${sh} ← raw/${sh}.png (legacy: 상자 → 목표 크기 줄이기)`);
       for (const r of res) {
         if (r.error) throw new Error(`${sh}: ${r.name}: ${r.error}`);
         report.push(`legacy     ${r.name.padEnd(14)} 상자 ${r.box[0]}x${r.box[1]} → ${r.w}x${r.h}`);
-        sprites.push({ name: r.name, w: r.w, h: r.h, px: r.px });
+        const it = items.find((x) => x.name === r.name);
+        sprites.push({ name: r.name, w: r.w, h: r.h, px: cleanup(r.px, r.w, r.h, it) });
       }
       continue;
     }

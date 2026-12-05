@@ -237,7 +237,8 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   for (const x of lampXs) {
     const s = art.sprite("lamp_off", x - art.size("lamp_off").w / 2, y0 + SLAB_PX, back);
     fp.lamps.push(s);
-    fp.cones.poly([x - 3, y0 + SLAB_PX + 11, x + 3, y0 + SLAB_PX + 11, x + 17, yB, x - 17, yB]).fill({ color: CONE_COLOR, alpha: CONE_ALPHA[time] });
+    const ly = y0 + SLAB_PX + art.size("lamp_off").h - 1;
+    fp.cones.poly([x - 3, ly, x + 3, ly, x + 17, yB, x - 17, yB]).fill({ color: CONE_COLOR, alpha: CONE_ALPHA[time] });
   }
 
   // 위층 바닥 단면(맨 위 층은 옥상 슬래브, 로비·서버실 바닥은 돌).
