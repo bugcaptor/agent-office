@@ -7,13 +7,27 @@
 | --- | --- |
 | `keyart.png` | 스타일 기준 키 아트('벽돌 디오라마'). 부품을 뽑을 때 참고 그림으로 붙인다 |
 | `prompts/keyart.txt` | 키 아트 프롬프트 |
-| `prompts/_common.txt` | 부품 시트 공통 규칙(마젠타 배경, 간격, 정면·측면 입면, 크기 기준). `OUT`은 저장할 파일 이름 |
-| `prompts/<시트>.txt` | 시트마다 부품 목록(순서대로, 목표 픽셀 크기 표기) |
+| `prompts/_common.txt`, `prompts/<시트>.txt` | legacy 시트 프롬프트: 공통 규칙(`OUT`은 저장할 파일 이름)과 시트마다 부품 목록(순서대로, 목표 픽셀 크기 표기) |
+| `prompts/grid/` | grid 시트 프롬프트: `_common.txt`(가이드대로 상자 채우기, 1 art px = P×P image px. `{OUT}`·`{P}`·`{W}`·`{H}`는 `prompt` 모드가 채움), `<시트>.txt`(`이름: 설명` 한 줄씩, 크기는 `prompt` 모드가 manifest에서 붙임) |
 | `raw/<시트>.png` | Codex 이미지 생성 결과(마젠타 배경 부품 시트) |
-| `manifest.json` | 시트마다 상자 번호 → 부품 이름·목표 크기(`w`·`h`), 필요하면 `crop`(상자 안 비율 [x0,y0,x1,y1]). `colors`는 공용 팔레트 색 수 |
-| `out/` | 확인용 상자 그림·아틀라스 PNG(git 제외) |
+| `manifest.json` | 아래 '두 방식' 참고. `colors`는 공용 팔레트 색 수, `palette`는 `legacy`(기본) 또는 `far` |
+| `out/` | 확인용 그림·아틀라스 PNG·`report.txt`·`compare.png`·grid 가이드(`guides/`)·지난 시도(`grid-try/`) (git 제외) |
 
-## 다시 만들기
+## 두 방식
+
+시트마다 `manifest.json`의 `sheets.<시트>` 모양으로 정한다.
+
+- **legacy**(기본, 부품 배열): 부품을 크게 그리게 하고, 덩어리 상자(`box` 번호, 필요하면 `crop` 상자 안 비율 [x0,y0,x1,y1]·`inset`)를
+  목표 크기(`w`·`h`)의 칸마다 가운데 둘레 중앙값으로 줄인다. 크기 검증은 없다. **지금 아틀라스는 모두 이 방식이다.**
+- **grid**(`{ "method": "grid", "items": [...] }`): 가이드 상자(목표 크기 × P image px)를 채워 처음부터 그 크기로 그리게 하고,
+  가짜 픽셀 격자를 복원해 1칸 = 1픽셀로 되돌린 뒤 목표 크기와 맞는지 검증한다. 부품에 `tile`(반복 타일), `from`(같은 가이드로 다시
+  뽑은 시트 `raw/<from>.png`), `"fit": "crop"`(강제 자름). 최상위 `guide`(P·시트 크기·간격·여백), `fixSheets`(어긋나는 부품만 모은 보충 시트).
+
+**결론(12-05 시도)**: 작은 목표 크기(10~30px)에서는 처음부터 그 크기로 그리게 한 grid보다, 크게 그려 줄인 legacy가 더 보기 좋았다
+(52개 중 51개가 크기는 맞았지만 형태·디테일이 뭉개짐). grid 방식은 목표 크기를 키우거나 큰 부품에 쓸 것. 그때 시트·가이드·manifest는
+`out/grid-try/`에 남겨 두었다(git 제외, 이 머신에만).
+
+## 다시 만들기 (legacy)
 
 1. 시트 하나 다시 뽑기(키 아트를 참고 그림으로):
 
@@ -25,12 +39,27 @@
    ```
 
    프롬프트를 먼저, `--image`를 뒤에 둔다(`-i`가 앞에 오면 프롬프트를 파일 목록으로 먹는다).
-
 2. 상자 확인: `node scripts/tower-art.mjs boxes` → `out/boxes-<시트>.png`에 번호가 붙은 상자, 콘솔에 상자 크기.
    시트가 바뀌었으면 `manifest.json`의 상자 번호를 맞춘다.
-3. 아틀라스 만들기: `node scripts/tower-art.mjs build` → 생성 모듈을 다시 쓴다. 부품 이름을 더하거나 빼면
+3. 아틀라스 만들기: `node scripts/tower-art.mjs build` → 생성 모듈을 다시 쓰고 `out/report.txt`를 남긴다. 부품 이름을 더하거나 빼면
    `TowerArtName` 타입이 바뀌므로 `towerPaint.ts`도 함께 고친다.
-4. 확인: `npm run gui:shot -- --scenario tower --script scripts/gui-steps/tower.mjs`(낮·밤·노을·핍보이·가까이 보기 사진).
+4. 전후 비교: `node scripts/tower-art.mjs compare [ref] [배율]` → `out/compare.png`(왼쪽 ref 아틀라스, 오른쪽 지금, 같은 정수 배율).
+5. 확인: `npm run gui:shot -- --scenario tower --script scripts/gui-steps/tower.mjs`(낮·밤·노을·핍보이·가까이 보기 사진).
 
-처리는 브라우저 캔버스(playwright-core + 설치된 Chrome)로 한다: 마젠타와 분홍 가장자리를 빼고, 이어진 덩어리를 부품으로
-잡아, 목표 크기 격자의 칸마다 중앙값으로 줄인 뒤, 모든 부품을 함께 k-means 공용 팔레트로 맞춘다.
+## grid 방식 쓰기
+
+1. manifest 시트를 `{ "method": "grid", "items": [...] }`로 바꾸고(부품 순서 = 가이드 자리 순서), `prompts/grid/<시트>.txt`에 설명을 둔다.
+2. 가이드: `node scripts/tower-art.mjs guide` → `out/guides/<시트>.png`.
+3. 뽑기: `prompt="$(node ../../../scripts/tower-art.mjs prompt $k)"` 후 `codex exec ... "$prompt" --image ../keyart.png --image ../out/guides/$k.png`
+   (첫 그림 키 아트, 둘째 가이드).
+4. 검증만: `node scripts/tower-art.mjs check <시트> <png>…` → 부품마다 복원 크기와 통과 여부(아무것도 쓰지 않음).
+5. `boxes`(노란 점선 = 가이드 자리, 초록 = 찾은 부품)·`build`. grid 부품이 목표와 축마다 1px 넘게 다르면 `build`가 목록을 찍고 실패한다
+   (`--allow-mismatch`면 경고하고 최근접 재표본).
+
+격자 복원: 피치는 가이드 P(생성 크기가 다르면 비례), 부품마다 P ±3%에서 피치·위상을 맞춰 격자선 위 엣지 에너지가 가장 크게(상자를
+목표 칸 수로 채운 격자가 거의 같은 점수면 그쪽). 칸 색은 두 단계 — 작은 팔레트(24색) 라벨의 가운데 가중 투표로 구조, 이긴 라벨
+원본 픽셀의 가운데 가중 평균으로 색. 이 아이디어는 [Retro-Diffusion/pixel-art-fixer](https://github.com/Retro-Diffusion/pixel-art-fixer)의
+`two_stage_pack`에서 왔다(MIT License, Copyright (c) 2026 Astropulse LLC). 코드는 옮기지 않고 직접 구현했다. 크기 검증은 ±1px이면
+가로 가운데·세로 바닥 맞춤, 타일은 0~1px 큰 것만 자른다.
+
+처리는 브라우저 캔버스(playwright-core + 설치된 Chrome)로 한다. 마지막에 모든 부품을 함께 k-means 공용 팔레트로 맞춘다.

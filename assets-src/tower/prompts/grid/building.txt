@@ -1,0 +1,13 @@
+brick: seamless square tile of red brick wall, bricks in running bond with light mortar
+floor_planks: seamless horizontal strip of warm wooden floor planks seen from the side: top surface highlight, plank seams, darker underside
+slab: seamless horizontal strip of gray concrete floor slab cross-section
+wallpaper: seamless square tile of plain light warm-white wallpaper with subtle vertical stripes
+baseboard: seamless horizontal strip of wooden baseboard skirting
+window: wall window with a white wooden frame, two panes and a sill; the glass areas filled with solid pure magenta #FF00FF
+window_arch: tall arched window like the window, glass filled with solid pure magenta #FF00FF
+car_closed: elevator car front with closed metal doors and a small indicator light above
+car_open: the same elevator car with doors open showing an empty lit interior
+landing: elevator landing door frame on a wall, closed doors, with an up/down call button panel
+rack: black server rack front with many small colored LEDs
+wall_ac: gray wall-mounted air conditioning unit
+shaft: seamless vertical strip of dark elevator shaft wall with a guide rail and cable

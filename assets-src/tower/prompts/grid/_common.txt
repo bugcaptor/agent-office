@@ -1,0 +1,11 @@
+Use your image generation tool to create ONE image of exactly {W}×{H} pixels and save it in the current directory as ./{OUT} (copy the generated file there). Do not draw it with code.
+
+Two images are attached.
+- The FIRST image is the style reference: an original side-view pixel-art office building (brick walls, warm wooden floors, soft pixel shading, warm lamp light). Draw every object in EXACTLY that pixel-art style and palette.
+- The SECOND image is the LAYOUT GUIDE, {W}×{H} pixels: a flat pure magenta (#FF00FF) background with numbered-by-order gray boxes. Each gray box is the exact place and the exact size of one object. Draw object N inside gray box N so that the object FILLS the box exactly: its leftmost, rightmost, top and bottom pixels touch the box edges. Never draw an object bigger than its box and never let it spill outside the box. Replace the gray completely; no gray box may remain visible.
+
+PIXEL SIZE (most important): 1 art pixel = exactly {P}×{P} image pixels, everywhere, for every object. Every box size below is given both in image pixels and in art pixels. Use flat {P}×{P} square blocks of a single color aligned to the box corners, so each object is exactly (box width / {P}) art pixels wide and (box height / {P}) art pixels tall. No detail finer than one {P}×{P} block, no anti-aliasing, no blur, no gradients inside a block, no dithering noise. Small objects must therefore be very simple, like a tiny 16-bit sprite.
+
+Background: keep the guide's perfectly flat solid pure magenta (#FF00FF) everywhere outside the objects — no shadow, no ground line, no border, no grid lines, no text, no labels, no numbers. Objects are standalone sprites in a flat orthographic FRONT/SIDE elevation (no perspective, no top-down view), lit from the top-left, with a 1-art-pixel dark outline where it fits the style. Do not use magenta or pink anywhere inside the objects except where the description asks for magenta glass. Scale reference: an office worker is 16 art pixels tall.
+
+Count the blocks: an object N art px wide is exactly N blocks of {P} image px from its leftmost to its rightmost pixel, including the outline. Thin objects (lamps, posts, racks, clocks) must stay as narrow as their box — do not add extra outline blocks or glow outside the box.

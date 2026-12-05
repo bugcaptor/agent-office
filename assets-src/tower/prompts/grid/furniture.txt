@@ -1,0 +1,14 @@
+desk: wooden office desk seen from the front, drawer panel, short legs
+chair: black office chair seen from behind: only the tall backrest and armrests visible
+laptop: open laptop seen from behind (lid back facing us), dark gray
+laptop_on: the same open laptop seen from behind but with a soft cyan screen glow along the top edge of the lid
+laptop_closed: closed laptop lying flat, dark gray
+plant_small: small potted plant in a terracotta pot
+plant_tall: tall floor-standing potted plant
+whiteboard: empty whiteboard mounted on a wall with a metal frame and a pen tray
+bookshelf: narrow wooden bookshelf full of colorful books
+lamp_off: ceiling pendant lamp, light off, short cord on top
+lamp_on: the same ceiling pendant lamp, light on, bright warm bulb (no light cone)
+clock: round wall clock
+cooler: office water cooler with a blue water bottle on top
+picture: small framed picture for a wall

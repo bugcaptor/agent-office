@@ -1,0 +1,12 @@
+sofa: blue three-seat sofa seen from the front
+coffee_table: small wooden coffee table, front view
+floor_lamp: tall floor lamp with a warm shade, light on
+reception: wooden reception counter seen from the front, with a lighter countertop
+stanchion: one brass rope stanchion post
+rope: red velvet rope hanging in a curve
+door: glass double entrance door with metal frame and handles
+meeting_table: long wooden meeting table seen from the front
+armchair: red upholstered meeting armchair seen from the front, backrest visible
+doormat: red doormat seen from the front (a thin flat strip)
+coat_rack: wooden coat rack
+fern: potted fern on a small stand
