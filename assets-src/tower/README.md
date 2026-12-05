@@ -1,7 +1,17 @@
 # 저장소 타워 그림 원본
 
-사이드뷰 픽셀아트 타워(`src/renderer/office/tower/`)의 부품 그림 원본이다. 엔진은 여기서 만든 아틀라스 모듈
-`src/renderer/office/tower/art/towerAtlas.generated.ts`(PNG data URL + 프레임)만 읽는다. 그 파일은 손으로 고치지 않는다.
+사이드뷰 픽셀아트 타워(`src/renderer/office/tower/`)의 부품 그림 원본이다. 엔진은 `node scripts/tower-pixel.mjs build`가 만든
+아틀라스 모듈 `src/renderer/office/tower/art/towerPixelAtlas.generated.ts`(PNG data URL + 프레임, 그림 px)만 읽는다. 그 파일은
+손으로 고치지 않는다.
+
+**밀도(직접 작화, 12-06~)**: 그림 1px = 월드 0.5px(캐릭터 칸 64 그림 px = 월드 32px). 부품은 `pixel/<이름>.txt` 문자 격자로
+목표 크기 그대로 그린다(줄이기 없음). 아직 안 그린 부품은 `build`가 예전 생성 아틀라스(`art/towerAtlas.generated.ts`, 아래
+tower-art.mjs 출력 — 이제 런타임에서 읽지 않는다)의 프레임을 정수 2배(nearest)로 키워 임시로 넣고, 어느 부품이 임시인지
+`out/pixel/report.txt`에 적는다. `mock` 모드는 책상·의자 뒤에 실제 커스텀 시트(256→64, 4:1 면적 평균 + 반투명 문턱)를 앉혀
+`out/pixel/mock.png`로 밀도를 비교한다. 엔진: 텍스처 해상도 2·구운 층 뒷면 해상도 2·놓는 자리 그림 px 격자(`snapArt`), 카메라는
+기기 px / 그림 px = 배율 × dpr / 2가 정수인 배율만(`zoomUnit`), 캐릭터 그림 위치도 그림 px 격자(`OfficeWorld` `artDensity`).
+
+아래는 예전 생성 시트 파이프라인(tower-art.mjs) 설명이다 — 임시 부품의 출처로만 남는다.
 
 | 파일 | 내용 |
 | --- | --- |

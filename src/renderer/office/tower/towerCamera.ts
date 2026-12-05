@@ -12,6 +12,30 @@
 //   않는다 — 화면이 다시 넓어지면 고른 배율로 돌아온다. 조작(굴리기·배율 단계)은 지금 보이는(잘린) 보기에서 계산해 희망 보기로 쓴다.
 // 그림(띠 높이·색)은 다음 단계(타워 그림 제로베이스)에서 바뀔 수 있어 띠 높이는 상수 하나로 둔다.
 
+/** 그림 밀도: 그림 1px = 월드 1/ART_DENSITY px(캐릭터 칸 64 그림 px = 월드 32px). */
+export const ART_DENSITY = 2;
+
+/**
+ * 배율 단위: 기기 px / 그림 px = 배율 × 기기 픽셀 비율 / ART_DENSITY 가 정수가 되는 가장 작은 정수 배율. 가까이 보기 배율은
+ * 이 단위의 배수만 쓴다(레티나 2 → 1, 보통 화면 1·3 → 2). 기기 픽셀 비율을 모르면 2로 본다.
+ */
+export function zoomUnit(pixelRatio = ART_DENSITY): number {
+  const r = Math.max(1, Math.round(pixelRatio));
+  for (let u = 1; u < ART_DENSITY; u++) if ((u * r) % ART_DENSITY === 0) return u;
+  return ART_DENSITY;
+}
+
+/** 가장 작은 가까이 보기 배율. 화면이 좁아 단위 배율도 안 들어가면 1(그림 px이 고르지 않아도 보이게). */
+function lowZoom(max: number, unit: number): number {
+  return max >= unit ? unit : 1;
+}
+
+/** 배율을 단위 배수로 내려 [가장 작은 배율, max] 안으로. */
+export function snapZoom(zoom: number, max: number, unit = 1): number {
+  const lo = lowZoom(max, unit);
+  return Math.max(lo, Math.min(max, Math.floor(Math.round(zoom) / unit) * unit));
+}
+
 /** 지붕 장식이 맵 위로 나오는 높이(월드 px). */
 export const ROOF_PX = 40;
 /** 이 배율보다 작으면 멀리 보기. */
@@ -48,17 +72,20 @@ export function isFar(zoom: number): boolean {
   return zoom < FAR_THRESHOLD;
 }
 
-/** 이 화면 폭에서 쓸 수 있는 가장 큰 가까이 보기 배율(최소 1). */
-export function maxZoom(viewW: number, mapPxW: number): number {
-  return Math.max(1, Math.min(MAX_ZOOM, Math.floor(viewW / Math.max(1, mapPxW))));
+/** 이 화면 폭에서 쓸 수 있는 가장 큰 가까이 보기 배율(단위 `unit`의 배수, 그것도 안 되면 1). */
+export function maxZoom(viewW: number, mapPxW: number, unit = 1): number {
+  const m = Math.max(1, Math.min(MAX_ZOOM, Math.floor(viewW / Math.max(1, mapPxW))));
+  const snapped = Math.floor(m / unit) * unit;
+  return snapped >= unit ? snapped : 1;
 }
 
-/** 한 단계 키우기(+1)·줄이기(-1): 멀리 보기 ↔ 1 ↔ 2 … ↔ 최대. */
-export function stepZoom(zoom: number, dir: 1 | -1, max: number): number {
-  if (isFar(zoom)) return dir > 0 ? 1 : FAR_ZOOM;
-  const z = Math.min(max, Math.round(zoom));
-  if (dir < 0) return z <= 1 ? FAR_ZOOM : z - 1;
-  return Math.min(max, z + 1);
+/** 한 단계 키우기(+1)·줄이기(-1): 멀리 보기 ↔ 단위 ↔ 단위×2 … ↔ 최대. */
+export function stepZoom(zoom: number, dir: 1 | -1, max: number, unit = 1): number {
+  const lo = lowZoom(max, unit);
+  if (isFar(zoom)) return dir > 0 ? lo : FAR_ZOOM;
+  const z = snapZoom(zoom, max, unit);
+  if (dir < 0) return z <= lo ? FAR_ZOOM : z - unit;
+  return Math.min(max, z + unit);
 }
 
 // ── 멀리 보기 띠 ────────────────────────────────────────────────
@@ -143,6 +170,8 @@ export interface TowerFrame {
   mapPxW: number;
   mapPxH: number;
   far: FarLayout;
+  /** 렌더러 기기 픽셀 비율(정수). 배율 단위(`zoomUnit`)를 정한다. 없으면 2. */
+  pixelRatio?: number;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -166,7 +195,8 @@ export function towerCamera(f: TowerFrame, view: TowerView): TowerCamera {
     const y = Math.round(half - center);
     return { far: true, scale: 1, x, y, width, scrollable: true, view: { zoom: FAR_ZOOM, fromBottom: mapPxH - worldYOfFar(f.far, center) } };
   }
-  const scale = Math.max(1, Math.min(maxZoom(viewW, mapPxW), Math.round(view.zoom)));
+  const unit = zoomUnit(f.pixelRatio);
+  const scale = snapZoom(view.zoom, maxZoom(viewW, mapPxW, unit), unit);
   const x = Math.floor((viewW - mapPxW * scale) / 2);
   const contentH = mapPxH + ROOF_PX;
   if (contentH * scale <= viewH) {
@@ -223,7 +253,9 @@ export function fitView(f: TowerFrame, floors: readonly FitFloor[], focus: Reado
   const topPx = top <= 0 ? -ROOF_PX : top;
   const h = bottom - topPx;
   const fromBottom = f.mapPxH - (topPx + bottom) / 2;
-  for (let z = maxZoom(f.viewW, f.mapPxW); z >= 1; z--) if (h * z <= f.viewH) return { zoom: z, fromBottom };
+  const unit = zoomUnit(f.pixelRatio);
+  const max = maxZoom(f.viewW, f.mapPxW, unit);
+  for (let z = max; z >= lowZoom(max, unit); z -= unit) if (h * z <= f.viewH) return { zoom: z, fromBottom };
   return { zoom: FAR_ZOOM, fromBottom };
 }
 
@@ -245,9 +277,12 @@ export function parseSavedView(raw: unknown): TowerView | null {
 export function focusFloorView(f: TowerFrame, view: TowerView, floor: FitFloor, tile: number): TowerView {
   const fromBottom = f.mapPxH - (floor.y + floor.h / 2) * tile;
   if (!isFar(view.zoom)) return { zoom: view.zoom, fromBottom };
-  const max = Math.min(FOCUS_ZOOM, maxZoom(f.viewW, f.mapPxW));
-  let zoom = 1;
-  for (let z = max; z >= 1; z--) {
+  const unit = zoomUnit(f.pixelRatio);
+  const full = maxZoom(f.viewW, f.mapPxW, unit);
+  const lo = lowZoom(full, unit);
+  const max = Math.max(lo, Math.floor(Math.min(FOCUS_ZOOM, full) / unit) * unit);
+  let zoom = lo;
+  for (let z = max; z >= lo; z -= unit) {
     if (floor.h * tile * z <= f.viewH) {
       zoom = z;
       break;

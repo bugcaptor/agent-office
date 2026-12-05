@@ -4,7 +4,7 @@
 // 길·나무·땅속). 맵 계약(`towerLayout`)의 좌석·회의실·로비·랙 칸에 맞춰 부품(`TowerArt`)을 놓는다. 상호작용(간판·랙·책상
 // 누르기)과 카메라는 `TowerScene`이 맡는다.
 //
-// 좌표: 월드 px = 그림 px. 층 띠 위 끝 y0, 바닥선 yB(= 캐릭터 발). 띠 맨 위 6px은 위층 바닥(나무 마루·돌 슬래브) 단면이다.
+// 좌표: 월드 px(타일 16). 그림 1px = 월드 0.5px(`ART_DENSITY`) — 부품 크기는 `art.size`(월드 px), 놓는 자리는 그림 px 격자. 층 띠 위 끝 y0, 바닥선 yB(= 캐릭터 발). 띠 맨 위 6px은 위층 바닥(나무 마루·돌 슬래브) 단면이다.
 // 안쪽은 x 16..288, 엘리베이터 승강로는 x 288..304, 외벽은 양 끝 16px.
 //
 // 방 불빛: 저장소 층은 일하는 사람이 없으면 어둡다(`setRoomLit`). 그림자 색은 시간대(`TimeOfDay`)마다 다르고 스프라이트 색조를
@@ -20,7 +20,7 @@ import {
   type TowerFloor,
   type TowerLayout,
 } from "../towerLayout";
-import { SKY, WALL_TINT, mixColor, repoWallTint, type TimeOfDay, type TowerArt, type TowerArtName } from "./towerArt";
+import { ART_DENSITY, SKY, WALL_TINT, mixColor, repoWallTint, snapArt, type TimeOfDay, type TowerArt, type TowerArtName } from "./towerArt";
 
 const S = TILE_SIZE;
 /** 띠 맨 위 바닥 단면 두께. */
@@ -30,6 +30,17 @@ const OUT_PAD = 1600;
 const IN_X0 = S;
 const IN_X1 = ELEVATOR_TX * S;
 const SHAFT_X = ELEVATOR_TX * S;
+
+/** 그림 px 격자에 맞춘 원(가로 줄마다 사각형). Graphics 원은 기기 px로 래스터돼 그림 격자보다 잘다. */
+export function pixelDisc(g: Graphics, cx: number, cy: number, r: number, color: number): void {
+  const px = 1 / ART_DENSITY;
+  const n = Math.round(r * ART_DENSITY);
+  for (let i = -n; i < n; i++) {
+    const yc = (i + 0.5) * px;
+    const half = Math.round(Math.sqrt(Math.max(0, r * r - yc * yc)) * ART_DENSITY) * px;
+    if (half > 0) g.rect(snapArt(cx) - half, snapArt(cy) + i * px, half * 2, px).fill(color);
+  }
+}
 
 /** 색 곱하기(색조). */
 export function mulColor(a: number, b: number): number {
@@ -129,9 +140,9 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
       const y = Math.round(gradTop - 300 + rnd() * (ground - 80 - gradTop + 300));
       g.rect(x, y, 1, 1).fill({ color: time === "crt" ? 0x8dffb0 : 0xffffff, alpha: 0.4 + rnd() * 0.6 });
     }
-    // 달.
-    g.circle(W + 90, gradTop + 40, 9).fill(time === "crt" ? 0xb8ffc8 : 0xfff4d0);
-    g.circle(W + 94, gradTop + 37, 8).fill(skyAt(time, 0.9));
+    // 달(그림 px 격자의 원).
+    pixelDisc(g, W + 90, gradTop + 40, 9, time === "crt" ? 0xb8ffc8 : 0xfff4d0);
+    pixelDisc(g, W + 94, gradTop + 37, 8, skyAt(time, 0.9));
   } else if (time === "day") {
     // 해.
     g.rect(W + 70, gradTop + 30, 18, 18).fill(0xfff1a8);
@@ -187,7 +198,7 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   back.addChild(glass);
   const windowAt = (name: "window" | "window_arch", cx: number, top: number) => {
     const { w, h } = art.size(name);
-    const x = Math.round(cx - w / 2);
+    const x = snapArt(cx - w / 2);
     const t = Math.max(0, Math.min(1, (ground - top) / 900 + 0.2));
     glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(time, t));
     glass.rect(x + 4, top + 4, 2, h - 9).fill({ color: 0xffffff, alpha: time === "day" ? 0.35 : 0.12 });
@@ -326,5 +337,5 @@ export function setLaptop(art: TowerArt, fp: FloorPaint, deskIndex: number, open
   const cx = s.x + s.width / 2;
   s.texture = tex;
   const { w, h } = art.size(name);
-  s.position.set(Math.round(cx - w / 2), Math.round(bottom - h));
+  s.position.set(snapArt(cx - w / 2), snapArt(bottom - h));
 }

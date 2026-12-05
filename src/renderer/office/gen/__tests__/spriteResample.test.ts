@@ -10,8 +10,7 @@ import {
   minimiDetailCellSize,
   MINIMI_CELL,
   areaDownscalePremul,
-  type Rgba,
-} from "../spriteResample";
+  type Rgba, fixedDetailCellSize, alphaThreshold } from "../spriteResample";
 
 const rgba = (w: number, h: number, px: number[][]): Rgba => ({
   data: Uint8ClampedArray.from(px.flat()),
@@ -112,5 +111,21 @@ describe("areaDownscalePremul", () => {
     ]);
     const out = areaDownscalePremul(src, 1, 1);
     expect([...out.data]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("고정 밀도 프리필터(타워)", () => {
+  it("목표 칸에 가장 가까운 정수 비율로 줄인다", () => {
+    expect(fixedDetailCellSize(256, 64)).toBe(64);
+    expect(fixedDetailCellSize(128, 64)).toBe(64);
+    expect(fixedDetailCellSize(64, 64)).toBe(64);
+    expect(fixedDetailCellSize(16, 64)).toBe(16);
+    expect(fixedDetailCellSize(200, 64)).toBe(67);
+  });
+
+  it("반투명 문턱: 128 이상 불투명, 미만 투명", () => {
+    const d = new Uint8ClampedArray([1, 2, 3, 127, 4, 5, 6, 128]);
+    alphaThreshold(d);
+    expect([d[3], d[7]]).toEqual([0, 255]);
   });
 });

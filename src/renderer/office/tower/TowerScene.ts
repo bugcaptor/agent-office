@@ -27,7 +27,7 @@ import { Application, Container, Graphics, Rectangle, Sprite, Text, type Federat
 import { TILE_SIZE, type DeskSlot } from "../map/mapData";
 import { OfficeWorld } from "../world/OfficeWorld";
 import { THEMES, type ThemeDef } from "../../theme/themes";
-import { SKY, STATE_COLORS, TowerArt, repoWallTint, timeOfDay, type TimeOfDay, WALL_TINT } from "./art/towerArt";
+import { SKY, STATE_COLORS, TowerArt, snapArt, repoWallTint, timeOfDay, type TimeOfDay, WALL_TINT } from "./art/towerArt";
 import { SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
 import { createMockOfficeBus, type LabelAnchor, type MockOfficeBus, type OfficeAwardee, type OfficeBus, type ScreenRect } from "../bus";
 import { OFFLINE_ALPHA } from "../world/RemoteFloor";
@@ -54,6 +54,7 @@ import {
   type TowerWorker,
 } from "./towerLayout";
 import {
+  ART_DENSITY,
   FAR_ROOF,
   FAR_ZOOM,
   buildFarBands,
@@ -64,6 +65,7 @@ import {
   focusFloorView,
   maxZoom,
   scrollView,
+  zoomUnit,
   stepZoom,
   towerCamera,
   visibleRows,
@@ -297,6 +299,8 @@ export class TowerScene {
       // 답 대기 캐릭터는 로비 줄 대신 자기 층 책상(책상이 다 찼으면 그 층 선 자리)에서 기다린다.
       queue: false,
       characterScale: CHARACTER_SCALE,
+      // 한 밀도: 캐릭터 칸 64 그림 px(그림 1px = 월드 0.5px), 그림 위치는 그림 px 격자에.
+      artDensity: ART_DENSITY,
     });
   }
 
@@ -587,7 +591,8 @@ export class TowerScene {
         if (fp.laptops.get(d.index)?.texture !== before) changed = true;
       }
       if (changed || first) {
-        if (first) fp.back.cacheAsTexture({ scaleMode: "nearest" });
+        // 해상도 = 그림 밀도: 구운 텍셀 하나가 그림 1px(빛 원뿔·창 유리 Graphics도 그림 px 격자로 래스터된다).
+        if (first) fp.back.cacheAsTexture({ scaleMode: "nearest", resolution: ART_DENSITY });
         else fp.back.updateCacheTexture();
       }
     }
@@ -616,7 +621,7 @@ export class TowerScene {
     const car = this.world.liftCar();
     s.visible = !!car && !this.camera.far;
     if (!car) return;
-    s.position.set(car.tx * S, Math.round(car.y) - s.height);
+    s.position.set(car.tx * S, snapArt(Math.round(car.y) - s.height));
     if (this.carOpen === car.doorsOpen) return;
     this.carOpen = car.doorsOpen;
     s.texture = this.art.texture(car.doorsOpen ? "car_open" : "car_closed");
@@ -661,7 +666,7 @@ export class TowerScene {
     const { w, h } = art.size("rack");
     for (const r of this.layout.racks) {
       const rack = new Container();
-      rack.position.set(r.tx * S + S / 2 - w / 2, (r.ty + 1) * S - h);
+      rack.position.set(snapArt(r.tx * S + S / 2 - w / 2), snapArt((r.ty + 1) * S - h));
       const s = art.sprite("rack", 0, 0, rack);
       if (this.time === "crt") s.tint = 0x9cf0b0;
       if (this.here) {
@@ -687,7 +692,7 @@ export class TowerScene {
     this.keep(hit);
     const sign = new Container();
     const board = new Graphics();
-    board.position.x = -2.25;
+    board.position.x = -2.5; // 그림 px 격자(월드 0.5)
     sign.addChild(board);
     const label = new Text({ text: this.snap.text.vacation, style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: SIGN_COLORS.repo.board } });
     label.anchor.set(0.5, 0.5);
@@ -1105,7 +1110,8 @@ export class TowerScene {
     const f = this.frame();
     // 지금 보이는(화면에 맞춰 잘린) 배율에서 한 단계.
     const shown = this.camera.view.zoom;
-    const next = stepZoom(shown, dir, maxZoom(f.viewW, f.mapPxW));
+    const unit = zoomUnit(f.pixelRatio);
+    const next = stepZoom(shown, dir, maxZoom(f.viewW, f.mapPxW, unit), unit);
     if (next === shown) return;
     this.setView(zoomViewAt(f, this.camera, next, sy ?? f.viewH / 2), true);
   }
@@ -1173,6 +1179,7 @@ export class TowerScene {
       mapPxW: this.layout.map.width * S,
       mapPxH: this.layout.map.height * S,
       far: this.far,
+      pixelRatio: deviceResolution(),
     };
   }
 

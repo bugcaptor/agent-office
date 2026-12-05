@@ -20,7 +20,7 @@ import { resolveArchetype } from "./archetypes";
 // 있어야 하므로). 여기서 재수출해 기존 호출부/테스트의 import 경로를 보존한다.
 import { generateSheet, selectLayers } from "./sheetGen";
 export { generateSheet, selectLayers };
-import { detailCellSize, areaDownscalePremul } from "./spriteResample";
+import { detailCellOf, areaDownscalePremul, alphaThreshold, type SpriteDetail } from "./spriteResample";
 import type { AgentProfile } from "../types";
 import type { ColorOverrides } from "@shared/types";
 
@@ -52,6 +52,7 @@ export function downscaledFrameTexture(
   n: number,
   d: number,
   factory: CanvasFactory,
+  alphaCut = false,
 ): Texture {
   // 1) 소스 프레임 픽셀 추출(nearest, N×N).
   const srcC = factory(n, n);
@@ -60,6 +61,7 @@ export function downscaledFrameTexture(
   const srcImg = (srcC.ctx as CanvasRenderingContext2D).getImageData(0, 0, n, n);
   // 2) area(box) 다운스케일.
   const dst = areaDownscalePremul({ data: srcImg.data, width: n, height: n }, d, d);
+  if (alphaCut) alphaThreshold(dst.data);
   // 3) D×D 캔버스에 써서 텍스처화.
   const dstC = factory(d, d);
   const dctx = dstC.ctx as CanvasRenderingContext2D;
@@ -81,11 +83,12 @@ export function downscaledFrameTexture(
  */
 export function assetsFromCustomSheet(
   sheet: CanvasImageSource,
-  renderScale?: number,
+  renderScale?: SpriteDetail,
   factory: CanvasFactory = defaultCanvasFactory,
 ): CharacterAssets {
   const n = (sheet as { height?: number }).height ?? CELL;
-  const d = renderScale == null ? n : detailCellSize(n, renderScale);
+  const d = renderScale == null ? n : detailCellOf(n, renderScale);
+  const alphaCut = typeof renderScale === "object";
 
   if (d >= n) {
     const base = Texture.from(sheet as any);
@@ -109,7 +112,7 @@ export function assetsFromCustomSheet(
 
   const frames = {} as Record<FrameName, Texture>;
   FRAME_ORDER.forEach((f, i) => {
-    frames[f] = downscaledFrameTexture(sheet, i, n, d, factory);
+    frames[f] = downscaledFrameTexture(sheet, i, n, d, factory, alphaCut);
   });
   const list = FRAME_ORDER.map((f) => frames[f]);
   return {
@@ -126,7 +129,7 @@ export function assetsFromCustomSheet(
 /** Pixi 텍스처까지. 렌더러 컨텍스트 필요. renderScale(카메라 정수 스케일 S)이
  *  주어지면 커스텀 시트를 S-적응 프리필터한다(이슈 #47). 절차 생성 경로는 항상
  *  16px이라 renderScale과 무관하게 불변. */
-export function createCharacterAssets(profile: AgentProfile, renderScale?: number): CharacterAssets {
+export function createCharacterAssets(profile: AgentProfile, renderScale?: SpriteDetail): CharacterAssets {
   const override = getSpriteOverride(profile.id);
   if (override) return assetsFromCustomSheet(override, renderScale);
   const seed = profile.seed || profile.id;

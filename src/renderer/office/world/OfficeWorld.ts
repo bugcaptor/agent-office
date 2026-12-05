@@ -27,7 +27,7 @@ import { assignDesks, deskTierOf, type DeskCandidate } from "../map/deskAssignme
 import type { DeskSlot } from "../map/mapData";
 import { createCharacterAssets } from "../gen/characterFactory";
 import type { ColorOverrides } from "@shared/types";
-import { detailCellSize, minimiDetailCellSize } from "../gen/spriteResample";
+import { MINIMI_CELL, detailCellSize, minimiDetailCellSize, type SpriteDetail } from "../gen/spriteResample";
 import { CELL } from "../gen/compositor";
 import { getSpriteOverride } from "../gen/spriteOverrides";
 import { getMinimiOverride } from "../gen/minimiOverrides";
@@ -72,6 +72,12 @@ export interface OfficeWorldOptions {
   queue?: boolean;
   /** 캐릭터 몸 겉보기 배율(1 = 16px 타일 하나). 머리 위 표시·이름표 자리도 따라 올라간다. 기본 1. */
   characterScale?: number;
+  /**
+   * 그림 밀도(그림 px / 월드 px). 주면(저장소 타워 = 2) 화면 배율과 상관없이 한 밀도로 그린다: 커스텀 시트는 칸
+   * 16 × 몸 배율 × 밀도(타워 64)로 한 번만 프리필터하고(`setRenderScale`이 다시 줄이지 않는다), 캐릭터 그림 위치를
+   * 그림 px 격자(월드 1/밀도 px)에 맞춘다. 없으면 예전 정책(카메라 S × 몸 배율 × 기기 픽셀 비율).
+   */
+  artDensity?: number;
 }
 
 /** 엘리베이터 칸의 지금 모습(그리기용). */
@@ -293,7 +299,7 @@ export class OfficeWorld {
         avatar = undefined;
       }
       if (!avatar) {
-        avatar = new MeetingAvatar(id, createCharacterAssets(p, this.detailScale), seat, this.o.characterScale ?? 1);
+        avatar = new MeetingAvatar(id, createCharacterAssets(p, this.charDetail()), seat, this.o.characterScale ?? 1);
         avatar.onClicked((agentId) => this.o.bus.emitAgentClicked(agentId));
         avatar.onHover((agentId, x, y) => this.o.bus.emitAgentHoverChanged(agentId, x, y));
         this.o.characterLayer.addChild(avatar.root);
@@ -462,8 +468,8 @@ export class OfficeWorld {
 
     for (const p of present) {
       if (this.entities.has(p.id)) continue;
-      const assets = createCharacterAssets(p, this.detailScale);
-      const minimi = createMinimiAssets(p.id, this.detailScale);
+      const assets = createCharacterAssets(p, this.charDetail());
+      const minimi = createMinimiAssets(p.id, this.minimiDetail());
       const rand = mulberry32(hashStringToSeed(p.id) ^ MOVEMENT_RNG_SALT);
       const entity = new CharacterEntity(
         p.id,
@@ -540,6 +546,7 @@ export class OfficeWorld {
   setRenderScale(scale: number, pixelRatio = 1): void {
     const s = Math.max(1, Math.round(scale));
     this.queueMore.setTextScale(1 / s); // 글씨는 월드 배율을 상쇄한다(휴가 팻말과 같은 규칙)
+    if (this.o.artDensity) return; // 고정 밀도: 배율이 바뀌어도 다시 줄이지 않는다
     const d = this.detailScaleOf(s, pixelRatio);
     if (d === this.detailScale) return;
     this.detailScale = d;
@@ -571,6 +578,18 @@ export class OfficeWorld {
     this.syncMeetingAvatars();
   }
 
+  /** 캐릭터 시트 프리필터 정책: 고정 밀도면 칸 16 × 몸 배율 × 밀도, 아니면 배율 P. */
+  private charDetail(): SpriteDetail {
+    const dens = this.o.artDensity;
+    return dens ? { cell: Math.round(CELL * (this.o.characterScale ?? 1) * dens) } : this.detailScale;
+  }
+
+  /** 미니미(겉보기 8px) 프리필터 정책. */
+  private minimiDetail(): SpriteDetail {
+    const dens = this.o.artDensity;
+    return dens ? { cell: Math.round(MINIMI_CELL * (this.o.characterScale ?? 1) * dens) } : this.detailScale;
+  }
+
   /** 프리필터 배율 P = S × 몸 배율 × 기기 픽셀 비율(정수, 최소 1). */
   private detailScaleOf(s: number, pixelRatio: number): number {
     return Math.max(1, Math.round(s * (this.o.characterScale ?? 1) * (pixelRatio || 1)));
@@ -598,6 +617,8 @@ export class OfficeWorld {
   update(dt: number): void {
     this.elevator?.update(dt);
     for (const entity of this.entities.values()) entity.update(dt);
+    const dens = this.o.artDensity;
+    if (dens) for (const entity of this.entities.values()) entity.snapToGrid(1 / dens);
     this.refreshAvatarVisibility();
     for (const avatar of this.avatars.values()) avatar.update(dt);
   }

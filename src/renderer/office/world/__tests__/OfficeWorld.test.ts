@@ -101,11 +101,11 @@ const tap = (sprite: { emit(event: string, ...args: unknown[]): boolean }): bool
 /** 호스트가 넣는 "+N" 문구(앱은 i18n, 웹은 상태판 문구). */
 const queueMore = (count: number): string => t("office:queue.more", { count });
 
-function makeWorld(map: OfficeMap = makeMap(), characterScale?: number) {
+function makeWorld(map: OfficeMap = makeMap(), characterScale?: number, artDensity?: number) {
   const bus = createMockOfficeBus();
   const characterLayer = new Container();
   const overlayLayer = new Container();
-  const world = new OfficeWorld({ bus, characterLayer, overlayLayer, map, queueMoreText: queueMore, characterScale });
+  const world = new OfficeWorld({ bus, characterLayer, overlayLayer, map, queueMoreText: queueMore, characterScale, artDensity });
   return { bus, characterLayer, overlayLayer, world };
 }
 
@@ -494,6 +494,19 @@ describe("OfficeWorld.setRenderScale (이슈 #47)", () => {
     world.setRenderScale(3, 2); // S=3 × 몸 2 × dpr 2
 
     expect(hoisted.createCharacterAssetsSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), 12);
+  });
+
+  it("고정 밀도(타워)면 칸 16 × 몸 배율 × 밀도로 한 번만 줄이고 배율이 바뀌어도 다시 줄이지 않는다", () => {
+    const { world } = makeWorld(makeMap(), 2, 2);
+    setSpriteOverride("a", { height: 256 } as unknown as CanvasImageSource);
+    world.syncAgents([profile("a")]);
+    expect(hoisted.createCharacterAssetsSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), { cell: 64 });
+    hoisted.createCharacterAssetsSpy.mockClear();
+
+    world.setRenderScale(4, 2);
+    world.setRenderScale(2, 1);
+
+    expect(hoisted.createCharacterAssetsSpy).not.toHaveBeenCalled();
   });
 });
 

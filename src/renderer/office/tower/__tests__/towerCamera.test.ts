@@ -13,8 +13,10 @@ import {
   maxZoom,
   parseSavedView,
   scrollView,
+  snapZoom,
   stepZoom,
   towerCamera,
+  zoomUnit,
   visibleRows,
   worldYOfFar,
   zoomViewAt,
@@ -185,5 +187,32 @@ describe("희망 보기와 잘린 보기", () => {
     expect(parseSavedView({ zoom: "2", fromBottom: 0 })).toBeNull();
     expect(parseSavedView({ zoom: 2, fromBottom: Number.NaN })).toBeNull();
     expect(parseSavedView(null)).toBeNull();
+  });
+});
+
+describe("그림 밀도 배율 단위(기기 px / 그림 px가 정수)", () => {
+  it("배율 단위: 레티나 2 → 1, 보통 화면 1·3 → 2", () => {
+    expect(zoomUnit(2)).toBe(1);
+    expect(zoomUnit(1)).toBe(2);
+    expect(zoomUnit(3)).toBe(2);
+    expect(zoomUnit()).toBe(1);
+  });
+
+  it("dpr 1이면 짝수 배율만 쓴다(멀리 ↔ 2 ↔ 4), 단위도 안 들어가면 1", () => {
+    expect(maxZoom(1000, 320, 2)).toBe(2);
+    expect(maxZoom(1300, 320, 2)).toBe(4);
+    expect(maxZoom(500, 320, 2)).toBe(1);
+    expect(snapZoom(3, 4, 2)).toBe(2);
+    expect(stepZoom(FAR_ZOOM, 1, 4, 2)).toBe(2);
+    expect(stepZoom(2, 1, 4, 2)).toBe(4);
+    expect(stepZoom(2, -1, 4, 2)).toBe(FAR_ZOOM);
+    const f = { ...frame(1300, 2000), pixelRatio: 1 };
+    expect(towerCamera(f, { zoom: 3, fromBottom: 0 }).scale).toBe(2);
+    expect(towerCamera(f, { zoom: 6, fromBottom: 0 }).scale).toBe(4);
+  });
+
+  it("dpr 2면 모든 정수 배율", () => {
+    const f = { ...frame(1000, 2000), pixelRatio: 2 };
+    expect(towerCamera(f, { zoom: 3, fromBottom: 0 }).scale).toBe(3);
   });
 });

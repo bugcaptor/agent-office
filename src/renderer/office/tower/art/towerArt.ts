@@ -1,15 +1,30 @@
 // src/renderer/office/tower/art/towerArt.ts
 //
-// 타워 그림 재료: 아틀라스(`towerAtlas.generated.ts`, Codex 이미지 생성 → `scripts/tower-art.mjs`로 격자·팔레트 정리)의 부품
-// 텍스처와, 시간대(앱 테마 → 낮·노을·밤·단색 화면)별 하늘·그늘 색, 저장소 벽 색. 예전 사무실 타일 그리기·테마 팔레트를 쓰지
+// 타워 그림 재료: 아틀라스(`towerPixelAtlas.generated.ts`, `assets-src/tower/pixel/` 직접 작화 → `scripts/tower-pixel.mjs build`)의
+// 부품 텍스처와, 시간대(앱 테마 → 낮·노을·밤·단색 화면)별 하늘·그늘 색, 저장소 벽 색. 예전 사무실 타일 그리기·테마 팔레트를 쓰지
 // 않는다 — 테마는 타워 색을 바꾸지 않고 시간대만 고른다.
+//
+// 밀도: 아틀라스는 그림 px, 그림 1px = 월드 1/ART_DENSITY px. 텍스처 소스 해상도를 ART_DENSITY로 올려 부품 크기·좌표를 월드
+// 단위로 그대로 쓴다(`size`는 월드 px). 놓는 자리는 그림 px 격자(`snapArt`)에 맞춘다.
 //
 // 호스트 독립: Pixi와 생성 모듈만 쓴다(스토어·i18n 없음). 텍스처는 씬마다 새로 올린다 — 씬 파기 때 함께 버려진다.
 import { Container, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
-import { TOWER_ATLAS_FRAMES, TOWER_ATLAS_PNG, type TowerArtName } from "./towerAtlas.generated";
+import { TOWER_ATLAS_FRAMES, TOWER_ATLAS_PNG, type TowerArtName } from "./towerPixelAtlas.generated";
+import { ART_DENSITY } from "../towerCamera";
 import { hashStringToSeed } from "../../gen/prng";
 
 export type { TowerArtName };
+export { ART_DENSITY };
+
+/** 월드 좌표를 그림 px 격자(월드 1/ART_DENSITY px)에 맞춘다. */
+export function snapArt(v: number): number {
+  return Math.round(v * ART_DENSITY) / ART_DENSITY;
+}
+
+/** 아틀라스 프레임(그림 px) → 월드 px 사각형. */
+function worldFrame(f: { x: number; y: number; w: number; h: number }, w = f.w, h = f.h): Rectangle {
+  return new Rectangle(f.x / ART_DENSITY, f.y / ART_DENSITY, w / ART_DENSITY, h / ART_DENSITY);
+}
 
 /** 시간대. 앱 테마에서 고른다(`timeOfDay`). */
 export type TimeOfDay = "day" | "dusk" | "night" | "crt";
@@ -71,17 +86,19 @@ export class TowerArt {
     const img = new Image();
     img.src = TOWER_ATLAS_PNG;
     await img.decode();
-    const source = new ImageSource({ resource: img, scaleMode: "nearest" });
+    // 해상도 = 밀도: 소스 폭이 월드 px가 된다(그림 2px = 월드 1px).
+    const source = new ImageSource({ resource: img, scaleMode: "nearest", resolution: ART_DENSITY });
     const tex = {} as Record<TowerArtName, Texture>;
     for (const [name, f] of Object.entries(TOWER_ATLAS_FRAMES) as [TowerArtName, { x: number; y: number; w: number; h: number }][]) {
-      tex[name] = new Texture({ source, frame: new Rectangle(f.x, f.y, f.w, f.h) });
+      tex[name] = new Texture({ source, frame: worldFrame(f) });
     }
     return new TowerArt(tex, source);
   }
 
+  /** 부품 크기(월드 px, 그림 px ÷ 밀도 — 0.5 단위일 수 있다). */
   size(name: TowerArtName): { w: number; h: number } {
     const f = TOWER_ATLAS_FRAMES[name];
-    return { w: f.w, h: f.h };
+    return { w: f.w / ART_DENSITY, h: f.h / ART_DENSITY };
   }
 
   texture(name: TowerArtName): Texture {
@@ -91,7 +108,7 @@ export class TowerArt {
   /** 부품 하나(왼쪽 위 기준). */
   sprite(name: TowerArtName, x: number, y: number, parent?: Container, tint?: number): Sprite {
     const s = new Sprite(this.tex[name]);
-    s.position.set(Math.round(x), Math.round(y));
+    s.position.set(snapArt(x), snapArt(y));
     if (tint !== undefined) s.tint = tint;
     parent?.addChild(s);
     return s;
@@ -103,16 +120,19 @@ export class TowerArt {
     return this.sprite(name, cx - w / 2, bottom - h, parent, tint);
   }
 
-  /** 사각형을 부품으로 채운다(오른쪽·아래 끝은 잘라 맞춤). */
+  /** 사각형(월드 px)을 부품으로 채운다(오른쪽·아래 끝은 그림 px 단위로 잘라 맞춤). */
   fill(parent: Container, name: TowerArtName, x: number, y: number, w: number, h: number, tint?: number): void {
     const f = TOWER_ATLAS_FRAMES[name];
-    for (let yy = 0; yy < h; yy += f.h) {
-      for (let xx = 0; xx < w; xx += f.w) {
-        const cw = Math.min(f.w, w - xx);
-        const chh = Math.min(f.h, h - yy);
-        const t = cw === f.w && chh === f.h ? this.tex[name] : new Texture({ source: this.source, frame: new Rectangle(f.x, f.y, cw, chh) });
+    // 그림 px로 센다.
+    const X = Math.round(x * ART_DENSITY), Y = Math.round(y * ART_DENSITY);
+    const W = Math.round(w * ART_DENSITY), H = Math.round(h * ART_DENSITY);
+    for (let yy = 0; yy < H; yy += f.h) {
+      for (let xx = 0; xx < W; xx += f.w) {
+        const cw = Math.min(f.w, W - xx);
+        const chh = Math.min(f.h, H - yy);
+        const t = cw === f.w && chh === f.h ? this.tex[name] : new Texture({ source: this.source, frame: worldFrame(f, cw, chh) });
         const s = new Sprite(t);
-        s.position.set(x + xx, y + yy);
+        s.position.set((X + xx) / ART_DENSITY, (Y + yy) / ART_DENSITY);
         if (tint !== undefined) s.tint = tint;
         parent.addChild(s);
       }

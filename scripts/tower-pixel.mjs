@@ -3,6 +3,11 @@
 //
 //   node scripts/tower-pixel.mjs check            — 부품마다 크기·기호 검사
 //   node scripts/tower-pixel.mjs preview [이름…]  — out/pixel/preview.png(부품별 8배, 체크무늬 바탕)와 out/pixel/<이름>.png(1배)
+//   node scripts/tower-pixel.mjs build            — 런타임 아틀라스 src/renderer/office/tower/art/towerPixelAtlas.generated.ts.
+//       직접 작화 부품 + 아직 안 그린 부품은 임시로 예전 생성 아틀라스(art/towerAtlas.generated.ts, tower-art.mjs 출력 — 런타임에서
+//       쓰지 않는다)의 프레임을 정수 2배(nearest)로 키워 같은 밀도에 둔다. 어느 부품이 임시인지 out/pixel/report.txt에 남긴다.
+//   node scripts/tower-pixel.mjs mock [시트.png…]  — out/pixel/mock.png: 책상·의자 뒤에 캐릭터 64px(커스텀 시트 256→64, 4:1 면적
+//       평균 + 반투명 문턱, 엔진과 같은 규칙)를 앉혀 4배로. 시트를 안 주면 앱 sprites 폴더에서 몇 개 고른다.
 //
 // 부품 파일 형식: 첫 줄 `# <이름> <w>x<h> [메모]`, 그다음 h줄, 줄마다 w글자. 빈 줄·`;`로 시작하는 줄은 건너뛴다.
 import fs from "node:fs";
@@ -95,8 +100,155 @@ function preview(parts, scale = 8) {
   return encodePng(W, H, img);
 }
 
+// ── PNG 읽기(@napi-rs/canvas) ───────────────────────────────────────
+async function readPng(src) {
+  const { loadImage, createCanvas } = await import("@napi-rs/canvas");
+  const img = await loadImage(src);
+  const c = createCanvas(img.width, img.height);
+  const ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0);
+  return { w: img.width, h: img.height, px: new Uint8Array(ctx.getImageData(0, 0, img.width, img.height).data.buffer) };
+}
+
+function crop(img, x, y, w, h, k = 1) {
+  const px = new Uint8Array(w * k * h * k * 4);
+  for (let yy = 0; yy < h * k; yy++) for (let xx = 0; xx < w * k; xx++) {
+    const s = ((y + ((yy / k) | 0)) * img.w + x + ((xx / k) | 0)) * 4, o = (yy * w * k + xx) * 4;
+    px[o] = img.px[s]; px[o + 1] = img.px[s + 1]; px[o + 2] = img.px[s + 2]; px[o + 3] = img.px[s + 3];
+  }
+  return { w: w * k, h: h * k, px };
+}
+
+function blit(dst, W, H, src, x0, y0) {
+  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
+    const X = x0 + x, Y = y0 + y; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+    const s = (y * src.w + x) * 4; if (!src.px[s + 3]) continue;
+    const o = (Y * W + X) * 4; dst[o] = src.px[s]; dst[o + 1] = src.px[s + 1]; dst[o + 2] = src.px[s + 2]; dst[o + 3] = 255;
+  }
+}
+
+/** 예전 생성 아틀라스(임시 부품 출처). */
+const LEGACY = path.join(ROOT, "src/renderer/office/tower/art/towerAtlas.generated.ts");
+const GEN = path.join(ROOT, "src/renderer/office/tower/art/towerPixelAtlas.generated.ts");
+/** 임시 부품 배율(예전 아틀라스 1px = 월드 1px → 그림 2px). */
+const TEMP_SCALE = 2;
+
+async function loadLegacy() {
+  const src = fs.readFileSync(LEGACY, "utf8");
+  const frames = JSON.parse(src.match(/TOWER_ATLAS_FRAMES = (\{[\s\S]*?\n\}) as const/)[1]);
+  const png = src.match(/TOWER_ATLAS_PNG = "data:image\/png;base64,([^"]+)"/)[1];
+  return { frames, img: await readPng(Buffer.from(png, "base64")) };
+}
+
+/** 선반 채우기(높이 내림차순, 부품 사이 1px). */
+function pack(items, maxW = 512) {
+  const order = [...items].sort((a, b) => b.h - a.h || b.w - a.w || a.name.localeCompare(b.name));
+  let x = 0, y = 0, rowH = 0, W = 0;
+  const at = new Map();
+  for (const it of order) {
+    if (x + it.w > maxW && x > 0) { x = 0; y += rowH + 1; rowH = 0; }
+    at.set(it.name, { x, y });
+    x += it.w + 1; rowH = Math.max(rowH, it.h); W = Math.max(W, x - 1);
+  }
+  return { at, W, H: y + rowH };
+}
+
+async function build(parts) {
+  const legacy = await loadLegacy();
+  const hand = new Map(parts.map((p) => [p.name, p]));
+  const items = [];
+  const report = [];
+  for (const [name, f] of Object.entries(legacy.frames)) {
+    const p = hand.get(name);
+    if (p) {
+      items.push(p);
+      const same = p.w === f.w * TEMP_SCALE && p.h === f.h * TEMP_SCALE;
+      report.push(`직접 ${name} ${p.w}x${p.h}${same ? "" : ` (예전 2배 ${f.w * TEMP_SCALE}x${f.h * TEMP_SCALE}와 다름)`}`);
+    } else {
+      items.push({ name, ...crop(legacy.img, f.x, f.y, f.w, f.h, TEMP_SCALE), temp: true });
+      report.push(`임시 ${name} ${f.w * TEMP_SCALE}x${f.h * TEMP_SCALE} (예전 ${f.w}x${f.h} 2배)`);
+    }
+  }
+  for (const p of parts) if (!(p.name in legacy.frames)) { items.push(p); report.push(`직접 ${p.name} ${p.w}x${p.h} (새 부품)`); }
+  const { at, W, H } = pack(items);
+  const img = new Uint8Array(W * H * 4);
+  const frames = {};
+  for (const it of [...items].sort((a, b) => a.name.localeCompare(b.name))) {
+    const { x, y } = at.get(it.name);
+    blit(img, W, H, it, x, y);
+    frames[it.name] = { x, y, w: it.w, h: it.h };
+  }
+  const temp = items.filter((i) => i.temp).map((i) => i.name).sort();
+  const png = encodePng(W, H, img).toString("base64");
+  fs.writeFileSync(GEN, `// 생성 파일 — 직접 고치지 않는다. scripts/tower-pixel.mjs build 가 assets-src/tower/pixel/에서 만든다.
+// 타워 그림 아틀라스(그림 px, 그림 1px = 월드 1/ART_DENSITY px). 직접 작화 부품 + 아직 안 그린 부품은 예전 아틀라스 2배(임시).
+export const TOWER_ATLAS_SIZE = { w: ${W}, h: ${H} } as const;
+export const TOWER_ATLAS_FRAMES = ${JSON.stringify(frames, null, 2)} as const;
+export type TowerArtName = keyof typeof TOWER_ATLAS_FRAMES;
+/** 아직 직접 그리지 않은 임시 부품(예전 아틀라스 2배). */
+export const TOWER_ATLAS_TEMP: readonly TowerArtName[] = ${JSON.stringify(temp)};
+export const TOWER_ATLAS_PNG = "data:image/png;base64,${png}";
+`);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, "atlas.png"), encodePng(W, H, img));
+  const head = `타워 그림 아틀라스 ${W}x${H}, 부품 ${items.length}개 — 직접 ${items.length - temp.length}, 임시 ${temp.length}\n`;
+  fs.writeFileSync(path.join(OUT, "report.txt"), head + report.sort().join("\n") + "\n");
+  console.log(head.trim());
+  console.log(`→ ${path.relative(ROOT, GEN)}, ${path.relative(ROOT, path.join(OUT, "report.txt"))}`);
+}
+
+/** 엔진과 같은 규칙: 정수 비율 면적 평균(알파 가중) + 반투명 문턱 128. */
+function downscaleCell(img, x0, n, d) {
+  const k = n / d, px = new Uint8Array(d * d * 4);
+  for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
+    let r = 0, g = 0, b = 0, a = 0, c = 0;
+    for (let yy = Math.floor(y * k); yy < Math.floor((y + 1) * k); yy++) for (let xx = Math.floor(x * k); xx < Math.floor((x + 1) * k); xx++) {
+      const s = (yy * img.w + x0 + xx) * 4, al = img.px[s + 3] / 255;
+      r += img.px[s] * al; g += img.px[s + 1] * al; b += img.px[s + 2] * al; a += al; c++;
+    }
+    const o = (y * d + x) * 4;
+    if (a > 0 && a / c >= 0.5) { px[o] = r / a; px[o + 1] = g / a; px[o + 2] = b / a; px[o + 3] = 255; }
+  }
+  return { w: d, h: d, px };
+}
+
+async function mock(sheets) {
+  const atlasSrc = fs.readFileSync(GEN, "utf8");
+  const frames = JSON.parse(atlasSrc.match(/TOWER_ATLAS_FRAMES = (\{[\s\S]*?\n\}) as const/)[1]);
+  const atlas = await readPng(Buffer.from(atlasSrc.match(/base64,([^"]+)"/)[1], "base64"));
+  const part = (n) => { const f = frames[n]; return crop(atlas, f.x, f.y, f.w, f.h); };
+  if (!sheets.length) {
+    const dir = path.join(process.env.HOME ?? "", "Library/Application Support/com.bugcaptor.agent-office/sprites");
+    sheets = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".png")).sort().slice(0, 4).map((f) => path.join(dir, f)) : [];
+  }
+  const chars = [];
+  for (const f of sheets) {
+    const img = await readPng(fs.readFileSync(f));
+    const n = img.h, k = Math.max(1, Math.round(n / 64)), d = Math.round(n / k);
+    chars.push(n === d ? crop(img, 0, 0, n, n) : downscaleCell(img, 0, n, d));
+  }
+  // 칸 하나 = 64 그림 px(타일 32 월드 px). 바닥선 y = 96(층 높이), 앉은 발 = 바닥 - 18(SEAT_LIFT 9 × 2).
+  const cols = Math.max(2, chars.length), W = cols * 80 + 16, H = 112;
+  const img = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, wall = y < 96; img[o] = wall ? 214 : 120; img[o + 1] = wall ? 225 : 82; img[o + 2] = wall ? 206 : 54; img[o + 3] = 255; }
+  const desk = part("desk"), chair = part("chair"), lap = part("laptop_on");
+  for (let i = 0; i < cols; i++) {
+    const cx = 8 + i * 80 + 40, floor = 96;
+    blit(img, W, H, chair, cx - chair.w / 2, floor - chair.h);
+    const ch = chars[i];
+    if (ch) { const s = ch.w === 64 ? ch : crop(ch, 0, 0, ch.w, ch.h, Math.max(1, Math.round(64 / ch.w))); blit(img, W, H, s, cx - s.w / 2, floor - 18 - s.h); }
+    blit(img, W, H, desk, cx - desk.w / 2, floor - desk.h);
+    blit(img, W, H, lap, cx + 16 - lap.w / 2, floor - desk.h - lap.h);
+  }
+  const big = crop({ w: W, h: H, px: img }, 0, 0, W, H, 4);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, "mock.png"), encodePng(big.w, big.h, big.px));
+  console.log(`캐릭터 ${chars.length}명 → ${path.relative(ROOT, path.join(OUT, "mock.png"))}`);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const parts = loadParts(rest);
+  if (mode === "mock") { await mock(rest); process.exit(0); }
+  const parts = loadParts(mode === "build" ? [] : rest);
   let bad = 0;
   for (const p of parts) { if (p.errs.length) { bad++; console.log(`✗ ${p.name}: ${p.errs.slice(0, 6).join("; ")}${p.errs.length > 6 ? " …" : ""}`); } else console.log(`✓ ${p.name} ${p.w}x${p.h}`); }
   if (mode === "preview") {
@@ -106,4 +258,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`→ ${path.relative(ROOT, path.join(OUT, "preview.png"))}`);
   }
   if (bad) process.exit(1);
+  if (mode === "build") await build(parts);
 }

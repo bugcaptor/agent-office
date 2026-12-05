@@ -235,6 +235,15 @@ export class CharacterEntity {
   }
 
   /** 현재 렌더 셀 크기(텍스처 셀 px). 커스텀 시트 S-적응 재생성 판단용. */
+  /**
+   * 그림 위치를 격자(`step` 월드 px, 타워는 그림 1px = 0.5)에 맞춘다. 걷기 위치(root)는 소수 그대로 두고 몸 스프라이트만
+   * 가장 가까운 격자점으로 비킨다 — 걸음이 격자보다 잘게 쌓여도 멈추지 않는다.
+   */
+  snapToGrid(step: number): void {
+    const snap = (v: number) => Math.round(v / step) * step - v;
+    this.sprite.position.set(snap(this.root.x), snap(this.root.y));
+  }
+
   get cellSize(): number {
     return this.assets.cellSize;
   }
