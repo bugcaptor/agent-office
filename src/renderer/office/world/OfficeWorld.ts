@@ -38,6 +38,8 @@ import type { CharacterDiscussionRole } from "../entities/CharacterEntity";
 import { mulberry32, hashStringToSeed } from "../gen/prng";
 import { QueueOverflowOverlay } from "../entities/QueueOverflowOverlay";
 import { queueMarkerTile, tileCenterPx } from "./pathing";
+import { Elevator } from "./elevator";
+import { TILE_SIZE } from "../map/mapData";
 
 export interface OfficeWorldOptions {
   bus: OfficeBus;
@@ -56,6 +58,22 @@ export interface OfficeWorldOptions {
    * 후보는 이 월드에 선 캐릭터(id 순), `prev`는 직전 배정(agentId → 맵 책상 인덱스).
    */
   assignDesks?: (candidates: readonly DeskCandidate[], prev: ReadonlyMap<string, number>) => Map<string, DeskSlot>;
+  /**
+   * 층을 쌓은 맵(`map.elevator`)에서 엘리베이터를 탈지. false면(동작 줄이기) 다른 층으로 순간이동한다. 기본 true.
+   * 나중에 `setLiftEnabled`로 바꾼다.
+   */
+  lift?: boolean;
+}
+
+/** 엘리베이터 칸의 지금 모습(그리기용). */
+export interface LiftCarView {
+  /** 승강로 칸 x(타일). */
+  tx: number;
+  /** 칸 발 y(월드 px). */
+  y: number;
+  doorsOpen: boolean;
+  /** 탄 사람 수. */
+  riders: number;
 }
 
 /** Distinct XOR salt so an entity's movement RNG stream never collides with
@@ -135,8 +153,12 @@ export class OfficeWorld {
   private alphas = new Map<string, number>();
   // 줄이 슬롯 수를 넘을 때 맨 뒤에 띄우는 "+N" 표지(맵의 줄 끝 칸에 놓는다).
   private queueMore = new QueueOverflowOverlay();
+  private liftEnabled: boolean;
+  private elevator: Elevator | null = null;
 
   constructor(private o: OfficeWorldOptions) {
+    this.liftEnabled = o.lift !== false;
+    this.elevator = this.makeElevator();
     o.overlayLayer.addChild(this.queueMore.root);
     this.placeQueueMore();
     this.queueMore.setTextScale(1 / DEFAULT_RENDER_SCALE);
@@ -269,6 +291,29 @@ export class OfficeWorld {
     for (const [id, avatar] of this.avatars) avatar.setVisible(!this.hidden && !this.entities.get(id)?.seatedInMeeting);
   }
 
+  /** 맵에 엘리베이터가 있고 켜져 있으면 새 엘리베이터(칸은 처음 층에 선다). */
+  private makeElevator(): Elevator | null {
+    const e = this.o.map.elevator;
+    if (!this.liftEnabled || !e || !this.o.map.floorBands || e.doorRows.length === 0) return null;
+    return new Elevator({ stopY: e.doorRows.map((row) => (row + 1) * TILE_SIZE), home: e.home });
+  }
+
+  /** 엘리베이터 켜기·끄기(동작 줄이기). 끄면 타고 있거나 기다리던 캐릭터는 목적 층으로 순간이동한다. */
+  setLiftEnabled(on: boolean): void {
+    if (on === this.liftEnabled) return;
+    this.liftEnabled = on;
+    this.elevator = this.makeElevator();
+    for (const e of this.entities.values()) e.setLift(this.elevator);
+  }
+
+  /** 엘리베이터 칸(없거나 꺼져 있으면 null). */
+  liftCar(): LiftCarView | null {
+    const e = this.elevator;
+    const m = this.o.map.elevator;
+    if (!e || !m) return null;
+    return { tx: m.tx, y: e.carY, doorsOpen: e.doorsOpen, riders: e.ridingIds.length };
+  }
+
   /** 다른 층을 보는 동안 이 월드를 숨긴다(라벨 앵커도 내지 않는다). */
   setHidden(hidden: boolean): void {
     if (this.hidden === hidden) return;
@@ -303,6 +348,11 @@ export class OfficeWorld {
   positionOf(agentId: string): { x: number; y: number } | null {
     const e = this.entities.get(agentId);
     return e ? { x: e.root.x, y: e.root.y } : null;
+  }
+
+  /** 캐릭터 행동 상태(테스트·화면 확인용). 이 월드에 없으면 null. */
+  behaviorOf(agentId: string): string | null {
+    return this.entities.get(agentId)?.behaviorState ?? null;
   }
 
   /** 책상 배정 입력(배정 함수가 읽는 바깥 상태)이 바뀌었다 — 다시 배정한다. */
@@ -405,6 +455,7 @@ export class OfficeWorld {
         this.breakReservations,
         minimi,
       );
+      entity.setLift(this.elevator);
       entity.setSessionActive(this.atWork(p.id));
       entity.setSubagentCount(this.subagentCounts.get(p.id) ?? 0);
       entity.setPending(this.pendingIds.has(p.id));
@@ -448,6 +499,7 @@ export class OfficeWorld {
     this.desks = new Map();
     this.destroyAvatars(); // 의자 좌표가 바뀌었다 — syncAgents 끝에서 새 맵의 회의실로 다시 만든다
     this.o.map = map;
+    this.elevator = this.makeElevator(); // 문 자리가 바뀌었다(엔티티는 아래 syncAgents가 새로 만들며 새 칸을 받는다)
     this.placeQueueMore();
     const here = new Set(profiles.map((p) => p.id));
     this.syncAgents(all, (id) => here.has(id));
@@ -512,6 +564,7 @@ export class OfficeWorld {
 
   /** dt: ms, ticker-supplied. Forwarded verbatim to every live entity. */
   update(dt: number): void {
+    this.elevator?.update(dt);
     for (const entity of this.entities.values()) entity.update(dt);
     this.refreshAvatarVisibility();
     for (const avatar of this.avatars.values()) avatar.update(dt);

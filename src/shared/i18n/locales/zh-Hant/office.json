@@ -80,6 +80,9 @@
     "lobby": "大廳",
     "meeting": "會議室",
     "server": "機房",
-    "dropStart": "在 {{name}} 開始"
+    "dropStart": "在 {{name}} 開始",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "zoomFit": "適配大廳和工作中的樓層"
   }
 }

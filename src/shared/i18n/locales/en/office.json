@@ -80,6 +80,9 @@
     "lobby": "Lobby",
     "meeting": "Meeting room",
     "server": "Server room",
-    "dropStart": "Start in {{name}}"
+    "dropStart": "Start in {{name}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomFit": "Fit the lobby and busy floors"
   }
 }

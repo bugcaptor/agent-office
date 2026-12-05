@@ -37,8 +37,10 @@ import type { MinimiAssets } from "../gen/minimiFactory";
 import { BREAK_ROOM_RECT, OfficeMap, QUEUE_SLOTS, TILE_SIZE } from "../map/mapData";
 import type { MeetingSeat } from "../map/mapData";
 import { GridPos, pickBreakTarget, pickOverflowTarget, tileCenterPx, tileKey } from "../world/pathing";
-import { BehaviorState, stepBehavior } from "./behaviorFsm";
+import { BehaviorState, inLift, isTraveling, stepBehavior, stepLift } from "./behaviorFsm";
 import { bandAtPx } from "../tower/towerLayout";
+import type { Elevator } from "../world/elevator";
+import { hashStringToSeed } from "../gen/prng";
 import { ExclamationOverlay } from "./ExclamationOverlay";
 import {
   MODERATOR_BADGE_POS,
@@ -107,6 +109,13 @@ export class CharacterEntity {
   private meetingSeat: MeetingSeat | null = null;
   private speaking = false;
   private moderator = false;
+  // 층을 쌓은 맵의 엘리베이터(월드가 준다). null이면 다른 층으로 순간이동한다(동작 줄이기·엘리베이터 없는 맵).
+  private lift: Elevator | null = null;
+  // 엘리베이터 갈래: 부른 목적 층, 내린 뒤 걸어 나갈 자리.
+  private liftTo = -1;
+  private liftExitPx: { x: number; y: number } | null = null;
+  // 문 앞·칸 안에서 겹치지 않게 비키는 x 오프셋(px, id로 고정).
+  private liftJitter = 0;
 
   // "..." 말풍선 점멸 사이클 상태 (dt 누적 기반, Date.now 사용 안 함).
   private thinkHidden = true;
@@ -164,6 +173,7 @@ export class CharacterEntity {
       this.placeInBreakRoom();
     }
     this.root.zIndex = this.root.y;
+    this.liftJitter = (hashStringToSeed(agentId) % 5) - 2;
 
     // Click hit test: eventMode + explicit hit area (the 16x16 sprite is
     // small, so widen it a touch beyond the anchor-derived default bounds).
@@ -188,6 +198,19 @@ export class CharacterEntity {
   /** 지금 행동 상태(테스트·진단용). */
   get behaviorState(): BehaviorState {
     return this.state;
+  }
+
+  /**
+   * 엘리베이터를 준다(null = 끈다). 끄면 갈래 안에 있던 캐릭터는 부름을 지우고 걷기로 돌아가, 다음 틱에 목적 층으로
+   * 순간이동한다.
+   */
+  setLift(lift: Elevator | null): void {
+    if (lift === this.lift) return;
+    this.lift?.cancel(this.agentId);
+    this.lift = lift;
+    if (inLift(this.state)) this.state = stepLift(this.state, "cancel");
+    this.liftTo = -1;
+    this.liftExitPx = null;
   }
 
   /** 회의실 의자에 앉아 있다(도착함). 월드는 이때 그 의자의 분신을 숨긴다. */
@@ -280,13 +303,12 @@ export class CharacterEntity {
   setSeat(seat: GridPos | null): void {
     if (seat === this.seat || (seat && this.seat && seat.tx === this.seat.tx && seat.ty === this.seat.ty)) return;
     this.seat = seat;
-    const atOrToSeat = this.state === "sitting" || (this.state === "walking" && this.targetKind === "seat");
+    const atOrToSeat = this.state === "sitting" || (isTraveling(this.state) && this.targetKind === "seat");
     if (!atOrToSeat) return;
     if (seat) this.setSeatTarget();
     else if (this.meetingSeat) this.setMeetingTarget();
     else if (!this.setBreakTarget()) return; // 탕비실 타일이 없으면 FSM이 다음 틱에 다시 시도한다
-    this.state = "walking";
-    this.stateTimer = 0;
+    this.startWalk();
   }
 
   /** 보스 책상 줄 슬롯 배정/해제(월드가 호출). null = 줄에서 빠짐. */
@@ -295,13 +317,11 @@ export class CharacterEntity {
     this.queueSlot = slot;
     if (slot !== null) {
       this.setQueueTarget(slot);
-      this.state = "walking";
-      this.stateTimer = 0;
-    } else if (this.state === "queueing" || (this.state === "walking" && this.targetKind === "queue")) {
+      this.startWalk();
+    } else if (this.state === "queueing" || (isTraveling(this.state) && this.targetKind === "queue")) {
       // 이동 중 해제도 즉시 자리로 리타깃 — FSM은 queueing 상태에서만 복귀를 처리한다.
       this.goHome();
-      this.state = "walking";
-      this.stateTimer = 0;
+      this.startWalk();
     }
   }
 
@@ -317,19 +337,17 @@ export class CharacterEntity {
     if (sameSeat(seat, this.meetingSeat)) return this.syncDiscussionMarks();
     this.meetingSeat = seat;
     this.syncDiscussionMarks();
-    const toMeeting = this.state === "meeting" || (this.state === "walking" && this.targetKind === "meeting");
+    const toMeeting = this.state === "meeting" || (isTraveling(this.state) && this.targetKind === "meeting");
     if (seat === null) {
       if (!toMeeting) return;
       if (!this.setBreakTarget()) this.setSeatTarget(); // 책상도 없으면 setSeatTarget은 아무것도 안 한다
-      this.state = "walking";
-      this.stateTimer = 0;
+      this.startWalk();
       return;
     }
-    const resting = this.state === "breakIdle" || (this.state === "walking" && this.targetKind === "break");
+    const resting = this.state === "breakIdle" || (isTraveling(this.state) && this.targetKind === "break");
     if (toMeeting || (resting && !this.sessionActive && !this.hasPending && this.queueSlot === null)) {
       this.setMeetingTarget();
-      this.state = "walking";
-      this.stateTimer = 0;
+      this.startWalk();
     }
   }
 
@@ -386,7 +404,7 @@ export class CharacterEntity {
     // the seat (or the queue slot, if one is assigned) immediately rather
     // than finishing the walk. 책상이 없으면 줄로 갈 때만 리타깃한다(탕비실·회의실에 남는다).
     if (
-      this.state === "walking" &&
+      isTraveling(this.state) &&
       (this.targetKind === "break" || this.targetKind === "meeting") &&
       (this.sessionActive || this.hasPending)
     ) {
@@ -413,6 +431,7 @@ export class CharacterEntity {
   }
 
   destroy(): void {
+    this.lift?.cancel(this.agentId);
     this.releaseBreakTile();
     this.overlay.destroy();
     this.thinkOverlay.destroy();
@@ -422,6 +441,12 @@ export class CharacterEntity {
     this.root.destroy({ children: true });
     this.assets.dispose?.(); // 커스텀 다운스케일 프레임 텍스처/소스 해제(누수 방지)
     this.minimi?.dispose?.(); // 커스텀 미니미도 같은 이유로 해제
+  }
+
+  /** 새 목적지로 출발한다. 엘리베이터 갈래 안이면 갈래를 이어 간다(칸 안에서 걷기로 바꾸면 승강로 한가운데 선다). */
+  private startWalk(): void {
+    if (!inLift(this.state)) this.state = "walking";
+    this.stateTimer = 0;
   }
 
   /** 자리로, 책상이 없으면 탕비실로. */
@@ -504,12 +529,115 @@ export class CharacterEntity {
     this.reservedBreakKey = null;
   }
 
+  /** `p`로 한 걸음. 닿았으면 true. */
+  private walkTo(p: { x: number; y: number }, dt: number): boolean {
+    const dx = p.x - this.root.x;
+    const dy = p.y - this.root.y;
+    const dist = Math.hypot(dx, dy);
+    const step = (WALK_SPEED * dt) / 1000;
+    if (dist <= step || dist < ARRIVE_EPS_PX) {
+      this.root.position.set(p.x, p.y);
+      return true;
+    }
+    this.sprite.scale.x = dx < 0 ? -this.spriteScale : this.spriteScale;
+    this.root.x += (dx / dist) * step;
+    this.root.y += (dy / dist) * step;
+    return false;
+  }
+
+  /** 엘리베이터 문(칸이 서는 자리) 발 위치. */
+  private liftDoorPx(band: number): { x: number; y: number } {
+    const e = this.map.elevator!;
+    return { x: e.tx * TILE_SIZE + TILE_SIZE / 2, y: (e.doorRows[band] + 1) * TILE_SIZE };
+  }
+
+  /** 문 앞(승강로 왼쪽 칸) 발 위치 — 기다리는 자리이자 내려서 걸어 나오는 자리. */
+  private liftFrontPx(band: number): { x: number; y: number } {
+    const d = this.liftDoorPx(band);
+    return { x: d.x - TILE_SIZE + this.liftJitter * 2, y: d.y };
+  }
+
+  /**
+   * 다른 층으로 가는 길(엘리베이터 갈래). 처리했으면 true(이번 틱의 이동은 끝), 같은 층이라 평소처럼 걸으면 false.
+   * 엘리베이터가 없으면 다른 층 목적지로 순간이동한다.
+   */
+  private travelBetweenFloors(dt: number, t: { x: number; y: number }): boolean {
+    if (!this.map.floorBands) return false;
+    const there = bandAtPx(this.map, t.y, TILE_SIZE);
+    const lift = this.map.elevator && there >= 0 ? this.lift : null;
+    if (inLift(this.state)) {
+      if (!lift) {
+        this.state = stepLift(this.state, "cancel");
+        return false;
+      }
+      return this.stepLiftLeg(dt, lift, there);
+    }
+    const here = bandAtPx(this.map, this.root.y, TILE_SIZE);
+    if (here === there || here < 0 || there < 0) return false;
+    if (!lift) {
+      this.root.position.set(t.x, t.y);
+      return false;
+    }
+    if (!this.walkTo(this.liftFrontPx(here), dt)) return true;
+    this.liftTo = there;
+    lift.call(this.agentId, here, there);
+    this.state = stepLift(this.state, "atDoor");
+    this.stateTimer = 0;
+    return true;
+  }
+
+  private stepLiftLeg(dt: number, lift: Elevator, there: number): boolean {
+    const id = this.agentId;
+    if (this.state === "liftExit") {
+      if (!this.liftExitPx || !this.walkTo(this.liftExitPx, dt)) return true;
+      lift.finish(id);
+      this.liftExitPx = null;
+      this.liftTo = -1;
+      this.state = stepLift(this.state, "stepOut");
+      return false; // 같은 틱에 목적지로 이어 걷는다(다시 다른 층이면 새 갈래)
+    }
+    const status = lift.statusOf(id);
+    if (this.state === "liftWait") {
+      const here = bandAtPx(this.map, this.root.y, TILE_SIZE);
+      if (status === null || there === here) {
+        // 부름이 사라졌거나 갈 곳이 지금 층이 됐다 — 걸어서 간다.
+        lift.cancel(id);
+        this.liftTo = -1;
+        this.state = stepLift(this.state, "cancel");
+        return false;
+      }
+      if (there !== this.liftTo) {
+        lift.setDestination(id, there);
+        this.liftTo = there;
+      }
+      if (status === "riding") this.state = stepLift(this.state, "boarded");
+      else if (status === "arrived") this.beginExit(lift);
+      return true;
+    }
+    // liftRide: 칸을 따라간다.
+    if (there !== this.liftTo) {
+      lift.setDestination(id, there);
+      this.liftTo = there;
+    }
+    const door = this.liftDoorPx(0);
+    this.root.position.set(door.x + this.liftJitter, lift.carY);
+    if (lift.statusOf(id) === "arrived") this.beginExit(lift);
+    else if (lift.statusOf(id) === null) this.state = stepLift(this.state, "cancel");
+    return true;
+  }
+
+  private beginExit(lift: Elevator): void {
+    const band = bandAtPx(this.map, lift.carY, TILE_SIZE);
+    this.root.position.set(this.liftDoorPx(band).x, lift.carY);
+    this.liftExitPx = this.liftFrontPx(band);
+    this.state = stepLift(this.state, "arrived");
+    this.stateTimer = 0;
+  }
+
   private moveToward(dt: number): void {
     const t = this.targetPx!;
-    // 층을 쌓은 맵(저장소 타워): 다른 층으로는 걷지 않고 그 자리로 옮긴다(엘리베이터 연출 전).
-    if (this.map.floorBands && bandAtPx(this.map, this.root.y, TILE_SIZE) !== bandAtPx(this.map, t.y, TILE_SIZE)) {
-      this.root.position.set(t.x, t.y);
-    }
+    // 층을 쌓은 맵(저장소 타워): 다른 층으로는 엘리베이터를 탄다(없으면 순간이동).
+    if (this.travelBetweenFloors(dt, t)) return;
     const dx = t.x - this.root.x;
     const dy = t.y - this.root.y;
     const dist = Math.hypot(dx, dy);
@@ -572,7 +700,7 @@ export class CharacterEntity {
   }
 
   private animate(dt: number): void {
-    const walking = this.state === "walking";
+    const walking = this.state === "walking" || this.state === "liftExit";
     const frames = walking ? this.assets.walk : this.assets.idle;
     this.animTimer += dt;
     const period = walking ? ANIM_WALK_MS : ANIM_IDLE_MS;

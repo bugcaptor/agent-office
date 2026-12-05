@@ -44,6 +44,10 @@ export interface TowerText {
   vacation: string;
   /** 캐릭터를 끌어 층에 놓을 때 그 층 위에 뜨는 안내(저장소 이름). */
   dropStart: (repoName: string) => string;
+  /** 배율 단추 풀이(마우스를 올리면 뜬다). */
+  zoomIn: string;
+  zoomOut: string;
+  zoomFit: string;
 }
 
 export interface TowerSnapshot {
@@ -69,6 +73,23 @@ export interface TowerHost {
   reorderFloors(idsBottomUp: string[]): void;
   /** 캐릭터를 눌렀다. */
   openCharacter(agentId: string): void;
+  /** 동작 줄이기(엘리베이터 대신 순간이동). 바뀌면 `subscribe`로 알린다. 없으면 false. */
+  reducedMotion?(): boolean;
+}
+
+/** 화면 확인 스크립트·진단용 카메라·엘리베이터 상태. */
+export interface TowerDebugInfo {
+  far: boolean;
+  zoom: number;
+  scale: number;
+  floors: number;
+  /** 화면에 걸친 층(가까이 보기). */
+  visibleFloors: string[];
+  /** 지금 그리는(보이는) 층 바닥 덩어리 수. */
+  drawnFloorChunks: number;
+  lift: import("../world/OfficeWorld").LiftCarView | null;
+  /** 캐릭터별 지금 서 있는 층과 행동 상태. */
+  agents: Record<string, { floor: string | null; state: string | null }>;
 }
 
 export interface TowerHandle {
@@ -78,5 +99,13 @@ export interface TowerHandle {
   refresh(): void;
   /** 층 간판 가운데의 캔버스 좌표(CSS px). 그리기 전이면 null — 화면 확인 스크립트·다음 단계 카메라 초점용. */
   locateSign(floorId: string): { x: number; y: number } | null;
+  /** 씬 밖에서 캐릭터를 골랐다 — 그 캐릭터의 층으로 카메라를 옮긴다(그리기 전이면 그린 뒤). */
+  focusAgent(agentId: string): void;
+  focusFloor(floorId: string): void;
+  /** 배율 한 단계(+1 키우기, -1 줄이기 — 1보다 작아지면 멀리 보기). */
+  zoomBy(dir: 1 | -1): void;
+  /** 로비와 일하는 층이 보이게 맞춘다. */
+  fit(): void;
+  debugInfo(): TowerDebugInfo | null;
   destroy(): void;
 }

@@ -21,7 +21,7 @@
 //   sends the character on a break-room stroll (requestBreakWander).
 
 import { describe, expect, it } from "vitest";
-import { stepBehavior, type FsmContext } from "../behaviorFsm";
+import { inLift, isTraveling, stepBehavior, stepLift, type BehaviorState, type FsmContext } from "../behaviorFsm";
 
 const ctx = (overrides: Partial<FsmContext> = {}): FsmContext => ({
   hasPending: false,
@@ -203,5 +203,39 @@ describe("stepBehavior: 책상 없음(핫데스킹)", () => {
   it("책상 없는 활성 토의 참가자는 회의실에 남는다", () => {
     const r = stepBehavior("meeting", ctx({ hasDesk: false, sessionActive: true, shouldMeet: true }), 16);
     expect(r).toEqual({ next: "meeting" });
+  });
+});
+
+describe("엘리베이터 갈래(stepLift)", () => {
+  it("문 앞 → 기다리기 → 타기 → 내리기 → 걷기", () => {
+    let s: BehaviorState = "walking";
+    s = stepLift(s, "atDoor");
+    expect(s).toBe("liftWait");
+    s = stepLift(s, "boarded");
+    expect(s).toBe("liftRide");
+    s = stepLift(s, "arrived");
+    expect(s).toBe("liftExit");
+    s = stepLift(s, "stepOut");
+    expect(s).toBe("walking");
+  });
+
+  it("맞지 않는 사건은 상태를 바꾸지 않는다", () => {
+    expect(stepLift("sitting", "atDoor")).toBe("sitting");
+    expect(stepLift("liftRide", "boarded")).toBe("liftRide");
+    expect(stepLift("walking", "cancel")).toBe("walking");
+  });
+
+  it("취소는 갈래 어디서든 걷기로", () => {
+    expect(stepLift("liftWait", "cancel")).toBe("walking");
+    expect(stepLift("liftRide", "cancel")).toBe("walking");
+    expect(inLift("liftExit")).toBe(true);
+    expect(isTraveling("liftRide")).toBe(true);
+    expect(isTraveling("sitting")).toBe(false);
+  });
+
+  it("stepBehavior는 갈래 상태를 그대로 둔다(알림이 와도 칸 안에서는 이동 컨트롤러 몫)", () => {
+    for (const st of ["liftWait", "liftRide", "liftExit"] as const) {
+      expect(stepBehavior(st, ctx({ shouldQueue: true, hasPending: true }), 16)).toEqual({ next: st });
+    }
   });
 });

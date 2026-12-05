@@ -23,8 +23,39 @@
 // 책상 없음(핫데스킹, `hasDesk` false): 책상이 캐릭터보다 적으면 월드가 일부에게 책상을 주지 않는다.
 // 그런 캐릭터는 활성이 돼도 탕비실(또는 회의실)에 남고, 줄을 다 서면 탕비실로 돌아간다. 앉아 있다가 책상을
 // 잃으면 곧장 일어나 탕비실로 간다. 책상을 다시 받으면 위의 평소 규칙대로 자리로 걸어간다.
+//
+// 엘리베이터(층을 쌓은 맵): 다른 층으로 가는 길은 걷기의 한 갈래다 — 문 앞까지 걷고(walking) → 기다리기(liftWait) → 타기
+// (liftRide) → 내리기(liftExit, 문에서 한 걸음 나옴) → 다시 걷기. 이 사이의 전이는 엘리베이터 사건(`stepLift`)이 정하고,
+// `stepBehavior`는 이동 중 상태들처럼 그대로 둔다(목적지 바꾸기는 걷기와 같이 이동 컨트롤러가 받는다).
 
-export type BehaviorState = "sitting" | "walking" | "breakIdle" | "queueing" | "meeting";
+export type LiftState = "liftWait" | "liftRide" | "liftExit";
+export type BehaviorState = "sitting" | "walking" | "breakIdle" | "queueing" | "meeting" | LiftState;
+
+/** 엘리베이터 갈래 안에 있다. */
+export function inLift(state: BehaviorState): state is LiftState {
+  return state === "liftWait" || state === "liftRide" || state === "liftExit";
+}
+
+/** 목적지로 가는 중이다(걷기 또는 엘리베이터 갈래). */
+export function isTraveling(state: BehaviorState): boolean {
+  return state === "walking" || inLift(state);
+}
+
+/**
+ * 엘리베이터 사건: atDoor(문 앞 도착, 부름) · boarded(탔다) · arrived(목적 층에서 문이 열렸다) · stepOut(문에서 나왔다) ·
+ * cancel(갈 곳이 지금 층이 됐거나 엘리베이터가 꺼졌다). 맞지 않는 사건은 상태를 바꾸지 않는다.
+ */
+export type LiftEvent = "atDoor" | "boarded" | "arrived" | "stepOut" | "cancel";
+
+export function stepLift(state: BehaviorState, ev: LiftEvent): BehaviorState {
+  if (state === "walking" && ev === "atDoor") return "liftWait";
+  if (state === "liftWait" && ev === "boarded") return "liftRide";
+  if (state === "liftWait" && ev === "arrived") return "liftExit"; // 같은 층으로 바뀌어 탄 즉시 내림
+  if (state === "liftRide" && ev === "arrived") return "liftExit";
+  if (state === "liftExit" && ev === "stepOut") return "walking";
+  if (ev === "cancel" && inLift(state)) return "walking";
+  return state;
+}
 
 export interface FsmContext {
   hasPending: boolean; // 알림 대기 (있으면 자리 지킴/즉시 복귀)
@@ -64,9 +95,12 @@ export function stepBehavior(state: BehaviorState, c: FsmContext, dtMs: number):
       if (c.shouldMeet) return { next: "walking", requestMeetingSeat: true };
       return { next: "walking", requestBreakTarget: true };
     }
-    case "walking": {
-      // 도착 판정은 이동 컨트롤러가 하고 도착 시 상태 종료를 부른다.
-      return { next: "walking" };
+    case "walking":
+    case "liftWait":
+    case "liftRide":
+    case "liftExit": {
+      // 도착 판정·엘리베이터 갈래는 이동 컨트롤러가 정한다(`stepLift`).
+      return { next: state };
     }
     case "queueing": {
       if (!c.shouldQueue) {

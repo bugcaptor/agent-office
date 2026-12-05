@@ -22,6 +22,7 @@ import {
 } from "../office/map/floorAssignment";
 import { findRemote, remoteAtWork, selectFloor, useRemoteFloors } from "./remoteFloors";
 import type { RemoteOffice } from "@shared/types";
+import { focusTowerAgent } from "../tower/towerFocus";
 
 /** 층 탭에 보일 요약: 일하는 수·답을 기다리는 수. */
 export interface FloorSummary {
@@ -108,7 +109,7 @@ export function installLocalFloors(): () => void {
 
 /**
  * 씬 밖(알림 카드·상단 바·터미널 탭·업무 패널·마스코트)에서 캐릭터를 고르면 오피스가 그 캐릭터가 있는 곳을
- * 보이게 한다. 이 머신 캐릭터는 타워(이 머신), 다른 머신 캐릭터(`기기id:캐릭터id`)는 그 머신의 그 층으로 간다.
+ * 보이게 한다. 이 머신 캐릭터는 타워(이 머신)로 가서 카메라를 그 캐릭터의 층으로 옮기고, 다른 머신 캐릭터(`기기id:캐릭터id`)는 그 머신의 그 층으로 간다.
  * 모르는 캐릭터면 그대로 둔다. 씬 안의 클릭은 이미 그 층을 보고 있어 부르지 않는다 — 1층 회의실의
  * 다른 층 참가자 분신을 눌러도 보던 회의실에 머문다.
  */
@@ -125,6 +126,7 @@ export function showAgentFloor(agentId: string): void {
     key = remoteFloorKey(found.machine.deviceId, split?.floorOf.get(agentId) ?? 1);
   }
   if (floors.floor !== key) selectFloor(key);
+  if (local) focusTowerAgent(agentId); // 타워 카메라를 그 캐릭터의 층으로
 }
 
 /** 테스트용: 상태를 처음으로. */

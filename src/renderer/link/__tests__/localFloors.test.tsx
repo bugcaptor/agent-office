@@ -11,6 +11,8 @@ import { useAppStore } from "../../store/appStore";
 import { installLocalFloors, resetLocalFloors, showAgentFloor, useLocalFloors } from "../localFloors";
 import { selectFloor, setRemoteOffice, useRemoteFloors } from "../remoteFloors";
 import { RemoteFloorBar } from "../RemoteFloorBar";
+import { clearActiveTower, setActiveTower } from "../../tower/towerFocus";
+import type { TowerHandle } from "../../office/tower/mountTower";
 import type { AgentProfile, SessionStatus } from "@shared/types";
 
 const initial = useAppStore.getState();
@@ -65,6 +67,19 @@ describe("showAgentFloor: 씬 밖에서 고른 캐릭터의 층으로", () => {
     selectFloor("dev-b");
     showAgentFloor("c11");
     expect(useRemoteFloors.getState().floor).toBeNull();
+  });
+
+  it("이 머신 캐릭터면 타워 카메라를 그 캐릭터로(타워가 아직 없으면 붙는 대로)", () => {
+    setOffice(12, 10);
+    const handle = { focusAgent: vi.fn() } as unknown as TowerHandle;
+    showAgentFloor("c03");
+    setActiveTower(handle);
+    expect(handle.focusAgent).toHaveBeenCalledWith("c03");
+    showAgentFloor("c04");
+    expect(handle.focusAgent).toHaveBeenLastCalledWith("c04");
+    clearActiveTower(handle);
+    showAgentFloor("dev-b:x");
+    expect(handle.focusAgent).toHaveBeenCalledTimes(2);
   });
 
   it("다른 머신 캐릭터면 그 머신 층, 모르는 캐릭터면 그대로", () => {

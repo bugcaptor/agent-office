@@ -147,6 +147,7 @@ export function buildTower(input: TowerShapeInput): TowerLayout {
     queueSlots,
     meetingRoom,
     floorBands: floors.map((f) => ({ y: f.y, h: f.h })),
+    elevator: { tx: ELEVATOR_TX, doorRows: floors.map((f) => f.y + f.h - 1), home: floors.findIndex((f) => f.id === LOBBY_ID) },
   };
   const racks = [2, 4, 6, 8].map((tx) => ({ tx, ty: serverY + 3 }));
   return { floors: withDesks, map, shapeKey: floors.map((f) => `${f.id}:${f.h}`).join("|"), racks };

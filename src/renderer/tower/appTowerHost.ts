@@ -21,7 +21,16 @@ function towerText(): TowerText {
     server: t("office:tower.server"),
     vacation: t("office:sign.vacation"),
     dropStart: (name) => t("office:tower.dropStart", { name }),
+    zoomIn: t("office:tower.zoomIn"),
+    zoomOut: t("office:tower.zoomOut"),
+    zoomFit: t("office:tower.zoomFit"),
   };
+}
+
+/** OS의 동작 줄이기 설정(앱에는 따로 설정이 없다). */
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+function reducedMotionQuery(): MediaQueryList | null {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(REDUCED_MOTION) : null;
 }
 
 export function createAppTowerHost(): TowerHost {
@@ -64,11 +73,14 @@ export function createAppTowerHost(): TowerHost {
       const offRepos = useRepoRegistry.subscribe((s, p) => { if (s.repos !== p.repos) onChange(); });
       const offItems = useWorkItemStore.subscribe((s, p) => { if (s.items !== p.items) onChange(); });
       i18n.on("languageChanged", onChange);
+      const motion = reducedMotionQuery();
+      motion?.addEventListener?.("change", onChange);
       return () => {
         offApp();
         offRepos();
         offItems();
         i18n.off("languageChanged", onChange);
+        motion?.removeEventListener?.("change", onChange);
       };
     },
     openFloor(repoId) {
@@ -82,6 +94,9 @@ export function createAppTowerHost(): TowerHost {
     },
     openCharacter(agentId) {
       officeBus.emitAgentClicked(agentId);
+    },
+    reducedMotion() {
+      return reducedMotionQuery()?.matches ?? false;
     },
   };
 }

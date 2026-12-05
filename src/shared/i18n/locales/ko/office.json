@@ -80,6 +80,9 @@
     "lobby": "로비",
     "meeting": "회의실",
     "server": "서버실",
-    "dropStart": "{{name}}에서 시작"
+    "dropStart": "{{name}}에서 시작",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "zoomFit": "로비와 일하는 층에 맞추기"
   }
 }

@@ -45,8 +45,16 @@ export class TileRenderer {
 
   /** Static floor+wall layer. Checkerboard + 1px dot detail, baked into one texture. */
   build(): Container {
+    return this.buildRows(0, this.map.height);
+  }
+
+  /**
+   * 줄 범위 [y0, y1)만 구운 바닥·벽 층(좌표는 맵 기준 그대로). 키 큰 맵(저장소 타워)을 층마다 따로 구워 화면 밖 층을
+   * 숨기고, 텍스처 하나가 GPU 한도를 넘지 않게 한다.
+   */
+  buildRows(y0: number, y1: number): Container {
     const root = new Container();
-    for (let ty = 0; ty < this.map.height; ty++) {
+    for (let ty = Math.max(0, y0); ty < Math.min(this.map.height, y1); ty++) {
       for (let tx = 0; tx < this.map.width; tx++) {
         const t = this.map.tiles[ty][tx];
         if (TileRenderer.FURNITURE_TILES.has(t)) continue; // drawn in the furniture (y-sort) layer

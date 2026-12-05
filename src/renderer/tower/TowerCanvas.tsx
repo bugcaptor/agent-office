@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import type { ThemeDef } from "../theme/themes";
 import { mountTower, type TowerHandle } from "../office/tower/mountTower";
 import { createAppTowerHost } from "./appTowerHost";
+import { clearActiveTower, setActiveTower } from "./towerFocus";
 
 export function TowerCanvas({ theme }: { theme?: ThemeDef }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -19,7 +20,9 @@ export function TowerCanvas({ theme }: { theme?: ThemeDef }) {
     handle.current = h;
     // 화면 확인 하네스(`scripts/gui-steps/tower.mjs`)가 간판 위치를 묻는다.
     (el as HTMLDivElement & { towerHandle?: TowerHandle }).towerHandle = h;
+    setActiveTower(h);
     return () => {
+      clearActiveTower(h);
       handle.current = null;
       h.destroy();
     };

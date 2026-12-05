@@ -265,6 +265,30 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     };
   },
   /**
+   * 저장소 30개 타워(카메라·멀리 보기·성능 확인): 위층부터 repo-30 … repo-01. 일하는 층은 repo-03·repo-12·repo-27(답 대기),
+   * 나머지 캐릭터는 로비에서 쉰다. 검토 대기 업무가 있는 층이 몇 개 있다.
+   */
+  tower30: (lang) => {
+    const t = SCENARIOS.tower(lang);
+    const dev = IS_WINDOWS ? "C:/Users/me/dev" : "/Users/me/dev";
+    const name = (i: number) => `repo-${String(i).padStart(2, "0")}`;
+    const repos: RepoEntry[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `r${i + 1}`, name: name(i + 1), order: i, path: `${dev}/${name(i + 1)}`,
+      key: `github.com/acme/${name(i + 1)}`, remoteUrl: `github.com/acme/${name(i + 1)}`, kind: "remote" as const,
+    }));
+    const at: [string, number][] = [["t1", 3], ["t4", 3], ["t2", 27], ["t7", 12], ["t8", 12]];
+    const now = Date.now();
+    return {
+      ...t,
+      repos,
+      adopted: at.map(([agentId, n], i) => ({
+        agentId, sessionId: `ts${i + 1}`, cols: 100, rows: 30, cwd: `${dev}/${name(n)}`, repoKey: `github.com/acme/${name(n)}`,
+      })),
+      notifications: [{ id: "tn0", sessionId: "ts3", agentId: "t2", source: "hook" as const, message: "needs input", dedupKey: "hook:ts3", at: now - 60_000 }],
+      workItems: [5, 9, 18, 22].map((n, i) => work(`w${i + 1}`, `Review ${name(n)}`, "review", undefined, i, { repo: { key: `github.com/acme/${name(n)}` } })),
+    };
+  },
+  /**
    * 작업 큐: Cy가 맡은 문서 사이트 큐(켜짐, 요청 하나 처리 중·대기·실패·완료 분리·재시도 한도 거절)와
    * 담당이 없어 보내지 못하는 큐, 꺼진 빈 큐. 관찰이 꺼져 있어 실행기가 하던 요청을 다시 보내지 않는다(장면 고정).
    */

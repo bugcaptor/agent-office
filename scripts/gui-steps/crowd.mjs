@@ -19,6 +19,19 @@ export default async ({ page, shot, harness }) => {
         });
       });
     });
+  /** 타워 캐릭터가 모두 멈출 때까지(걷기·엘리베이터 갈래가 끝날 때까지 — 위층에서 엘리베이터로 내려오면 순간이동보다 늦다). */
+  const settle = async (maxMs = 20000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < maxMs) {
+      const moving = await page.evaluate(() => {
+        const info = document.querySelector(".tower-canvas")?.towerHandle?.debugInfo();
+        if (!info) return -1;
+        return Object.values(info.agents).filter((a) => a.state === "walking" || (a.state ?? "").startsWith("lift")).length;
+      });
+      if (moving === 0) return;
+      await page.waitForTimeout(200);
+    }
+  };
   /** 지금 층에 count명이 보이고 어느 둘도 같은 칸에 겹쳐 서지 않았다. */
   const assertSpread = async (label, count) => {
     const list = await anchors();
@@ -33,6 +46,7 @@ export default async ({ page, shot, harness }) => {
   };
   // 타워: 활성 9명(일곱은 작업 중, Hana·Ivo는 답 대기)과 쉬는 셋 — 12명 모두 보이고 겹치지 않는다.
   await page.waitForTimeout(SETTLE_MS);
+  await settle();
   await assertSpread("crowd-tower", ON_DUTY);
   await shot("crowd-tower");
 
@@ -42,6 +56,7 @@ export default async ({ page, shot, harness }) => {
     await harness.call("emitSessionState", id, "exited");
   }
   await page.waitForTimeout(2 * SETTLE_MS + 4000);
+  await settle();
   await assertSpread("crowd-break", ON_DUTY);
   await shot("crowd-break");
 

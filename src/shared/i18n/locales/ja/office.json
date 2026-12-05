@@ -80,6 +80,9 @@
     "lobby": "ロビー",
     "meeting": "会議室",
     "server": "サーバー室",
-    "dropStart": "{{name}}で開始"
+    "dropStart": "{{name}}で開始",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "zoomFit": "ロビーと作業中の階に合わせる"
   }
 }
