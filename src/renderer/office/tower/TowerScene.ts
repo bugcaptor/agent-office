@@ -25,7 +25,7 @@
 // 파기 안전: init()은 비동기라 그 전에 destroy()가 올 수 있다 — OfficeScene과 같은 규칙(`started` 가드)을 쓴다.
 import { Application, Container, Graphics, Rectangle, Sprite, Text, type FederatedPointerEvent, type Ticker } from "pixi.js";
 import { TILE_SIZE, type DeskSlot } from "../map/mapData";
-import { OfficeWorld } from "../world/OfficeWorld";
+import { OfficeWorld, type DeskDollPlacement } from "../world/OfficeWorld";
 import { THEMES, type ThemeDef } from "../../theme/themes";
 import { SKY, STATE_COLORS, TowerArt, snapArt, repoWallTint, timeOfDay, type TimeOfDay, WALL_TINT } from "./art/towerArt";
 import { RECEPTION_PROPS_PX, SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
@@ -314,6 +314,7 @@ export class TowerScene {
       characterScale: CHARACTER_SCALE,
       // 한 밀도: 캐릭터 칸 64 그림 px(그림 1px = 월드 0.5px), 그림 위치는 그림 px 격자에.
       artDensity: ART_DENSITY,
+      placeDeskDoll: (desk, agentId) => this.placeDeskDoll(desk, agentId),
     });
     if (this.art) world.setCarryArt(carryArtOf(this.art));
     return world;
@@ -543,6 +544,7 @@ export class TowerScene {
     this.farKey = "";
     this.applyCamera();
     this.updateLights();
+    this.world.refreshDeskDolls();
   }
 
   // ── 짓기 ─────────────────────────────────────────────────────────
@@ -619,6 +621,7 @@ export class TowerScene {
         else fp.back.updateCacheTexture();
       }
     }
+    this.world.refreshDeskDolls();
   }
 
   /** 짓는 물건을 층에 붙여 두고(다시 지을 때 버린다), 줄 범위 [y0, y1)를 주면 화면 밖일 때 숨긴다. */
@@ -873,6 +876,7 @@ export class TowerScene {
     if (!this.trophy) return;
     if (!this.here) {
       this.trophy.setVisible(false);
+      this.world.refreshDeskDolls();
       return;
     }
     // 선 자리(음수 인덱스)에는 책상이 없다.
@@ -882,6 +886,7 @@ export class TowerScene {
     });
     if (!seat) {
       this.trophy.setVisible(false);
+      this.world.refreshDeskDolls();
       return;
     }
     // 책상 왼쪽 끝 위(노트북은 오른쪽).
@@ -889,6 +894,33 @@ export class TowerScene {
     this.trophy.root.position.set(seat.tx * S + S / 2 - 9, floorY - (this.art?.size("desk").h ?? 13));
     this.trophy.root.zIndex = floorY - 0.5;
     this.trophy.setVisible(true);
+    this.world.refreshDeskDolls();
+  }
+
+  /**
+   * 책상 위 미니미 봉제인형 자리(사이드뷰).
+   * 선 자리(음수 인덱스)에는 책상이 없어 놓지 않는다. 일반 책상은 노트북(`cx+8`) 반대쪽인 왼쪽(`cx-8.5`),
+   * 트로피(`cx-9`)나 로비 카페 커피잔(`cx-8`)이 이미 놓인 책상은 가운데(`cx-1.5`)로 비켜 세운다.
+   */
+  private placeDeskDoll(desk: DeskSlot, agentId: string): DeskDollPlacement | null {
+    if (desk.index < 0) return null;
+    const floor = floorAtRow(this.layout, desk.seat.ty);
+    const floorY = (desk.seat.ty + 1) * S;
+    const deskH = this.art?.size("desk").h ?? 13;
+    const cx = desk.seat.tx * S + S / 2;
+    const hasTrophy = this.here && this.awardee?.agentId === agentId;
+    const isCafe = floor?.kind === "lobby";
+    const x = hasTrophy || isCafe ? cx - 1.5 : cx - 8.5;
+    const fp = this.paint?.floors.find((f) => f.floor.id === floor?.id);
+    return {
+      x,
+      // 인형 최하단 1px 접촉 그림자가 나무 상판 윗면에 밀착되도록 상판 기준 1.5 월드 px(그림 3px) 내린다.
+      y: floorY - deskH + 1.5,
+      zIndex: floorY - 0.4,
+      size: 12,
+      tint: roomShade(this.time, fp?.lit ?? true),
+      visible: fp ? fp.back.visible : true,
+    };
   }
 
   // ── 입력 ─────────────────────────────────────────────────────────
@@ -1424,6 +1456,7 @@ export class TowerScene {
     const top = rows.top - 1;
     const bottom = rows.bottom + 1;
     for (const c of this.cull) if (!c.obj.destroyed) c.obj.visible = c.y1 > top && c.y0 < bottom;
+    this.world.refreshDeskDolls();
   }
 
   // ── 멀리 보기 ────────────────────────────────────────────────────

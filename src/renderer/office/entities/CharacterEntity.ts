@@ -142,6 +142,7 @@ export class CharacterEntity {
   private targetKind: TargetKind | null = null;
   private hasPending = false;
   private sessionActive = false;
+  private subagentCount = 0;
   private spriteScale = 1; // 16 / cellSize, 좌우 반전과 결합할 배율 크기.
   // 이 캐릭터가 breakReservations에 넣어 둔 탕비실 타일 키(예약 중이면 non-null).
   private reservedBreakKey: string | null = null;
@@ -265,6 +266,11 @@ export class CharacterEntity {
   /** 지금 행동 상태(테스트·진단용). */
   get behaviorState(): BehaviorState {
     return this.state;
+  }
+
+  /** 일하러 와서 책상에 앉아 있고 활성 서브에이전트가 없다 → 책상 위에 미니미 인형을 올려둔다. */
+  get showDeskDoll(): boolean {
+    return this.state === "sitting" && (this.sessionActive || this.hasPending) && this.subagentCount === 0 && this.seat !== null;
   }
 
   /**
@@ -435,6 +441,7 @@ export class CharacterEntity {
 
   /** 활성 서브에이전트 수 반영(0~3 미니 표시). */
   setSubagentCount(n: number): void {
+    this.subagentCount = Math.max(0, Math.floor(n));
     this.miniOverlay.setCount(n);
   }
 

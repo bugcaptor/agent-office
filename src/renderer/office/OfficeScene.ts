@@ -24,9 +24,9 @@
 import { Application, Container, Graphics, Rectangle, Text, type Texture, type Ticker } from "pixi.js";
 import { i18n, t } from "../i18n";
 import { TileRenderer } from "./map/TileRenderer";
-import { BOSS_DESK_RECT, TILE_SIZE, type OfficeMap, type TileRect } from "./map/mapData";
+import { BOSS_DESK_RECT, TILE_SIZE, type DeskSlot, type OfficeMap, type TileRect } from "./map/mapData";
 import { tileCenterPx } from "./world/pathing";
-import { OfficeWorld } from "./world/OfficeWorld";
+import { OfficeWorld, type DeskDollPlacement } from "./world/OfficeWorld";
 import { RemoteFloor, type RemoteFloorView } from "./world/RemoteFloor";
 import { THEMES } from "../theme/themes";
 import type { ThemeDef } from "../theme/themes";
@@ -146,6 +146,7 @@ export class OfficeScene {
       overlayLayer: this.overlayLayer,
       map: this.scene.map,
       onDesksChanged: () => this.updateTrophy(), // 핫데스킹으로 수상자 책상이 바뀌면 트로피도 옮긴다
+      placeDeskDoll: (desk, agentId) => this.placeDeskDoll(desk, agentId),
     });
     this.remote = new RemoteFloor({
       characterLayer: this.sortableLayer,
@@ -422,11 +423,13 @@ export class OfficeScene {
     if (!this.onGroundFloor) {
       // 트로피는 이 머신 1층 수상자의 책상에 놓인다 — 다른 층에서는 치운다.
       this.trophyOverlay.setVisible(false);
+      this.world.refreshDeskDolls();
       return;
     }
     const seat = resolveAwardeeSeat(this.awardee?.agentId ?? null, (id) => this.world.deskOf(id));
     if (!seat) {
       this.trophyOverlay.setVisible(false);
+      this.world.refreshDeskDolls();
       return;
     }
     const deskTy = seat.ty + 1; // 좌석은 상판 바로 위 타일 — 상판 행은 seat.ty + 1
@@ -440,6 +443,21 @@ export class OfficeScene {
     // 여전히 트로피 앞에, 북쪽에 앉은 캐릭터는 뒤에 온다.
     this.trophyOverlay.root.zIndex = (deskTy + 1) * TILE_SIZE + 1;
     this.trophyOverlay.setVisible(true);
+    this.world.refreshDeskDolls();
+  }
+
+  /** 탑다운 오피스 책상 위 미니미 봉제인형 자리(오른쪽 상판, 트로피가 있으면 살짝 왼쪽으로 비킨다). */
+  private placeDeskDoll(desk: DeskSlot, agentId: string): DeskDollPlacement | null {
+    if (!this.onGroundFloor) return null;
+    const deskTy = desk.seat.ty + 1;
+    const p = tileCenterPx({ tx: desk.seat.tx + 1, ty: deskTy });
+    const hasTrophy = this.awardee?.agentId === agentId;
+    return {
+      x: hasTrophy ? p.x - 5 : p.x,
+      y: p.y + 4,
+      zIndex: (deskTy + 1) * TILE_SIZE + 1,
+      size: 10,
+    };
   }
 
   /** 벽 폴라로이드(카드+압정+콘텐츠 전체) 표시 여부. `AwardFrameOverlay`가
