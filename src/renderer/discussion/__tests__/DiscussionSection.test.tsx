@@ -77,7 +77,7 @@ describe("DiscussionSection", () => {
     act(() => useDiscussionStore.getState().openDialog({ kind: "new" }));
     const topic = await screen.findByPlaceholderText(/무엇을 정하거나/);
     // 사회자는 기본 역할이 사회자인 Ada. 작업 폴더는 비어 있다(캐릭터에는 작업 폴더가 없다, 비우면 홈).
-    const cwd = within(dialog()).getByPlaceholderText("비우면 홈 폴더") as HTMLInputElement;
+    const cwd = within(dialog()).getByPlaceholderText("비우면 ~/AgentOffice") as HTMLInputElement;
     expect(cwd.value).toBe("");
     const create = within(dialog()).getByRole("button", { name: "만들기" }) as HTMLButtonElement;
     expect(create.disabled).toBe(true);

@@ -112,7 +112,7 @@
     "context": "背景",
     "contextPlaceholder": "背景、已确定的事、限制、要参考的文件",
     "cwd": "工作文件夹",
-    "cwdPlaceholder": "留空则为主文件夹",
+    "cwdPlaceholder": "留空则为 ~/AgentOffice",
     "moderator": "主持人",
     "debaters": "讨论者 ({{count}}/{{max}})",
     "addDebater": "添加讨论者",
@@ -148,7 +148,7 @@
   },
   "detail": {
     "cwd": "工作文件夹",
-    "homeFolder": "主文件夹",
+    "homeFolder": "~/AgentOffice",
     "limits": "上限",
     "usageGuard": "用量等待已开",
     "cost": "累计费用",

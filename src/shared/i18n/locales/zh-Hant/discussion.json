@@ -112,7 +112,7 @@
     "context": "背景",
     "contextPlaceholder": "背景、已確定的事、限制、要參考的檔案",
     "cwd": "工作資料夾",
-    "cwdPlaceholder": "留空則為家目錄",
+    "cwdPlaceholder": "留空則為 ~/AgentOffice",
     "moderator": "主持人",
     "debaters": "討論者 ({{count}}/{{max}})",
     "addDebater": "新增討論者",
@@ -148,7 +148,7 @@
   },
   "detail": {
     "cwd": "工作資料夾",
-    "homeFolder": "家目錄",
+    "homeFolder": "~/AgentOffice",
     "limits": "上限",
     "usageGuard": "用量等待已開",
     "cost": "累計費用",

@@ -88,7 +88,9 @@ impl WorkSendRuntime {
         let mut target = self.inspect(gate, agent_id)?;
         if let (Some(_), Some(have), Some(want)) = (target.session_id.as_ref(), gate.sink().cwd_of(agent_id), want) {
             let want = crate::session::manager::expand_tilde(want.to_string());
-            if !crate::repo_registry::same_dir(&have, &want) {
+            // 홈(`~`)을 원하면 저장소 없이 연 세션(책상 폴더)이면 된다 — 세션은 홈 대신 책상에서 뜬다.
+            let no_repo = crate::session::manager::is_home(&want) && crate::session::manager::is_no_repo_dir(&have);
+            if !no_repo && !crate::repo_registry::same_dir(&have, &want) {
                 target.cwd_mismatch = true;
                 target.restart_required = true;
             }
@@ -561,6 +563,17 @@ mod tests {
         assert!(!runtime.inspect_at(&gate, "a", None).unwrap().cwd_mismatch, "폴더를 묻지 않으면 보지 않는다");
         sink.set_running("a", false);
         assert!(!runtime.inspect_at(&gate, "a", Some(there.to_str().unwrap())).unwrap().cwd_mismatch, "세션이 없으면 새로 연다");
+    }
+    #[test]
+    fn a_session_on_the_desk_already_is_where_home_work_goes() {
+        let desk = crate::session::manager::desk_dir("에이다", "a");
+        let sink = recording();
+        sink.cwds.lock().insert("a".into(), desk.clone());
+        let gate = InjectGate::new(sink.clone(), Arc::new(BotPromptArms::default()));
+        let runtime = WorkSendRuntime::default();
+        assert!(!runtime.inspect_at(&gate, "a", Some("~")).unwrap().cwd_mismatch, "저장소 없음 업무는 책상에서 그대로");
+        sink.cwds.lock().insert("a".into(), std::env::temp_dir().to_string_lossy().into_owned());
+        assert!(runtime.inspect_at(&gate, "a", Some("~")).unwrap().cwd_mismatch, "저장소 폴더에서 열린 세션은 다시 연다");
     }
     #[tokio::test]
     async fn stale_session_and_old_human_fragment_produce_no_input() {

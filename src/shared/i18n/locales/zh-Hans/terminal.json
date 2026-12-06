@@ -10,7 +10,7 @@
     "viewModeFill": "填满应用窗口",
     "viewModeWindowed": "回到窗口模式",
     "chatTooltip": "任务 {{id}}\n工作文件夹：{{cwd}}",
-    "chatHome": "主文件夹",
+    "chatHome": "~/AgentOffice",
     "chatClose": "结束对话",
     "officeAgent": "通用智能体",
     "officeAgentTooltip": "没有角色的智能体\n工作文件夹：{{cwd}}",

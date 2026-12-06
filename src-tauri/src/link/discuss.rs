@@ -172,7 +172,7 @@ async fn open(
     }
     let repo = data.get("repo").cloned();
     let cwd = {
-        let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_home(c));
+        let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_no_repo_dir(c));
         let (work, ctl, start) = (work.clone(), ctl.clone(), start);
         tokio::task::spawn_blocking(move || -> Option<PathBuf> {
             let repo = repo?;
@@ -317,7 +317,7 @@ mod tests {
         assert!(prompt.contains(clone) && !prompt.contains("/host/only/path"), "{prompt}");
         assert!(prompt.contains("Critic") && prompt.contains("Mo"));
 
-        // 클론도 시작 폴더도 없으면 홈에서 연다.
+        // 클론도 시작 폴더도 없으면 캐릭터 책상 폴더에서 연다(세션 관리자가 홈을 책상으로 바꾼다).
         assert_eq!(prepare_open(&open_data(), &profile(), None).unwrap().discussion.cwd, None);
         // 참가자가 아니거나 끝난 토의는 열지 않는다.
         let mut data = open_data();

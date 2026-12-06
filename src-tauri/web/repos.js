@@ -15,7 +15,7 @@ const { el, api, toast, errText, L, view } = D;
 const T = {
   ko: {
     list: "저장소", filter: "이름으로 찾기", onlyBusy: "일하는 곳만", empty: "등록한 저장소가 없습니다.", manage: "저장소 추가·빼기는 앱 오른쪽 패널의 저장소 탭(＋ 저장소 추가, 상세의 등록부에서 빼기)이나 office-task repos add <폴더> · repos remove <이름>으로 합니다.", noMatch: "맞는 저장소가 없습니다.",
-    home: "저장소 없음(홈)", tasks: (n) => `업무 ${n}`, queue: (n) => `큐 ${n}`, review: (n) => `검토 ${n}`,
+    home: "저장소 없음", tasks: (n) => `업무 ${n}`, queue: (n) => `큐 ${n}`, review: (n) => `검토 ${n}`,
     phase: { human: "답 대기", working: "작업 중", idle: "쉼" }, rest: "쉼", last: (d, n) => `마지막 ${d}${n ? " " + n : ""}`, never: "아직 일한 적 없음",
     state: { human: "답을 기다리는 캐릭터가 있음", working: "일하는 중", unread: "확인할 업무가 있음", idle: "조용함" },
     start: "▶ 저장소로 시작", newTask: "＋ 새 업무", memo: "📝 메모", back: "← 저장소 목록", pick: "왼쪽에서 저장소를 고르세요.",
@@ -31,11 +31,11 @@ const T = {
     view: { tower: "타워", list: "목록" }, viewLabel: "왼쪽 보기", buildings: "건물 고르기", towerMissing: "타워 번들이 없어 목록으로 보입니다(npm run build:web-tower).", towerFailed: "타워를 그리지 못해 목록으로 보입니다.",
     reordered: "층 순서를 바꿨습니다", reorderLevel: "층 순서는 조작 등급 이상 기기에서 바꿀 수 있습니다.",
     tower: { lobby: "로비", meeting: "회의실", server: "서버실", vacation: "휴가중", dropStart: (n) => `${n}에서 시작`, zoomIn: "확대", zoomOut: "축소",
-      zoomFit: "로비와 일하는 층에 맞추기", here: "이 머신", queueMore: (n) => `+${n}명`, pickFloor: (n) => `${n} 고름 — 시작할 층을 누르세요` },
+      zoomFit: "로비와 일하는 층에 맞추기", here: "이 머신", queueMore: (n) => `+${n}명`, pickFloor: (n) => `${n} 고름 — 시작할 층을 누르세요`, roster: (n) => `캐릭터 ${n}` },
   },
   en: {
     list: "Repositories", filter: "Find by name", onlyBusy: "Only busy", empty: "No repositories registered.", manage: "Add or remove repositories in the app's right panel Repositories tab (+ Add repository, Remove from registry in the detail), or with office-task repos add <folder> / repos remove <name>.", noMatch: "No matching repository.",
-    home: "No repository (home)", tasks: (n) => `${n} tasks`, queue: (n) => `${n} queued`, review: (n) => `${n} to review`,
+    home: "No repository", tasks: (n) => `${n} tasks`, queue: (n) => `${n} queued`, review: (n) => `${n} to review`,
     phase: { human: "needs answer", working: "working", idle: "idle" }, rest: "Idle", last: (d, n) => `last ${d}${n ? " " + n : ""}`, never: "No work yet",
     state: { human: "A character is waiting for an answer", working: "Working", unread: "Tasks to check", idle: "Quiet" },
     start: "▶ Start here", newTask: "＋ New task", memo: "📝 Memo", back: "← Repositories", pick: "Pick a repository on the left.",
@@ -51,7 +51,7 @@ const T = {
     view: { tower: "Tower", list: "List" }, viewLabel: "Left view", buildings: "Pick a building", towerMissing: "The tower bundle is missing, so the list is shown (npm run build:web-tower).", towerFailed: "Couldn't draw the tower, so the list is shown.",
     reordered: "Floor order changed", reorderLevel: "Floor order can be changed from control-level devices or above.",
     tower: { lobby: "Lobby", meeting: "Meeting room", server: "Server room", vacation: "ON LEAVE", dropStart: (n) => `Start in ${n}`, zoomIn: "Zoom in", zoomOut: "Zoom out",
-      zoomFit: "Fit the lobby and busy floors", here: "This machine", queueMore: (n) => `+${n}`, pickFloor: (n) => `${n} picked — tap a floor to start` },
+      zoomFit: "Fit the lobby and busy floors", here: "This machine", queueMore: (n) => `+${n}`, pickFloor: (n) => `${n} picked — tap a floor to start`, roster: (n) => `Characters ${n}` },
   },
 }[L];
 

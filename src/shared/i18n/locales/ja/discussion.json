@@ -112,7 +112,7 @@
     "context": "背景",
     "contextPlaceholder": "経緯、決まっていること、制約、参照するファイル",
     "cwd": "作業フォルダ",
-    "cwdPlaceholder": "空ならホームフォルダ",
+    "cwdPlaceholder": "空なら ~/AgentOffice",
     "moderator": "司会",
     "debaters": "討論者 ({{count}}/{{max}})",
     "addDebater": "討論者を追加",
@@ -148,7 +148,7 @@
   },
   "detail": {
     "cwd": "作業フォルダ",
-    "homeFolder": "ホームフォルダ",
+    "homeFolder": "~/AgentOffice",
     "limits": "上限",
     "usageGuard": "使用量待ちオン",
     "cost": "費用累計",

@@ -428,13 +428,13 @@
     "worktree": "Create a worktree for this task and work in it",
     "pick": "Repository",
     "choose": "Choose a repository…",
-    "required": "A task needs a repository. Pick a registered repository or “No repository (home)”.",
-    "requiredEmpty": "No repositories are registered. Add one in Settings → Repositories or pick “No repository (home)”.",
-    "noneHint": "Starts in the home folder.",
+    "required": "A task needs a repository. Pick a registered repository or “No repository”.",
+    "requiredEmpty": "No repositories are registered. Add one in Settings → Repositories or pick “No repository”.",
+    "noneHint": "Starts in the character’s desk folder (~/AgentOffice/<name>).",
     "notRegistered": "{{name}} (not registered on this machine)",
     "notRegisteredHint": "This repository is not registered on this machine, so this machine’s characters cannot start it. Switch to a registered repository or add it in Settings → Repositories.",
     "inherits": "Same as root ({{name}})",
-    "unset": "Not set (starts in home)"
+    "unset": "Not set (starts in the desk folder)"
   },
   "received": {
     "chip": "From {{host}}",
@@ -476,7 +476,7 @@
     }
   },
   "group": {
-    "noRepo": "No repository (home)",
+    "noRepo": "No repository",
     "memo": "Repository memo for {{name}}",
     "start": "Start in {{name}}",
     "add": "New task in {{name}}"
@@ -552,7 +552,7 @@
       "after-root": "A step can't wait on the plan root.",
       "after-removed": "after: {{value}} is a step of this plan that the document removes.",
       "cycle": "The prerequisites form a cycle through {{value}}.",
-      "missing-repo": "The plan root needs `repo: <name>` in its ```plan block: a registered repository’s name, key or remote URL, or none (starts in the home folder).",
+      "missing-repo": "The plan root needs `repo: <name>` in its ```plan block: a registered repository’s name, key or remote URL, or none (starts in the character’s desk folder ~/AgentOffice/<name>).",
       "unknown-repo": "No registered repository has the name, key or remote URL “{{value}}”.",
       "ambiguous-repo": "Several registered repositories are named “{{value}}”; use its key.",
       "repo-dot": "repo: . (this folder) works only with office-task import run inside a registered repository; write the repository’s name.",
@@ -730,8 +730,8 @@
       "make": "Make trigger",
       "cliHint": "Characters can also set it with office-task trigger {{id}} set (it always comes in turned off).",
       "confirm": {
-        "where": "This script runs in a login shell in the queue root's repository folder ({{repo}}; the home folder for no repository). It gets no input.",
-        "whereMissing": "This queue root has no repository, so the trigger will not run even when on. Set a repository (or No repository (home)) on the task first.",
+        "where": "This script runs in a login shell in the queue root's repository folder ({{repo}}; the queue owner’s desk folder ~/AgentOffice/<name> for no repository). It gets no input.",
+        "whereMissing": "This queue root has no repository, so the trigger will not run even when on. Set a repository (or No repository) on the task first.",
         "what": "Every JSON line it prints becomes a request in this queue (up to {{max}} per run), which the assignee works through one by one.",
         "off": "Changing the script, schedule, time limit or the queue's assignee turns it off again. It does not run while the queue is off.",
         "turnOn": "I've read it, turn on"
@@ -912,7 +912,7 @@
     "remove": "Remove from registry",
     "removeBody": "Remove {{name}} from the registry? Its floor leaves the tower. The folder and files are not deleted, and you can add it again anytime.",
     "back": "Repositories",
-    "home": "No-repository (home) tasks run at the shared desks in the lobby.",
+    "home": "No-repository tasks run at the shared desks in the lobby.",
     "missing": "This repository is not in the registry.",
     "start": "Start in repository",
     "newWork": "New task",

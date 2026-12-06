@@ -73,7 +73,7 @@ fn issue(code: &str, line: Option<usize>, value: Option<&str>) -> Issue {
         "after-root" => "a step cannot wait on the plan root".into(),
         "after-removed" => format!("after: {v} is a step of this plan that the document removes"),
         "cycle" => format!("the prerequisites form a cycle through {v}"),
-        "missing-repo" => "the plan root needs `repo: <name>` in its ```plan block: a registered repository's name, key or git remote URL, or none (no repository; it starts in the home folder)".into(),
+        "missing-repo" => "the plan root needs `repo: <name>` in its ```plan block: a registered repository's name, key or git remote URL, or none (no repository; it starts in the character's desk folder ~/AgentOffice/<name>)".into(),
         "unknown-repo" => format!("repo: no registered repository has the name, key or remote URL {v:?} (office-task repos list)"),
         "ambiguous-repo" => format!("repo: several registered repositories are named {v:?}; use its key"),
         "repo-dot" => "repo: . (this folder) works only with office-task import run inside a registered repository; write the repository's name".into(),
@@ -1038,7 +1038,7 @@ fn template_text(lang: &str) -> TemplateText {
 - `# 제목`은 플랜 루트(플랜 메모)입니다. 그 아래 본문이 플랜 메모이고 모든 단계가 받습니다. 비워 둘 수 없습니다.
 - `## 제목`이 단계입니다. 하나 이상 필요하고, 문서 순서대로 앞 단계를 기다립니다.
 - 제목 바로 아래 ```plan / ```step 블록에 `키: 값`을 씁니다. 루트의 repo만 필수입니다.
-  repo(저장소 이름·key·원격 주소, 가져오는 폴더의 저장소는 ., 저장소 없이 홈에서 하려면 none. 단계는 다른 저장소에서 할 때만) ·
+  repo(저장소 이름·key·원격 주소, 가져오는 폴더의 저장소는 ., 저장소 없이 캐릭터 책상 폴더(~/AgentOffice/<이름>)에서 하려면 none. 단계는 다른 저장소에서 할 때만) ·
   id(있으면 그 업무를 고침, 새 플랜이면 쓰지 않음) ·
   cli(claude·codex·agy·kilo·pi) · model · effort · max-follow-ups(0~99) · permission-wait-minutes(1~1440) ·
   단계만: key(다른 단계가 가리킬 이름) · after(기다릴 단계 key·id 또는 보드 업무 id, 쉼표로, 기다리지 않으면 none)
@@ -1143,7 +1143,7 @@ fn template_text(lang: &str) -> TemplateText {
 - `# Title` is the plan root (the plan memo). The text under it is the plan memo, given to every step. It cannot be empty.
 - `## Title` is a step. A plan needs at least one; each step waits on the one before it, in document order.
 - Right under a title, a ```plan / ```step block holds `key: value` lines; only repo on the root is required:
-  repo (a registered repository's name, key or remote URL; . for the repository of the folder you import from; none to work without one, in the home folder; on a step only to work elsewhere) ·
+  repo (a registered repository's name, key or remote URL; . for the repository of the folder you import from; none to work without one, in the character's desk folder ~/AgentOffice/<name>; on a step only to work elsewhere) ·
   id (present: updates that task; leave it out for a new plan) ·
   cli (claude, codex, agy, kilo, pi) · model · effort · max-follow-ups (0-99) · permission-wait-minutes (1-1440) ·
   steps only: key (a name other steps refer to) · after (keys or ids of the steps to wait on, or board task ids, comma separated; none to wait on nothing)

@@ -106,7 +106,7 @@ fn repo_dirs(ctl: &ControlContext, agents: &[crate::types::AgentProfile]) -> Vec
     agents
         .iter()
         .filter_map(|a| {
-            let cwd = ctl.gate.sink().cwd_of(&a.id).filter(|c| !c.trim().is_empty() && !crate::session::manager::is_home(c))?;
+            let cwd = ctl.gate.sink().cwd_of(&a.id).filter(|c| !c.trim().is_empty() && !crate::session::manager::is_no_repo_dir(c))?;
             Some((a.id.clone(), cwd, ctl.manager.repo_key_of(&a.id)))
         })
         .collect()

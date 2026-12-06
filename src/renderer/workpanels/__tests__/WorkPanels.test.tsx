@@ -33,7 +33,7 @@ const initial = useAppStore.getState();
 const initialWork = useWorkItemStore.getState();
 /** 기존 업무 팝업은 읽기 전용으로 열린다. 편집기를 쓰려면 수정을 누른다. */
 const editMode = () => fireEvent.click(screen.getByRole("button", { name: "수정" }));
-/** 새 업무 편집기에서 저장소를 고른다(새 업무는 저장소가 필수). 기본은 저장소 없음(홈). */
+/** 새 업무 편집기에서 저장소를 고른다(새 업무는 저장소가 필수). 기본은 저장소 없음. */
 const pickRepo = (value = "@none", root: HTMLElement = document.body) => fireEvent.change(within(root).getByLabelText("저장소"), { target: { value } });
 /** 시작 창에서 고른 캐릭터로 시작한다. */
 const confirmStart = async (label = "보내기") => {
@@ -440,7 +440,7 @@ it("업무를 저장소별(위층부터, 빈 저장소 포함)로 묶고 묶음 
   const groups = [...document.querySelectorAll(".work-repo-group")] as HTMLDetailsElement[];
   const heads = (list: Element[]) => list.map((g) => `${g.querySelector(".work-group-name > strong")!.textContent} ${g.querySelector(".work-group-count")!.textContent}`);
   // 등록부(위층 web → app, 빈 저장소도) → 등록부에 없는 저장소 → 저장소 없음(정하지 않은 옛 업무 포함). 개수는 완료를 뺀 남은 업무.
-  expect(heads(groups)).toEqual(["web 0", "app 1", "thing 1", "저장소 없음(홈) 2"]);
+  expect(heads(groups)).toEqual(["web 0", "app 1", "thing 1", "저장소 없음 2"]);
   expect(groups[0].classList.contains("empty")).toBe(true);
   // 담당자별 묶기 토글은 없다.
   expect(screen.queryByRole("button", { name: "담당자별" })).toBeNull();
@@ -513,7 +513,7 @@ it("지금 일하는 중 띠에 일하는 캐릭터·업무·저장소를 보이
   const strip = screen.getByRole("region", { name: "지금 일하는 중" });
   const rows = within(strip).getAllByRole("button").map((b) => b.textContent);
   // 쉬는 Cy는 빠진다.
-  expect(rows).toEqual(["Ada일하는 중 · appFix login", "Bob답 대기 · 저장소 없음(홈)"]);
+  expect(rows).toEqual(["Ada일하는 중 · appFix login", "Bob답 대기 · 저장소 없음"]);
   fireEvent.click(within(strip).getByTitle("Bob 터미널 열기"));
   await waitFor(() => expect(useAppStore.getState().activeTerminalAgentId).toBe("b"));
 });

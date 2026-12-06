@@ -1546,11 +1546,35 @@
     }
 
     #[tokio::test]
-    async fn create_expands_bare_tilde_in_cwd() {
-        let (mgr, _events, ctl, dir) = build();
-        mgr.create(req_with_cwd("a1", Some("~".into()))).unwrap();
+    async fn create_opens_the_desk_instead_of_bare_tilde_or_home() {
+        // 홈을 고르면(`~`·홈 경로) 에이전트가 홈 전체를 작업 폴더로 삼지 않게 캐릭터 책상에서 연다.
+        for cwd in ["~".to_string(), home_dir()] {
+            let (mgr, _events, ctl, dir) = build();
+            mgr.create(req_with_cwd("a1", Some(cwd))).unwrap();
 
-        assert_eq!(ctl.spawned_cwd(), home_dir());
+            let desk = std::path::Path::new(&desk_root()).join("a1");
+            assert_eq!(ctl.spawned_cwd(), desk.to_string_lossy());
+            assert!(desk.is_dir(), "책상 폴더를 만들어 둔다");
+
+            cleanup(&ctl, &dir);
+        }
+    }
+
+    #[tokio::test]
+    async fn desk_folder_is_named_after_the_character_and_counts_as_no_repo() {
+        let (mgr, _events, ctl, dir) = build();
+        mgr.create_with_profile(
+            req_with_cwd("a1", None),
+            crate::session_events::types::AgentEventProfile { name: " 에이다/2:β ".into(), role: None },
+        )
+        .unwrap();
+
+        let desk = ctl.spawned_cwd();
+        assert_eq!(desk, std::path::Path::new(&desk_root()).join("에이다_2_β").to_string_lossy());
+        assert!(is_no_repo_dir(&desk) && is_no_repo_dir(&home_dir()) && is_no_repo_dir(&desk_root()));
+        assert!(!is_no_repo_dir(&format!("{desk}/sub")), "책상 안 하위 폴더는 저장소일 수 있다");
+        assert_eq!(mgr.repo_key_of("a1"), None);
+        assert_eq!(desk_dir("..", "id-x"), std::path::Path::new(&desk_root()).join("id-x").to_string_lossy(), "이름이 비면 id");
 
         cleanup(&ctl, &dir);
     }
@@ -1579,11 +1603,11 @@
     }
 
     #[tokio::test]
-    async fn create_defaults_cwd_to_home_dir_when_omitted() {
+    async fn create_defaults_cwd_to_the_desk_when_omitted() {
         let (mgr, _events, ctl, dir) = build();
         mgr.create(req_with_cwd("a1", None)).unwrap();
 
-        assert_eq!(ctl.spawned_cwd(), home_dir());
+        assert_eq!(ctl.spawned_cwd(), std::path::Path::new(&desk_root()).join("a1").to_string_lossy());
 
         cleanup(&ctl, &dir);
     }

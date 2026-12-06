@@ -10,7 +10,7 @@
     "viewModeFill": "Fill app window",
     "viewModeWindowed": "Back to windowed",
     "chatTooltip": "Task {{id}}\nWorking folder: {{cwd}}",
-    "chatHome": "Home folder",
+    "chatHome": "~/AgentOffice",
     "chatClose": "End chat",
     "officeAgent": "General agent",
     "officeAgentTooltip": "Agent without a character\nFolder: {{cwd}}",

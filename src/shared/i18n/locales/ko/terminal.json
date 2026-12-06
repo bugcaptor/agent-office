@@ -10,7 +10,7 @@
     "viewModeFill": "앱에 꽉 채우기",
     "viewModeWindowed": "창 모드로 복귀",
     "chatTooltip": "태스크 {{id}}\n작업 폴더: {{cwd}}",
-    "chatHome": "홈 폴더",
+    "chatHome": "~/AgentOffice",
     "chatClose": "대화 끝내기",
     "officeAgent": "일반 에이전트",
     "officeAgentTooltip": "캐릭터 없는 에이전트\n작업 폴더: {{cwd}}",

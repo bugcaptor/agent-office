@@ -179,7 +179,7 @@ function WorkView({ value, items, people, repoLine, disabled, onEdit }: {
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
-/** 저장소 이름 줄: 등록부 이름, 저장소 없음(홈), 이 머신 등록부에 없는 저장소(주소·key), 비었으면 물려받은 저장소. */
+/** 저장소 이름 줄: 등록부 이름, 저장소 없음, 이 머신 등록부에 없는 저장소(주소·key), 비었으면 물려받은 저장소. */
 export function repoLabel(t: TFn, registry: readonly RepoEntry[], repo: WorkRepo | undefined, inherited?: WorkRepo): string {
   if (!repo) return inherited ? t("repo.inherits", { name: repoLabel(t, registry, inherited) }) : t("repo.unset");
   if (repo.none) return t("group.noRepo");
@@ -193,7 +193,7 @@ const NONE_VALUE = "@none";
 const KEEP_VALUE = "@keep";
 
 /**
- * 업무 저장소 칸: 등록부(위층부터) + 저장소 없음(홈). 저장소를 고르면 하위 경로·브랜치·워크트리를 함께 정한다.
+ * 업무 저장소 칸: 등록부(위층부터) + 저장소 없음. 저장소를 고르면 하위 경로·브랜치·워크트리를 함께 정한다.
  * 플랜 단계·큐 요청은 비워 두면 루트 저장소를 따른다.
  */
 function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {

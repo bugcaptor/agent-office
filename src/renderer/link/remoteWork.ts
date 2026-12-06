@@ -93,7 +93,7 @@ export function remoteRepoUrl(repo: WorkRepo | undefined): string | null | undef
   if (repo.key && !repo.key.startsWith("local:") && !repo.key.startsWith("folder:")) return repo.key;
   return repo.key ? null : undefined;
 }
-/** 저장소가 그 머신에 없거나 주소를 읽을 수 없으면 그 이유. 저장소 없음(홈)은 막지 않는다. */
+/** 저장소가 그 머신에 없거나 주소를 읽을 수 없으면 그 이유. 저장소 없음은 막지 않는다. */
 export function repoIssue(repo: WorkRepo | undefined, machine: RemoteMachine): string | undefined {
   const raw = remoteRepoUrl(repo);
   if (raw === undefined) return undefined;
@@ -104,7 +104,7 @@ export function repoIssue(repo: WorkRepo | undefined, machine: RemoteMachine): s
   return machine.repos.includes(url) ? undefined : "link-repo-missing";
 }
 /**
- * 시작 창 후보로 세울 머신인가: 그 저장소(원격 주소)가 그 머신에 등록·클론돼 있다. 저장소 없음(홈)은 어느 머신이나 된다.
+ * 시작 창 후보로 세울 머신인가: 그 저장소(원격 주소)가 그 머신에 등록·클론돼 있다. 저장소 없음은 어느 머신이나 된다.
  * 이 머신에만 있는 저장소(`local:`·`folder:`)는 어느 머신도 아니다.
  */
 export function machineHasRepo(repo: WorkRepo | undefined, machine: RemoteMachine): boolean {

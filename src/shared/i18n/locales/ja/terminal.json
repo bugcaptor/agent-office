@@ -10,7 +10,7 @@
     "viewModeFill": "アプリ全体に表示",
     "viewModeWindowed": "ウィンドウ表示に戻す",
     "chatTooltip": "タスク {{id}}\n作業フォルダ: {{cwd}}",
-    "chatHome": "ホームフォルダ",
+    "chatHome": "~/AgentOffice",
     "chatClose": "チャットを終了",
     "officeAgent": "汎用エージェント",
     "officeAgentTooltip": "キャラクターなしのエージェント\n作業フォルダ: {{cwd}}",

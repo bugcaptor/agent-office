@@ -359,7 +359,7 @@ pub struct Target {
 pub fn target_of(ctl: &ControlContext, agent: &str) -> Result<Target, String> {
     let profile = ctl.store.load().agents.into_iter().find(|a| a.id == agent).ok_or("unknown-agent")?;
     let cwd = crate::webdash::snapshot::agent_cwd(ctl, agent).ok_or("unknown-agent")?;
-    let found = if crate::session::manager::is_home(&cwd) { None } else { crate::link::repos::repo_of(Path::new(&cwd)) };
+    let found = if crate::session::manager::is_no_repo_dir(&cwd) { None } else { crate::link::repos::repo_of(Path::new(&cwd)) };
     let machine_id = crate::repo_memo::machine_id(&ctl.app_data_dir);
     let repo = RepoId::from_found(
         found.as_ref().map(|(r, u)| (r.to_str().unwrap_or(""), u.as_deref())),

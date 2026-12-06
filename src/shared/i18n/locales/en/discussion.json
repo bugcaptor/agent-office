@@ -112,7 +112,7 @@
     "context": "Context",
     "contextPlaceholder": "Background, what is already settled, constraints, files to look at",
     "cwd": "Working folder",
-    "cwdPlaceholder": "Empty means the home folder",
+    "cwdPlaceholder": "Empty means ~/AgentOffice",
     "moderator": "Moderator",
     "debaters": "Debaters ({{count}}/{{max}})",
     "addDebater": "Add debater",
@@ -148,7 +148,7 @@
   },
   "detail": {
     "cwd": "Working folder",
-    "homeFolder": "Home folder",
+    "homeFolder": "~/AgentOffice",
     "limits": "Limits",
     "usageGuard": "usage wait on",
     "cost": "Cost so far",

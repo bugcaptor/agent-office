@@ -1568,7 +1568,7 @@ pub struct Discussion {
     pub topic: String,
     /// 맥락(본문).
     #[serde(default)] pub context: String,
-    /// 작업 폴더. 없으면 홈 폴더.
+    /// 작업 폴더. 없으면 `~/AgentOffice`.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub cwd: Option<String>,
     pub participants: Vec<DiscussionParticipant>,
     pub moderator_agent_id: String,

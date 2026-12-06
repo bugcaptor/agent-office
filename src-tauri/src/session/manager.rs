@@ -787,8 +787,13 @@ impl SessionManager {
         }
 
         let session_id = Uuid::new_v4().to_string(); // uuid는 URL-safe → hook 라우팅 키로 안전
-        // 시작 폴더: 요청이 고른 폴더, 없으면 홈(캐릭터 프로필에는 시작 폴더가 없다).
-        let cwd = req.cwd.clone().map(expand_tilde).unwrap_or_else(home_dir);
+        // 시작 폴더: 요청이 고른 폴더. 없거나 홈(`~`)이면 캐릭터 책상 폴더(`~/AgentOffice/<이름>`) —
+        // 에이전트가 홈 전체를 작업 폴더로 삼지 않게 한다(캐릭터 프로필에는 시작 폴더가 없다).
+        let cwd = match req.cwd.clone().map(expand_tilde) {
+            Some(dir) if !is_home(&dir) => dir,
+            _ if crate::types::is_side_session_id(&req.agent_id) => ensure_dir(desk_root()),
+            _ => desk_dir(&profile.name, &req.agent_id),
+        };
         let repo = if req.task_chat || crate::types::is_side_session_id(&req.agent_id) { None } else { self.session_repo(&cwd) };
         if let (Some(repo), Some(data)) = (&repo, self.app_data_dir.as_deref()) {
             if let Err(e) = crate::repo_registry::touch(data, &repo.key, now_ms()) {
@@ -1374,6 +1379,9 @@ impl SessionManager {
     /// 시작 폴더 → 세션 저장소(블로킹 — 등록부에 없으면 git을 부른다). 앱 데이터 폴더가 없으면 None.
     pub(super) fn session_repo(&self, cwd: &str) -> Option<crate::link::repos::RepoId> {
         let data = self.app_data_dir.as_deref()?;
+        if is_no_repo_dir(cwd) {
+            return None;
+        }
         crate::repo_registry::session_repo(data, std::path::Path::new(cwd), std::path::Path::new(&home_dir()))
     }
 
@@ -1479,7 +1487,7 @@ impl SessionManager {
             external: None,
             cwd: Some(sess.cwd.clone()),
             repo_key: sess.repo_key.clone(),
-            home: is_home(&sess.cwd).then_some(true),
+            home: is_no_repo_dir(&sess.cwd).then_some(true),
         });
     }
 }
@@ -1549,6 +1557,46 @@ fn cleanup_paths(paths: &[std::path::PathBuf]) {
 /// 이 폴더가 홈인가(끝 `/` 차이는 무시).
 pub(crate) fn is_home(dir: &str) -> bool {
     std::path::Path::new(dir) == std::path::Path::new(&home_dir())
+}
+
+/// 저장소 없이 연 세션의 폴더인가: 홈, 책상 뿌리(`~/AgentOffice`), 그 바로 아래 캐릭터 책상.
+/// 이름표·저장소 판정·시작 위치 고르기에서 홈과 같게 다룬다.
+pub(crate) fn is_no_repo_dir(dir: &str) -> bool {
+    let path = std::path::Path::new(dir);
+    let root = std::path::PathBuf::from(desk_root());
+    is_home(dir) || path == root || path.parent() == Some(root.as_path())
+}
+
+/// 캐릭터 책상 폴더들의 뿌리: `~/AgentOffice`. 시험은 실제 홈을 건드리지 않게 임시 폴더 아래를 쓴다.
+pub(crate) fn desk_root() -> String {
+    #[cfg(not(test))]
+    let base = std::path::PathBuf::from(home_dir());
+    #[cfg(test)]
+    let base = std::env::temp_dir().join("agent-office-test-home");
+    base.join("AgentOffice").to_string_lossy().into_owned()
+}
+
+/// 캐릭터 책상 폴더 `~/AgentOffice/<이름>`을 (없으면 만들고) 돌려준다. 저장소 없이 여는 세션의 시작 폴더다.
+/// 파일 이름에 못 쓰는 글자는 `_`로 바꾸고, 남는 게 없으면 캐릭터 id를 쓴다.
+pub(crate) fn desk_dir(name: &str, agent_id: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .collect();
+    let clean = clean.trim().trim_matches('.').trim();
+    let leaf = if clean.is_empty() { agent_id } else { clean };
+    ensure_dir(std::path::Path::new(&desk_root()).join(leaf).to_string_lossy().into_owned())
+}
+
+/// 폴더를 만들어 두고 그 경로를 돌려준다. 못 만들면 홈으로 물러선다(세션이 아예 못 뜨는 것보다 낫다).
+fn ensure_dir(dir: String) -> String {
+    match std::fs::create_dir_all(&dir) {
+        Ok(()) => dir,
+        Err(e) => {
+            eprintln!("agent-office: 책상 폴더를 만들지 못함({dir}): {e}");
+            home_dir()
+        }
+    }
 }
 
 pub(crate) fn home_dir() -> String {

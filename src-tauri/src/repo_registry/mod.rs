@@ -263,7 +263,7 @@ pub fn touch(app_data: &Path, key: &str, at_ms: u64) -> Result<(), String> {
 /// 업무 `repo`(`{url}`·`{key}`·`{none:true}`, `subpath`)를 이 머신에서 열 폴더.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkPlace {
-    /// 저장소 없음(홈에서 연다).
+    /// 저장소 없음(캐릭터 책상 폴더에서 연다).
     Home,
     /// 등록부 경로(+하위 경로).
     Dir(PathBuf),
@@ -372,7 +372,7 @@ pub fn inherited_repo<'a>(items: &'a [crate::types::WorkItem], item: &'a crate::
 pub enum RepoSpec<'a> {
     /// 등록부 항목.
     Entry(&'a RepoEntry),
-    /// 저장소 없음(`none`, 홈에서 연다).
+    /// 저장소 없음(`none`, 캐릭터 책상 폴더에서 연다).
     None,
 }
 

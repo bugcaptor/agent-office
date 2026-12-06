@@ -3,7 +3,7 @@
 // 웹 상태판 저장소 탭(`web/repos.js`)과 시작 창(`web/start.js`). 저장소는 이 머신 등록부(`crate::repo_registry`)
 // 항목이고, 층 순서(`order`)는 사람이 정한다. 다른 머신 저장소는 머신 연동 단계에서 붙는다(지금은 `?machine=`을 거절).
 // - `GET /api/repos?rev=`: 목록 요약 — 상태(답 대기·작업 중·안 읽음·쉼), 일하는 캐릭터, 업무 수, 브랜치. `home`은
-//   저장소 없음(홈) 묶음. `rev`가 같으면 `{same:true}`만.
+//   저장소 없음 묶음. `rev`가 같으면 `{same:true}`만.
 // - `GET /api/repos/events`: 이벤트 스트림. 목록 요약이 바뀔 때마다 `repo-summary` 이벤트(몸은 `GET /api/repos`와 같다).
 // - `GET /api/repos/:id?machine=`: 상세 — 일하는 중 세션, 업무 행(보드와 같은 모양), 메모 목차, 스크립트·트리거,
 //   최근 세션, git 상태·최근 커밋. `:id`가 `home`이면 저장소 없음 묶음(업무·일하는 캐릭터만).
@@ -31,7 +31,7 @@ use crate::types::{WorkItem, WorkStatus};
 
 type Ctx = State<Arc<Dash>>;
 
-/// 저장소 없음(홈) 묶음의 id.
+/// 저장소 없음 묶음의 id.
 pub(crate) const HOME_ID: &str = "home";
 /// 이벤트 스트림이 요약을 다시 보는 간격.
 const EVENT_INTERVAL: Duration = Duration::from_secs(2);
@@ -210,7 +210,7 @@ fn live_sessions(ctx: &Dash) -> Vec<Live> {
             Some(TurnPhase::Working) => "working",
             _ => "idle",
         };
-        let home = ctx.ctl.gate.sink().cwd_of(&agent).map_or(true, |c| crate::session::manager::is_home(&c));
+        let home = ctx.ctl.gate.sink().cwd_of(&agent).map_or(true, |c| crate::session::manager::is_no_repo_dir(&c));
         let repo_key = if home { None } else { ctx.ctl.manager.repo_key_of(&agent) };
         out.push(Live { agent_id: agent, name: p.name.clone(), repo_key, phase });
     }

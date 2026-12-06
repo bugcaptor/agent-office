@@ -428,13 +428,13 @@
     "worktree": "Créer un worktree pour cette tâche et y travailler",
     "pick": "Dépôt",
     "choose": "Choisir un dépôt…",
-    "required": "Une tâche a besoin d’un dépôt. Choisissez un dépôt enregistré ou « Sans dépôt (dossier personnel) ».",
-    "requiredEmpty": "Aucun dépôt enregistré. Ajoutez-en un dans Réglages → Dépôts ou choisissez « Sans dépôt (dossier personnel) ».",
-    "noneHint": "Démarre dans le dossier personnel.",
+    "required": "Une tâche a besoin d’un dépôt. Choisissez un dépôt enregistré ou « Sans dépôt ».",
+    "requiredEmpty": "Aucun dépôt enregistré. Ajoutez-en un dans Réglages → Dépôts ou choisissez « Sans dépôt ».",
+    "noneHint": "Démarre dans le dossier de bureau du personnage (~/AgentOffice/<nom>).",
     "notRegistered": "{{name}} (non enregistré sur cette machine)",
     "notRegisteredHint": "Ce dépôt n’est pas enregistré sur cette machine : ses personnages ne peuvent pas le démarrer. Choisissez un dépôt enregistré ou ajoutez-le dans Réglages → Dépôts.",
     "inherits": "Comme la racine ({{name}})",
-    "unset": "Non défini (démarre dans le dossier personnel)"
+    "unset": "Non défini (démarre dans le dossier de bureau)"
   },
   "received": {
     "chip": "De {{host}}",
@@ -476,7 +476,7 @@
     }
   },
   "group": {
-    "noRepo": "Sans dépôt (dossier personnel)",
+    "noRepo": "Sans dépôt",
     "memo": "Mémo du dépôt {{name}}",
     "start": "Démarrer dans {{name}}",
     "add": "Nouvelle tâche dans {{name}}"
@@ -552,7 +552,7 @@
       "after-root": "Une étape ne peut pas attendre la racine du plan.",
       "after-removed": "after : {{value}} est une étape de ce plan que le document supprime.",
       "cycle": "Les prérequis forment un cycle passant par {{value}}.",
-      "missing-repo": "La racine du plan doit avoir `repo: <nom>` dans son bloc ```plan : le nom, la clé ou l’URL distante d’un dépôt enregistré, ou none (démarre dans le dossier personnel).",
+      "missing-repo": "La racine du plan doit avoir `repo: <nom>` dans son bloc ```plan : le nom, la clé ou l’URL distante d’un dépôt enregistré, ou none (démarre dans le dossier de bureau du personnage ~/AgentOffice/<nom>).",
       "unknown-repo": "Aucun dépôt enregistré n’a le nom, la clé ou l’URL distante « {{value}} ».",
       "ambiguous-repo": "Plusieurs dépôts enregistrés s’appellent « {{value}} » ; utilisez sa clé.",
       "repo-dot": "repo: . (ce dossier) ne marche qu’avec office-task import lancé dans un dépôt enregistré ; écrivez le nom du dépôt.",
@@ -730,7 +730,7 @@
       "make": "Créer un déclencheur",
       "cliHint": "Les personnages peuvent aussi le définir avec office-task trigger {{id}} set (il arrive toujours désactivé).",
       "confirm": {
-        "where": "Ce script s’exécute dans un shell de connexion, dans le dossier du dépôt de la racine de file ({{repo}} ; le dossier personnel s’il n’y a pas de dépôt). Il ne reçoit aucune entrée.",
+        "where": "Ce script s’exécute dans un shell de connexion, dans le dossier du dépôt de la racine de file ({{repo}} ; le dossier de bureau ~/AgentOffice/<nom> du responsable de la file s’il n’y a pas de dépôt). Il ne reçoit aucune entrée.",
         "whereMissing": "Cette racine de file n’a pas de dépôt : le déclencheur ne s’exécutera pas, même activé. Choisissez d’abord un dépôt (ou Sans dépôt (accueil)) dans la tâche.",
         "what": "Chaque ligne JSON affichée devient une demande dans cette file ({{max}} max. par exécution), que le responsable traite une par une.",
         "off": "Modifier le script, la fréquence, le délai ou le responsable de la file le désactive de nouveau. Il ne tourne pas tant que la file est désactivée.",
@@ -912,7 +912,7 @@
     "remove": "Retirer du registre",
     "removeBody": "Retirer {{name}} du registre ? Son étage quitte la tour. Le dossier et les fichiers ne sont pas supprimés, et vous pouvez le rajouter à tout moment.",
     "back": "Dépôts",
-    "home": "Les tâches sans dépôt (accueil) se font aux bureaux partagés du hall.",
+    "home": "Les tâches sans dépôt se font aux bureaux partagés du hall.",
     "missing": "Ce dépôt n’est pas dans le registre.",
     "start": "Démarrer dans le dépôt",
     "newWork": "Nouvelle tâche",

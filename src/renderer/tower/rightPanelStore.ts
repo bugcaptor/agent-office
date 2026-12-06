@@ -4,7 +4,7 @@
 import { create } from "zustand";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
 
-/** 저장소 없음(홈) 상세의 id — 웹 `/api/repos/home`과 같다. */
+/** 저장소 없음 상세의 id — 웹 `/api/repos/home`과 같다. */
 export const HOME_REPO = "home";
 
 export type RightTab = "repo" | "history";

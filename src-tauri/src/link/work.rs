@@ -107,7 +107,7 @@ impl ClientWork {
         // 클론을 찾을 곳: 등록부 저장소들과 지금 세션들의 시작 폴더(홈은 빼고).
         let mut starts: Vec<PathBuf> = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default().into_iter().map(|r| PathBuf::from(r.path)).collect();
         for a in ctl.store.load().agents {
-            if let Some(cwd) = ctl.manager.cwd_of(&a.id).filter(|c| !crate::session::manager::is_home(c)) {
+            if let Some(cwd) = ctl.manager.cwd_of(&a.id).filter(|c| !crate::session::manager::is_no_repo_dir(c)) {
                 starts.push(PathBuf::from(cwd));
             }
         }
@@ -338,20 +338,25 @@ async fn work_send(work: &Arc<ClientWork>, ctl: &Arc<ControlContext>, dash: &Arc
         return Err("bad-request".into());
     }
     let agent = str_field(data, "agentId")?.to_string();
-    if !ctl.store.load().agents.iter().any(|p| p.id == agent) {
+    let Some(name) = ctl.store.load().agents.into_iter().find(|p| p.id == agent).map(|p| p.name) else {
         return Err("work-send-agent-missing".into());
-    }
+    };
     // 이 머신의 관찰 훅이 꺼져 있으면 턴이 끝난 것을 알 수 없어 호스트 자동 진행이 멈춘다.
     if !ctl.settings.read().unwrap().observer_enabled {
         return Err("auto-run-observer-off".into());
     }
     let repo = data.get("repo").cloned();
-    let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_home(c));
+    let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_no_repo_dir(c));
     let cwd = {
         let (work, ctl, task_id) = (work.clone(), ctl.clone(), task_id.clone());
-        tokio::task::spawn_blocking(move || work.work_dir(&ctl, &task_id, repo.as_ref(), start.as_deref()))
-            .await
-            .map_err(|e| e.to_string())??
+        let agent = agent.clone();
+        tokio::task::spawn_blocking(move || {
+            // 저장소 없음은 홈이 아니라 캐릭터 책상 폴더에서 일한다.
+            let dir = work.work_dir(&ctl, &task_id, repo.as_ref(), start.as_deref())?;
+            Ok::<_, String>(if crate::session::manager::is_home(&dir) { crate::session::manager::desk_dir(&name, &agent) } else { dir })
+        })
+        .await
+        .map_err(|e| e.to_string())??
     };
     let mut request = json!({
         "op": "link-work-receive",

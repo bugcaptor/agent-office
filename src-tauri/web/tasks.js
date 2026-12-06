@@ -22,7 +22,7 @@ const T = {
     // 편집기
     title: "제목", titlePh: "비우면 본문 첫 줄을 제목으로 씁니다", body: "내용", bodyPh: "업무 설명·목표·제약(선택)",
     assignee: "담당 캐릭터", statusLabel: "상태",
-    repoHome: "저장소 없음(홈)", repoMissing: "이 머신에 없음", repoPick: "저장소를 고르세요…", repoRequired: "새 업무는 저장소를 골라야 합니다(폴더 없이 하려면 ‘저장소 없음(홈)’).",
+    repoHome: "저장소 없음", repoMissing: "이 머신에 없음", repoPick: "저장소를 고르세요…", repoRequired: "새 업무는 저장소를 골라야 합니다(폴더 없이 하려면 ‘저장소 없음’).",
     repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoExtra: (t) => `하위 경로·브랜치: ${t} (저장소를 바꾸면 지워집니다)`,
     workingTitle: "지금 일하는 중", workingHint: "눌러서 그 캐릭터 화면 열기", workingPhase: { working: "작업 중", human: "답을 기다림" },
     assigneeNow: "지금 담당", assigneeLast: "지난 담당", noOne: "없음", pickOnStart: "시작할 때 고름",
@@ -153,7 +153,7 @@ const T = {
     copyId: "Copy ID",
     title: "Title", titlePh: "Leave blank to use the first line of the body", body: "Body", bodyPh: "Details, goals, constraints (optional)",
     assignee: "Assignee", statusLabel: "Status",
-    repoHome: "No repository (home)", repoMissing: "not on this machine", repoPick: "Pick a repository…", repoRequired: "A new task needs a repository (pick ‘No repository (home)’ to work without one).",
+    repoHome: "No repository", repoMissing: "not on this machine", repoPick: "Pick a repository…", repoRequired: "A new task needs a repository (pick ‘No repository’ to work without one).",
     repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoExtra: (t) => `Subfolder · branch: ${t} (cleared when you change the repository)`,
     workingTitle: "Working now", workingHint: "Click to open that character", workingPhase: { working: "Working", human: "Needs answer" },
     assigneeNow: "Current assignee", assigneeLast: "Last assignee", noOne: "none", pickOnStart: "picked when started",
@@ -869,7 +869,7 @@ function renderBoardList() {
   const nameOf = (c) => (isHere(c) ? c.name : `${c.name} · ${(c.machine || {}).name || ""}`);
   let groups;
   if (localBoard()) {
-    // 이 머신 보드: 등록부 저장소(위층부터, 업무 없는 저장소도) → 이 머신에 없는 저장소 → 저장소 없음(홈).
+    // 이 머신 보드: 등록부 저장소(위층부터, 업무 없는 저장소도) → 이 머신에 없는 저장소 → 저장소 없음.
     const byKey = new Map();
     for (const it of items) {
       if (plans.claimed.has(it.id)) continue;

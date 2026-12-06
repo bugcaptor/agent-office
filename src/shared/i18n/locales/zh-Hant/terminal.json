@@ -10,7 +10,7 @@
     "viewModeFill": "填滿程式視窗",
     "viewModeWindowed": "回到視窗模式",
     "chatTooltip": "任務 {{id}}\n工作資料夾：{{cwd}}",
-    "chatHome": "主資料夾",
+    "chatHome": "~/AgentOffice",
     "chatClose": "結束對話",
     "officeAgent": "通用代理",
     "officeAgentTooltip": "沒有角色的代理\n工作資料夾：{{cwd}}",

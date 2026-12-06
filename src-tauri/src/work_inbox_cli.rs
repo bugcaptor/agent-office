@@ -37,7 +37,7 @@ Only add creates a task; any other first word that is not a command is an error,
 never creates one. add prints the new task id. Pass it to --after to make a later task wait for this one.
 A task belongs to a repository and has no assignee: who works on it is chosen when it starts.
 --repo <repo> is a registered repository's name, key or git remote URL, . (the repository of the folder you
-run this in) or none (no repository: it starts in the home folder). Without --repo, add uses the repository
+run this in) or none (no repository: it starts in the character's desk folder ~/AgentOffice/<name>). Without --repo, add uses the repository
 of the folder you run it in, or none with a warning when that folder is not registered (repos list shows them;
 repos add <folder> registers one). Steps and queue requests inherit their plan's or queue's repository.
 start <id> --to <name> starts a task now: the app opens that character's session in the task's repository
@@ -481,7 +481,7 @@ fn task_repo(env: &TaskEnv, spec: Option<&str>, err: &mut dyn Write) -> Result<S
         if let Some(entry) = found { return Ok(entry.key.clone()); }
         // 부른 폴더를 모르면(앱 안) 조용히 저장소 없음이다.
         if let Some(place) = env.cwd.as_deref() {
-            let _ = writeln!(err, "office-task: warning: {} is not in a registered repository, so the task has no repository and starts in the home folder; set one with --repo <name> (office-task repos list)", place.display());
+            let _ = writeln!(err, "office-task: warning: {} is not in a registered repository, so the task has no repository and starts in the character's desk folder ~/AgentOffice/<name>; set one with --repo <name> (office-task repos list)", place.display());
         }
         return Ok("none".into());
     };
@@ -893,7 +893,7 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
                 let _ = writeln!(out, "{}", escape_controls(&line));
             }
             let homeless = open.iter().filter(|i| item_repo_key(&items, i).is_none()).count();
-            if homeless > 0 { let _ = writeln!(out, "(no repository: {homeless} open task(s), started in the home folder)"); }
+            if homeless > 0 { let _ = writeln!(out, "(no repository: {homeless} open task(s), started in the character's desk folder)"); }
             if workers.is_none() { let _ = writeln!(out, "(the app is not running, so who works where is unknown)"); }
             0
         }
@@ -1432,8 +1432,8 @@ fn template(env: &TaskEnv, out: &mut dyn Write) -> i32 {
 
 /// `show`의 저장소 줄: 이름(key), 물려받았으면 어디서 왔는지, 저장소 없음이면 홈.
 fn repo_line(env: &TaskEnv, board: &Board, item: &serde_json::Value) -> String {
-    let Some(repo) = json_repo(&board.items, item) else { return "none (starts in the home folder)".into() };
-    let Some(key) = crate::repo_registry::repo_value_key(repo) else { return "none (starts in the home folder)".into() };
+    let Some(repo) = json_repo(&board.items, item) else { return "none (starts in the character's desk folder ~/AgentOffice/<name>)".into() };
+    let Some(key) = crate::repo_registry::repo_value_key(repo) else { return "none (starts in the character's desk folder ~/AgentOffice/<name>)".into() };
     let registry = env.repos().unwrap_or_default();
     let name = crate::repo_registry::repo_label(&registry, Some(repo)).unwrap_or_else(|| key.clone());
     let mut line = if name == key { key.clone() } else { format!("{name} ({key})") };
@@ -1964,7 +1964,7 @@ mod tests {
         assert_eq!(code, 0);
         let docs = dir.path().join("w/docs").display().to_string();
         let app = dir.path().join("w/app").display().to_string();
-        assert_eq!(out, format!("docs  {docs}  tasks: 0\napp  {app}  tasks: 2\n(no repository: 1 open task(s), started in the home folder)\n(the app is not running, so who works where is unknown)\n"));
+        assert_eq!(out, format!("docs  {docs}  tasks: 0\napp  {app}  tasks: 2\n(no repository: 1 open task(s), started in the character's desk folder)\n(the app is not running, so who works where is unknown)\n"));
         let (code, out, _) = call(&["repos", "show", "."], &env, "");
         assert_eq!(code, 0);
         assert!(out.contains("name: app\nkey: github.com/acme/app\nkind: remote\n"), "{out}");
@@ -2597,9 +2597,9 @@ mod tests {
         ]"#);
         let (code, out, _) = call(&["show", "w1"], &env, "");
         assert_eq!(code, 0);
-        assert_eq!(out, "id: w1\nstatus: todo\nrepository: none (starts in the home folder)\nassignee: 하나 (a1)\ntitle: A\nafter: w0 [done], gone [deleted]\nwaited on by: w2\n\nline 1\n\tline 2\\x1b[8m\n");
+        assert_eq!(out, "id: w1\nstatus: todo\nrepository: none (starts in the character's desk folder ~/AgentOffice/<name>)\nassignee: 하나 (a1)\ntitle: A\nafter: w0 [done], gone [deleted]\nwaited on by: w2\n\nline 1\n\tline 2\\x1b[8m\n");
         assert!(call(&["show", "w2"], &env, "").1.contains("after: w1 [todo]\nplan root: yes"));
-        assert_eq!(call(&["show", "w0"], &env, "").1, "id: w0\nstatus: done\nrepository: none (starts in the home folder)\nassignee: none yet (chosen when it starts: office-task start w0 --to <name>)\ntitle: Z\nwaited on by: w1\n");
+        assert_eq!(call(&["show", "w0"], &env, "").1, "id: w0\nstatus: done\nrepository: none (starts in the character's desk folder ~/AgentOffice/<name>)\nassignee: none yet (chosen when it starts: office-task start w0 --to <name>)\ntitle: Z\nwaited on by: w1\n");
         assert_eq!(call(&["show", "nope"], &env, "").0, 1);
         let (_, pending, _) = call(&["add", "Fresh"], &env, "");
         let (code, _, err) = call(&["show", pending.trim()], &env, "");

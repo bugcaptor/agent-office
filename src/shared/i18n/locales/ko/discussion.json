@@ -112,7 +112,7 @@
     "context": "맥락",
     "contextPlaceholder": "배경, 이미 정한 것, 제약, 참고할 파일",
     "cwd": "작업 폴더",
-    "cwdPlaceholder": "비우면 홈 폴더",
+    "cwdPlaceholder": "비우면 ~/AgentOffice",
     "moderator": "사회자",
     "debaters": "토론자 ({{count}}/{{max}})",
     "addDebater": "토론자 추가",
@@ -148,7 +148,7 @@
   },
   "detail": {
     "cwd": "작업 폴더",
-    "homeFolder": "홈 폴더",
+    "homeFolder": "~/AgentOffice",
     "limits": "상한",
     "usageGuard": "사용량 대기 켬",
     "cost": "비용 누계",

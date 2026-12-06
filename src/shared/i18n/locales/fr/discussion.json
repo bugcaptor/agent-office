@@ -112,7 +112,7 @@
     "context": "Contexte",
     "contextPlaceholder": "Historique, ce qui est déjà décidé, contraintes, fichiers à consulter",
     "cwd": "Dossier de travail",
-    "cwdPlaceholder": "Vide = dossier personnel",
+    "cwdPlaceholder": "Vide = ~/AgentOffice",
     "moderator": "Animateur",
     "debaters": "Participants au débat ({{count}}/{{max}})",
     "addDebater": "Ajouter un participant",
@@ -148,7 +148,7 @@
   },
   "detail": {
     "cwd": "Dossier de travail",
-    "homeFolder": "Dossier personnel",
+    "homeFolder": "~/AgentOffice",
     "limits": "Limites",
     "usageGuard": "attente d’usage activée",
     "cost": "Coût cumulé",

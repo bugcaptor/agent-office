@@ -269,7 +269,7 @@ impl SessionManager {
             cols: size.0,
             cwd: Some(session.cwd.clone()),
             repo_key: session.repo_key.clone(),
-            home: super::manager::is_home(&session.cwd).then_some(true),
+            home: super::manager::is_no_repo_dir(&session.cwd).then_some(true),
         })
     }
 }
