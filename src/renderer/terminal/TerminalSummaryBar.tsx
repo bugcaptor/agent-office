@@ -16,6 +16,8 @@
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { deriveTaskLabelLines, effectiveCwd } from "../labels/labelText";
+import { worktreeTitleResolver } from "../labels/worktreeTitle";
+import { useWorkItemStore } from "../workpanels/workItemStore";
 import { formatTokens } from "../analytics/pricing";
 import {
   currentSessionTotals,
@@ -92,6 +94,7 @@ export function TerminalSummaryBar() {
   const sessionCostEnabled = useAppStore((s) => s.appSettings.sessionCostEnabled);
   const sessionUsage = useAppStore((s) => s.sessionUsage);
   const sessionUsageSeed = useAppStore((s) => s.sessionUsageSeed);
+  const workItems = useWorkItemStore((s) => s.items);
   useSessionUsageSeed(); // 앱 수명당 1회, 설정 꺼짐이면 내부에서 no-op.
 
   if (!activeId) return null;
@@ -103,6 +106,7 @@ export function TerminalSummaryBar() {
     goalMax: SUMMARY_GOAL_MAX,
     currentMax: SUMMARY_CURRENT_MAX,
     branch: cwd && !dir?.home ? gitBranches[cwd] : undefined,
+    worktreeTitle: worktreeTitleResolver(workItems),
   });
   // 세션이 starting/running이 아니면 실황(line2)은 stale이다 — 목표(line1)만
   // 흐리게 남긴다(완료 세션 탭도 스트립에 남아있다).

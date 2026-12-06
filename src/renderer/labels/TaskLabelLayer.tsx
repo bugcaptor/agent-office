@@ -12,7 +12,9 @@ import { useEffect, useRef } from "react";
 import { useAppStore } from "../store/appStore";
 import type { LabelAnchor, OfficeBus } from "../office/bus";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { deriveTaskLabelLines, effectiveCwd, projectCwd, projectNameFromCwd } from "./labelText";
+import { useWorkItemStore } from "../workpanels/workItemStore";
+import { deriveTaskLabelLines, effectiveCwd, projectCwd, projectLabel } from "./labelText";
+import { worktreeTitleResolver } from "./worktreeTitle";
 import { stackLabels, type LabelBox } from "./labelStack";
 import "./labels.css";
 
@@ -30,6 +32,8 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
   const gitBranches = useAppStore((s) => s.gitBranches);
   // 타워에 층이 있는 저장소 key(그 층 책상에서 일하면 간판이 이름을 보여 준다).
   const floorKeys = useRepoRegistry((s) => s.repos).map((r) => r.key);
+  // 워크트리 이름 → 업무 제목(이름표에 `저장소 ⎇ 업무 제목`).
+  const worktreeTitle = worktreeTitleResolver(useWorkItemStore((s) => s.items));
   const elems = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(
@@ -68,9 +72,9 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
     const working = live && (agent.shellAssist ? true : !!agentClis[agent.id]);
     if (!working) {
       // 쉬는 캐릭터: 세션 폴더 이름(저장소면 브랜치까지)만. 홈·세션 없음이면 없다.
-      const project = projectNameFromCwd(projectCwd(label, dir));
+      const project = projectLabel(projectCwd(label, dir), { branch, worktreeTitle });
       if (!project) return [];
-      return [{ id: agent.id, line1: branch ? `${project} (${branch})` : project, line2: undefined, phase: "resting" }];
+      return [{ id: agent.id, line1: project, line2: undefined, phase: "resting" }];
     }
     // 두 줄 파생 규칙은 labelText.deriveTaskLabelLines로 일원화(이슈 #44 T1).
     // 표시 결과는 종전과 동일하되 터미널 요약 표시와 규칙을 공유한다.
@@ -80,6 +84,7 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
       currentMax: CURRENT_FALLBACK_MAX,
       branch,
       hideProject: onFloor,
+      worktreeTitle,
     });
     if (!line1 && !line2) return [];
     const phase: string = timeTracking[agent.id]?.phase ?? "idle";

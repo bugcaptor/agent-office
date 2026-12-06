@@ -5,10 +5,13 @@ import {
   deriveTaskLabelLines,
   firstLine,
   projectAnchorCwd,
+  projectLabel,
   projectNameFromCwd,
   requestSentence,
   truncateChars,
+  worktreeOfCwd,
 } from "../labelText";
+import { worktreeTitleResolver } from "../worktreeTitle";
 import type { AgentTaskLabel } from "../../store/types";
 import { SOURCE_LANGUAGE, initI18nForTest } from "../../i18n";
 
@@ -26,6 +29,50 @@ describe("projectNameFromCwd", () => {
     expect(projectNameFromCwd(undefined)).toBeUndefined();
     expect(projectNameFromCwd("")).toBeUndefined();
     expect(projectNameFromCwd("/")).toBeUndefined();
+  });
+});
+
+describe("worktreeOfCwd", () => {
+  it("앱 업무 워크트리와 그 하위를 알아본다", () => {
+    expect(worktreeOfCwd("/dev/agent-office/.worktrees/r-XCzOevGMOb")).toEqual({ root: "/dev/agent-office", name: "r-XCzOevGMOb" });
+    expect(worktreeOfCwd("/dev/agent-office/.worktrees/t-1/src/x")).toEqual({ root: "/dev/agent-office", name: "t-1" });
+  });
+  it("Claude Code 워크트리·Windows 경로도 알아본다", () => {
+    expect(worktreeOfCwd("/dev/app/.claude/worktrees/fix-a")).toEqual({ root: "/dev/app", name: "fix-a" });
+    expect(worktreeOfCwd("C:\\dev\\app\\.worktrees\\t-2")).toEqual({ root: "C:\\dev\\app", name: "t-2" });
+  });
+  it("워크트리가 아니면 undefined", () => {
+    expect(worktreeOfCwd("/dev/agent-office")).toBeUndefined();
+    expect(worktreeOfCwd("/dev/agent-office/.worktrees")).toBeUndefined();
+    expect(worktreeOfCwd("/dev/x.worktrees/a")).toBeUndefined();
+    expect(worktreeOfCwd(undefined)).toBeUndefined();
+  });
+  it("projectNameFromCwd는 워크트리면 저장소 이름", () => {
+    expect(projectNameFromCwd("/dev/agent-office/.worktrees/r-XCzOevGMOb")).toBe("agent-office");
+  });
+});
+
+describe("projectLabel", () => {
+  const wt = "/dev/agent-office/.worktrees/t-abc";
+  const titles = worktreeTitleResolver([{ id: "t-abc", title: "탭 저장소 표시 개선", body: "" }]);
+  it("보통 폴더는 이름 (브랜치)", () => {
+    expect(projectLabel("/dev/agent-office", { branch: "main" })).toBe("agent-office (main)");
+    expect(projectLabel("/dev/agent-office")).toBe("agent-office");
+    expect(projectLabel("/dev/agent-office", { hideProject: true })).toBeUndefined();
+  });
+  it("워크트리는 저장소 ⎇ 업무 제목, 기본 브랜치는 생략", () => {
+    expect(projectLabel(wt, { branch: "office/t-abc", worktreeTitle: titles })).toBe("agent-office ⎇ 탭 저장소 표시 개선");
+    expect(projectLabel(wt, { worktreeTitle: titles, hideProject: true })).toBe("⎇ 탭 저장소 표시 개선");
+  });
+  it("업무를 못 찾으면 워크트리 이름", () => {
+    expect(projectLabel("/dev/agent-office/.worktrees/r-XCzOevGMOb", { branch: "office/r-XCzOevGMOb", worktreeTitle: titles }))
+      .toBe("agent-office ⎇ r-XCzOevGMOb");
+  });
+  it("브랜치를 바꿨으면 그 브랜치", () => {
+    expect(projectLabel(wt, { branch: "feat/x", worktreeTitle: titles })).toBe("agent-office ⎇ feat/x");
+  });
+  it("Claude Code 워크트리의 worktree-<이름> 브랜치도 기본으로 본다", () => {
+    expect(projectLabel("/dev/app/.claude/worktrees/fix-a", { branch: "worktree-fix-a" })).toBe("app ⎇ fix-a");
   });
 });
 
@@ -274,6 +321,16 @@ describe("deriveTaskLabelLines", () => {
         { ...opts, branch: "worktree-fix-x" }
       ).line1
     ).toBe("agent-office (worktree-fix-x) · 버그 수정");
+  });
+
+  it("세션이 앱 워크트리에서 떴으면 저장소 ⎇ 업무 제목", () => {
+    expect(
+      deriveTaskLabelLines(
+        label({ goal: "버그 수정" }),
+        { cwd: "/w/agent-office/.worktrees/t-1" },
+        { ...opts, branch: "office/t-1", worktreeTitle: (n) => (n === "t-1" ? "탭 표시" : undefined) }
+      ).line1
+    ).toBe("agent-office ⎇ 탭 표시 · 버그 수정");
   });
 
   it("실황 우선순위: assistant > tool > currentSummary > 최신 프롬프트 요청 문장", () => {

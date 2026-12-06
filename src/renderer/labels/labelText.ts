@@ -21,11 +21,62 @@ import type { AgentTaskLabel } from "../store/types";
 // 위 순수성 규칙에 걸리지 않는다 — 다만 **호출 시점에** 골라야 언어 전환을 따라간다.
 import { currentTextRules } from "../i18n/textRules";
 
-/** cwd의 basename. `/`와 `\` 둘 다 구분자로 취급, 트레일링 구분자 무시. */
+/** 경로의 basename. `/`와 `\` 둘 다 구분자로 취급, 트레일링 구분자 무시. */
+function baseName(path: string): string | undefined {
+  const parts = path.split(/[/\\]+/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : undefined;
+}
+
+/** 워크트리 폴더 안 경로의 정체: 저장소 폴더(`root`)와 워크트리 이름(`name`, 폴더 이름). */
+export interface WorktreeDir {
+  root: string;
+  name: string;
+}
+
+/**
+ * 워크트리 안 경로면 그 저장소 폴더와 워크트리 이름. 앱 업무 워크트리 `<저장소>/.worktrees/<이름>`(workPlace.worktreePath)과
+ * Claude Code 워크트리 `<저장소>/.claude/worktrees/<이름>`을 알아본다. 워크트리 폴더 그 자체든 그 하위든 같다.
+ */
+export function worktreeOfCwd(cwd: string | undefined): WorktreeDir | undefined {
+  if (!cwd) return undefined;
+  const m = /^(.*?)[/\\](?:\.worktrees|\.claude[/\\]worktrees)[/\\]([^/\\]+)(?=$|[/\\])/u.exec(cwd);
+  if (!m || !m[1] || !baseName(m[1])) return undefined;
+  return { root: m[1], name: m[2] };
+}
+
+/**
+ * 폴더의 프로젝트 이름: 보통은 basename, 워크트리 안이면 그 저장소 폴더의 basename(워크트리 폴더 이름은 업무 id·무작위
+ * 이름이라 알아볼 수 없다 — 워크트리는 `projectLabel`이 따로 붙인다).
+ */
 export function projectNameFromCwd(cwd: string | undefined): string | undefined {
   if (!cwd) return undefined;
-  const parts = cwd.split(/[/\\]+/).filter(Boolean);
-  return parts.length > 0 ? parts[parts.length - 1] : undefined;
+  return baseName(worktreeOfCwd(cwd)?.root ?? cwd);
+}
+
+/** 워크트리를 만들 때 붙는 기본 브랜치 이름인가(앱 `office/<이름>`, Claude Code `worktree-<이름>`, 이름 그대로). */
+function isWorktreeBranch(branch: string, name: string): boolean {
+  return branch === name || branch === `office/${name}` || branch === `worktree-${name}`;
+}
+
+/**
+ * 이름표·탭에 쓸 "프로젝트 (브랜치)" 표기. 보통 폴더는 `이름 (브랜치)`. 워크트리 안이면 `저장소 ⎇ 워크트리` — 워크트리
+ * 자리에는 브랜치를 바꿨으면 그 브랜치, 아니면(기본 브랜치는 이름과 겹친다) `worktreeTitle`이 준 이름(업무 제목), 없으면
+ * 워크트리 이름. `hideProject`(층 간판이 저장소 이름)면 앞 이름을 빼고 `⎇ …`만, 보통 폴더는 브랜치가 없으면 아무것도 없다.
+ */
+export function projectLabel(
+  cwd: string | undefined,
+  opts: { branch?: string; worktreeTitle?: (name: string) => string | undefined; hideProject?: boolean } = {}
+): string | undefined {
+  const name = projectNameFromCwd(cwd);
+  if (!name) return undefined;
+  const wt = worktreeOfCwd(cwd);
+  const { branch } = opts;
+  if (wt) {
+    const shown = branch && !isWorktreeBranch(branch, wt.name) ? branch : (opts.worktreeTitle?.(wt.name) || wt.name);
+    return opts.hideProject ? `⎇ ${shown}` : `${name} ⎇ ${shown}`;
+  }
+  if (opts.hideProject) return branch ? `⎇ ${branch}` : undefined;
+  return branch ? `${name} (${branch})` : name;
 }
 
 /**
@@ -201,7 +252,7 @@ export function requestSentence(text: string | undefined): string | undefined {
  * TaskLabelLayer와 터미널 요약 표시가 같은 규칙을 공유하도록 한 곳에 모은 것
  * (이슈 #44 T1/T2). 절단 폭은 표시처마다 다르므로 opts로 받는다.
  *
- * - line1 = 프로젝트명 · 목표. 프로젝트명은 `projectCwd(label, dir)`의 basename —
+ * - line1 = 프로젝트명 · 목표. 프로젝트명은 `projectLabel(projectCwd(label, dir))` —
  *   세션이 시작 폴더 하위(워크트리 등)로 옮겨가도 시작 폴더 이름을 유지하고, 다른
  *   프로젝트로 이탈했을 때만 hook cwd를 쓴다. 세션이 홈에서 떴으면 프로젝트명이 없다.
  *   목표는 LLM 요약 > 저장된 요청 문장 폴백 > 첫 프롬프트의 요청 문장.
@@ -218,15 +269,19 @@ export function requestSentence(text: string | undefined): string | undefined {
 export function deriveTaskLabelLines(
   label: AgentTaskLabel | undefined,
   dir: SessionDir | undefined,
-  opts: { goalMax: number; currentMax: number; branch?: string; hideProject?: boolean }
+  opts: {
+    goalMax: number;
+    currentMax: number;
+    branch?: string;
+    hideProject?: boolean;
+    worktreeTitle?: (name: string) => string | undefined;
+  }
 ): { line1?: string; line2?: string } {
   // 프로젝트명은 정체성 앵커 기준 — hook cwd가 세션 시작 폴더 하위면 시작 폴더를
   // 유지한다(워크트리로 cd해도 폴더명이 브랜치명으로 덮이지 않도록). 홈 세션은 없음.
-  // `hideProject`(타워에서 자기 저장소 층 책상에 앉음 — 층 간판이 이름)면 이름은 빼고 브랜치만 `⎇ 브랜치`로.
-  const baseProject = projectNameFromCwd(projectCwd(label, dir));
-  const project = opts.hideProject
-    ? (baseProject && opts.branch ? `⎇ ${opts.branch}` : undefined)
-    : baseProject && opts.branch ? `${baseProject} (${opts.branch})` : baseProject;
+  // 시작 폴더가 워크트리면 `저장소 ⎇ 업무 제목`(projectLabel).
+  // `hideProject`(타워에서 자기 저장소 층 책상에 앉음 — 층 간판이 이름)면 이름은 빼고 `⎇ 브랜치`로.
+  const project = projectLabel(projectCwd(label, dir), opts);
   const goal =
     label?.goal ??
     (truncateChars(

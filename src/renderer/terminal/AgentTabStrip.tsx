@@ -22,6 +22,7 @@ import { useAppStore } from "../store/appStore";
 import { agentThumb } from "../portrait/agentThumb";
 import { ContextMenu } from "../ui/ContextMenu";
 import { deriveTaskLabelLines, effectiveCwd } from "../labels/labelText";
+import { worktreeTitleResolver } from "../labels/worktreeTitle";
 import { tauriApi } from "../ipc/tauriApi";
 import { useMarkdownStore } from "../markdown/markdownStore";
 import { useWorkdirStore } from "../workdir/workdirStore";
@@ -86,9 +87,12 @@ export function AgentTabStrip() {
   const gitBranches = useAppStore((s) => s.gitBranches);
   const portraits = useAppStore((s) => s.portraits);
   const spritePreviews = useAppStore((s) => s.spritePreviews);
+  // 업무 목록: 워크트리 이름 → 업무 제목(툴팁 line1의 `저장소 ⎇ 업무 제목`), 아래 대화 탭 제목.
+  const workItems = useWorkItemStore((s) => s.items);
   const tabs = useMemo(
-    () =>
-      tabIds.map((id) => {
+    () => {
+      const worktreeTitle = worktreeTitleResolver(workItems);
+      return tabIds.map((id) => {
         const agent = agents[id];
         const thumb = agentThumb(agent, portraits[id], spritePreviews[id]);
         // 탭 툴팁(이슈 #44 T2): 머리 위 라벨과 같은 파생 규칙으로 2줄을 만들어
@@ -104,6 +108,7 @@ export function AgentTabStrip() {
             goalMax: 80,
             currentMax: 120,
             branch: cwd && !dir?.home ? gitBranches[cwd] : undefined,
+            worktreeTitle,
           },
         );
         const status = sessions[id]?.status;
@@ -111,8 +116,10 @@ export function AgentTabStrip() {
         const titleLines = [line1, live ? line2 : undefined].filter(Boolean);
         const title = titleLines.length > 0 ? titleLines.join("\n") : undefined;
         return { id, name: agent?.name ?? id, thumb, title };
-      }),
+      });
+    },
     [
+      workItems,
       tabIds,
       agents,
       sessions,
@@ -125,7 +132,6 @@ export function AgentTabStrip() {
   // 태스크 대화 탭. 제목은 태스크의 지금 표시 제목을 따라가므로 업무 목록도 구독한다.
   const chatIds = useTaskChatStore(useShallow((s) => s.order));
   const chats = useTaskChatStore((s) => s.chats);
-  const workItems = useWorkItemStore((s) => s.items);
   const chatTabs = useMemo(
     () =>
       chatIds

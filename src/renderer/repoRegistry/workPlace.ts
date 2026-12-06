@@ -32,7 +32,12 @@ export function workPlace(repos: readonly RepoEntry[], repo: WorkRepo | undefine
 export function worktreePath(root: string, taskId: string): string {
   const trimmed = root.replace(/[/\\]+$/u, "") || root;
   const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
-  return `${trimmed}${sep}.worktrees${sep}${taskId.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
+  return `${trimmed}${sep}.worktrees${sep}${worktreeDirName(taskId)}`;
+}
+
+/** 워크트리 폴더 이름: 업무 id에서 파일 이름에 못 쓰는 글자를 `-`로(Rust `link::repos::worktree_path`와 같은 규칙). */
+export function worktreeDirName(taskId: string): string {
+  return taskId.replace(/[^A-Za-z0-9_-]/gu, "-");
 }
 
 /** 업무 워크트리(`<저장소>/.worktrees/<id>`) 안 경로면 저장소 폴더의 같은 하위 경로, 아니면 undefined. */
