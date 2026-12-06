@@ -413,6 +413,12 @@
       "repo-not-found": "That repository is no longer registered. Reopen the list.",
       "repo-reorder-mismatch": "The list changed elsewhere. Try again.",
       "other": "Could not update the repository registry: {{error}}"
+    },
+    "worktreeDefault": {
+      "title": "Default way to start tasks",
+      "help": "When a task starts in a repository, either create a git worktree for the task (repo/.worktrees/<task>) or work in the repository directly (switching to the task's branch if set). Tasks set to “Default” use this. The start dialog can override it for one start.",
+      "worktree": "Task worktree",
+      "direct": "Repository directly"
     }
   }
 }

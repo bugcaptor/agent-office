@@ -144,6 +144,11 @@ function WorkView({ value, items, people, repoLine, disabled, onEdit }: {
   const html = useMemo(() => body ? renderMarkdown(body) : "", [body]);
   const dependsOn = value.dependsOn ?? [];
   const repo = value.repo;
+  const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
+  // 워크트리 여부: 정했으면 그 값, 아니면 기본값임을 밝힌다(저장소 없음·저장소를 정하지 않은 업무는 표시하지 않는다).
+  const worktreeText = repo && !repo.none
+    ? repo.worktree === undefined ? t("view.worktreeDefault", { mode: t(worktreeDefault ? "view.worktree" : "view.direct") }) : t(repo.worktree ? "view.worktree" : "view.direct")
+    : undefined;
   const limits = [
     value.maxFollowUps !== undefined && t("view.maxFollowUps", { n: value.maxFollowUps }),
     value.permissionWaitMinutes !== undefined && t("view.permissionWait", { minutes: value.permissionWaitMinutes }),
@@ -151,8 +156,8 @@ function WorkView({ value, items, people, repoLine, disabled, onEdit }: {
   return <div className="work-view">
     <dl className="work-view-meta">
       <dt>{t("statusLabel")}</dt><dd className={`status-${value.status}`}><span className="work-status-chip">{t(`status.${value.status}`)}</span>{value.plan && <span className="work-status-chip work-plan-chip">{t("plan.chip")}</span>}</dd>
-      {repoLine !== undefined ? <><dt>{t("repo.title")}</dt><dd className="work-view-repo">{[repoLine, repo?.subpath, repo?.branch && `⎇ ${repo.branch}`, repo?.worktree && t("view.worktree")].filter(Boolean).join(" · ")}</dd></>
-        : repo?.url && <><dt>{t("repo.title")}</dt><dd className="work-view-mono">{[repo.url, repo.subpath, repo.branch && `⎇ ${repo.branch}`, repo.worktree && t("view.worktree")].filter(Boolean).join(" · ")}</dd></>}
+      {repoLine !== undefined ? <><dt>{t("repo.title")}</dt><dd className="work-view-repo">{[repoLine, repo?.subpath, repo?.branch && `⎇ ${repo.branch}`, worktreeText].filter(Boolean).join(" · ")}</dd></>
+        : repo?.url && <><dt>{t("repo.title")}</dt><dd className="work-view-mono">{[repo.url, repo.subpath, repo.branch && `⎇ ${repo.branch}`, worktreeText].filter(Boolean).join(" · ")}</dd></>}
       {people && <><dt>{people.label}</dt><dd>{people.name}</dd></>}
       {value.agent && <><dt>{t("view.agent")}</dt><dd>{workAgentLabel(value.agent)}</dd></>}
       {limits && <><dt>{t("autoRun.limits.title")}</dt><dd>{limits}</dd></>}
@@ -203,6 +208,7 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
   registry: readonly RepoEntry[]; onChange(repo: WorkRepo | undefined): void;
 }) {
   const { t } = useTranslation("workpanels");
+  const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
   const entries = [...registry].sort((a, b) => b.order - a.order);
   const place = value && !value.none ? workPlace(registry, value) : undefined;
   const selected = !value ? "" : value.none ? NONE_VALUE : place?.kind === "dir" ? place.repo.key : KEEP_VALUE;
@@ -212,7 +218,7 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
     else if (next !== KEEP_VALUE) {
       // 등록부에서 고르면 key로 가리킨다. 같은 저장소 안의 하위 경로·브랜치·워크트리는 그대로 둔다.
       const { subpath, branch, worktree } = value && !value.none ? value : {};
-      onChange({ key: next, ...subpath ? { subpath } : {}, ...branch ? { branch } : {}, ...worktree ? { worktree } : {} });
+      onChange({ key: next, ...subpath ? { subpath } : {}, ...branch ? { branch } : {}, ...worktree !== undefined ? { worktree } : {} });
     }
   };
   const set = (patch: Partial<WorkRepo>) => {
@@ -220,7 +226,7 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
     const next: WorkRepo = { ...value, ...patch };
     if (!next.subpath) delete next.subpath;
     if (!next.branch) delete next.branch;
-    if (!next.worktree) delete next.worktree;
+    if (next.worktree === undefined) delete next.worktree;
     onChange(next);
   };
   const missing = !value && !inherited && !legacy;
@@ -237,7 +243,12 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
     {value && !value.none && <>
       <label>{t("repo.subpath")}<input value={value.subpath ?? ""} spellCheck={false} onChange={(e) => set({ subpath: e.target.value })} /></label>
       <label>{t("repo.branch")}<input value={value.branch ?? ""} spellCheck={false} onChange={(e) => set({ branch: e.target.value })} /></label>
-      <label className="work-plan-root-toggle"><input type="checkbox" checked={!!value.worktree} onChange={(e) => set({ worktree: e.target.checked })} />{t("repo.worktree")}</label>
+      <label>{t("repo.worktreeMode")}<select value={value.worktree === undefined ? "" : value.worktree ? "on" : "off"}
+        onChange={(e) => set({ worktree: e.target.value === "" ? undefined : e.target.value === "on" })}>
+        <option value="">{t("repo.worktreeFollow", { mode: t(worktreeDefault ? "repo.worktreeOn" : "repo.worktreeOff") })}</option>
+        <option value="on">{t("repo.worktreeOn")}</option>
+        <option value="off">{t("repo.worktreeOff")}</option>
+      </select></label>
     </>}
   </fieldset>;
 }

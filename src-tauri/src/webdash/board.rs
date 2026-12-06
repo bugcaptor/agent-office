@@ -440,13 +440,15 @@ fn validate_auto_run_limits(max_follow_ups: Option<u32>, permission_wait_minutes
 fn work_cwd(ctx: &Dash, item: Option<&WorkItem>) -> Option<String> {
     let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
     let repo = item.and_then(|i| crate::repo_registry::inherited_repo(&items, i));
-    repo_cwd(ctx, repo, item.map(|i| i.id.as_str()).unwrap_or(""))
+    repo_cwd(ctx, repo, item.map(|i| crate::repo_registry::worktree_owner(&items, i)).unwrap_or(""))
 }
 
-/// 저장소 값(`{key}`·`{url}`·`{none:true}`, 없으면 홈)으로 열 폴더. 등록부에 없는 저장소면 None.
-pub(super) fn repo_cwd(ctx: &Dash, repo: Option<&Value>, task_id: &str) -> Option<String> {
+/// 저장소 값(`{key}`·`{url}`·`{none:true}`, 없으면 홈)으로 열 폴더. 등록부에 없는 저장소면 None. `worktree_id`는 업무의
+/// 워크트리 이름(`worktree_owner`), 비면 워크트리를 쓰지 않는다(업무 없이 저장소로 시작).
+pub(super) fn repo_cwd(ctx: &Dash, repo: Option<&Value>, worktree_id: &str) -> Option<String> {
     let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
-    match crate::repo_registry::planned_work_dir(&repos, repo, task_id) {
+    let default_worktree = ctx.ctl.settings.read().unwrap().work_worktree_default;
+    match crate::repo_registry::planned_work_dir(&repos, repo, worktree_id, default_worktree) {
         crate::repo_registry::WorkPlace::Home => Some("~".into()),
         crate::repo_registry::WorkPlace::Dir(dir) => Some(dir.to_string_lossy().into_owned()),
         crate::repo_registry::WorkPlace::Unknown => None,
@@ -508,8 +510,9 @@ fn check_repo(ctx: &Dash, v: &Value) -> Result<Value, String> {
             out.insert(field.into(), json!(text));
         }
     }
-    if obj.get("worktree").and_then(Value::as_bool) == Some(true) {
-        out.insert("worktree".into(), json!(true));
+    // true 워크트리, false 저장소에서 바로, 없으면 이 머신 기본값을 따른다.
+    if let Some(worktree) = obj.get("worktree").and_then(Value::as_bool) {
+        out.insert("worktree".into(), json!(worktree));
     }
     Ok(Value::Object(out))
 }

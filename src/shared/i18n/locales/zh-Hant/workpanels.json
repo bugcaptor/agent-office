@@ -151,7 +151,9 @@
     "agent": "執行 CLI",
     "worktree": "專用工作樹",
     "maxFollowUps": "最多追加指示 {{n}} 次",
-    "permissionWait": "等待核准·提問 {{minutes}} 分鐘"
+    "permissionWait": "等待核准·提問 {{minutes}} 分鐘",
+    "direct": "直接在儲存庫中",
+    "worktreeDefault": "{{mode}}(預設)"
   },
   "discardDraft": "捨棄草稿",
   "saveAndSend": "儲存並傳送",
@@ -425,7 +427,6 @@
     "title": "儲存庫",
     "subpath": "子資料夾",
     "branch": "分支",
-    "worktree": "為此任務建立工作樹並在其中工作",
     "pick": "儲存庫",
     "choose": "選擇儲存庫…",
     "required": "任務需要儲存庫。請選擇已登記的儲存庫或「無儲存庫」。",
@@ -434,7 +435,11 @@
     "notRegistered": "{{name}}（本機未登記）",
     "notRegisteredHint": "此儲存庫未在本機登記，本機角色無法啟動它。請改為已登記的儲存庫，或在 設定 → 儲存庫 中新增。",
     "inherits": "跟隨根任務（{{name}}）",
-    "unset": "未設定（在工位資料夾啟動）"
+    "unset": "未設定（在工位資料夾啟動）",
+    "worktreeMode": "開始方式",
+    "worktreeFollow": "跟隨預設({{mode}})",
+    "worktreeOn": "建立任務專用工作樹",
+    "worktreeOff": "直接在儲存庫中"
   },
   "received": {
     "chip": "來自 {{host}}",
@@ -879,6 +884,12 @@
       "schedule": "開啟",
       "queue": "開啟",
       "repo": "開始"
+    },
+    "worktree": {
+      "label": "開始方式",
+      "on": "建立任務專用工作樹並在其中工作(儲存庫/.worktrees)",
+      "off": "直接在儲存庫中(目前分支)",
+      "branch": "直接在儲存庫中(切換到 {{branch}} 分支)"
     }
   },
   "working": {

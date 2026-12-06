@@ -400,6 +400,7 @@ fn get_app_settings_result_matches_fixture() {
             run_recipes_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
+            work_worktree_default: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,

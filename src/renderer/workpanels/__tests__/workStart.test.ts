@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RepoEntry, WorkItem, WorkSendTarget } from "@shared/types";
-import { inheritedRepo, localRepoIssue, normalizeWorkRepo, recommendStartAgent, repoActivityOf, repoKeyOf, sameRepoWorkers, sessionStep, stepRepo } from "../workStart";
+import { inheritedRepo, localRepoIssue, normalizeWorkRepo, recommendStartAgent, repoActivityOf, repoKeyOf, resolveWorktree, sameRepoWorkers, sessionStep, stepRepo, usesWorktree, worktreeOwner } from "../workStart";
 import { plannedWorkDir, worktreePath } from "../../repoRegistry/workPlace";
 import { guardQueue, queueAgentOf } from "../workQueue";
 import { RUN_CONTENT_KEYS, scheduleAgentOf } from "../workSchedule";
@@ -33,6 +33,9 @@ describe("업무 저장소", () => {
     expect(normalizeWorkRepo({ none: true, key: "x", branch: "b" })).toEqual({ none: true });
     expect(normalizeWorkRepo({ key: " github.com/acme/app ", url: "x", subpath: "/web/", branch: " ", worktree: true })).toEqual({ key: "github.com/acme/app", subpath: "web", worktree: true });
     expect(normalizeWorkRepo({ url: "git@github.com:acme/app.git", branch: "dev" })).toEqual({ url: "git@github.com:acme/app.git", branch: "dev" });
+    // false(저장소에서 바로)도 남긴다. 없으면 설정 기본값을 따른다.
+    expect(normalizeWorkRepo({ key: "k", worktree: false })).toEqual({ key: "k", worktree: false });
+    expect(normalizeWorkRepo({ key: "k", worktree: "yes" })).toEqual({ key: "k" });
     expect(normalizeWorkRepo({ url: "???" })).toBeUndefined();
     expect(normalizeWorkRepo({})).toBeUndefined();
     expect(normalizeWorkRepo("github.com/acme/app")).toBeUndefined();
@@ -47,13 +50,40 @@ describe("업무 저장소", () => {
     expect(repoKeyOf(repos, { none: true })).toBeUndefined();
   });
   it("세션을 열 폴더: 하위 경로, 워크트리 자리, 저장소 없음·옛 업무는 홈, 모르는 저장소는 unknown", () => {
-    expect(worktreePath("/w/app", "t-1/x")).toBe("/w/app.worktrees/t-1-x");
-    expect(worktreePath("C:\\w\\app\\", "t-1")).toBe("C:\\w\\app.worktrees\\t-1");
-    expect(plannedWorkDir(repos, { key: app.key, subpath: "web" }, "t-1")).toMatchObject({ kind: "dir", path: "/w/app/web" });
-    expect(plannedWorkDir(repos, { key: app.key, subpath: "web", worktree: true }, "t-1")).toMatchObject({ kind: "dir", path: "/w/app.worktrees/t-1/web" });
-    expect(plannedWorkDir(repos, { none: true }, "t-1")).toEqual({ kind: "home" });
-    expect(plannedWorkDir(repos, undefined, "t-1")).toEqual({ kind: "home" });
-    expect(plannedWorkDir(repos, { key: "local:m:/gone" }, "t-1")).toEqual({ kind: "unknown" });
+    expect(worktreePath("/w/app", "t-1/x")).toBe("/w/app/.worktrees/t-1-x");
+    expect(worktreePath("C:\\w\\app\\", "t-1")).toBe("C:\\w\\app\\.worktrees\\t-1");
+    expect(plannedWorkDir(repos, { key: app.key, subpath: "web" }, "t-1", false)).toMatchObject({ kind: "dir", path: "/w/app/web" });
+    expect(plannedWorkDir(repos, { key: app.key, subpath: "web", worktree: true }, "t-1", false)).toMatchObject({ kind: "dir", path: "/w/app/.worktrees/t-1/web" });
+    // 워크트리 칸이 없으면 기본값, false면 기본값과 상관없이 저장소에서 바로, 업무 없는 시작("")은 워크트리를 쓰지 않는다.
+    expect(plannedWorkDir(repos, { key: app.key }, "t-1", true)).toMatchObject({ kind: "dir", path: "/w/app/.worktrees/t-1" });
+    expect(plannedWorkDir(repos, { key: app.key, worktree: false }, "t-1", true)).toMatchObject({ kind: "dir", path: "/w/app" });
+    expect(plannedWorkDir(repos, { key: app.key }, "", true)).toMatchObject({ kind: "dir", path: "/w/app" });
+    expect(plannedWorkDir(repos, { none: true }, "t-1", true)).toEqual({ kind: "home" });
+    expect(plannedWorkDir(repos, undefined, "t-1", true)).toEqual({ kind: "home" });
+    expect(plannedWorkDir(repos, { key: "local:m:/gone" }, "t-1", true)).toEqual({ kind: "unknown" });
+  });
+  it("워크트리 여부: 시작 창 덮어쓰기 → 업무 값 → 기본값, 저장소 없음은 그대로", () => {
+    expect(usesWorktree({ key: "k" }, true)).toBe(true);
+    expect(usesWorktree({ key: "k", worktree: false }, true)).toBe(false);
+    expect(usesWorktree({ none: true }, true)).toBe(false);
+    expect(resolveWorktree({ key: "k" }, undefined, true)).toEqual({ key: "k", worktree: true });
+    expect(resolveWorktree({ key: "k", worktree: false }, undefined, true)).toEqual({ key: "k", worktree: false });
+    expect(resolveWorktree({ key: "k", worktree: false }, true, false)).toEqual({ key: "k", worktree: true });
+    expect(resolveWorktree({ none: true }, true, true)).toEqual({ none: true });
+    expect(resolveWorktree(undefined, true, true)).toBeUndefined();
+  });
+  it("워크트리 이름: 플랜 단계는 루트, 큐 요청은 큐 루트, 예약 회차는 템플릿, 아니면 자기 id", () => {
+    const items = [
+      work("plan", { plan: true, dependsOn: ["s2"] }),
+      work("s1"), work("s2", { dependsOn: ["s1"] }),
+      work("req", { queueRoot: "q" }), work("run", { scheduledFrom: "tpl" }), work("lone"),
+    ];
+    const owner = (id: string) => worktreeOwner(items.find((i) => i.id === id)!, items);
+    expect(owner("s1")).toBe("plan");
+    expect(owner("req")).toBe("q");
+    expect(owner("run")).toBe("tpl");
+    expect(owner("lone")).toBe("lone");
+    expect(owner("plan")).toBe("plan");
   });
 });
 

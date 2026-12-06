@@ -27,6 +27,8 @@ beforeEach(() => {
   restart.mockResolvedValue({ sessionId: "new", state: "running" }); create.mockResolvedValue({ sessionId: "new", state: "running" });
   reserve.mockReturnValue(vi.fn()); flushProfile.mockResolvedValue(undefined);
   useAppStore.setState(initialApp, true); useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"] }); useRepoRegistry.setState({ repos: [] });
+  // 저장소에서 바로 여는 경우를 기본으로 본다. 워크트리 기본값은 따로 확인한다.
+  useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: false } }));
   useWorkItemStore.setState({ ...initialWork, loaded: true }, true);
   useWorkSendStore.setState({ busy: {}, confirmation: null }); useWorkMonitorStore.setState({ sessions: {} });
 });
@@ -113,6 +115,36 @@ describe("업무 보내기", () => {
     const all = useWorkItemStore.getState().items;
     expect(all[all.length - 1]).toMatchObject({ status: "todo", lastError: "work-repo-missing" });
     expect(api.inspectWorkSendTarget).not.toHaveBeenCalled();
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
+    api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
+  });
+  it("워크트리: 업무에 없으면 설정 기본값, 시작 창 덮어쓰기가 이기고, 플랜 단계는 루트 워크트리를 쓴다", async () => {
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: true } }));
+    const prepare = vi.fn(async (id: string) => `/repo/app/.worktrees/${id}`);
+    (api as Record<string, unknown>).repoPrepareWork = prepare;
+    const old = { ...shell, restartRequired: true };
+    const send = async (id: string, options: { worktree?: boolean } = {}) => {
+      restart.mockClear(); prepare.mockClear(); api.inspectWorkSendTarget.mockReset();
+      api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
+      api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
+      await startWork(id, { auto: true, ...options });
+      return { planned: api.inspectWorkSendTarget.mock.calls[0]?.[1], prepared: prepare.mock.calls[0], cwd: restart.mock.calls[0]?.[1]?.cwd };
+    };
+    const lone = item();
+    useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app" } });
+    expect(await send(lone)).toEqual({ planned: `/repo/app/.worktrees/${lone}`, prepared: [lone, { key: "github.com/acme/app", worktree: true }], cwd: `/repo/app/.worktrees/${lone}` });
+    // 이번 시작만 저장소에서 바로: 업무 값은 그대로다.
+    expect(await send(lone, { worktree: false })).toEqual({ planned: "/repo/app", prepared: undefined, cwd: "/repo/app" });
+    expect(useWorkItemStore.getState().items.find((i) => i.id === lone)?.repo).toEqual({ key: "github.com/acme/app" });
+    // 업무가 저장소에서 바로로 정했으면 기본값을 따르지 않는다.
+    useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app", worktree: false } });
+    expect((await send(lone)).cwd).toBe("/repo/app");
+    // 플랜 단계: 루트 id의 워크트리를 이어 쓴다.
+    const step = item();
+    const root = useWorkItemStore.getState().add({ title: "plan", body: "", status: "todo", plan: true, dependsOn: [step], repo: { key: "github.com/acme/app" } })!;
+    expect((await send(step)).prepared?.[0]).toBe(root);
+    delete (api as Record<string, unknown>).repoPrepareWork;
     api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
     api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
   });

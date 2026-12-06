@@ -307,24 +307,40 @@ pub fn work_place(repos: &[RepoEntry], repo: &serde_json::Value) -> WorkPlace {
     }
 }
 
-/// 업무를 보낼 폴더(순수, 부수 효과 없음): `work_place`에 워크트리(`worktree: true`)면 그 자리를 쓴다.
-/// 브랜치를 바꾸거나 워크트리를 만드는 일은 `prepare_work_dir`가 한다. `repo`가 없으면 홈.
-pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, task_id: &str) -> WorkPlace {
+/// 이 머신의 워크트리 기본값(`settings.json`의 `workWorktreeDefault`, 없으면 켜짐). 업무 저장소에 `worktree`가 없을 때 쓴다.
+pub fn worktree_default(app_data: &Path) -> bool {
+    std::fs::read(app_data.join("settings.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v["workWorktreeDefault"].as_bool())
+        .unwrap_or(true)
+}
+
+/// 업무 저장소가 워크트리에서 일하는지(순수): 저장소의 `worktree`(true 워크트리·false 저장소에서 바로), 없으면 기본값.
+/// TS `workStart.ts` `usesWorktree`와 같은 규칙이다.
+pub fn uses_worktree(repo: &serde_json::Value, default: bool) -> bool {
+    repo.get("worktree").and_then(|v| v.as_bool()).unwrap_or(default)
+}
+
+/// 업무를 보낼 폴더(순수, 부수 효과 없음): `work_place`에 워크트리(`uses_worktree`)면 그 자리를 쓴다. `worktree_id`는
+/// 워크트리 이름(`worktree_owner`)이고, 비면(업무 없이 저장소로 시작) 워크트리를 쓰지 않는다. 브랜치를 바꾸거나 워크트리를 만드는 일은 `prepare_work_dir`가 한다. `repo`가 없으면 홈.
+pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, worktree_id: &str, default_worktree: bool) -> WorkPlace {
     let Some(repo) = repo else { return WorkPlace::Home };
     match entry_of_repo(repos, repo) {
         Err(()) => WorkPlace::Home,
         Ok(None) => WorkPlace::Unknown,
         Ok(Some(entry)) => {
             let root = PathBuf::from(&entry.path);
-            let base = if repo.get("worktree").and_then(|v| v.as_bool()) == Some(true) { repos::worktree_path(&root, task_id) } else { root };
+            let base = if !worktree_id.is_empty() && uses_worktree(repo, default_worktree) { repos::worktree_path(&root, worktree_id) } else { root };
             WorkPlace::Dir(with_subpath(base, repo))
         }
     }
 }
 
 /// 업무 작업 폴더를 준비한다(블로킹): 등록부 경로에서 브랜치·워크트리·하위 경로를 `link::repos::prepare`로 맞춘다
-/// (머신 연동의 받는 쪽과 같은 규칙). 저장소 없음·`repo` 없음이면 홈, 등록부에 없는 저장소면 `work-repo-missing`.
-pub fn prepare_work_dir(app_data: &Path, repo: Option<&serde_json::Value>, task_id: &str, home: &str) -> Result<String, String> {
+/// (머신 연동의 받는 쪽과 같은 규칙). `worktree`가 없으면 이 머신 기본값을 따른다. 저장소 없음·`repo` 없음이면 홈,
+/// 등록부에 없는 저장소면 `work-repo-missing`.
+pub fn prepare_work_dir(app_data: &Path, repo: Option<&serde_json::Value>, worktree_id: &str, home: &str) -> Result<String, String> {
     let Some(repo) = repo else { return Ok(home.to_string()) };
     let list = RepoStore::new(app_data).list()?;
     let entry = match entry_of_repo(&list, repo) {
@@ -333,8 +349,8 @@ pub fn prepare_work_dir(app_data: &Path, repo: Option<&serde_json::Value>, task_
         Ok(Some(e)) => e,
     };
     let text = |k: &str| repo.get(k).and_then(|v| v.as_str());
-    let worktree = repo.get("worktree").and_then(|v| v.as_bool()).unwrap_or(false);
-    repos::prepare(Path::new(&entry.path), task_id, text("subpath"), text("branch"), worktree).map(|p| p.to_string_lossy().into_owned())
+    let worktree = !worktree_id.is_empty() && uses_worktree(repo, worktree_default(app_data));
+    repos::prepare(Path::new(&entry.path), worktree_id, text("subpath"), text("branch"), worktree).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// 업무가 일할 저장소 값(순수): 자기 `repo`, 없으면 큐 요청은 큐 루트의 것, 플랜 단계는 그 단계를 품은 플랜 루트의 것.
@@ -346,8 +362,26 @@ pub fn inherited_repo<'a>(items: &'a [crate::types::WorkItem], item: &'a crate::
     if let Some(root) = item.queue_root.as_deref().and_then(|id| items.iter().find(|i| i.id == id)) {
         return root.repo.as_ref();
     }
+    containing_plan(items, item, true).and_then(|root| root.repo.as_ref())
+}
+
+/// 업무의 워크트리 이름(순수): 큐 요청은 큐 루트, 반복 예약 회차는 템플릿, 플랜 단계는 그 플랜 루트, 아니면 자기 id.
+/// 한 흐름의 업무들이 워크트리 하나를 이어 쓰게 한다(플랜 단계가 앞 단계 결과를 보고, 회차마다 워크트리가 쌓이지 않는다).
+/// TS `workStart.ts` `worktreeOwner`와 같은 규칙이다.
+pub fn worktree_owner<'a>(items: &'a [crate::types::WorkItem], item: &'a crate::types::WorkItem) -> &'a str {
+    if let Some(root) = item.queue_root.as_deref() {
+        return root;
+    }
+    if let Some(template) = item.scheduled_from.as_deref() {
+        return template;
+    }
+    containing_plan(items, item, false).map_or(item.id.as_str(), |root| root.id.as_str())
+}
+
+/// 업무를 단계로 품은 플랜 루트(선행 업무를 따라 올라가며 찾는다). `with_repo`면 저장소를 정한 루트만 본다.
+fn containing_plan<'a>(items: &'a [crate::types::WorkItem], item: &crate::types::WorkItem, with_repo: bool) -> Option<&'a crate::types::WorkItem> {
     let by_id: std::collections::HashMap<&str, &crate::types::WorkItem> = items.iter().map(|i| (i.id.as_str(), i)).collect();
-    items.iter().filter(|r| r.plan && r.id != item.id && r.repo.is_some()).find(|root| {
+    items.iter().filter(|r| r.plan && r.id != item.id && (!with_repo || r.repo.is_some())).find(|root| {
         let mut seen = std::collections::HashSet::new();
         let mut stack: Vec<&str> = root.depends_on.iter().map(String::as_str).collect();
         while let Some(id) = stack.pop() {
@@ -362,7 +396,7 @@ pub fn inherited_repo<'a>(items: &'a [crate::types::WorkItem], item: &'a crate::
             }
         }
         false
-    }).and_then(|root| root.repo.as_ref())
+    })
 }
 
 // ── 저장소 지정(`office-task --repo`, 플랜 문서 `repo:`) ──
@@ -628,11 +662,17 @@ mod tests {
     fn planned_work_dir_follows_worktree_and_none() {
         let repos = vec![entry("r-1", "github.com/acme/app", "/w/app", RepoKind::Remote)];
         let repo = serde_json::json!({ "key": "github.com/acme/app", "worktree": true, "subpath": "web" });
-        assert_eq!(planned_work_dir(&repos, Some(&repo), "t-1"), WorkPlace::Dir("/w/app.worktrees/t-1/web".into()));
-        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "key": "github.com/acme/app" })), "t-1"), WorkPlace::Dir("/w/app".into()));
-        assert_eq!(planned_work_dir(&repos, None, "t-1"), WorkPlace::Home);
-        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "none": true })), "t-1"), WorkPlace::Home);
-        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "key": "local:m:/x" })), "t-1"), WorkPlace::Unknown);
+        assert_eq!(planned_work_dir(&repos, Some(&repo), "t-1", false), WorkPlace::Dir("/w/app/.worktrees/t-1/web".into()));
+        // `worktree`가 없으면 기본값, false면 기본값이 켜져 있어도 저장소에서 바로.
+        let plain = serde_json::json!({ "key": "github.com/acme/app" });
+        assert_eq!(planned_work_dir(&repos, Some(&plain), "t-1", false), WorkPlace::Dir("/w/app".into()));
+        assert_eq!(planned_work_dir(&repos, Some(&plain), "t-1", true), WorkPlace::Dir("/w/app/.worktrees/t-1".into()));
+        let direct = serde_json::json!({ "key": "github.com/acme/app", "worktree": false });
+        assert_eq!(planned_work_dir(&repos, Some(&direct), "t-1", true), WorkPlace::Dir("/w/app".into()));
+        assert_eq!(planned_work_dir(&repos, Some(&plain), "", true), WorkPlace::Dir("/w/app".into()), "업무 없는 시작은 저장소에서");
+        assert_eq!(planned_work_dir(&repos, None, "t-1", true), WorkPlace::Home);
+        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "none": true })), "t-1", true), WorkPlace::Home);
+        assert_eq!(planned_work_dir(&repos, Some(&serde_json::json!({ "key": "local:m:/x" })), "t-1", true), WorkPlace::Unknown);
     }
 
     #[test]
@@ -656,6 +696,12 @@ mod tests {
         assert_eq!(repo("own"), Some(serde_json::json!({ "none": true })));
         assert_eq!(repo("req"), Some(serde_json::json!({ "key": "k-q" })));
         assert_eq!(repo("lone"), None);
+        let owner = |id: &str| worktree_owner(&items, items.iter().find(|i| i.id == id).unwrap()).to_string();
+        assert_eq!(owner("s1"), "plan", "플랜 단계는 루트 워크트리를 이어 쓴다");
+        assert_eq!(owner("req"), "q");
+        assert_eq!(owner("lone"), "lone");
+        let run = item(serde_json::json!({ "id": "run-1", "scheduledFrom": "tpl" }));
+        assert_eq!(worktree_owner(&items, &run), "tpl");
     }
 
     #[test]
@@ -667,6 +713,12 @@ mod tests {
         git(&app, &["init", "-q"]);
         let e = add(data.path(), app.to_str().unwrap(), "m1").unwrap();
         let home = work.path().to_str().unwrap();
+        let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web", "worktree": false })), "t-1", home).unwrap();
+        assert!(same_dir(&got, app.join("web").to_str().unwrap()), "{got}");
+        // `worktree`가 없으면 이 머신 기본값(`settings.json`, 없으면 켜짐)을 따른다.
+        assert!(worktree_default(data.path()));
+        std::fs::write(data.path().join("settings.json"), r#"{"workWorktreeDefault":false}"#).unwrap();
+        assert!(!worktree_default(data.path()));
         let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web" })), "t-1", home).unwrap();
         assert!(same_dir(&got, app.join("web").to_str().unwrap()), "{got}");
         assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "none": true })), "t-1", home).unwrap(), home);

@@ -151,7 +151,9 @@
     "agent": "실행 CLI",
     "worktree": "전용 워크트리",
     "maxFollowUps": "후속 지시 최대 {{n}}회",
-    "permissionWait": "승인·질문 대기 {{minutes}}분"
+    "permissionWait": "승인·질문 대기 {{minutes}}분",
+    "direct": "저장소에서 바로",
+    "worktreeDefault": "{{mode}} (기본값)"
   },
   "discardDraft": "초안 버리기",
   "saveAndSend": "저장 후 보내기",
@@ -425,7 +427,6 @@
     "title": "저장소",
     "subpath": "하위 경로",
     "branch": "브랜치",
-    "worktree": "이 업무용 워크트리를 만들어 그 안에서 일하기",
     "pick": "저장소",
     "choose": "저장소 고르기…",
     "required": "업무에는 저장소가 필요합니다. 등록된 저장소나 ‘저장소 없음’을 고르세요.",
@@ -434,7 +435,11 @@
     "notRegistered": "{{name}} (이 머신 등록부에 없음)",
     "notRegisteredHint": "이 머신 등록부에 없는 저장소입니다. 이 머신 캐릭터로는 시작할 수 없습니다. 등록된 저장소로 바꾸거나 설정 → 저장소에서 추가하세요.",
     "inherits": "루트를 따름 ({{name}})",
-    "unset": "정하지 않음 (책상 폴더에서 시작)"
+    "unset": "정하지 않음 (책상 폴더에서 시작)",
+    "worktreeMode": "시작 방식",
+    "worktreeFollow": "기본값 따름 ({{mode}})",
+    "worktreeOn": "업무용 워크트리 만들기",
+    "worktreeOff": "저장소에서 바로"
   },
   "received": {
     "chip": "{{host}}에서 받음",
@@ -879,6 +884,12 @@
       "schedule": "켜기",
       "queue": "켜기",
       "repo": "시작"
+    },
+    "worktree": {
+      "label": "시작 방식",
+      "on": "업무용 워크트리를 만들어 그 안에서 (저장소/.worktrees)",
+      "off": "저장소에서 바로 (지금 브랜치)",
+      "branch": "저장소에서 바로 ({{branch}} 브랜치로 바꿈)"
     }
   },
   "working": {

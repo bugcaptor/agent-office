@@ -19,7 +19,7 @@ import { WorkAgentFields } from "./WorkAgentFields";
 import { useWorkItemStore } from "./workItemStore";
 import { workItemTitle } from "./workItemDraft";
 import { autoRunRunner, autoSendDisabledReason, plannedCwd, recommendForStart, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
-import { inheritedRepo, localRepoIssue, repoKeyOf } from "./workStart";
+import { inheritedRepo, localRepoIssue, repoKeyOf, resolveWorktree, worktreeOwner } from "./workStart";
 import { startBlockedReason } from "./autoRun";
 import { blockedText } from "./AutoRunSection";
 import { codeText } from "./sendErrorText";
@@ -32,8 +32,8 @@ export function StartDialog() {
   return request ? <StartDialogBody key={`${request.mode}:${request.itemId ?? request.repoId}`} request={request} /> : null;
 }
 
-/** 시작할 곳: 업무(플랜·큐 루트)의 저장소나 등록부 항목. */
-interface Target { item?: WorkItem; repo?: WorkRepo; repoKey?: string; title: string; place: string; planned?: string; missing?: string }
+/** 시작할 곳: 업무(플랜·큐 루트)의 저장소나 등록부 항목. `worktreeId`는 업무의 워크트리 이름(`worktreeOwner`). */
+interface Target { item?: WorkItem; repo?: WorkRepo; repoKey?: string; title: string; place: string; planned?: string; missing?: string; worktreeId?: string }
 
 function StartDialogBody({ request }: { request: StartRequest }) {
   const { t } = useTranslation("workpanels");
@@ -48,6 +48,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const observerEnabled = useAppStore((s) => s.appSettings.observerEnabled);
   const sendBusy = useWorkSendStore((s) => s.busy);
   const machines = useRemoteFloors((s) => s.office.machines);
+  const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
 
   const target = useMemo((): Target | undefined => {
     if (mode === "repo") {
@@ -57,12 +58,14 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     const item = items.find((i) => i.id === request.itemId);
     if (!item) return undefined;
     const repo = inheritedRepo(item, items);
-    const place = plannedWorkDir(registry, repo, item.id);
+    const place = plannedWorkDir(registry, repo, "", false);
+    const worktreeId = worktreeOwner(item, items);
     return {
       item, repo, repoKey: repoKeyOf(registry, repo), title: workItemTitle(item),
       place: place.kind === "dir" ? place.repo.name : !repo || repo.none ? t("group.noRepo") : t("start.unknownRepo"),
-      planned: plannedCwd(registry, repo, item.id),
+      planned: plannedCwd(registry, repo, worktreeId),
       missing: localRepoIssue(registry, repo),
+      worktreeId,
     };
   }, [mode, request.repoId, request.itemId, items, registry, t]);
 
@@ -109,19 +112,23 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const [agent, setAgent] = useState<WorkAgent | undefined>(() => target?.item?.agent);
   const [text, setText] = useState("");
   const [keepAsTask, setKeepAsTask] = useState(false);
+  // 워크트리/저장소에서 바로: 업무 보내기만, 저장소를 정한 업무만. 처음 값은 업무 설정, 없으면 설정 기본값. 이번 시작에만 쓴다.
+  const withWorktree = mode === "work" && !!target?.repo && !target.repo.none;
+  const [worktree, setWorktree] = useState<boolean>(() => target?.repo?.worktree ?? worktreeDefault);
+  const planned = withWorktree && target?.worktreeId ? plannedCwd(registry, resolveWorktree(target.repo, worktree, worktreeDefault), target.worktreeId) : target?.planned;
 
   // 고른 캐릭터의 지금 세션: 새로 여는지·그대로 보내는지·재시작하는지. 지금 보내는 시작(업무·저장소)만 본다.
   const [note, setNote] = useState<{ agentId: string; note: SessionNote; uncommitted: boolean } | undefined>();
   const keepRunning = mode === "repo" && !text.trim();
   useEffect(() => {
     setNote(undefined);
-    if (!picked || remotePick || !target?.planned || (mode !== "work" && mode !== "repo")) return;
+    if (!picked || remotePick || !planned || (mode !== "work" && mode !== "repo")) return;
     let alive = true;
-    void tauriApi.inspectWorkSendTarget(picked, target.planned).then((found) => {
+    void tauriApi.inspectWorkSendTarget(picked, planned).then((found) => {
       if (alive) setNote({ agentId: picked, note: sessionNote(found, { keepRunning }), uncommitted: found.hasUncommitted });
     }, () => { /* 모르면 표시하지 않는다(시작할 때 다시 판정한다) */ });
     return () => { alive = false; };
-  }, [picked, remotePick, target?.planned, mode, keepRunning]);
+  }, [picked, remotePick, planned, mode, keepRunning]);
 
   if (!target) {
     return <Shell titleId={titleId} title={t("start.missing")} onCancel={() => closeStartDialog(undefined)}>
@@ -138,6 +145,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       agentId: picked,
       ...withAgent ? { agent, agentChanged: mode === "work" ? changed : undefined } : {},
       ...mode === "repo" && text.trim() ? { text, keepAsTask } : {},
+      ...withWorktree ? { worktree } : {},
     });
   };
   const blockText = (code: string, agentId?: string) => (mode === "plan" ? blockedText(t, code, target.item!, items, agentId) : codeTextOf(t, code));
@@ -164,6 +172,11 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     {others.length > 0 && <p className="work-send-hint start-concurrent" role="status">{t("start.concurrent", { names: others.join(", "), place: target.place })}</p>}
     {note && note.agentId === picked && <p className={`start-session-note note-${note.note}`} role="status">
       {t(`start.session.${note.note}`, { place: target.place })}{note.uncommitted && (note.note === "restart" || note.note === "restart-move") ? ` ${t("start.session.uncommitted")}` : ""}</p>}
+    {withWorktree && <fieldset className="start-worktree work-plain-fieldset" role="radiogroup" aria-label={t("start.worktree.label")}>
+      <legend className="form-label-text">{t("start.worktree.label")}</legend>
+      <label className="work-plan-root-toggle"><input type="radio" name={`${titleId}-worktree`} checked={worktree} onChange={() => setWorktree(true)} />{t("start.worktree.on")}</label>
+      <label className="work-plan-root-toggle"><input type="radio" name={`${titleId}-worktree`} checked={!worktree} onChange={() => setWorktree(false)} />{target.repo?.branch ? t("start.worktree.branch", { branch: target.repo.branch }) : t("start.worktree.off")}</label>
+    </fieldset>}
     {withAgent && <WorkAgentFields value={agent} inherited={picked ? agents[picked]?.defaultAgent : undefined} hideEffective={remotePick} onChange={setAgent} />}
     {mode === "repo" && <>
       <label className="start-text">{t("start.firstPrompt")}<textarea rows={3} value={text} placeholder={t("start.firstPromptPlaceholder")} onChange={(e) => setText(e.target.value)} /></label>

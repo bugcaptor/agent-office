@@ -585,7 +585,7 @@ async fn start_options(State(ctx): Ctx, Query(q): Query<OptionsQuery>) -> Json<V
     let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
     let want = match (&item, &repo) {
         (Some(id), _) => match items.iter().find(|i| &i.id == id) {
-            Some(it) => repo_cwd(&ctx, crate::repo_registry::inherited_repo(&items, it), &it.id),
+            Some(it) => repo_cwd(&ctx, crate::repo_registry::inherited_repo(&items, it), crate::repo_registry::worktree_owner(&items, it)),
             None => return fail("task-not-found"),
         },
         (None, Some(rid)) => match registry(&ctx).into_iter().find(|e| &e.id == rid) {

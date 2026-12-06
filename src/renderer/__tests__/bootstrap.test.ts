@@ -300,6 +300,7 @@ describe("bootApp", () => {
       runRecipesEnabled: false,
       repoMemoEnabled: true,
       characterProposalEnabled: true,
+      workWorktreeDefault: true,
       mascotEnabled: false,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

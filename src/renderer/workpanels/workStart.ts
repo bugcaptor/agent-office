@@ -46,8 +46,33 @@ export function normalizeWorkRepo(raw: unknown): WorkRepo | undefined {
     ...key ? { key } : { url },
     ...subpath ? { subpath } : {},
     ...branch ? { branch } : {},
-    ...value.worktree === true ? { worktree: true as const } : {},
+    ...typeof value.worktree === "boolean" ? { worktree: value.worktree } : {},
   };
+}
+
+/** 업무 저장소가 워크트리에서 일하는지: 저장소의 `worktree`, 없으면 기본값(설정 `workWorktreeDefault`). Rust `uses_worktree`. */
+export function usesWorktree(repo: WorkRepo | undefined, defaultWorktree: boolean): boolean {
+  return !!repo && !repo.none && (repo.worktree ?? defaultWorktree);
+}
+
+/**
+ * 이번 시작에 쓸 저장소: 워크트리 여부를 덮어쓰기(시작 창) → 업무 값 → 기본값 순으로 정해 `worktree`에 박는다. 저장소 없음·
+ * 저장소를 정하지 않은 업무는 그대로 둔다. 다른 머신에 넘길 때도 이 값을 보내 받는 쪽 기본값과 상관없이 같게 한다.
+ */
+export function resolveWorktree(repo: WorkRepo | undefined, override: boolean | undefined, defaultWorktree: boolean): WorkRepo | undefined {
+  if (!repo || repo.none) return repo;
+  return { ...repo, worktree: override ?? repo.worktree ?? defaultWorktree };
+}
+
+/**
+ * 업무의 워크트리 이름: 큐 요청은 큐 루트, 반복 예약 회차는 템플릿, 플랜 단계는 그 플랜 루트, 아니면 자기 id. 한 흐름의 업무가
+ * 워크트리 하나를 이어 쓴다(플랜 단계가 앞 단계 결과를 보고, 회차마다 워크트리가 쌓이지 않는다). Rust `worktree_owner`와 같다.
+ */
+export function worktreeOwner(item: WorkItem, items: readonly WorkItem[]): string {
+  if (item.queueRoot) return item.queueRoot;
+  if (item.scheduledFrom) return item.scheduledFrom;
+  const byId = new Map(items.map((other) => [other.id, other]));
+  return items.find((other) => other.plan && other.id !== item.id && planMemberIds(other, byId).includes(item.id))?.id ?? item.id;
 }
 
 /**

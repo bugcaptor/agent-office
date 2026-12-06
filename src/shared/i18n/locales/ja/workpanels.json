@@ -151,7 +151,9 @@
     "agent": "実行 CLI",
     "worktree": "専用ワークツリー",
     "maxFollowUps": "フォローアップ最大 {{n}} 回",
-    "permissionWait": "承認・質問待ち {{minutes}} 分"
+    "permissionWait": "承認・質問待ち {{minutes}} 分",
+    "direct": "リポジトリで直接",
+    "worktreeDefault": "{{mode}}(既定)"
   },
   "discardDraft": "下書きを破棄",
   "saveAndSend": "保存して送信",
@@ -425,7 +427,6 @@
     "title": "リポジトリ",
     "subpath": "サブフォルダー",
     "branch": "ブランチ",
-    "worktree": "このタスク用のワークツリーを作り、その中で作業する",
     "pick": "リポジトリ",
     "choose": "リポジトリを選択…",
     "required": "タスクにはリポジトリが必要です。登録済みのリポジトリか「リポジトリなし」を選んでください。",
@@ -434,7 +435,11 @@
     "notRegistered": "{{name}} (このマシンに未登録)",
     "notRegisteredHint": "このマシンに登録されていないリポジトリです。このマシンのキャラクターでは開始できません。登録済みのリポジトリに変えるか、設定 → リポジトリで追加してください。",
     "inherits": "ルートに従う ({{name}})",
-    "unset": "未設定 (デスクフォルダーで開始)"
+    "unset": "未設定 (デスクフォルダーで開始)",
+    "worktreeMode": "開始方法",
+    "worktreeFollow": "既定に従う({{mode}})",
+    "worktreeOn": "タスク用ワークツリーを作る",
+    "worktreeOff": "リポジトリで直接"
   },
   "received": {
     "chip": "{{host}} から受信",
@@ -879,6 +884,12 @@
       "schedule": "オン",
       "queue": "オン",
       "repo": "開始"
+    },
+    "worktree": {
+      "label": "開始方法",
+      "on": "タスク用ワークツリーを作ってその中で(repo/.worktrees)",
+      "off": "リポジトリで直接(今のブランチ)",
+      "branch": "リポジトリで直接({{branch}} ブランチに切り替え)"
     }
   },
   "working": {
