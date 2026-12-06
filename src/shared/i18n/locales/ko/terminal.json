@@ -41,6 +41,14 @@
     "officeAgentEnded": "일반 에이전트 세션이 끝났습니다. 웹 상태판에서 새 지시를 보내면 다시 열립니다.",
     "discussionEnded": "토의 세션이 끝났습니다. 탭을 닫으세요."
   },
+  "review": {
+    "title": "작업 끝 · 검토 대기",
+    "doneRestart": "완료하고 터미널 재시작",
+    "confirmBody": "업무를 완료로 표시하고 터미널을 다시 시작할까요? 지금 CLI 세션과 화면 기록이 끝납니다.",
+    "confirm": "완료하고 재시작",
+    "cancel": "취소",
+    "hide": "이 세션에서 배너 숨기기"
+  },
   "palette": {
     "latte": "카푸치노 라떼",
     "frappe": "카푸치노 프라페",

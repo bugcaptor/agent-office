@@ -41,6 +41,14 @@
     "officeAgentEnded": "汎用エージェントのセッションが終了しました。Web ダッシュボードから新しい指示を送ると再び開きます。",
     "discussionEnded": "議論セッションが終わりました。タブを閉じてください。"
   },
+  "review": {
+    "title": "作業終了 · レビュー待ち",
+    "doneRestart": "完了してターミナル再起動",
+    "confirmBody": "タスクを完了にしてターミナルを再起動しますか？ 今の CLI セッションと画面の履歴は終了します。",
+    "confirm": "完了して再起動",
+    "cancel": "キャンセル",
+    "hide": "このセッションではバナーを隠す"
+  },
   "palette": {
     "latte": "Catppuccin Latte",
     "frappe": "Catppuccin Frappé",

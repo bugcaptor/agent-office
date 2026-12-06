@@ -11,6 +11,7 @@
 // 브라우저 스크롤 앵커링이 읽던 자리를 지킨다. 최신 블록 위에는 지금 상태를 보인다 —
 // 생각 중(움직임)과 출력이 끊긴 멈춤·입력 대기(정지)를 가른다.
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AskAction, ChatLiveStatus, ChatLogItem, ChatLogPage, PendingAsk, RemoteSessionOp } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
@@ -71,7 +72,8 @@ export interface RemoteChatTarget {
   onClose: () => void;
 }
 
-export function ChatView({ agentId, active, onShowTerminal, remote }: { agentId: string; active: boolean; onShowTerminal?: () => void; remote?: RemoteChatTarget }) {
+/** `banner`: 상단 바 바로 아래에 끼울 알림(터미널 탭의 검토 대기 배너). */
+export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { agentId: string; active: boolean; onShowTerminal?: () => void; remote?: RemoteChatTarget; banner?: ReactNode }) {
   const { t } = useTranslation("terminal");
   const [page, setPage] = useState<ChatLogPage | null>(null);
   const [asks, setAsks] = useState<PendingAsk[]>([]);
@@ -233,6 +235,7 @@ export function ChatView({ agentId, active, onShowTerminal, remote }: { agentId:
           ? <button type="button" className="pixel-btn" onClick={remote.onClose}>{t("chatView.close")}</button>
           : <button type="button" className="pixel-btn" onClick={onShowTerminal}>{t("chatView.showTerminal")}</button>}
       </div>
+      {banner}
       {remote && remote.online && (
         <RemoteSessionBar
           agentId={agentId}

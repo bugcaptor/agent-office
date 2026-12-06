@@ -426,3 +426,79 @@
 .shell-assist-risky { color: var(--accent-warn, #d98a00); }
 .shell-assist-error { color: var(--accent-error); }
 .shell-assist-source { opacity: 0.7; }
+
+/* ---- 검토 대기 배너(WorkReviewBanner): 업무 턴이 끝난 세션을 완료하고 재시작 ----
+   질문 답 대기(주황 --accent-warn)와 섞이지 않게 초록 체크·초록 테두리. 확인 단계(armed)만 주황.
+   터미널 보기에서는 xterm 위에 겹친다(행 수를 바꾸지 않는다). 대화 보기에서는 흐름 안에 낀다. */
+.work-review-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  font-family: "DungGeunMo", monospace;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: var(--bg-panel-hi);
+  border: 2px solid var(--accent);
+  border-left-width: 6px;
+}
+
+.terminal-mount > .work-review-banner {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 2;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.chat-view > .work-review-banner {
+  flex: none;
+  border-width: 0 0 2px 6px;
+  border-bottom-color: var(--border-dark);
+}
+
+.work-review-banner.armed {
+  border-color: var(--accent-warn);
+}
+
+.work-review-icon {
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.work-review-banner.armed .work-review-icon {
+  color: var(--accent-warn);
+}
+
+.work-review-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.work-review-task {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+.work-review-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.work-review-btn {
+  padding: 2px 8px;
+  font-size: 0.76rem;
+}
+
+.work-review-banner.armed .work-review-text {
+  white-space: normal;
+}

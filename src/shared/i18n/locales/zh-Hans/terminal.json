@@ -41,6 +41,14 @@
     "officeAgentEnded": "通用智能体会话已结束。从网页面板发送新指令即可重新打开。",
     "discussionEnded": "讨论会话已结束。请关闭标签页。"
   },
+  "review": {
+    "title": "工作结束 · 等待审核",
+    "doneRestart": "标记完成并重启终端",
+    "confirmBody": "将任务标记为完成并重启终端吗？当前 CLI 会话和屏幕记录将结束。",
+    "confirm": "完成并重启",
+    "cancel": "取消",
+    "hide": "本会话中隐藏此横幅"
+  },
   "palette": {
     "latte": "Catppuccin Latte",
     "frappe": "Catppuccin Frappé",

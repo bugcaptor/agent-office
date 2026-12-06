@@ -24,6 +24,7 @@ import { useOfficeAgentStore } from "../officeAgent/officeAgentStore";
 import { useChatViewStore } from "../chatView/chatViewStore";
 import { ChatView } from "../chatView/ChatView";
 import { ShellAssistBar } from "./ShellAssistBar";
+import { WorkReviewBanner } from "./WorkReviewBanner";
 
 const RESIZE_DEBOUNCE_MS = 120;
 
@@ -114,6 +115,9 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
     };
   }, [isActive, agentId, setSessionSize]);
 
+  // 업무를 끝낸 세션의 ‘완료하고 터미널 재시작’ 배너. 캐릭터 탭만(대화·토의·일반 에이전트 탭은 업무 세션이 아니다).
+  const reviewBanner = !chat ? <WorkReviewBanner agentId={agentId} /> : null;
+
   const relaunch = () => {
     ensureSession(agentId);
     terminalRegistry.get(agentId)?.term.focus();
@@ -131,12 +135,14 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
         <ChatView
           agentId={agentId}
           active={isActive}
+          banner={reviewBanner}
           onShowTerminal={() => {
             setChatView(agentId, false);
             terminalRegistry.get(agentId)?.term.focus();
           }}
         />
       )}
+      {!chatView && reviewBanner}
       {isExited && (
         <div className="terminal-exited-banner" role="alert">
           {/* 대화는 다시 띄우지 않는다 — 탭을 닫고 태스크에서 새로 연다(맥락 묶음이 새로 만들어진다). */}

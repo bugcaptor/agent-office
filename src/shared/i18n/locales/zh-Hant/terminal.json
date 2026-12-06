@@ -41,6 +41,14 @@
     "officeAgentEnded": "通用代理工作階段已結束。從網頁面板送出新指令即可重新開啟。",
     "discussionEnded": "討論工作階段已結束。請關閉分頁。"
   },
+  "review": {
+    "title": "工作結束 · 等待審核",
+    "doneRestart": "標記完成並重新啟動終端機",
+    "confirmBody": "將任務標記為完成並重新啟動終端機嗎？目前的 CLI 工作階段和畫面記錄將結束。",
+    "confirm": "完成並重新啟動",
+    "cancel": "取消",
+    "hide": "在此工作階段隱藏此橫幅"
+  },
   "palette": {
     "latte": "Catppuccin Latte",
     "frappe": "Catppuccin Frappé",

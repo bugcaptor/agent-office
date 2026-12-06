@@ -41,6 +41,14 @@
     "officeAgentEnded": "The general agent session ended. Send a new instruction from the web dashboard to open it again.",
     "discussionEnded": "The discussion session has ended. Close the tab."
   },
+  "review": {
+    "title": "Work finished · awaiting review",
+    "doneRestart": "Mark done & restart terminal",
+    "confirmBody": "Mark the task done and restart the terminal? The current CLI session and its screen history will end.",
+    "confirm": "Done & restart",
+    "cancel": "Cancel",
+    "hide": "Hide this banner for this session"
+  },
   "palette": {
     "latte": "Catppuccin Latte",
     "frappe": "Catppuccin Frappé",
