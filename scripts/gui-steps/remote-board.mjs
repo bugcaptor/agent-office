@@ -60,6 +60,23 @@ export default async ({ page, shot }) => {
   await page.waitForFunction(() => window.__guiBoard.ops.some((o) => o.op.op === "schedule" && o.op.action === "disable"));
   await close();
 
+  // 원격 플랜 제어: 상태가 바뀌면 같은 제어 줄에서 이어서 조작한다.
+  await page.locator(".work-card-heading strong", { hasText: "Ship search on studio-pc" }).click();
+  const controls = page.locator(".work-auto-run").getByRole("group", { name: /^(자동 진행|Auto run)$/ });
+  const start = controls.getByRole("button", { name: /^(자동 진행 시작|Start auto run)$/ });
+  await start.click();
+  const pause = controls.getByRole("button", { name: /^(일시정지|Pause)$/ });
+  await pause.scrollIntoViewIfNeeded();
+  await shot("remote-board-running-plan");
+  await pause.click();
+  await controls.getByRole("button", { name: /^(계속|Resume)$/ }).click();
+  await pause.click();
+  await controls.getByRole("button", { name: /^(끝내기|End)$/ }).click();
+  await start.waitFor();
+  const actions = await page.evaluate(() => window.__guiBoard.ops.filter(({ op }) => op.op === "autorun").map(({ op }) => op.action));
+  assert.deepEqual(actions, ["start", "pause", "resume", "pause", "end"]);
+  await close();
+
   // 끊긴 머신: 마지막 사본을 읽기 전용 띠와 함께, 새 업무·편집은 막는다.
   await pick.selectOption(LAPTOP);
   await page.waitForSelector(".work-board-band.ro");

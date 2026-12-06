@@ -1420,19 +1420,10 @@ function renderAutoRunSection(root) {
   if (run && td.sessionCostEnabled && run.costUsd > 0) progParts.push(T.arCost(`$${run.costUsd.toFixed(2)}`));
   box.append(el("div", { class: "tb-hint", text: progParts.join(" · ") }));
 
-  // 사용량 대기 체크박스
-  box.append(el("label", { class: "inline", style: "font-size:13px" },
-    el("input", { type: "checkbox", checked: guardVal, disabled: isBusy, onchange: async (e) => {
-      const on = e.target.checked;
-      usageGuardPicks.set(root.id, on);
-      if (run && run.state !== "finished") {
-        try { await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action: "usage-guard", usageGuard: on } })); } catch (_) {}
-      }
-    } }),
-    T.arUsageGuard));
-
-  // 버튼 줄
-  const btns = el("div", { class: "btns" });
+  // 실행 제어는 상태 바로 아래에 두고 사용량 옵션·다른 업무 조작과 분리한다.
+  const btns = el("div", { class: "btns tb-ar-controls", role: "group", "aria-label": T.arTitle });
+  const control = (icon, label, onclick, { style = "", disabled = isBusy } = {}) =>
+    el("button", { class: `b ${style}`, type: "button", disabled, onclick }, el("span", { "aria-hidden": "true", text: icon }), " ", label);
   const arPost = (action, extra) => async () => {
     try {
       await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action, ...(extra || {}) } }), S.done);
@@ -1441,18 +1432,18 @@ function renderAutoRunSection(root) {
       if (fresh) { const cur = document.getElementById("tb-autorun"); if (cur) cur.replaceWith(renderAutoRunSection(fresh)); }
     } catch (_) {}
   };
-  if (run && run.state !== "running") {
-    btns.append(el("button", { class: "b", type: "button", disabled: isBusy, text: run.state === "finished" ? T.arClear : T.arEnd, onclick: arPost("end") }));
-  }
-  btns.append(el("span", { class: "tb-spacer" }));
-  if (run && (run.state === "running" || usageWaiting)) {
-    btns.append(el("button", { class: "b", type: "button", disabled: isBusy, text: T.arPause, onclick: arPost("pause") }));
+  const finished = run && run.state === "finished";
+  if (!run || finished) {
+    btns.append(control("▶️", T.arStart, () => startPlan(root, guardVal), { style: "primary", disabled: !!blocked || isBusy }));
   }
   if (run && run.state === "paused") {
-    btns.append(el("button", { class: "b primary", type: "button", disabled: isBusy, text: usageWaiting ? T.arSkipWait : T.arResume, onclick: arPost("resume") }));
+    btns.append(control(usageWaiting ? "⏩" : "▶️", usageWaiting ? T.arSkipWait : T.arResume, arPost("resume"), { style: "primary" }));
   }
-  if (!run || run.state === "finished") {
-    btns.append(el("button", { class: "b primary", type: "button", disabled: !!blocked || isBusy, text: T.arStart, onclick: () => startPlan(root, guardVal) }));
+  if (run && (run.state === "running" || usageWaiting)) {
+    btns.append(control("⏸️", T.arPause, arPost("pause")));
+  }
+  if (run && run.state !== "running") {
+    btns.append(control(finished ? "🧹" : "⏹️", finished ? T.arClear : T.arEnd, arPost("end"), { style: finished ? "" : "danger" }));
   }
   box.append(btns);
 
@@ -1464,6 +1455,17 @@ function renderAutoRunSection(root) {
     box.append(h);
   }
   if (run && run.state !== "running") box.append(el("div", { class: "tb-hint", text: T.arEndHint }));
+
+  // 사용량 대기 체크박스
+  box.append(el("label", { class: "inline", style: "font-size:13px" },
+    el("input", { type: "checkbox", checked: guardVal, disabled: isBusy, onchange: async (e) => {
+      const on = e.target.checked;
+      usageGuardPicks.set(root.id, on);
+      if (run && run.state !== "finished") {
+        try { await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action: "usage-guard", usageGuard: on } })); } catch (_) {}
+      }
+    } }),
+    T.arUsageGuard));
 
   if (run && run.log && run.log.length) {
     const ol = el("ol", { class: "tb-log" });

@@ -47,6 +47,39 @@ export function blockedText(t: (key: string, options?: Record<string, unknown>) 
   return codeText(t, code, { title: busy ? workItemTitle(busy) : "" });
 }
 
+type AutoRunControlsProps = {
+  run?: AutoRun;
+  disabled?: boolean;
+  startBlocked?: boolean;
+  startHintId?: string;
+  onStart(): void;
+  onPause(): void;
+  onResume(): void;
+  onEnd(): void;
+};
+
+/** 로컬·원격 상세에서 실행 상태를 바꾸는 버튼만 모은다. */
+export function AutoRunControls({ run, disabled, startBlocked, startHintId, onStart, onPause, onResume, onEnd }: AutoRunControlsProps) {
+  const { t } = useTranslation("workpanels");
+  const usageWaiting = run?.state === "paused" && run.pauseReason === "usage-wait";
+  const jobWaiting = run?.state === "paused" && run.pauseReason === "job-wait";
+  const finished = run?.state === "finished";
+  return <fieldset className="work-auto-run-controls" aria-label={t("autoRun.title")} disabled={disabled}>
+    {(!run || finished) && <button type="button" className="pixel-btn primary" disabled={startBlocked} aria-describedby={startHintId} onClick={onStart}>
+      <span aria-hidden="true">▶️</span> {t("autoRun.start")}
+    </button>}
+    {run?.state === "paused" && <button type="button" className="pixel-btn primary" onClick={onResume}>
+      <span aria-hidden="true">{usageWaiting ? "⏩" : jobWaiting ? "🔎" : "▶️"}</span> {t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}
+    </button>}
+    {(run?.state === "running" || usageWaiting || jobWaiting) && <button type="button" className="pixel-btn" onClick={onPause}>
+      <span aria-hidden="true">⏸️</span> {t("autoRun.pause")}
+    </button>}
+    {run && run.state !== "running" && <button type="button" className={`pixel-btn${finished ? "" : " danger"}`} onClick={onEnd}>
+      <span aria-hidden="true">{finished ? "🧹" : "⏹️"}</span> {t(finished ? "autoRun.clear" : "autoRun.end")}
+    </button>}
+  </fieldset>;
+}
+
 /** 루트 업무 상세 팝업의 자동 진행 영역. 선행 작업이 있거나 실행 기록이 있을 때만 보인다. */
 export function AutoRunSection({ root }: { root: WorkItem }) {
   const { t } = useTranslation("workpanels");
@@ -73,7 +106,6 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
 
   const current = run?.currentId ? items.find((item) => item.id === run.currentId) : undefined;
   const paused = run?.state === "paused" ? pauseText(t, run) : undefined;
-  const usageWaiting = run?.state === "paused" && run.pauseReason === "usage-wait";
   const jobWaiting = run?.state === "paused" && run.pauseReason === "job-wait";
   return <section className="work-auto-run" aria-labelledby={`auto-run-${root.id}`}>
     <h3 id={`auto-run-${root.id}`}>{t("autoRun.title")}</h3>
@@ -91,20 +123,19 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
     {run?.state === "finished" && <p>{t(run.log[run.log.length - 1]?.kind === "root-done" ? "autoRun.finishedByRoot" : root.plan ? "autoRun.finished" : "autoRun.finishedWithRoot")}</p>}
     <p className="work-muted">{t("autoRun.progress", { done, total: plan.length })}
       {run && costEnabled && run.costUsd > 0 && <> · {t("autoRun.cost", { cost: formatUsd(run.costUsd) })}</>}</p>
-    <AutoRunUsage root={root} guard={usageGuard} onGuard={setUsageGuard} />
-    <div className="work-dialog-actions">
-      {run && run.state !== "running" && <button className="pixel-btn" onClick={() => endAutoRun(root.id)}>{t(run.state === "finished" ? "autoRun.clear" : "autoRun.end")}</button>}
-      <span className="work-dialog-spacer" />
-      {current && <TaskChatButton chat={chat} label={t("taskChat.openCurrent")} hintId={`auto-run-chat-hint-${root.id}`} />}
-      {(run?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => pauseAutoRun(root.id)}>{t("autoRun.pause")}</button>}
-      {run?.state === "paused" && <button className="pixel-btn primary" onClick={() => resumeAutoRun(root.id)}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
-      {(!run || run.state === "finished") && <button className="pixel-btn primary" disabled={!!blocked} aria-describedby={blocked ? `auto-run-hint-${root.id}` : undefined}
-        onClick={() => void startPlanWithPicker(root.id, { usageGuard }).then(setStartError)}>{t("autoRun.start")}</button>}
-    </div>
-    {current && chat.hint && <p id={`auto-run-chat-hint-${root.id}`} className="work-send-hint">{chat.hint}</p>}
+    <AutoRunControls run={run} startBlocked={!!blocked} startHintId={blocked ? `auto-run-hint-${root.id}` : undefined}
+      onStart={() => void startPlanWithPicker(root.id, { usageGuard }).then(setStartError)}
+      onPause={() => pauseAutoRun(root.id)} onResume={() => resumeAutoRun(root.id)} onEnd={() => endAutoRun(root.id)} />
     {!blocked && startError && !live && <p className="work-send-hint" role="alert">{blockedText(t, startError, root, items)}</p>}
     {blocked && <p id={`auto-run-hint-${root.id}`} className="work-send-hint">{blockedText(t, blocked, root, items)}</p>}
     {run && run.state !== "running" && <p className="work-muted">{t("autoRun.endHint")}</p>}
+    <AutoRunUsage root={root} guard={usageGuard} onGuard={setUsageGuard} />
+    {current && <>
+      <div className="work-dialog-actions">
+        <TaskChatButton chat={chat} label={t("taskChat.openCurrent")} hintId={`auto-run-chat-hint-${root.id}`} />
+      </div>
+      {chat.hint && <p id={`auto-run-chat-hint-${root.id}`} className="work-send-hint">{chat.hint}</p>}
+    </>}
     {root.plan && <PlanMarkdownActions rootId={root.id} title={workItemTitle(root)} />}
     {run && run.log.length > 0 && <details className="work-auto-run-log">
       <summary>{t("autoRun.log", { count: run.log.length })}</summary>

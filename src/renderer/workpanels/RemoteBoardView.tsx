@@ -19,7 +19,7 @@ import { validWorkLimits } from "./autoRunLimits";
 import { dependentCount, pendingPrerequisites } from "./workDependencies";
 import { planLayout, planMemberRuns } from "./workPlans";
 import { runSteps, planItems } from "./autoRun";
-import { pauseText } from "./AutoRunSection";
+import { AutoRunControls, pauseText } from "./AutoRunSection";
 import { WorkScheduleSection } from "./WorkScheduleSection";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { codeText } from "./sendErrorText";
@@ -325,8 +325,6 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run, runner }: {
   const done = steps.filter((i) => i.status === "done").length;
   const current = ar?.currentId ? items.find((i) => i.id === ar.currentId) : undefined;
   const paused = ar?.state === "paused" ? pauseText(t, ar) : undefined;
-  const usageWaiting = ar?.state === "paused" && ar.pauseReason === "usage-wait";
-  const jobWaiting = ar?.state === "paused" && ar.pauseReason === "job-wait";
   const act = (action: "start" | "pause" | "resume" | "end") => run({ op: "autorun", id: root.id, action, ...(action === "start" ? { usageGuard: guard, ...(runner ? { runner } : {}) } : {}) });
   // 끝난 실행을 지우고 다시 시작한다 — 차례를 지키게 앞 조작이 끝난 뒤 보낸다.
   const restartRun = async () => { if (ar && !(await act("end"))) return; await act("start"); };
@@ -337,13 +335,8 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run, runner }: {
     {paused && <div role="status" className="work-auto-run-paused"><p>{paused.reason}</p>{paused.detail && <p className="work-auto-run-text">{paused.detail}</p>}</div>}
     {ar?.state === "finished" && <p>{t(ar.log[ar.log.length - 1]?.kind === "root-done" ? "autoRun.finishedByRoot" : root.plan ? "autoRun.finished" : "autoRun.finishedWithRoot")}</p>}
     <p className="work-muted">{t("autoRun.progress", { done, total: steps.length })}</p>
+    <AutoRunControls run={ar} disabled={disabled} onStart={() => void restartRun()}
+      onPause={() => void act("pause")} onResume={() => void act("resume")} onEnd={() => void act("end")} />
     {(!ar || ar.state === "finished") && <label className="work-plan-root-toggle"><input type="checkbox" checked={guard} disabled={disabled} onChange={(e) => onGuard(e.target.checked)} />{t("board.usageGuard")}</label>}
-    <fieldset className="work-dialog-actions work-plain-fieldset" disabled={disabled}>
-      {ar && ar.state !== "running" && <button className="pixel-btn" onClick={() => void act("end")}>{t(ar.state === "finished" ? "autoRun.clear" : "autoRun.end")}</button>}
-      <span className="work-dialog-spacer" />
-      {(ar?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => void act("pause")}>{t("autoRun.pause")}</button>}
-      {ar?.state === "paused" && <button className="pixel-btn primary" onClick={() => void act("resume")}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
-      {(!ar || ar.state === "finished") && <button className="pixel-btn primary" onClick={() => void restartRun()}>{t("autoRun.start")}</button>}
-    </fieldset>
   </section>;
 }

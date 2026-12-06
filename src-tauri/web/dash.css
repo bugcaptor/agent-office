@@ -457,6 +457,14 @@ main.tasks-wide { max-width: 1380px; }
 .tb-fold[open] > summary::before { content: "▾ "; }
 .tb-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .tb-section h3 { font-size: 14px; margin: 0 0 6px; }
+.tb-ar-controls {
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+}
 .tb-ar-paused { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 13px; }
 .tb-ar-paused p { margin: 0; }
 .tb-ar-paused p + p { margin-top: 4px; }
