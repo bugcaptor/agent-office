@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { BEACH, OFFICE, SPACESHIP, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
+import { BEACH, CASTLE, OFFICE, SPACESHIP, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -102,6 +102,20 @@ describe("풍경 정의", () => {
     expect(SPACESHIP.outside.filter((p) => p.glow).every((p) => p.name === "guide_light" && p.glow!.color === "cyan")).toBe(true);
     expect(SPACESHIP.roof.filter((p) => p.name === "thruster").every((p) => p.glow?.color === "cyan")).toBe(true);
     for (const n of ["shuttle", "hydro_pod", "holo_pad", "nav_console", "bridge_header", "planet", "nebula", "hull_plate"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
+  });
+
+  it("성: 자기 그림 세트, 총안 흉벽(공용보다 높다), 창 밖 언덕 띠, 횃불 기둥·화로 불빛, 전용 소품은 공용에 없다", () => {
+    expect(towerScene("castle")).toBe(CASTLE);
+    expect(artSetOf("castle")).toBe("castle");
+    expect(TOWER_SCENE_ATLASES.castle?.frames.parapet.h).toBeGreaterThan(TOWER_ATLAS_FRAMES.parapet.h);
+    expect(CASTLE.windowView?.bands.length).toBeGreaterThan(0);
+    expect(CASTLE.outside.filter((p) => p.glow).every((p) => p.name === "torch_post" && p.glow!.color === "lamp")).toBe(true);
+    expect(CASTLE.roof.filter((p) => p.glow).map((p) => p.name)).toEqual(["brazier"]);
+    // 화로 불꽃 빛은 그림 안(불꽃 자리)에 있다.
+    const brazier = TOWER_SCENE_ATLASES.castle!.frames.brazier;
+    for (const r of CASTLE.roof.find((p) => p.name === "brazier")!.glow!.glass) expect(r.x + r.w).toBeLessThanOrEqual(brazier.w);
+    expect(CASTLE.rooms.lobby.props.map((p) => p.name)).toContain("royal_canopy");
+    for (const n of ["torch_post", "turret", "royal_canopy", "armor", "tapestry", "crest", "red_carpet"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

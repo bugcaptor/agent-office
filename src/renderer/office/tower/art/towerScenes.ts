@@ -731,12 +731,137 @@ export const SPACESHIP: TowerSceneDef = {
   farColors: { wall: 0x6e7286, wallTop: 0xc8ccd8, base: 0x3c2a36, wood: 0x9a9eb0, stone: 0x6e7286 },
 };
 
+/** 성 횃불 기둥·화로 불꽃: 티키 횃불과 같은 불꽃 그림(그림 x 2..9, y 1..11)을 `dx`만큼 옮긴 자리. */
+function flameGlow(dx: number): PropGlow {
+  return { ...TIKI_GLOW, cx: TIKI_GLOW.cx + dx, glass: TIKI_GLOW.glass.map((r) => ({ ...r, x: r.x + dx })) };
+}
+const TORCH_GLOW = flameGlow(0);
+const BRAZIER_GLOW = flameGlow(6);
+
+/**
+ * 성: 마름돌 석축 외벽(총안 흉벽·성가퀴마다 화살 구멍), 홍예석 둘레 나무 양문 위 빨강·금 문장 천 차양. 땅은 잔디·들꽃과 자갈 돌길,
+ * 멀리 언덕 위 마을(종탑). 바깥은 횃불 기둥(해 지면 불)·원뿔 관목·나무·우물·술통, 옥상은 망루 둘·깃발 둘·쇠 화로(불). 실내는 크림
+ * 석벽·플래그스톤 바닥(아래 돌 코벨)·돌 걸레받이·뾰족 아치 돌 창(아치 머리 스테인드글라스, 창밖 언덕 띠)·로비는 스테인드글라스 아치 창·
+ * 쇠 촛대 샹들리에, 소품은 방패 문장(시계 자리)·휘장·갑옷·연회 술통·금 잔 선반·돌 화분 관목·벽 횃불·붉은 카펫, 로비 카운터
+ * (보스 자리 = 왕좌) 위 왕좌 닫집(금 왕관).
+ */
+export const CASTLE: TowerSceneDef = {
+  id: "castle",
+  windowView: {
+    horizon: { window: 17, window_arch: 30 },
+    bands: [
+      { color: 0xb6d0c2, h: 2 },
+      { color: 0x8cb092, h: 2 },
+      { color: 0x6c9478, h: 2 },
+      { color: 0x6e9a52, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd8ccc0, deep: 0x4a3020 },
+  far: { name: "skyline", dayTint: 0xf0f6f4, tint: 0xd0dae6 },
+  outside: [
+    { name: "torch_post", side: "L", d: 18, glow: TORCH_GLOW },
+    { name: "hedge_cone", side: "L", d: 40 },
+    { name: "tree", side: "L", d: 80 },
+    { name: "well", side: "L", d: 132 },
+    { name: "barrel", side: "L", d: 166 },
+    { name: "torch_post", side: "L", d: 194, glow: TORCH_GLOW },
+    { name: "hedge_cone", side: "L", d: 220 },
+    { name: "tree", side: "L", d: 260 },
+    { name: "torch_post", side: "L", d: 300, glow: TORCH_GLOW },
+    { name: "torch_post", side: "R", d: 18, glow: TORCH_GLOW },
+    { name: "hedge_cone", side: "R", d: 40 },
+    { name: "barrel", side: "R", d: 66 },
+    { name: "barrel", side: "R", d: 83 },
+    { name: "tree", side: "R", d: 124 },
+    { name: "hedge_cone", side: "R", d: 164 },
+    { name: "well", side: "R", d: 202 },
+    { name: "torch_post", side: "R", d: 238, glow: TORCH_GLOW },
+    { name: "hedge_cone", side: "R", d: 264 },
+  ],
+  exterior: {
+    wall: "brick",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "barrel", d: 30 },
+    underTint: 0xb0aca8,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x7a7678,
+  },
+  roof: [
+    { name: "turret", x: 36 },
+    { name: "flag", x: 104 },
+    { name: "brazier", x: 160, glow: BRAZIER_GLOW },
+    { name: "flag", x: 216 },
+    { name: "turret", x: 284 },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "crest", x: 160, at: "top", y: 10 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "armor", x: 38, at: "floor" },
+        { name: "topiary_pot", x: 60, at: "floor" },
+        { name: "topiary_pot", x: 254, at: "floor" },
+        { name: "barrel", x: 274, at: "floor" },
+        { name: "goblet_shelf", x: 256, at: "top", y: 10 },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "tapestry", x: 188, at: "top", y: 6 },
+        { name: "armor", x: 272, at: "floor" },
+        { name: "topiary_pot", x: 206, at: "floor" },
+        { name: "barrel", x: 30, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 대전당 로비: 카운터(보스 자리 = 왕좌) 위 천장에 왕좌 닫집, 라운지 소파 위 금 잔 선반, 아치 창 사이 벽 횃불 둘과 방패 문장,
+    // 문 안쪽·가운데 붉은 카펫, 옷걸이 자리에 갑옷.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "royal_canopy", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 5 },
+        { name: "goblet_shelf", x: LOUNGE_X, at: "top", y: 19 },
+        { name: "red_carpet", x: 40, at: "floor" },
+        { name: "red_carpet", x: 160, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "armor", x: LOUNGE.x * S + 92, at: "floor" },
+        { name: "sconce", x: 146, at: "top", y: 16 },
+        { name: "crest", x: 160, at: "top", y: 17 },
+        { name: "sconce", x: 174, at: "top", y: 16 },
+        { name: "topiary_pot", x: 226, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 크림 석벽은 돌 빛을 살려 저장소 색을 반쯤 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.5), lobby: 0xfff0e0, meeting: 0xf0ece8, server: WALL_TINT.server },
+  farColors: { wall: 0x77737a, wallTop: 0xbdb7b6, base: 0x34303a, wood: 0x9a9599, stone: 0x9a9599 },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
   beach: BEACH,
   valley: VALLEY,
   spaceship: SPACESHIP,
+  castle: CASTLE,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 
