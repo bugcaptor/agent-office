@@ -369,7 +369,8 @@ export interface AgentOfficeApi {
    * 업무 작업 폴더를 준비하고 경로를 돌려준다(등록부 경로 + 브랜치·워크트리·하위 경로, `link::repos::prepare`).
    * repo가 없거나 `{none:true}`면 홈. 오류: `work-repo-missing`(등록부에 없음)·`link-*`(git 준비 실패).
    */
-  repoPrepareWork(taskId: string, repo: WorkRepo | null): Promise<string>;
+  /** `label`: 워크트리를 새로 만들 때 이름(`<슬러그>-<id>`)을 지을 글 — 주인 업무 제목, 업무 없이 시작이면 첫 지시. */
+  repoPrepareWork(taskId: string, repo: WorkRepo | null, label?: string): Promise<string>;
   /** 저장소 상세의 메모 목차·스크립트 수·최근 세션·git(앱 타워 오른쪽 패널). */
   repoDetailExtra(id: string): Promise<RepoDetailExtra>;
   /** 저장소의 업무 워크트리와 상태. 오류: `repo-not-found`. */

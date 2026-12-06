@@ -241,7 +241,15 @@ impl ClientWork {
 
     /// 업무 하나의 작업 폴더(블로킹). 원격 저장소가 없으면(저장소 없음) 홈. `start`는 캐릭터의 지금 세션 폴더로,
     /// 같은 저장소 클론이 여럿일 때 그 안의 것을 먼저 고른다. `task_id`는 워크트리 이름(호스트가 보낸 `worktreeId`, 없으면 업무 id).
-    fn work_dir(&self, ctl: &ControlContext, task_id: &str, repo: Option<&Value>, start: Option<&str>) -> Result<String, String> {
+    /// 워크트리를 새로 만들면 `namer`로 사람 읽기용 이름을 붙인다.
+    fn work_dir(
+        &self,
+        ctl: &ControlContext,
+        task_id: &str,
+        repo: Option<&Value>,
+        start: Option<&str>,
+        namer: &crate::repo_registry::worktree_name::WorktreeNamer,
+    ) -> Result<String, String> {
         // 원격 주소: `url`, 또는 원격 정규형인 `key`(`local:`·`folder:` 키는 이 머신 밖에서 뜻이 없다).
         let url = repo.and_then(|r| {
             r.get("url").and_then(Value::as_str).filter(|u| !u.trim().is_empty()).or_else(|| {
@@ -257,7 +265,7 @@ impl ClientWork {
         let text = |k: &str| repo.get(k).and_then(Value::as_str);
         // 워크트리 여부는 보낸 쪽이 정한 값, 없으면(옛 호스트) 이 머신 기본값.
         let worktree = { let default = ctl.settings.read().unwrap().work_worktree_default; crate::repo_registry::uses_worktree(repo, default) };
-        super::repos::prepare(&root, task_id, text("subpath"), text("branch"), worktree).map(|p| p.to_string_lossy().into_owned())
+        super::repos::prepare_named(&root, task_id, text("subpath"), text("branch"), worktree, &|| namer.slug()).map(|p| p.to_string_lossy().into_owned())
     }
 }
 
@@ -350,12 +358,22 @@ async fn work_send(work: &Arc<ClientWork>, ctl: &Arc<ControlContext>, dash: &Arc
     // 한 흐름(플랜·큐·반복 예약)의 업무가 이어 쓰는 워크트리 이름. 옛 호스트는 보내지 않는다.
     let worktree_id = data.get("worktreeId").and_then(Value::as_str).filter(|id| crate::persistence::work_inbox::valid_task_id(id)).unwrap_or(&task_id).to_string();
     let start = ctl.manager.cwd_of(&agent).filter(|c| !crate::session::manager::is_no_repo_dir(c));
+    // 새 워크트리 이름을 지을 글: 호스트가 보낸 주인 업무 제목(`worktreeLabel`), 없으면(옛 호스트) 이 업무 제목·본문.
+    let label = ["worktreeLabel", "title", "body"]
+        .iter()
+        .find_map(|k| data.get(*k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+        .unwrap_or("")
+        .to_string();
+    let namer = {
+        let settings = ctl.settings.read().unwrap();
+        crate::repo_registry::worktree_name::WorktreeNamer::new(&label, &settings, &ctl.key_store)
+    };
     let cwd = {
         let (work, ctl, worktree_id) = (work.clone(), ctl.clone(), worktree_id.clone());
         let agent = agent.clone();
         tokio::task::spawn_blocking(move || {
             // 저장소 없음은 홈이 아니라 캐릭터 책상 폴더에서 일한다.
-            let dir = work.work_dir(&ctl, &worktree_id, repo.as_ref(), start.as_deref())?;
+            let dir = work.work_dir(&ctl, &worktree_id, repo.as_ref(), start.as_deref(), &namer)?;
             Ok::<_, String>(if crate::session::manager::is_home(&dir) { crate::session::manager::desk_dir(&name, &agent) } else { dir })
         })
         .await

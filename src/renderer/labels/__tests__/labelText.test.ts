@@ -68,6 +68,12 @@ describe("projectLabel", () => {
     expect(projectLabel("/dev/agent-office/.worktrees/r-XCzOevGMOb", { branch: "office/r-XCzOevGMOb", worktreeTitle: titles }))
       .toBe("agent-office ⎇ r-XCzOevGMOb");
   });
+  it("사람 읽기용 이름(<슬러그>-<id>) 워크트리도 업무 제목, 업무 없는 시작은 슬러그", () => {
+    expect(projectLabel("/dev/agent-office/.worktrees/tab-label-t-abc", { branch: "office/tab-label-t-abc", worktreeTitle: titles }))
+      .toBe("agent-office ⎇ 탭 저장소 표시 개선");
+    expect(projectLabel("/dev/agent-office/.worktrees/tab-label-r-XCzOevGMOb", { branch: "office/tab-label-r-XCzOevGMOb", worktreeTitle: titles }))
+      .toBe("agent-office ⎇ tab-label");
+  });
   it("브랜치를 바꿨으면 그 브랜치", () => {
     expect(projectLabel(wt, { branch: "feat/x", worktreeTitle: titles })).toBe("agent-office ⎇ feat/x");
   });

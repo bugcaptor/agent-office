@@ -59,9 +59,16 @@ function isWorktreeBranch(branch: string, name: string): boolean {
 }
 
 /**
+ * 업무를 찾지 못한 워크트리 이름의 표시: 업무 없이 시작한 워크트리(`<슬러그>-r-<10자>`)는 슬러그만, 그 밖은 그대로.
+ */
+function worktreeShownName(name: string): string {
+  return /^(.+)-r-[A-Za-z0-9]{10}$/u.exec(name)?.[1] ?? name;
+}
+
+/**
  * 이름표·탭에 쓸 "프로젝트 (브랜치)" 표기. 보통 폴더는 `이름 (브랜치)`. 워크트리 안이면 `저장소 ⎇ 워크트리` — 워크트리
  * 자리에는 브랜치를 바꿨으면 그 브랜치, 아니면(기본 브랜치는 이름과 겹친다) `worktreeTitle`이 준 이름(업무 제목), 없으면
- * 워크트리 이름. `hideProject`(층 간판이 저장소 이름)면 앞 이름을 빼고 `⎇ …`만, 보통 폴더는 브랜치가 없으면 아무것도 없다.
+ * 워크트리 이름(업무 없이 시작한 `<슬러그>-r-…`는 슬러그만). `hideProject`(층 간판이 저장소 이름)면 앞 이름을 빼고 `⎇ …`만, 보통 폴더는 브랜치가 없으면 아무것도 없다.
  */
 export function projectLabel(
   cwd: string | undefined,
@@ -72,7 +79,7 @@ export function projectLabel(
   const wt = worktreeOfCwd(cwd);
   const { branch } = opts;
   if (wt) {
-    const shown = branch && !isWorktreeBranch(branch, wt.name) ? branch : (opts.worktreeTitle?.(wt.name) || wt.name);
+    const shown = branch && !isWorktreeBranch(branch, wt.name) ? branch : (opts.worktreeTitle?.(wt.name) || worktreeShownName(wt.name));
     return opts.hideProject ? `⎇ ${shown}` : `${name} ⎇ ${shown}`;
   }
   if (opts.hideProject) return branch ? `⎇ ${branch}` : undefined;
