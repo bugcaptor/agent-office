@@ -372,6 +372,17 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const { receiveHostWork } = await import("../link/receivedWork");
       return receiveHostWork(request);
     }
+    case "machine-shell-open": {
+      // 머신 셸(셸 도우미)을 연다. 탭만 만들고 앱에서 보던 화면은 그대로 둔다.
+      const { openMachineShell } = await import("../machineShell/machineShellStore");
+      const error = await openMachineShell();
+      return error ? { error } : {};
+    }
+    case "machine-shell-close": {
+      const { closeMachineShell } = await import("../machineShell/machineShellStore");
+      fireAndForget("machine shell close", closeMachineShell());
+      return {};
+    }
     case "office-agent-close": {
       const { closeOfficeAgent } = await import("../officeAgent/officeAgentStore");
       fireAndForget("office agent close", closeOfficeAgent());

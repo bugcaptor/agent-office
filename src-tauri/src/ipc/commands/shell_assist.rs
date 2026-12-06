@@ -1,6 +1,6 @@
 // src-tauri/src/ipc/commands/shell_assist.rs
 //
-// 셸 캐릭터(`crate::shell_assist`)의 LLM 설정과 앱 입력줄의 명령 제안.
+// 셸 도우미(`crate::shell_assist`, 머신 셸)의 LLM 설정과 앱 셸 탭 입력줄의 명령 제안.
 
 use crate::shell_assist::config::{LocalEndpoint, ShellAssistConfig};
 use crate::shell_assist::llm::Suggestion;
@@ -21,8 +21,8 @@ pub async fn shell_assist_list_models(endpoint: LocalEndpoint) -> Result<Vec<Str
     crate::shell_assist::llm::list_models(&endpoint).await
 }
 
-/// 앱 터미널 입력줄: 말 → 명령. 렌더러가 받은 명령을 입력줄에 채운다(실행은 사람이 Enter).
+/// 앱 셸 탭 입력줄: 말 → 명령. 렌더러가 받은 명령을 입력줄에 채운다(실행은 사람이 Enter).
 #[tauri::command(rename_all = "camelCase")]
-pub async fn shell_assist_suggest(agent_id: String, text: String) -> Result<Suggestion, String> {
-    crate::shell_assist::suggest(&agent_id, &text).await
+pub async fn shell_assist_suggest(text: String) -> Result<Suggestion, String> {
+    crate::shell_assist::suggest(&text).await
 }

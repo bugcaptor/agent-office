@@ -16,6 +16,9 @@
     "officeAgent": "General agent",
     "officeAgentTooltip": "Agent without a character\nFolder: {{cwd}}",
     "officeAgentClose": "End general agent",
+    "machineShell": "Shell",
+    "machineShellTooltip": "Shell helper — this machine's shell, not tied to any character. Write what you want in the bar above and it fills in a command.",
+    "machineShellClose": "Close shell",
     "discussionClose": "Close discussion tab"
   },
   "menu": {
@@ -40,6 +43,7 @@
     "relaunch": "Relaunch",
     "chatEnded": "The chat has ended. Close the tab and open it again from the task.",
     "officeAgentEnded": "The general agent session ended. Send a new instruction from the web dashboard to open it again.",
+    "machineShellEnded": "The shell has ended.",
     "discussionEnded": "The discussion session has ended. Close the tab."
   },
   "review": {
@@ -227,9 +231,8 @@
     "risky": "⚠ This may be hard to undo.",
     "interactive": "(full-screen or interactive command)",
     "multiline": "Not filled because it spans several lines. Rewrite it as one line:",
-    "errorNone": "No LLM is available (Settings › Shell characters)",
+    "errorNone": "No LLM is available (Settings › Shell helper)",
     "errorFailed": "The LLM call failed",
-    "errorNotEnabled": "Not a shell character",
     "errorNotReady": "The app isn't ready yet"
   },
   "preview": {

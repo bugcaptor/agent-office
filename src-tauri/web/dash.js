@@ -3,7 +3,7 @@
 const L = (navigator.language || "ko").toLowerCase().startsWith("ko") ? "ko" : "en";
 const S = {
   ko: {
-    tabs: { chars: "캐릭터", tasks: "업무", repos: "저장소", files: "파일", talks: "토의", usage: "사용량" },
+    tabs: { chars: "캐릭터", tasks: "업무", repos: "저장소", files: "파일", talks: "토의", shell: "셸", usage: "사용량" },
     theme: { auto: "◐ 자동", light: "☀ 밝게", dark: "☾ 어둡게", hint: (now) => `화면 테마: ${now} · 눌러서 바꾸기(자동은 기기 설정을 따름)` },
     notify: { on: "🔔 알림", off: "🔕 알림", hintOn: "데스크톱 알림 켜짐 · 답을 기다리거나 턴이 끝나면 알림(이 화면을 보고 있을 땐 안 보냄) · 눌러서 끄기", hintOff: "데스크톱 알림 꺼짐 · 눌러서 켜기", hintNo: "이 브라우저에서는 알림을 쓸 수 없습니다(HTTPS 주소로 열어야 함)", turnedOn: "데스크톱 알림을 켰습니다", turnedOff: "데스크톱 알림을 껐습니다", denied: "브라우저가 알림을 막았습니다 · 사이트 설정에서 허용하세요", unsupported: "이 브라우저에서는 알림을 쓸 수 없습니다(HTTPS 주소로 열어야 함)", human: (name) => `${name} · 답을 기다림`, done: (name) => `${name} · 턴 끝남` },
     attn: { label: "답·입력을 기다리는 에이전트", human: "답을 기다림", idle: "입력 대기", fresh: "안 본 사이 끝남" },
@@ -35,13 +35,12 @@ const S = {
     others: (n) => `다른 캐릭터 ${n}`, close: "닫기", sideHide: "◀ 접기",
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
-    stalled: "응답 없음", shellChip: "셸 캐릭터", scriptFailed: "스크립트 실패", proposalChip: (n) => (n > 1 ? `제안 ${n}` : "설정 제안"),
+    stalled: "응답 없음", scriptFailed: "스크립트 실패", proposalChip: (n) => (n > 1 ? `제안 ${n}` : "설정 제안"),
     sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
     machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
     remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작·업무 보내기는 그 머신에 넘깁니다(보낸 업무는 그 머신 보드에 들어갑니다).`,
     remoteOffNote: (m) => `${m}이(가) 끊겼습니다. 마지막으로 본 명단만 보이고, 다시 붙을 때까지 조작할 수 없습니다.`,
-    remoteShellNote: "셸 캐릭터 화면은 그 머신의 웹 상태판에서 쓰세요.",
     askPermission: (tool) => `권한 요청 · ${tool}`, askQuestion: "질문에 답해 주세요", askPlan: "계획 승인 요청",
     askNote: "터미널에도 같은 대화상자가 떠 있습니다. 먼저 답한 쪽이 반영되고, 터미널에서 답하면 이 카드는 잠시 뒤 사라집니다.",
     allow: "허용", allowAlways: "허용하고 다시 묻지 않기", deny: "거부", dismiss: "웹에서 닫기", denyPh: "거부 사유(선택, 에이전트에게 전함)",
@@ -75,7 +74,7 @@ const S = {
       "too-many-failures": "잘못된 시도가 많아 이 주소를 15분 동안 막았습니다", "bad-host": "이 주소로는 열 수 없습니다. 앱에서 받은 주소로 여세요.",
       level: { view: "보기 전용", control: "조작", full: "전체" }, levelHint: "이 기기 등급 · 앱 설정 › 제어 › 웹 상태판에서 바꿉니다",
     },
-    err: { "repo-not-found": "등록부에 없는 저장소입니다(앱 설정 → 저장소)", "work-repo-missing": "이 머신 등록부에 없는 저장소입니다", "repo-start-remote": "저장소로 시작은 이 머신 캐릭터만 할 수 있습니다", "repo-machine-unsupported": "다른 머신 저장소는 아직 볼 수 없습니다", "work-send-shell-assist": "셸·시작 명령 캐릭터에게는 맡길 수 없습니다",
+    err: { "repo-not-found": "등록부에 없는 저장소입니다(앱 설정 → 저장소)", "work-repo-missing": "이 머신 등록부에 없는 저장소입니다", "repo-start-remote": "저장소로 시작은 이 머신 캐릭터만 할 수 있습니다", "repo-machine-unsupported": "다른 머신 저장소는 아직 볼 수 없습니다", "work-send-startup-command": "시작 명령 캐릭터에게는 맡길 수 없습니다",
       "office-agent-busy": "일반 에이전트를 여는 중입니다", "office-agent-running": "일반 에이전트가 이미 돌고 있습니다", "office-agent-working": "작업 중이라 지금은 이어 보낼 수 없습니다", "office-agent-needs-human": "답을 기다리는 중입니다(앱·CLI 리모트에서 답하세요)", "office-agent-shell-busy": "터미널에서 다른 명령이 실행 중입니다", "office-agent-invalid-cwd": "고를 수 없는 작업 폴더입니다", "too-large": "글이 너무 깁니다", "control-char": "보낼 수 없는 문자가 있습니다", "work-send-human-input": "앱 터미널에 쓰다 만 입력이 있습니다", "work-send-cli-returned": "CLI가 끝났습니다", "work-send-launch-timeout": "CLI가 제때 뜨지 않았습니다", "work-send-shell-unsupported": "지원하지 않는 셸입니다",
       "ask-gone": "이미 답했거나 사라진 요청입니다", "ask-terminal-touched": "질문이 뜬 뒤 터미널을 이미 조작해 여기서는 답할 수 없습니다. 터미널에서 답하세요", "ask-unanswered": "모든 질문에 답하세요", "ask-invalid": "답을 보낼 수 없는 질문입니다", "ask-no-rule": "다시 묻지 않기를 고를 수 없는 요청입니다", "bad-request": "잘못된 요청입니다", "web-dash-level": "이 기기 등급으로는 할 수 없습니다. 앱 설정에서 등급을 올리세요", "web-dash-feature-off": "앱 설정에서 웹 사용을 꺼 둔 기능입니다", "bad-origin": "요청이 거절되었습니다. 페이지를 새로 고치세요",
       "not-running": "터미널이 꺼져 있습니다", "not-at-shell-prompt": "셸 프롬프트가 아닙니다(CLI가 이미 실행 중이거나 입력 중)", "human-input-pending": "앱에 쓰다 만 입력이 있습니다", "renderer-unavailable": "앱 화면이 응답하지 않습니다", "busy": "다른 입력이 진행 중입니다", "shell-unsupported": "지원하지 않는 셸입니다", "empty": "내용이 비었습니다",
@@ -86,7 +85,7 @@ const S = {
       "link-board-offline": "그 머신이 끊겨 보드를 읽기만 할 수 있습니다", "link-board-unsupported": "그 머신의 Agent Office가 옛 버전입니다. 업데이트하세요", "link-unknown-device": "연동된 머신이 아닙니다" },
   },
   en: {
-    tabs: { chars: "Characters", tasks: "Tasks", repos: "Repositories", files: "Files", talks: "Discussions", usage: "Usage" },
+    tabs: { chars: "Characters", tasks: "Tasks", repos: "Repositories", files: "Files", talks: "Discussions", shell: "Shell", usage: "Usage" },
     theme: { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark", hint: (now) => `Theme: ${now} · tap to change (Auto follows the device)` },
     notify: { on: "🔔 Alerts", off: "🔕 Alerts", hintOn: "Desktop alerts on · when an agent waits for an answer or finishes a turn (not while you are looking at this page) · tap to turn off", hintOff: "Desktop alerts off · tap to turn on", hintNo: "Alerts aren't available in this browser (open the HTTPS address)", turnedOn: "Desktop alerts on", turnedOff: "Desktop alerts off", denied: "The browser blocked alerts · allow them in site settings", unsupported: "Alerts aren't available in this browser (open the HTTPS address)", human: (name) => `${name} · waiting for an answer`, done: (name) => `${name} · turn finished` },
     attn: { label: "Agents waiting for you", human: "waiting for an answer", idle: "waiting for input", fresh: "finished while you were away" },
@@ -118,13 +117,12 @@ const S = {
     others: (n) => `Other characters ${n}`, close: "Close", sideHide: "◀ Hide",
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
-    stalled: "No response", shellChip: "Shell", scriptFailed: "Script failed", proposalChip: (n) => (n > 1 ? `${n} proposals` : "Proposal"),
+    stalled: "No response", scriptFailed: "Script failed", proposalChip: (n) => (n > 1 ? `${n} proposals` : "Proposal"),
     sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
     machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand these characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
     remoteNote: (m) => `A character on ${m}. Messages, permission answers, session controls and tasks go to that machine (tasks you send land on that machine's board).`,
     remoteOffNote: (m) => `${m} is offline. Showing the last roster seen; controls come back when it reconnects.`,
-    remoteShellNote: "Use the shell character screen on that machine's web dashboard.",
     askPermission: (tool) => `Permission request · ${tool}`, askQuestion: "Please answer", askPlan: "Plan approval",
     askNote: "The same dialog is open in the terminal. Whichever answers first wins; if you answer in the terminal, this card goes away shortly.",
     allow: "Allow", allowAlways: "Allow and don't ask again", deny: "Deny", dismiss: "Close here", denyPh: "Reason (optional, sent to the agent)",
@@ -158,7 +156,7 @@ const S = {
       "too-many-failures": "Too many failed attempts; this address is blocked for 15 minutes", "bad-host": "This address can't be used. Open the address from the app.",
       level: { view: "View only", control: "Control", full: "Full" }, levelHint: "This device's level · change it in Settings › Control › Web dashboard",
     },
-    err: { "repo-not-found": "Not in the repository registry (app Settings → Repositories)", "work-repo-missing": "That repository isn't registered on this machine", "repo-start-remote": "Only this machine's characters can start in a repository", "repo-machine-unsupported": "Other machines' repositories can't be shown yet", "work-send-shell-assist": "Shell and startup-command characters can't take work",
+    err: { "repo-not-found": "Not in the repository registry (app Settings → Repositories)", "work-repo-missing": "That repository isn't registered on this machine", "repo-start-remote": "Only this machine's characters can start in a repository", "repo-machine-unsupported": "Other machines' repositories can't be shown yet", "work-send-startup-command": "Characters with a startup command can't take work",
       "office-agent-busy": "The general agent is opening", "office-agent-running": "The general agent is already running", "office-agent-working": "It is working; follow up after the turn ends", "office-agent-needs-human": "Waiting for an answer (reply in the app or CLI remote)", "office-agent-shell-busy": "Another command is running in the terminal", "office-agent-invalid-cwd": "That folder can't be chosen", "too-large": "Text too long", "control-char": "Text contains characters that can't be sent", "work-send-human-input": "Unsent input is pending in the app terminal", "work-send-cli-returned": "The CLI exited", "work-send-launch-timeout": "The CLI didn't start in time", "work-send-shell-unsupported": "Unsupported shell",
       "ask-gone": "Already answered or gone", "ask-terminal-touched": "The terminal was used after this question appeared, so it can't be answered here. Answer it in the terminal", "ask-unanswered": "Answer every question", "ask-invalid": "This question can't take that answer", "ask-no-rule": "This request has no 'don't ask again' rule", "bad-request": "Bad request", "web-dash-level": "This device's level doesn't allow that. Raise it in the app settings", "web-dash-feature-off": "This feature is turned off for the web in the app settings", "bad-origin": "Request refused. Reload the page",
       "not-running": "Terminal is not running", "not-at-shell-prompt": "Not at a shell prompt (CLI running or input pending)", "human-input-pending": "Unsent input is pending in the app", "renderer-unavailable": "App window is not responding", "busy": "Another input is in progress", "shell-unsupported": "Unsupported shell", "empty": "Empty",
@@ -679,7 +677,6 @@ function chips(c) {
     c.remote && c.machine && !c.machine.online ? el("span", { class: "chip off", text: S.machineOff }) : el("span", { class: "chip " + cls, text: label }),
     live && live.kind === "stalled" && el("span", { class: "chip stalled", text: S.stalled }),
     c.cli && c.session && c.session.state === "running" && el("span", { class: "chip cli working", text: S.cliRunning(CLI_NAMES[c.cli] || c.cli) }),
-    c.shellAssist && el("span", { class: "chip cli", text: S.shellChip }),
     c.proposals > 0 && el("span", { class: "chip proposal", text: S.proposalChip(c.proposals) }),
     c.scriptAlert && el("span", { class: "chip bad", title: c.scriptAlert.label, text: S.scriptFailed }));
 }
@@ -715,7 +712,8 @@ function workBox(c, compact) {
 // ── 화면 ──
 function renderNav() {
   const nav = document.getElementById("nav");
-  const tabs = Object.entries(S.tabs).filter(([k]) => k !== "files" || !access || access.features.files);
+  // 파일·셸 탭은 이 기기에서 그 기능을 쓸 수 있을 때만.
+  const tabs = Object.entries(S.tabs).filter(([k]) => (k !== "files" && k !== "shell") || !access || access.features[k]);
   if (!tabs.some(([k]) => k === view.tab)) view.tab = "chars";
   nav.replaceChildren(...tabs.map(([k, label]) =>
     el("button", { class: view.tab === k ? "active" : "", text: label, onclick: () => {
@@ -749,6 +747,7 @@ function render() {
   else if (view.tab === "repos" && window.Dash && window.Dash.repos) window.Dash.repos.render(main);
   else if (view.tab === "files" && window.Dash && window.Dash.files) window.Dash.files.render(main);
   else if (view.tab === "talks") main.replaceChildren(...renderTalks());
+  else if (view.tab === "shell" && window.Dash && window.Dash.shell) window.Dash.shell.render(main);
   else main.replaceChildren(...renderUsage());
   updateUp();
 }
@@ -926,8 +925,7 @@ const PV_TAIL = 30;
 const FOLD_KEY = "agent-office-web-dash-folded";
 const folds = sload(FOLD_KEY) || {};
 function sessionKey(c) { return c && c.session ? String(c.session.sessionId || "-") : null; }
-// 셸 캐릭터는 대화 로그가 없어 미리보기·스플릿 칸에 올리지 않는다.
-function isActive(c) { if (c.shellAssist) return false; const p = phaseOf(c)[0]; return p === "working" || p === "human"; }
+function isActive(c) { const p = phaseOf(c)[0]; return p === "working" || p === "human"; }
 function isFolded(c) { return folds[c.agentId] != null && folds[c.agentId] === sessionKey(c); }
 function setFolded(c, on) {
   if (on) folds[c.agentId] = sessionKey(c); else delete folds[c.agentId];
@@ -1167,7 +1165,7 @@ WIDE.addEventListener("change", () => { drawerOpen = false; if (document.getElem
 // 화면 골격(어떤 칸이 있는지). 바뀌면 칸을 갈아 끼우지 않고 화면을 통째로 다시 그린다.
 let agentShape = null;
 function shapeOf(c) {
-  return JSON.stringify([c.agentId, !!c.office, !!c.remote, !!(c.machine && c.machine.online), !!c.shellAssist, !!c.remote && c.scripts > 0]);
+  return JSON.stringify([c.agentId, !!c.office, !!c.remote, !!(c.machine && c.machine.online), !!c.remote && c.scripts > 0]);
 }
 function renderAgent() {
   const back = el("button", { class: "back", text: S.back, onclick: () => { view.agent = null; render(); refreshNow(); } });
@@ -1180,7 +1178,6 @@ function renderAgent() {
 function agentParts(c, back) {
   const msg = () => headOpen && renderMsgForm(c);
   // 저장소 스크립트 칸(앱에서 켜 둔 것이 있을 때만). 메시지 입력과 함께 머리 카드에 묶여 접힌다.
-  // 셸 캐릭터는 접히는 입력칸이 없으니 늘 보인다.
   // 이 머신 캐릭터의 스크립트는 저장소 탭으로 옮겼다(그 저장소 상세 → 스크립트). 다른 머신 캐릭터는 머신 연동 단계까지 여기 둔다.
   const scAll = window.Dash.scripts && c.remote ? window.Dash.scripts.render(c) : null;
   const sc = headOpen ? scAll : null;
@@ -1190,10 +1187,8 @@ function agentParts(c, back) {
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
     if (!online) return [back, renderHead(c), renderCost(c), renderLog(c.agentId)];
-    if (c.shellAssist) return [back, renderHead(c), renderAsks(c), scAll, renderLog(c.agentId)];
     return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
   }
-  if (c.shellAssist && window.Dash.shell) return [back, renderHead(c), prop, scAll, window.Dash.shell.render(c)];
   return [back, renderHead(c), renderAsks(c), prop, renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
 }
 
@@ -1331,7 +1326,7 @@ function toggleHead() {
   const head = document.getElementById("head");
   if (!c || !head) return;
   head.replaceWith(renderHead(c));
-  if (c.office || c.shellAssist) return;
+  if (c.office) return;
   const FOLD = ["msgform", "taskform", "scripts"];
   for (const id of FOLD) { const old = document.getElementById(id); if (old) old.remove(); }
   const cost = document.getElementById("cost");
@@ -1381,14 +1376,12 @@ function renderHead(c) {
   const online = !c.remote || !!(c.machine && c.machine.online);
   return headCard(c, "card",
     el("div", { class: "grow" }, el("div", { class: "name" }, c.name, anyMachineTag(c), memoChip(c)), placeLine(c, placeOf(c), true)),
-    [], online && !c.shellAssist,
+    [], online,
     goalOf(c) && el("div", { class: "goal", text: goalOf(c) }),
     workBox(c),
     wait && el("div", { class: "wait", text: wait }),
     c.remote && el("div", { class: "note", text: !online ? S.remoteOffNote(c.machine ? c.machine.name : "") : S.remoteNote(c.machine ? c.machine.name : "") }),
-    c.remote && online && c.shellAssist && el("div", { class: "note", text: S.remoteShellNote }),
-    // 셸 캐릭터는 CLI를 띄우지 않는다 — 끊기(Ctrl-C)는 셸 화면의 실행 중 칸에 있다.
-    online && !c.shellAssist && el("div", { class: "btns" },
+    online && el("div", { class: "btns" },
       el("button", { class: "b", disabled: !running, text: S.interrupt, onclick: () => act(`/agents/${id}/interrupt`) }),
       el("button", { class: "b", disabled: !running, text: S.ctrlc, onclick: () => act(`/agents/${id}/ctrl-c`) }),
       renderLaunch(c, running)),
@@ -1401,7 +1394,7 @@ function renderHead(c) {
         confirmLabel: S.restart,
         onConfirm: () => act(`/agents/${id}/restart`),
       }) }),
-      !c.shellAssist && el("button", { class: "b", type: "button", text: S.resume, onclick: () => confirmRestart({
+      el("button", { class: "b", type: "button", text: S.resume, onclick: () => confirmRestart({
         agentId: running ? c.agentId : null,
         title: S.resumeConfirmTitle,
         body: S.resumeConfirmBody(c.name),
@@ -2079,7 +2072,7 @@ function notifyAgent(c, kind) {
   } catch (_) { /* 모바일 Chrome 등 서비스 워커 없이는 못 띄우는 곳 */ }
 }
 function waitCount() {
-  const human = allChars().filter((c) => !c.shellAssist && phaseOf(c)[0] === "human").length;
+  const human = allChars().filter((c) => phaseOf(c)[0] === "human").length;
   return human + unseenDone.size;
 }
 function paintTitle() {
@@ -2098,7 +2091,7 @@ let attnKey = null;
 function attnList() {
   const out = [];
   for (const c of allChars()) {
-    if (c.shellAssist || (c.remote && c.machine && !c.machine.online)) continue;
+    if (c.remote && c.machine && !c.machine.online) continue;
     const p = phaseOf(c)[0];
     if (p !== "human" && !(p === "idle" && c.turn && c.turn.phase === "idle")) continue;
     out.push({ c, human: p === "human", since: (c.turn && c.turn.since) || 0 });
@@ -2137,7 +2130,6 @@ document.addEventListener("visibilitychange", clearSeen);
 function watchAttention() {
   const ids = new Set();
   for (const c of allChars()) {
-    if (c.shellAssist) continue;
     ids.add(c.agentId);
     const phase = phaseOf(c)[0];
     // 턴 끝(idle)의 since는 끝난 시각이다. 폴링 사이에 지나간 짧은 턴도 since가 바뀐 것으로 잡는다.
@@ -2278,13 +2270,7 @@ async function tick() {
     if (view.tab === "chars" && window.Dash.memo) window.Dash.memo.tick();
     if (view.tab === "chars" && window.Dash.proposals) await window.Dash.proposals.refresh().catch(() => false);
     if (view.tab === "chars" && syncPanes()) changed = true;
-    if (view.tab === "chars" && view.agent && window.Dash.shell && (charOf(view.agent) || {}).shellAssist) {
-      const agentId = view.agent;
-      keepLogs(splitOn ? [...panes.keys()] : []);
-      await window.Dash.shell.refresh(agentId).catch((e) => console.warn(e));
-      if (window.Dash.scripts && (charOf(agentId) || {}).remote) await window.Dash.scripts.refresh(agentId).catch((e) => console.warn(e));
-      if (view.agent === agentId) updateShellView(changed);
-    } else if (view.tab === "chars" && view.agent) {
+    if (view.tab === "chars" && view.agent) {
       const agentId = view.agent;
       keepLogs([agentId, ...(splitOn ? panes.keys() : [])]);
       const logMode = await refreshLog(agentId);
@@ -2325,19 +2311,14 @@ async function tick() {
         const d = await api("/discussions");
         if (JSON.stringify(d) !== JSON.stringify(talksData)) { talksData = d; render(); }
       }
+    } else if (view.tab === "shell") {
+      if (window.Dash.shell) await window.Dash.shell.refresh().catch((e) => console.warn(e));
     } else if (view.tab === "usage") {
       if (usageChanged) render();
     } else if (changed) render();
   } catch (e) {
     if (!unauthorized) console.warn(e);
   } finally { busy = false; }
-}
-function updateShellView(changed) {
-  const c = currentChar();
-  const head = document.getElementById("head");
-  if (!c || !head || !document.getElementById("shell")) { if (changed) render(); return; }
-  if (changed) { head.replaceWith(renderHead(c)); window.Dash.shell.update(c); }
-  updateMini();
 }
 function updateAgentView(changed, logMode) {
   const c = currentChar();

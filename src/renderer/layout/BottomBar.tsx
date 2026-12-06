@@ -20,6 +20,7 @@ import { SCENE_ORDER, sceneLabelKey } from "@shared/scenes";
 import { ContextMenu } from "../ui/ContextMenu";
 import { UsageWidget } from "../usage/UsageWidget";
 import { activeCount, useFilesStore } from "../files/filesStore";
+import { openMachineShell } from "../machineShell/machineShellStore";
 
 export function BottomBar() {
   const { t } = useTranslation("common");
@@ -68,6 +69,15 @@ export function BottomBar() {
       >
         {tf("bottomButton")}
         {sendingFiles > 0 && <span className="files-btn-count">↑{sendingFiles}</span>}
+      </button>
+      <button
+        type="button"
+        className="pixel-btn machine-shell-btn"
+        aria-label={t("bottomBar.machineShellTitle")}
+        title={t("bottomBar.machineShellTitle")}
+        onClick={() => void openMachineShell({ focus: true })}
+      >
+        ›_
       </button>
       <button
         type="button"

@@ -1390,6 +1390,22 @@
     }
 
     #[tokio::test]
+    async fn machine_shell_is_characterless_and_starts_at_home() {
+        let (mgr, _events, ctl, dir) = build_with_observer(false);
+        mgr.create(req(crate::types::MACHINE_SHELL_ID, None)).unwrap();
+        let env = ctl.spawned_env();
+        // 캐릭터가 아니라 담당 id를 싣지 않는다(셸에서 만든 업무가 가짜 담당으로 들어가지 않게).
+        assert!(env.iter().all(|(k, _)| k != "AGENT_OFFICE_AGENT_ID"), "{env:?}");
+        // 사람이 쓰는 보통 셸이라 캐릭터 책상 폴더가 아니라 홈에서 연다.
+        assert_eq!(ctl.spawned_cwd(), crate::session::manager::home_dir());
+        assert!(crate::types::is_side_session_id(crate::types::MACHINE_SHELL_ID));
+        assert!(crate::types::is_characterless_id(crate::types::MACHINE_SHELL_ID));
+        assert!(crate::shell_assist::is_enabled(crate::types::MACHINE_SHELL_ID));
+        assert!(!crate::shell_assist::is_enabled("a1"));
+        cleanup(&ctl, &dir);
+    }
+
+    #[tokio::test]
     async fn create_env_omits_inbox_paths_without_app_data_or_task_cli() {
         let (mgr, _events, ctl, dir) = build_with_observer(false);
         mgr.create(req("a1", None)).unwrap();

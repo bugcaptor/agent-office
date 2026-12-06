@@ -26,7 +26,6 @@ pub async fn save_state(
     state: PersistedState,
 ) -> Result<(), String> {
     app_state.store.save(&state).map_err(|e| e.to_string())?;
-    crate::shell_assist::set_agents(&state.agents);
     Ok(())
 }
 

@@ -189,7 +189,7 @@ pub(super) fn spawn_output_pump(
                         if let Some(log) = log.as_ref() {
                             log.data(&bytes);
                         }
-                        // 셸 캐릭터의 명령 블록 기록(셸 캐릭터가 아니면 곧바로 돌아온다).
+                        // 머신 셸의 명령 블록 기록(머신 셸이 아니면 곧바로 돌아온다).
                         crate::shell_assist::feed(&shell_agent, &session_id, &bytes);
                         batcher.push(&bytes);
                         if batcher.pending_bytes() >= MAX_BYTES {

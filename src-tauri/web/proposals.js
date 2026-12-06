@@ -31,7 +31,6 @@ const FIELD_SPECS = [
   { key: "shell", section: "workSettings", nullable: true, kind: "text" },
   { key: "defaultAgent", section: "workSettings", nullable: true, kind: "defaultAgent" },
   { key: "defaultRoleId", section: "workSettings", nullable: true, kind: "defaultRoleId" },
-  { key: "shellAssist", section: "workSettings", nullable: false, kind: "bool" },
 ];
 const SECTIONS = ["identity", "appearance", "imagePrompts", "workSettings"];
 
@@ -59,8 +58,6 @@ const T = {
     edited: "수정됨",
     empty: "(없음)",
     cleared: "(비우기)",
-    on: "켜짐",
-    off: "꺼짐",
     nameRequired: "새 캐릭터는 이름을 선택하고 입력해야 합니다.",
     sections: {
       identity: "정체성",
@@ -84,7 +81,6 @@ const T = {
       shell: "셸",
       defaultAgent: "기본 에이전트",
       defaultRoleId: "기본 역할",
-      shellAssist: "셸 캐릭터",
     },
     colorSlot: { skin: "피부", hair: "머리", shirt: "옷" },
     agentCli: "CLI",
@@ -129,8 +125,6 @@ const T = {
     edited: "Edited",
     empty: "(none)",
     cleared: "(clear)",
-    on: "On",
-    off: "Off",
     nameRequired: "A new character requires a non-empty selected name.",
     sections: {
       identity: "Identity",
@@ -154,7 +148,6 @@ const T = {
       shell: "Shell",
       defaultAgent: "Default agent",
       defaultRoleId: "Default role",
-      shellAssist: "Shell character",
     },
     colorSlot: { skin: "Skin", hair: "Hair", shirt: "Shirt" },
     agentCli: "CLI",
@@ -246,7 +239,6 @@ function draftOf(p) {
 }
 
 function normalizeVal(key, v) {
-  if (key === "shellAssist") return Boolean(v);
   if (key === "colors") {
     if (!v || typeof v !== "object") return null;
     const out = {};
@@ -274,7 +266,6 @@ function valsEqual(key, a, b) {
 }
 
 function formatVal(key, v, isProposed) {
-  if (key === "shellAssist") return v ? T.on : T.off;
   if (v === null || v === undefined || v === "") return isProposed ? T.cleared : T.empty;
   if (key === "colors" && typeof v === "object") {
     const parts = ["skin", "hair", "shirt"].filter((s) => v[s]).map((s) => `${T.colorSlot[s]} ${v[s]}`);
@@ -312,11 +303,6 @@ function renderInlineEditor(p, spec, d, onChange) {
       oninput: (e) => set(e.target.value) });
     return el("div", { class: "prop-edit-box" }, ta,
       spec.nullable && el("button", { type: "button", class: "b sm", text: T.clearVal, onclick: () => { set(null); ta.value = ""; } }));
-  }
-  if (spec.kind === "bool") {
-    return el("label", { class: "prop-bool-edit" },
-      el("input", { type: "checkbox", checked: Boolean(val), onchange: (e) => set(e.target.checked) }),
-      " " + (val ? T.on : T.off));
   }
   if (spec.kind === "archetype") {
     const sel = el("select", { class: "prop-input", onchange: (e) => set(e.target.value || null) },

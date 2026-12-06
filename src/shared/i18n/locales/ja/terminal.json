@@ -16,6 +16,9 @@
     "officeAgent": "汎用エージェント",
     "officeAgentTooltip": "キャラクターなしのエージェント\n作業フォルダ: {{cwd}}",
     "officeAgentClose": "汎用エージェントを終了",
+    "machineShell": "シェル",
+    "machineShellTooltip": "シェルヘルパー — キャラクターとは無関係なこのマシンのシェル。上の入力欄に言葉で書くとコマンドを入れます。",
+    "machineShellClose": "シェルを閉じる",
     "discussionClose": "議論タブを閉じる"
   },
   "menu": {
@@ -40,6 +43,7 @@
     "relaunch": "もう一度起動",
     "chatEnded": "チャットは終了しました。タブを閉じて、タスクからもう一度開けます。",
     "officeAgentEnded": "汎用エージェントのセッションが終了しました。Web ダッシュボードから新しい指示を送ると再び開きます。",
+    "machineShellEnded": "シェルが終了しました。",
     "discussionEnded": "議論セッションが終わりました。タブを閉じてください。"
   },
   "review": {
@@ -227,9 +231,8 @@
     "risky": "⚠ 元に戻しにくいコマンドかもしれません。",
     "interactive": "(全画面・対話型のコマンド)",
     "multiline": "複数行のコマンドなので入れませんでした。1行に直してください:",
-    "errorNone": "使える LLM がありません(設定 › シェルキャラクター)",
+    "errorNone": "使える LLM がありません(設定 › シェルヘルパー)",
     "errorFailed": "LLM の呼び出しに失敗しました",
-    "errorNotEnabled": "シェルキャラクターではありません",
     "errorNotReady": "アプリの準備がまだできていません"
   },
   "preview": {

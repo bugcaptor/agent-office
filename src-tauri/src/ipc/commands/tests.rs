@@ -669,7 +669,6 @@
                 personality_prompt: None,
                 keyboard_sound: None,
                 default_role_id: None,
-                shell_assist: None,
                 default_agent: None,
             }],
             version: 1,
@@ -723,7 +722,6 @@
                 personality_prompt: None,
                 keyboard_sound: None,
                 default_role_id: None,
-                shell_assist: None,
                 default_agent: None,
             }],
             version: 1,
@@ -796,7 +794,6 @@
                 personality_prompt: None,
                 keyboard_sound: None,
                 default_role_id: None,
-                shell_assist: None,
                 default_agent: None,
             }],
             version: 1,
@@ -852,7 +849,6 @@
                 personality_prompt: None,
                 keyboard_sound: None,
                 default_role_id: None,
-                shell_assist: None,
                 default_agent: None,
             }],
             version: 1,
@@ -1221,7 +1217,7 @@
         // 전체 등급으로 올려도 꺼 둔 기능(셸)은 막힌다.
         let device_id = dash.status().devices[0].id.clone();
         dash.set_device_level(&device_id, WebDashLevel::Full).unwrap();
-        assert_eq!(send("/api/shell/p1/run", None, true).await.1["error"], "web-dash-feature-off");
+        assert_eq!(send("/api/shell/run", None, true).await.1["error"], "web-dash-feature-off");
 
         // 일반 에이전트: 상태에 컴퓨터 이름·작업 폴더 목록이 실리고, 빈 지시·목록 밖 폴더·꺼진 세션 명령은 거절된다.
         assert!(body["data"]["host"].is_string());

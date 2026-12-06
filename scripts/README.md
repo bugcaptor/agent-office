@@ -59,7 +59,7 @@ node scripts/dash-shot.mjs [출력 폴더]         # 캐릭터 목록·상세·�
 node scripts/dash-files-shot.mjs [출력 폴더]   # 파일 탭(업로드·머신 선택·기록·이어 보내기)
 node scripts/dash-memo-shot.mjs [출력 폴더]    # 저장소 메모 시트(보기·편집·충돌 알림·삭제·컨텍스트·클라이언트 끊김)
 node scripts/dash-notify-shot.mjs [출력 폴더]  # 데스크톱 알림·탭 제목 대기 수
-node scripts/dash-shell-shot.mjs [출력 폴더]   # 셸 캐릭터 화면(명령 제안·실행·출력 블록)
+node scripts/dash-shell-shot.mjs [출력 폴더]   # 셸 탭(머신 셸: 명령 제안·실행·출력 블록)
 node scripts/dash-tasks-shot.mjs [출력 폴더]   # 업무 탭(저장소 묶음·일하는 중 띠·저장소 칸·시작 창·다른 머신 보드)
 node scripts/dash-repos-shot.mjs [출력 폴더]   # 저장소 탭(목록·상세·칸반·메모/스크립트/기록/변경·저장소로 시작·폰 목록→상세)
 node scripts/dash-scripts-shot.mjs [출력 폴더] # 다른 머신 캐릭터 화면의 저장소 스크립트 칸

@@ -77,7 +77,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     const busyAgents = new Set(Object.values(sendBusy));
     const local: StartRowInput[] = agentOrder.flatMap((id) => {
       const agent: AgentProfile | undefined = agents[id];
-      if (!agent || agent.shellAssist || agent.startupCommand?.trim()) return [];
+      if (!agent || agent.startupCommand?.trim()) return [];
       const session = sessions[id];
       const live = session?.status === "running" || session?.status === "starting";
       const phase = timeTracking[id]?.phase;

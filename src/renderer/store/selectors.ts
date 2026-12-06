@@ -15,7 +15,7 @@ export const useAgentCount = () => useAppStore((s) => s.agentOrder.length);
 
 /** 에이전트 CLI가 떠 있는(책상에서 일하는) 캐릭터 수. */
 export const useRunningCount = () =>
-  useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id] && !s.agents[id]?.shellAssist).length);
+  useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id]).length);
 
 /** 알림 대기 중인 agentId 집합 — "pending" 정의의 단일 소스(배지·오피스 릴레이·replay 공용). */
 export const pendingAgentIds = (notifications: ReadonlyArray<{ agentId: string }>): Set<string> =>

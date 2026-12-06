@@ -20,7 +20,6 @@ export interface WebChar {
   asks?: readonly unknown[] | null;
   /** 터미널에 지금 도는 에이전트 CLI(없으면 null). 키가 없으면 옛 앱 — 세션이 도는 동안으로 본다. */
   liveCli?: string | null;
-  shellAssist?: boolean;
   repo?: { key?: string; name?: string; kind?: string } | null;
   appearance?: {
     archetype?: string | null;
@@ -67,9 +66,8 @@ export function charWaiting(c: WebChar): boolean {
   return (c.asks?.length ?? 0) > 0 || c.turn?.phase === "needs-human";
 }
 
-/** 에이전트 CLI가 떠 있고 셸 캐릭터가 아니다(책상에 앉는다). */
+/** 에이전트 CLI가 떠 있다(책상에 앉는다). */
 export function charAtWork(c: WebChar): boolean {
-  if (c.shellAssist) return false;
   if (c.liveCli !== undefined) return c.liveCli !== null && c.liveCli !== "";
   return alive(c);
 }
@@ -93,7 +91,6 @@ export function charProfile(c: WebChar): AgentProfile {
     ...(a.colors ? { colors: a.colors } : {}),
     ...(a.spriteUpdatedAt != null ? { spriteUpdatedAt: a.spriteUpdatedAt } : {}),
     ...(a.minimiUpdatedAt != null ? { minimiUpdatedAt: a.minimiUpdatedAt } : {}),
-    ...(c.shellAssist ? { shellAssist: true } : {}),
   };
 }
 

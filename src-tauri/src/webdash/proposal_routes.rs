@@ -68,7 +68,6 @@ fn current_profile_view(agent: &AgentProfile) -> Value {
         "shell": agent.shell,
         "defaultAgent": agent.default_agent,
         "defaultRoleId": agent.default_role_id,
-        "shellAssist": agent.shell_assist == Some(true),
         "portraitUpdatedAt": agent.portrait_updated_at,
         "spriteUpdatedAt": agent.sprite_updated_at,
         "minimiUpdatedAt": agent.minimi_updated_at,
@@ -516,7 +515,6 @@ mod tests {
             colors: None,
             keyboard_sound: None,
             default_role_id: None,
-            shell_assist: None,
             legacy_appearance: None,
             legacy_note: None,
         }];

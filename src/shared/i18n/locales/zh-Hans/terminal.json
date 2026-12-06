@@ -16,6 +16,9 @@
     "officeAgent": "通用智能体",
     "officeAgentTooltip": "没有角色的智能体\n工作文件夹：{{cwd}}",
     "officeAgentClose": "结束通用智能体",
+    "machineShell": "Shell",
+    "machineShellTooltip": "Shell 助手 — 与角色无关的这台机器的 Shell。在上方输入栏用语言写下需求，它会填入命令。",
+    "machineShellClose": "关闭 Shell",
     "discussionClose": "关闭讨论标签页"
   },
   "menu": {
@@ -40,6 +43,7 @@
     "relaunch": "重新启动",
     "chatEnded": "对话已结束。关闭此标签后可从任务中重新打开。",
     "officeAgentEnded": "通用智能体会话已结束。从网页面板发送新指令即可重新打开。",
+    "machineShellEnded": "Shell 已结束。",
     "discussionEnded": "讨论会话已结束。请关闭标签页。"
   },
   "review": {
@@ -227,9 +231,8 @@
     "risky": "⚠ 这可能是难以撤销的命令。",
     "interactive": "(全屏或交互式命令)",
     "multiline": "多行命令未填入。请改成一行:",
-    "errorNone": "没有可用的 LLM(设置 › Shell 角色)",
+    "errorNone": "没有可用的 LLM(设置 › Shell 助手)",
     "errorFailed": "LLM 调用失败",
-    "errorNotEnabled": "不是 Shell 角色",
     "errorNotReady": "应用尚未就绪"
   },
   "preview": {

@@ -43,8 +43,7 @@
     "startupCommand": "Commande de démarrage",
     "shell": "Shell",
     "defaultAgent": "Agent par défaut",
-    "defaultRoleId": "Rôle de discussion par défaut",
-    "shellAssist": "Personnage shell"
+    "defaultRoleId": "Rôle de discussion par défaut"
   },
   "diff": {
     "current": "Actuel",
@@ -52,9 +51,7 @@
   },
   "value": {
     "empty": "(aucun)",
-    "clear": "(effacer)",
-    "on": "Activé",
-    "off": "Désactivé"
+    "clear": "(effacer)"
   },
   "badges": {
     "edited": "Modifié"

@@ -6,7 +6,7 @@
 | --- | --- |
 | [guide.md](guide.md) | 기본 사용 안내와 개발자 절(작업 규칙 정본·빌드·테스트) |
 | [work-and-cli.md](work-and-cli.md) | 업무 보드·자동 진행·예약·팀 토의·외부 CLI 제어(`ctl`) |
-| [remote-and-link.md](remote-and-link.md) | 웹 상태판·저장소 스크립트(`office-script`)·셸 캐릭터·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`)·캐릭터 제안·보내기(`office-character`) |
+| [remote-and-link.md](remote-and-link.md) | 웹 상태판·저장소 스크립트(`office-script`)·셸 도우미·머신 연동·파일 전송(`office-file`)·에이전트 대화(`office-peer`)·저장소 공유 메모(`office-memo`)·캐릭터 제안·보내기(`office-character`) |
 | [macos-signing.md](macos-signing.md) | macOS 서명 원리, 인증서 관리, DMG 배포 절차 |
 | 이 파일 | 코드 지도 |
 
@@ -72,7 +72,7 @@
 | 앱 업데이트(최신 릴리즈 확인·사람이 누른 뒤 받기·SHA-256 대조·설치 파일 열기) | Rust `src-tauri/src/app_update.rs`(`check`·`download`·`pick_asset`, 받을 주소는 Rust가 다시 조회해 정함), IPC `ipc/commands/app_update.rs`(`check_app_update`·`download_app_update` Channel 진행률), 렌더러 `update/updateStore.ts`(시작 시 확인·수동 확인·건너뛰기)·`update/UpdateDialog.tsx`(팝업·하단 배지 `UpdateBadge`), 설정 `settings/SystemTab.tsx` `UpdateSettings`(`updateCheckEnabled`·`skippedUpdateVersion`), gui 확인 `scripts/gui-steps/update.mjs` |
 | 다국어(6개 언어) | `src/shared/i18n/catalog.ts`, `src/shared/i18n/locales/`, 하드코딩 검사 `src/renderer/__tests__/noHardcodedHangul.test.ts` |
 
-### 웹 상태판 & 셸 캐릭터
+### 웹 상태판 & 셸 도우미
 
 사용 안내는 [remote-and-link.md](remote-and-link.md)에 있다.
 
@@ -86,8 +86,8 @@
 | 웹 저장소 탭·시작 창 | 서버 `src-tauri/src/webdash/repo_routes.rs`(`GET /api/repos`·`/repos/events` SSE `repo-summary`·`/repos/:id`·`POST /repos/:id/start`·`/start-options`, 순수 요약 `summarize`), 업무 행 `repoRef`·`starter`·`check_start`는 `webdash/board.rs`, 추천·후보는 렌더러 `webdash/webDashControl.ts` op `start-options`·`repo-start`가 계산, 프런트 `web/repos.js`(목록·상세·칸반·탭)·`web/start.js`(시작 창)·`web/tasks.js`(저장소 묶음·일하는 중 띠·저장소 칸) |
 | 웹 상태판 상단 대기 줄 | `src-tauri/web/dash.js`(`attnList`·`paintAttn`), `src-tauri/web/dash.html`(`#attn`), `src-tauri/web/dash.css`(`.attn`), 화면 확인 `scripts/dash-notify-shot.mjs` |
 | 웹 상태판 IPC·렌더러 브리지·설정 | `ipc/commands/web_dash.rs`, `ipc/commands/chat_view.rs`, `src/renderer/webdash/` (`webDashControl.ts`, `webDashStore.ts`, `WebDashIndicator.tsx`), `src/renderer/characterProposal/webDashProposalControl.ts`, `settings/WebDashSection.tsx` |
-| 셸 캐릭터 백엔드(OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs` |
-| 셸 캐릭터 렌더러·설정 | `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx` |
+| 셸 도우미 백엔드(머신 셸 `office-shell`, OSC 6973 표식·출력 블록·셸 훅·LLM) | `shell_assist/` (`marks.rs`, `recorder.rs`, `scripts.rs`, `llm.rs`, `config.rs`), 세션 id `types.rs` `MACHINE_SHELL_ID`, 출력 급전 `session/output.rs`, `ipc/commands/shell_assist.rs`, 웹 셸 탭 라우트·링크 물음 `shell` `webdash/shell_routes.rs`(`link/share.rs`가 넘김) |
+| 셸 도우미 렌더러·설정 | 곁 탭 `machineShell/machineShellStore.ts`(하단 막대 `layout/BottomBar.tsx` ›_ 단추, 웹 op `machine-shell-open`·`close`는 `webdash/webDashControl.ts`), `settings/ShellAssistSection.tsx`, `terminal/ShellAssistBar.tsx`, 웹 `web/shell.js` |
 | 스크린샷 확인 | 웹: `scripts/dash-shot.mjs`·`dash-notify-shot.mjs`·`dash-shell-shot.mjs`·`dash-files-shot.mjs`·`dash-memo-shot.mjs`·`dash-proposals-shot.mjs`·`dash-tasks-shot.mjs`(업무 탭 저장소 묶음·시작 창·보드 고르기)·`dash-repos-shot.mjs`(저장소 탭)·`dash-tower-shot.mjs`(저장소 탭 타워, 먼저 `npm run build:web-tower`)·`dash-queue-shot.mjs`(업무 탭 작업 큐·트리거 표시)·`dash-session-card-shot.mjs`(업무 상세 진행 세션 카드), 앱: `scripts/gui-steps/work-session-card.mjs`(`--scenario workpanels`, 업무 상세 진행 세션 카드)· `scripts/gui-steps/queue.mjs`(`--scenario queue`, 작업 큐·트리거 화면)·`queue-usage.mjs`(`--scenario queue-usage`, 작업 큐 사용량 대기·처리 시간 제한)·`character-proposal.mjs`(`--scenario character-proposal`)·`web-dash.mjs`·`chat-view.mjs`·`office-agent.mjs`·`shell-assist.mjs` |
 
 ### 저장소 등록부

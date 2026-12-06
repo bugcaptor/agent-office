@@ -190,7 +190,6 @@ mod tests {
                 colors: None,
                 keyboard_sound: None,
                 default_role_id: None,
-                shell_assist: None,
                 legacy_appearance: None,
                 legacy_note: None,
             }],

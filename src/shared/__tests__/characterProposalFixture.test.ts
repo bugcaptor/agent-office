@@ -41,7 +41,6 @@ const FIELDS_KEYS: Record<keyof CharacterProposalFields, true> = {
   shell: true,
   defaultAgent: true,
   defaultRoleId: true,
-  shellAssist: true,
 };
 
 const IMAGE_KEYS: Record<keyof CharacterProposalImage, true> = {

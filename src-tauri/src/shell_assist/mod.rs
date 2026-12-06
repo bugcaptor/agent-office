@@ -1,7 +1,7 @@
 // src-tauri/src/shell_assist/mod.rs
 //
-// 셸 캐릭터: 프로필에서 `shellAssist`를 켠 캐릭터는 터미널에 CLI 없이 셸만 두고, 사람이 웹
-// 상태판(또는 앱 입력줄)에 말로 시키면 LLM(주로 로컬 모델)이 명령 하나를 제안한다. 실행은
+// 셸 도우미(머신 셸): 캐릭터와 무관하게 머신마다 셸 세션 한 칸(`MACHINE_SHELL_ID`)을 두고, 사람이 웹
+// 상태판 셸 탭(또는 앱 셸 탭의 입력줄)에 말로 시키면 LLM(주로 로컬 모델)이 명령 하나를 제안한다. 실행은
 // 늘 사람이 누른다. 명령마다 출력 블록을 따로 모아 웹에 보이고, 끝나면 결과를 한두 줄로 설명한다.
 //
 // 흐름:
@@ -15,14 +15,14 @@ pub mod marks;
 pub mod recorder;
 pub mod scripts;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use serde_json::{json, Value};
 
 use crate::control::ControlContext;
-use crate::types::AgentProfile;
+use crate::types::MACHINE_SHELL_ID;
 use config::{ConfigStore, ShellAssistConfig};
 use recorder::{Event, Explanation, Phase, Recorder};
 
@@ -52,11 +52,6 @@ fn static_runtime() -> &'static OnceLock<Runtime> {
     &R
 }
 
-fn agents() -> &'static RwLock<HashSet<String>> {
-    static A: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
-    A.get_or_init(Default::default)
-}
-
 fn recorders() -> &'static Mutex<HashMap<String, Recorder>> {
     static R: OnceLock<Mutex<HashMap<String, Recorder>>> = OnceLock::new();
     R.get_or_init(Default::default)
@@ -64,19 +59,12 @@ fn recorders() -> &'static Mutex<HashMap<String, Recorder>> {
 
 /// 부팅 때 한 번. 이 전에는 설명·제안·실행이 모두 꺼져 있다(기록만 한다).
 pub fn install(ctl: Arc<ControlContext>, app_data_dir: &std::path::Path) {
-    set_agents(&ctl.store.load().agents);
     let _ = static_runtime().set(Runtime { ctl, config: ConfigStore::in_app_data(app_data_dir) });
 }
 
-/// 프로필 저장 때마다 셸 캐릭터 목록을 다시 잡는다.
-pub fn set_agents(profiles: &[AgentProfile]) {
-    let next: HashSet<String> = profiles.iter().filter(|p| p.shell_assist == Some(true)).map(|p| p.id.clone()).collect();
-    recorders().lock().retain(|agent, _| next.contains(agent));
-    *agents().write() = next;
-}
-
+/// 명령 블록을 기록하는 세션인가 — 머신 셸 하나뿐이다.
 pub fn is_enabled(agent_id: &str) -> bool {
-    agents().read().contains(agent_id)
+    crate::types::is_machine_shell_id(agent_id)
 }
 
 pub fn load_config() -> ShellAssistConfig {
@@ -90,7 +78,7 @@ pub fn save_config(config: ShellAssistConfig) -> Result<ShellAssistConfig, Strin
     Ok(config)
 }
 
-/// 이 앱이 새로 띄운 세션. 셸 캐릭터면 훅 파일을 쓰고 stdin에 넣을 줄을 돌려준다.
+/// 이 앱이 새로 띄운 세션. 머신 셸이면 훅 파일을 쓰고 stdin에 넣을 줄을 돌려준다.
 pub fn session_started(agent_id: &str, session_id: &str, program: &str) -> Option<String> {
     if !is_enabled(agent_id) {
         return None;
@@ -118,7 +106,7 @@ pub fn session_started(agent_id: &str, session_id: &str, program: &str) -> Optio
     }
 }
 
-/// 출력 펌프가 PTY 바이트마다 부른다. 셸 캐릭터가 아니면 곧바로 돌아간다.
+/// 출력 펌프가 PTY 바이트마다 부른다. 머신 셸이 아니면 곧바로 돌아간다.
 pub fn feed(agent_id: &str, session_id: &str, bytes: &[u8]) {
     if !is_enabled(agent_id) {
         return;
@@ -236,17 +224,21 @@ fn tail_chars(text: &str, max: usize) -> String {
     format!("…{}", text.chars().skip(skip).collect::<String>())
 }
 
-/// 웹에 줄 지금 상태. `known_rev`가 지금과 같으면 `{same:true}`만.
-pub fn snapshot(agent_id: &str, known_rev: Option<u64>) -> Value {
+/// 웹에 줄 지금 상태. `known_rev`가 지금과 같으면 `{same:true}`만. `running`은 셸 세션이 살아 있는가.
+pub fn snapshot(known_rev: Option<u64>) -> Value {
+    let agent_id = MACHINE_SHELL_ID;
     let config = load_config();
     let llm = config.any_llm();
+    let running = runtime().is_some_and(|rt| rt.ctl.manager.is_running(agent_id));
     let map = recorders().lock();
-    let Some(rec) = map.get(agent_id) else {
-        return json!({ "sessionId": null, "phase": Phase::Unknown, "blocks": [], "rev": 0, "llm": llm });
-    };
-    if known_rev == Some(rec.rev) {
-        return json!({ "same": true, "rev": rec.rev });
+    // 세션이 꺼지면 남은 기록은 지난 세션 것이다. 켜짐·꺼짐도 상태라 rev에 섞는다.
+    let rev = map.get(agent_id).map(|r| r.rev).unwrap_or(0) * 2 + u64::from(running);
+    if known_rev == Some(rev) {
+        return json!({ "same": true, "rev": rev });
     }
+    let Some(rec) = map.get(agent_id) else {
+        return json!({ "running": running, "sessionId": null, "phase": Phase::Unknown, "blocks": [], "rev": rev, "llm": llm, "explain": config.explain });
+    };
     let blocks: Vec<Value> = rec
         .blocks
         .iter()
@@ -268,13 +260,14 @@ pub fn snapshot(agent_id: &str, known_rev: Option<u64>) -> Value {
         })
         .collect();
     json!({
+        "running": running,
         "sessionId": rec.session_id,
         "shell": rec.shell,
         "cwd": rec.cwd,
         "phase": rec.phase,
         "blocks": blocks,
         "live": rec.live_tail(),
-        "rev": rec.rev,
+        "rev": rev,
         "llm": llm,
         "explain": config.explain,
     })
@@ -317,11 +310,9 @@ fn ready_for_command(ctl: &ControlContext, agent_id: &str) -> Result<String, Str
 }
 
 /// 웹에서 [실행]: 명령을 셸에 넣고 Enter.
-pub fn run(agent_id: &str, command: &str) -> Result<(), String> {
+pub fn run(command: &str) -> Result<(), String> {
+    let agent_id = MACHINE_SHELL_ID;
     let rt = runtime().ok_or("not-ready")?;
-    if !is_enabled(agent_id) {
-        return Err("shell-not-enabled".into());
-    }
     let command = command.trim();
     check_text(command, MAX_COMMAND_BYTES)?;
     let session_id = ready_for_command(&rt.ctl, agent_id)?;
@@ -352,11 +343,9 @@ fn context_of(rec: &Recorder) -> String {
 }
 
 /// 말 → 명령 하나. 실행하지 않는다.
-pub async fn suggest(agent_id: &str, request: &str) -> Result<llm::Suggestion, String> {
+pub async fn suggest(request: &str) -> Result<llm::Suggestion, String> {
+    let agent_id = MACHINE_SHELL_ID;
     let rt = runtime().ok_or("not-ready")?;
-    if !is_enabled(agent_id) {
-        return Err("shell-not-enabled".into());
-    }
     let request = request.trim();
     check_text(&request.replace('\n', " "), MAX_REQUEST_CHARS * 4)?;
     if request.chars().count() > MAX_REQUEST_CHARS {

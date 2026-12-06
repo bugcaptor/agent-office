@@ -503,7 +503,7 @@ main.tasks-wide { max-width: 1380px; }
 .tb-pv .pv { margin-top: 6px; }
 .tb-pv .pv-lines { min-height: 0; }
 
-/* 셸 캐릭터 */
+/* 셸 탭(셸 도우미) */
 .sh-cmd { font: 13px/1.45 ui-monospace, Menlo, monospace; min-height: 0; background: var(--code); }
 .sh-cmd[readonly] { border-color: transparent; }
 .sh-prop.risky { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
@@ -659,7 +659,6 @@ body.memo-open { overflow: hidden; }
 .prop-edit-box { margin-top: 6px; display: flex; gap: 6px; align-items: flex-start; }
 .prop-input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .prop-input.sm { max-width: 110px; }
-.prop-bool-edit { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
 .prop-edit-colors, .prop-edit-agent { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .prop-color-row { display: flex; align-items: center; gap: 6px; }
 .prop-img-pair { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }

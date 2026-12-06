@@ -14,6 +14,7 @@
   "bottomBar": {
     "newAgent": "＋ 新建智能体",
     "characterBatchTitle": "批量导出 / 导入角色（zip）",
+    "machineShellTitle": "打开 Shell — 把语言变成命令的 Shell 助手",
     "status": "{{running}} 运行中 · {{pending}} 待输入",
     "records": "📊 记录",
     "recordsAria": "记录",

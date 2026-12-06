@@ -1,9 +1,9 @@
 // src-tauri/src/shell_assist/scripts.rs
 //
-// 셸 캐릭터 세션에 명령 경계 표식(`marks.rs`)을 찍게 하는 셸 훅.
+// 머신 셸 세션에 명령 경계 표식(`marks.rs`)을 찍게 하는 셸 훅.
 //
 // 관찰 shim(ZDOTDIR·--rcfile)은 관찰을 켰을 때만 생기고 모든 캐릭터가 같은 파일을 쓴다.
-// 그래서 셸 캐릭터만 세션이 뜬 직후 stdin으로 한 줄을 넣어 훅 파일을 읽힌다(시작 명령과
+// 그래서 머신 셸만 세션이 뜬 직후 stdin으로 한 줄을 넣어 훅 파일을 읽힌다(시작 명령과
 // 같은 경로). 여러 번 읽어도 한 번만 걸리게 가드한다.
 
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ impl ShellKind {
 }
 
 // precmd는 다른 precmd보다 먼저 돌아야 `$?`가 명령의 종료 코드다(앞에 끼운다).
-const ZSH: &str = r#"# agent-office 셸 캐릭터: 명령 경계 표식
+const ZSH: &str = r#"# agent-office 머신 셸: 명령 경계 표식
 if [[ -z "$__AO_MARKS" ]]; then
   typeset -g __AO_MARKS=1 __AO_RUNNING=
   __ao_preexec() {
@@ -79,7 +79,7 @@ fi
 
 // PS0(bash 4.4+)은 명령을 읽은 직후 실행 전에 펼쳐진다. 그 안의 명령 치환은 서브셸이라
 // 변수를 못 바꾸므로, 끝 표식은 늘 찍고 기록기가 실행 중이 아니면 무시한다.
-const BASH: &str = r#"# agent-office 셸 캐릭터: 명령 경계 표식
+const BASH: &str = r#"# agent-office 머신 셸: 명령 경계 표식
 if [ -z "$__AO_MARKS" ]; then
   __AO_MARKS=1
   __ao_cmdline() {
@@ -101,7 +101,7 @@ fi
 
 // PSReadLine의 Enter 처리에서 명령 줄을 읽어 시작 표식을 찍고, prompt 함수를 감싸 끝·프롬프트
 // 표식을 찍는다. ConPTY가 모르는 OSC를 걸러 내는 Windows 빌드에서는 표식이 오지 않을 수 있다.
-const POWERSHELL: &str = r#"# agent-office 셸 캐릭터: 명령 경계 표식
+const POWERSHELL: &str = r#"# agent-office 머신 셸: 명령 경계 표식
 if (-not $global:__AOMarks) {
   $global:__AOMarks = $true
   $global:__AORunning = $false

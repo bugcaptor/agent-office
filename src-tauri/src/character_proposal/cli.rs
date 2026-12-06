@@ -51,7 +51,7 @@ Field options for `propose`:
   Image prompts:--portrait-request <text>  --sprite-request <text>  --minimi-request <text>
   Work settings:--startup-command <cmd>  --shell <id>
                 --default-cli <claude|codex|agy|kilo|pi>  --default-model <id>  --default-effort <level>
-                --default-role <roleId>  --shell-assist <true|false>
+                --default-role <roleId>
   Clear field:  --clear <field> (repeatable; e.g. startupCommand, colors, defaultAgent)
   (A character has no working folder: the session folder is the repository chosen when work starts.)
   Reason memo:  --note <text>
@@ -237,7 +237,6 @@ fn cmd_show(
                 "shell": profile.shell,
                 "defaultAgent": profile.default_agent,
                 "defaultRoleId": profile.default_role_id,
-                "shellAssist": profile.shell_assist.unwrap_or(false),
                 "images": {
                     "portrait": has_portrait,
                     "sprite": has_sprite,
@@ -289,7 +288,6 @@ fn cmd_show(
         None => { let _ = writeln!(out, "  defaultAgent: (default)"); }
     }
     let _ = writeln!(out, "  defaultRoleId: {}", opt(profile.default_role_id.as_deref()));
-    let _ = writeln!(out, "  shellAssist: {}", profile.shell_assist.unwrap_or(false));
     0
 }
 
@@ -320,13 +318,6 @@ fn parse_cli_enum(raw: &str) -> Result<WorkCli, String> {
     }
 }
 
-fn parse_bool_flag(name: &str, raw: &str) -> Result<bool, String> {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" => Ok(true),
-        "false" | "0" | "no" | "off" => Ok(false),
-        _ => Err(format!("{name} takes true or false, not {raw:?}")),
-    }
-}
 
 fn parse_propose(args: &[String]) -> Result<ProposeOpts, String> {
     let mut o = ProposeOpts::default();
@@ -360,9 +351,6 @@ fn parse_propose(args: &[String]) -> Result<ProposeOpts, String> {
             "--default-effort" => o.default_effort = Some(value("--default-effort")?),
             "--default-role" | "--default-role-id" => {
                 o.fields.default_role_id = Some(Some(value(a)?));
-            }
-            "--shell-assist" => {
-                o.fields.shell_assist = Some(parse_bool_flag("--shell-assist", &value("--shell-assist")?)?);
             }
             "--clear" => o.clears.push(value("--clear")?),
             f if f.starts_with("--") => return Err(format!("unknown option {f}")),
@@ -439,7 +427,6 @@ fn overlay_fields(base: &mut CharacterProposalFields, patch: CharacterProposalFi
     if patch.shell.is_some() { base.shell = patch.shell; }
     if patch.default_agent.is_some() { base.default_agent = patch.default_agent; }
     if patch.default_role_id.is_some() { base.default_role_id = patch.default_role_id; }
-    if patch.shell_assist.is_some() { base.shell_assist = patch.shell_assist; }
 }
 
 fn cmd_propose(
@@ -1221,7 +1208,6 @@ mod tests {
                         personality_prompt: Some("calm".into()),
                         keyboard_sound: Some("cherry-kc1000".into()),
                         default_role_id: None,
-                        shell_assist: None,
                     },
                     AgentProfile {
                         id: "agent-bo".into(),
@@ -1247,7 +1233,6 @@ mod tests {
                         personality_prompt: None,
                         keyboard_sound: None,
                         default_role_id: None,
-                        shell_assist: None,
                     },
                 ],
             })
@@ -1457,7 +1442,7 @@ mod tests {
 
         // `--new` works without AGENT_OFFICE_AGENT_ID.
         let (code, out, err) = call(
-            &["propose", "--new", "--name", "루나", "--role", "리뷰어", "--shell-assist", "true", "--json"],
+            &["propose", "--new", "--name", "루나", "--role", "리뷰어", "--json"],
             &anon,
             "",
             &ok_gen,
@@ -1467,7 +1452,7 @@ mod tests {
         let v: Value = serde_json::from_str(out.trim()).unwrap();
         assert_eq!(v["proposal"]["kind"], "new");
         assert!(v["proposal"].get("proposerAgentId").is_none());
-        assert_eq!(v["proposal"]["fields"]["shellAssist"], true);
+        assert_eq!(v["proposal"]["fields"]["role"], "리뷰어");
 
         let (code, status_out, _) = call(&["status", "--new"], &anon, "", &ok_gen, 1200);
         assert_eq!(code, 0);

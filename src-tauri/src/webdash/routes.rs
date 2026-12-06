@@ -104,14 +104,12 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/discussions/:id/answer", post(answer_discussion))
         .route("/agents/:agent/:op", post(agent_command))
         .route("/office-agent", post(office_agent_send))
-        .route("/shell/:agent", get(shell_state))
-        .route("/shell/:agent/suggest", post(shell_suggest))
-        .route("/shell/:agent/run", post(shell_run))
         .route("/office-agent/:op", post(office_agent_command))
         .merge(super::files_routes::routes())
         .merge(super::memo_routes::routes())
         .merge(super::proposal_routes::routes())
         .merge(super::script_routes::routes())
+        .merge(super::shell_routes::routes())
         .merge(super::board::routes())
         .merge(super::repo_routes::routes())
         .layer(axum::middleware::from_fn_with_state(ctx.clone(), auth));
@@ -1014,7 +1012,7 @@ fn queue_cancel(ctx: &Dash, agent: &str, id: &str) -> Result<(), String> {
 
 /// 진행 중인 작업 끊기. Esc는 Claude·Codex의 중단 키라 사람 입력 표시를 남기지
 /// 않고 그대로 보낸다. Ctrl-C는 사람 입력 경로로 보내 미제출 입력 표시도 지운다.
-fn interrupt(ctx: &Dash, agent: &str, op: &str) -> Result<(), String> {
+pub(super) fn interrupt(ctx: &Dash, agent: &str, op: &str) -> Result<(), String> {
     if !ctx.ctl.manager.is_running(agent) {
         return Err("not-running".into());
     }
@@ -1335,64 +1333,6 @@ fn answer_ask_here(ctx: &Dash, id: &str, a: AskAnswer) -> Result<(), String> {
         activity(ctx, op, agent.as_deref(), tool.as_deref());
     }
     Ok(())
-}
-
-// ── 셸 캐릭터 ────────────────────────────────────────────────────────
-
-#[derive(Deserialize)]
-struct ShellQuery {
-    rev: Option<u64>,
-}
-
-fn shell_profile(ctx: &Dash, agent: &str) -> Result<AgentProfile, String> {
-    let p = profile(ctx, agent).ok_or("unknown-agent")?;
-    if p.shell_assist != Some(true) {
-        return Err("shell-not-enabled".into());
-    }
-    Ok(p)
-}
-
-/// 명령 블록 목록·지금 단계. 내용이 그대로면 `{same:true}`.
-async fn shell_state(State(ctx): Ctx, Path(agent): Path<String>, Query(q): Query<ShellQuery>) -> Json<Value> {
-    if let Err(e) = shell_profile(&ctx, &agent) {
-        return fail(e);
-    }
-    ok(crate::shell_assist::snapshot(&agent, q.rev))
-}
-
-#[derive(Deserialize)]
-struct ShellSuggestBody {
-    text: String,
-}
-
-/// 말 → 명령 제안(실행하지 않는다). 로컬 모델이 느릴 수 있어 끝날 때까지 기다린다.
-async fn shell_suggest(State(ctx): Ctx, Path(agent): Path<String>, Json(b): Json<ShellSuggestBody>) -> Json<Value> {
-    if let Err(e) = shell_profile(&ctx, &agent) {
-        return fail(e);
-    }
-    match crate::shell_assist::suggest(&agent, &b.text).await {
-        Ok(s) => ok(json!(s)),
-        Err(e) => fail(e),
-    }
-}
-
-#[derive(Deserialize)]
-struct ShellRunBody {
-    command: String,
-}
-
-/// 사람이 고른(또는 직접 친) 명령을 셸에 넣고 Enter.
-async fn shell_run(State(ctx): Ctx, Path(agent): Path<String>, Json(b): Json<ShellRunBody>) -> Json<Value> {
-    if let Err(e) = shell_profile(&ctx, &agent) {
-        return fail(e);
-    }
-    match crate::shell_assist::run(&agent, &b.command) {
-        Ok(()) => {
-            activity(&ctx, "shell-run", Some(&agent), Some(&first_line(&b.command)));
-            ok(Value::Null)
-        }
-        Err(e) => fail(e),
-    }
 }
 
 #[cfg(test)]

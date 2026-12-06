@@ -153,7 +153,7 @@ const DEFAULT_RENDER_SCALE = 3;
 export class OfficeWorld {
   private entities = new Map<string, CharacterEntity>();
   private appearanceKeys = new Map<string, string>();
-  // 에이전트 CLI가 떠 있는 캐릭터(책상에 앉는다). 셸 캐릭터는 떠 있어도 쉬는 쪽이다.
+  // 에이전트 CLI가 떠 있는 캐릭터(책상에 앉는다).
   private cliRunning = new Map<string, boolean>();
   // 핫데스킹: 지금 책상 배정(다음 배정의 "직전 배정"), 캐릭터별 마지막 활성 논리 시각과 그 시계.
   // 시계는 재배정마다 1씩 오른다 — Date.now 없이도 "누가 더 오래 쉬었나"를 가린다.
@@ -458,9 +458,9 @@ export class OfficeWorld {
     this.reassignDesks();
   }
 
-  /** 일하는 중인가(책상에 앉는다): 에이전트 CLI가 떠 있고 셸 캐릭터가 아니다. */
+  /** 일하는 중인가(책상에 앉는다): 에이전트 CLI가 떠 있다. */
   private atWork(agentId: string): boolean {
-    return (this.cliRunning.get(agentId) ?? false) && this.profiles.get(agentId)?.shellAssist !== true;
+    return this.cliRunning.get(agentId) ?? false;
   }
 
   /** 캐릭터 등급·직전 배정으로 책상을 다시 정한다(순수 계산, 엔티티는 건드리지 않는다). */
@@ -468,7 +468,7 @@ export class OfficeWorld {
     const now = ++this.clock;
     const candidates: DeskCandidate[] = [];
     for (const p of [...this.profiles.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-      const tier = deskTierOf(p.shellAssist === true, this.cliRunning.get(p.id) ?? false, this.pendingIds.has(p.id));
+      const tier = deskTierOf(this.cliRunning.get(p.id) ?? false, this.pendingIds.has(p.id));
       if (tier === "active") this.lastActiveAt.set(p.id, now);
       candidates.push({ id: p.id, tier, lastActiveAt: this.lastActiveAt.get(p.id) ?? 0 });
     }
@@ -538,7 +538,7 @@ export class OfficeWorld {
       const e = this.entities.get(p.id);
       if (!e) continue;
       e.setSeat(desks.get(p.id)?.seat ?? null);
-      e.setSessionActive(this.atWork(p.id)); // 셸 캐릭터로 바뀌면 탕비실로
+      e.setSessionActive(this.atWork(p.id));
     }
 
     for (const p of present) {

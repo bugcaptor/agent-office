@@ -1052,19 +1052,6 @@ describe("OfficeWorld: 핫데스킹", () => {
     expect(world.deskOf(newcomer)).not.toBeNull();
   });
 
-  it("셸 캐릭터의 세션은 쉬는 쪽이라 활성 캐릭터에게 양보한다", () => {
-    const { world, bus } = makeWorld(OFFICE_MAP);
-    const shells = crowd(8).map((p) => ({ ...p, shellAssist: true }));
-    const worker = profile("worker");
-    world.syncAgents([...shells, worker]);
-    for (const p of shells) bus.triggerAgentCliChanged(p.id, "claude");
-    // 셸 캐릭터는 CLI가 떠 있어도 쉬는 쪽이다 — worker도 쉬는 동안은 앉은 셸이 자리를 지킨다.
-    expect(world.deskOf("worker")).toBeNull();
-    bus.triggerAgentCliChanged("worker", "claude");
-    expect(world.deskOf("worker")).not.toBeNull();
-    expect(shells.filter((p) => world.deskOf(p.id) === null)).toHaveLength(1);
-  });
-
   it("배정이 바뀌면 onDesksChanged를 부른다", () => {
     const bus = createMockOfficeBus();
     const onDesksChanged = vi.fn();

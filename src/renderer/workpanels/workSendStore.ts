@@ -58,13 +58,13 @@ export function autoSendDisabledReason(agent: AgentProfile | undefined): string 
 
 // ── 담당 후보와 추천 ───────────────────────────────────────────────────
 
-/** 이 머신의 담당 후보(셸 캐릭터·시작 명령 캐릭터 제외)와 턴·CLI 상태. */
+/** 이 머신의 담당 후보(시작 명령 캐릭터 제외)와 턴·CLI 상태. */
 export function startCandidates(): StartCandidate[] {
   const app = useAppStore.getState();
   const busy = new Set(Object.values(useWorkSendStore.getState().busy));
   return app.agentOrder.flatMap((id) => {
     const agent = app.agents[id];
-    if (!agent || agent.shellAssist || agent.startupCommand?.trim()) return [];
+    if (!agent || agent.startupCommand?.trim()) return [];
     const session = app.sessions[id];
     const phase = app.timeTracking[id]?.phase;
     const idle = phase !== "working" && phase !== "waiting" && session?.status !== "starting" && !busy.has(id) && !autoRunRunner(id);

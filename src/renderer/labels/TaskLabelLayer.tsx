@@ -4,7 +4,7 @@
 // 조건은 React(store 셀렉터)로, 위치는 bus의 per-frame 앵커 콜백에서
 // style.transform 직접 갱신(리렌더 없음)으로 나눈다.
 //
-// 일하는 캐릭터(에이전트 CLI가 떠 있음, 셸 캐릭터는 세션이 돌 때)는 폴더·목표·지금 하는 일 두 줄을,
+// 일하는 캐릭터(에이전트 CLI가 떠 있음)는 폴더·목표·지금 하는 일 두 줄을,
 // 쉬는 캐릭터(로비)는 작업 폴더 이름만 보인다 — 로비에서도 어느 폴더 작업자인지 골라 갈 수 있게.
 // 등록된 저장소 층 책상에서 일하는 캐릭터는 층 간판이 이미 저장소 이름이라 이름표에서 폴더 이름을 빼고 브랜치만 둔다.
 // 나란한 책상의 이름표가 가로로 겹치면 `stackLabels`로 한 칸씩 올려 글씨가 섞이지 않게 한다.
@@ -69,7 +69,7 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
     const dir = live ? sessions[agent.id] : undefined;
     const cwd = effectiveCwd(label, dir?.cwd);
     const branch = cwd && !dir?.home ? gitBranches[cwd] : undefined;
-    const working = live && (agent.shellAssist ? true : !!agentClis[agent.id]);
+    const working = live && !!agentClis[agent.id];
     if (!working) {
       // 쉬는 캐릭터: 세션 폴더 이름(저장소면 브랜치까지)만. 홈·세션 없음이면 없다.
       const project = projectLabel(projectCwd(label, dir), { branch, worktreeTitle });

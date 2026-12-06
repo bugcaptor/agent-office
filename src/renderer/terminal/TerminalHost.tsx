@@ -21,6 +21,7 @@ import { terminalRegistry } from "./TerminalRegistry";
 import { useTaskChatStore } from "../workpanels/taskChatStore";
 import { useDiscussionSessionStore } from "../discussion/discussionSessionStore";
 import { useOfficeAgentStore } from "../officeAgent/officeAgentStore";
+import { openMachineShell, useMachineShellStore } from "../machineShell/machineShellStore";
 import { useChatViewStore } from "../chatView/chatViewStore";
 import { ChatView } from "../chatView/ChatView";
 import { ShellAssistBar } from "./ShellAssistBar";
@@ -40,6 +41,8 @@ export function TerminalHost() {
   const discussionIds = useDiscussionSessionStore(useShallow((s) => s.order));
   // 일반 에이전트 탭.
   const officeIds = useOfficeAgentStore(useShallow((s) => s.order));
+  // 머신 셸(셸 도우미) 탭.
+  const shellIds = useMachineShellStore(useShallow((s) => s.order));
 
   return (
     <div className="terminal-host">
@@ -58,11 +61,14 @@ export function TerminalHost() {
       {officeIds.map((id) => (
         <TerminalMount key={id} agentId={id} chat office />
       ))}
+      {shellIds.map((id) => (
+        <TerminalMount key={id} agentId={id} chat shell />
+      ))}
     </div>
   );
 }
 
-function TerminalMount({ agentId, chat = false, discussion = false, office = false }: { agentId: string; chat?: boolean; discussion?: boolean; office?: boolean }) {
+function TerminalMount({ agentId, chat = false, discussion = false, office = false, shell = false }: { agentId: string; chat?: boolean; discussion?: boolean; office?: boolean; shell?: boolean }) {
   const { t } = useTranslation("terminal");
   const hostRef = useRef<HTMLDivElement>(null);
   const isActive = useAppStore((s) => s.activeTerminalAgentId === agentId);
@@ -70,13 +76,14 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
   const chatExited = useTaskChatStore((s) => s.chats[agentId]?.status === "exited");
   const discussionExited = useDiscussionSessionStore((s) => s.sessions[agentId]?.status === "exited");
   const officeExited = useOfficeAgentStore((s) => s.sessions[agentId]?.status === "exited");
-  const isExited = office ? officeExited : discussion ? discussionExited : chat ? chatExited : appExited;
+  const shellExited = useMachineShellStore((s) => s.sessions[agentId]?.status === "exited");
+  const isExited = shell ? shellExited : office ? officeExited : discussion ? discussionExited : chat ? chatExited : appExited;
   const setSessionSize = useAppStore((s) => s.setSessionSize);
   // 대화 보기: xterm은 그대로 두고 그 위를 덮는다(keep-alive 불변식 유지).
   const chatView = useChatViewStore((s) => !!s.on[agentId]);
   const setChatView = useChatViewStore((s) => s.set);
-  // 셸 캐릭터: 터미널 위에 말 → 명령 입력줄을 둔다.
-  const shellAssist = useAppStore((s) => !chat && s.agents[agentId]?.shellAssist === true);
+  // 머신 셸: 터미널 위에 말 → 명령 입력줄을 둔다.
+  const shellAssist = shell;
 
   // First mount only: attach the (keep-alive) registry container. Never
   // detaches/destroys on unmount — only `removeAgent` -> registry.destroy()
@@ -119,6 +126,10 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
   const reviewBanner = !chat ? <WorkReviewBanner agentId={agentId} /> : null;
 
   const relaunch = () => {
+    if (shell) {
+      void openMachineShell({ focus: true }).then(() => terminalRegistry.get(agentId)?.term.focus());
+      return;
+    }
     ensureSession(agentId);
     terminalRegistry.get(agentId)?.term.focus();
   };
@@ -129,7 +140,7 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
       style={{ display: isActive ? (shellAssist ? "flex" : "block") : "none" }}
       data-agent-id={agentId}
     >
-      {shellAssist && <ShellAssistBar agentId={agentId} />}
+      {shellAssist && <ShellAssistBar />}
       <div ref={hostRef} className="terminal-mount-host" />
       {chatView && (
         <ChatView
@@ -146,8 +157,8 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
       {isExited && (
         <div className="terminal-exited-banner" role="alert">
           {/* 대화는 다시 띄우지 않는다 — 탭을 닫고 태스크에서 새로 연다(맥락 묶음이 새로 만들어진다). */}
-          <span>{office ? t("host.officeAgentEnded") : discussion ? t("host.discussionEnded") : chat ? t("host.chatEnded") : t("host.exited")}</span>
-          {!chat && (
+          <span>{shell ? t("host.machineShellEnded") : office ? t("host.officeAgentEnded") : discussion ? t("host.discussionEnded") : chat ? t("host.chatEnded") : t("host.exited")}</span>
+          {(!chat || shell) && (
             <button type="button" className="pixel-btn primary" onClick={relaunch}>
               {t("host.relaunch")}
             </button>

@@ -58,7 +58,7 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
       id,
       profile: p as unknown as OfficeProfile,
       repoKey,
-      atWork: !!s.agentClis[id] && p.shellAssist !== true,
+      atWork: !!s.agentClis[id],
       waiting,
     });
     if (!alive || !repoKey) continue;

@@ -158,13 +158,12 @@ describe("proposalModel", () => {
         role: "designer",
         shell: "pwsh",
         startupCommand: "npm run dev",
-        shellAssist: true,
       },
       images: [],
     });
     const profile = buildNewAgentProfile(
       p,
-      { name: true, role: true, shell: true, startupCommand: false, shellAssist: true },
+      { name: true, role: true, shell: true, startupCommand: false },
       { ...initialEditedValues(p), role: "lead designer" },
       3,
     );
@@ -174,7 +173,6 @@ describe("proposalModel", () => {
     expect(profile.shell).toBe("pwsh");
     expect("cwd" in profile).toBe(false);
     expect(profile.startupCommand).toBeUndefined();
-    expect(profile.shellAssist).toBe(true);
     expect(profile.deskIndex).toBe(3);
   });
 

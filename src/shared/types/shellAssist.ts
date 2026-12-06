@@ -1,6 +1,6 @@
 // src/shared/types/shellAssist.ts
 //
-// 셸 캐릭터(Rust `shell_assist`)의 LLM 설정과 명령 제안. 설정은 앱 설정과 따로
+// 셸 도우미(머신 셸, Rust `shell_assist`)의 LLM 설정과 명령 제안. 설정은 앱 설정과 따로
 // `shell-assist.json`(0600)에 저장된다.
 import type { SummaryProvider } from './settings';
 

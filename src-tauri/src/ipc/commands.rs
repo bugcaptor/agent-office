@@ -45,7 +45,7 @@ mod web_dash;
 mod link;
 // 머신 간 파일 보내기.
 mod files;
-// 셸 캐릭터 LLM 설정·명령 제안.
+// 셸 도우미(머신 셸) LLM 설정·명령 제안.
 mod shell_assist;
 // 저장소 공유 메모 창.
 mod repo_memo;

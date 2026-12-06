@@ -175,12 +175,9 @@ describe('assignDesks: 양보 순서', () => {
 
 describe('deskTierOf: 책상 등급', () => {
   it('에이전트 CLI가 떠 있거나 답을 기다리면 활성, 아니면 쉰다', () => {
-    expect(deskTierOf(false, true, false)).toBe('active');
-    expect(deskTierOf(false, false, true)).toBe('active');
-    expect(deskTierOf(false, false, false)).toBe('idle');
-  });
-  it('셸 캐릭터는 CLI가 떠 있어도 쉬는 쪽이다', () => {
-    expect(deskTierOf(true, true, false)).toBe('idle');
+    expect(deskTierOf(true, false)).toBe('active');
+    expect(deskTierOf(false, true)).toBe('active');
+    expect(deskTierOf(false, false)).toBe('idle');
   });
 });
 

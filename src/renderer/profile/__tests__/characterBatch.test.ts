@@ -27,7 +27,6 @@ const agent = (over: Partial<AgentProfile> = {}): AgentProfile => ({
   personalityPrompt: " 성격 ",
   portraitRequest: "안경",
   portraitUpdatedAt: 5,
-  shellAssist: true,
   ...over,
 });
 
@@ -74,7 +73,6 @@ describe("judgeZipEntries / profileFromBundle", () => {
     expect(p).toMatchObject({ name: "Nova", role: "코더", seed: "seed123", archetype: "cat", deskIndex: 7, colors: { hair: "#112233" }, personalityPrompt: "성격", portraitRequest: "안경" });
     expect(p.shell).toBeUndefined();
     expect(p.startupCommand).toBeUndefined();
-    expect(p.shellAssist).toBeUndefined();
     expect(p.portraitUpdatedAt).toBeUndefined();
   });
 

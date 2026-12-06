@@ -13,7 +13,7 @@
     "tabShortcuts": "Raccourcis",
     "tabSystem": "Système",
     "tabControl": "Contrôle",
-    "tabShell": "Personnages shell",
+    "tabShell": "Assistant shell",
     "tabLink": "Machines",
     "tabRepos": "Dépôts"
   },
@@ -225,8 +225,8 @@
     "cancel": "Annuler",
     "featuresIntro": "Fonctions disponibles sur le web (en désactiver une la bloque pour tous les appareils, quel que soit leur niveau) :",
     "features": {
-      "shell": "Lancer le personnage shell",
-      "shellHelp": "Demander des commandes au personnage shell depuis le web et les exécuter. Les commandes s'exécutent réellement sur cet ordinateur.",
+      "shell": "Lancer l'assistant shell",
+      "shellHelp": "Ouvrir le shell de cette machine depuis l'onglet Shell du web, se faire proposer des commandes et les exécuter. Les commandes s'exécutent réellement sur cet ordinateur.",
       "files": "Parcourir, téléverser et envoyer des fichiers",
       "filesHelp": "Parcourir les fichiers de cet ordinateur depuis le web, téléverser des fichiers ou les envoyer à une autre machine.",
       "asks": "Répondre aux demandes d'autorisation et aux questions",
@@ -271,7 +271,7 @@
     }
   },
   "shellAssist": {
-    "intro": "Dites à un personnage shell (activé dans Profil › Terminal) ce que vous voulez : le LLM réglé ici en fait une commande. Ils sont essayés de haut en bas ; un LLM éteint ou muet est ignoré. Quand la commande se termine, le même LLM explique le résultat en une ou deux phrases.",
+    "intro": "Dites à l'assistant shell (un shell sur cette machine, indépendant des personnages) ce que vous voulez : le LLM réglé ici en fait une commande. Ils sont essayés de haut en bas ; un LLM éteint ou muet est ignoré. Quand la commande se termine, le même LLM explique le résultat en une ou deux phrases.",
     "examples": "Toute adresse compatible OpenAI convient. Ex. : Ollama http://localhost:11434 · LM Studio http://localhost:1234/v1 · un autre PC (ex. un Windows avec 4090) via son adresse tailnet http://<pc>.<tailnet>.ts.net:11434 (lancez Ollama avec OLLAMA_HOST=0.0.0.0 pour accepter les connexions extérieures). Produire une commande est simple : un modèle de code 14B suffit.",
     "endpointN": "LLM {{n}}",
     "enabled": "Utiliser",
@@ -301,7 +301,7 @@
     "fallbackModel": "Modèle de secours (facultatif)",
     "fallbackModelHelp": "Vide = modèle par défaut des résumés de libellé de ce fournisseur.",
     "openrouterKey": "La clé OpenRouter se règle dans les réglages du résumeur, onglet Général.",
-    "profileHint": "Après avoir activé ou désactivé un personnage shell, redémarrez son terminal pour commencer à enregistrer les commandes.",
+    "profileHint": "Ouvrez le shell avec le bouton ›_ de la barre du bas ou l'onglet Shell du tableau web. L'onglet shell de l'app et l'onglet Shell du web partagent le même shell.",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "saved": "Enregistré"

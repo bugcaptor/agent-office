@@ -423,14 +423,14 @@ export interface AgentOfficeApi {
   queueTriggerResetSeen(rootId: string): Promise<QueueTriggerView>;
   /** 최근 실행(오래된 것부터, 도는 것이 맨 뒤). */
   queueTriggerRuns(rootId: string): Promise<QueueTriggerRun[]>;
-  /** 셸 캐릭터 LLM 설정(`shell-assist.json`). */
+  /** 셸 도우미(머신 셸) LLM 설정(`shell-assist.json`). */
   shellAssistGetConfig(): Promise<ShellAssistConfig>;
   /** 저장하고 다듬은 값을 돌려준다. */
   shellAssistSetConfig(config: ShellAssistConfig): Promise<ShellAssistConfig>;
   /** 연결 확인: 그 엔드포인트의 모델 목록(`/v1/models`). */
   shellAssistListModels(endpoint: ShellAssistEndpoint): Promise<string[]>;
-  /** 셸 캐릭터에게 말로 시킨 것 → 명령 하나(실행하지 않는다). */
-  shellAssistSuggest(agentId: AgentId, text: string): Promise<ShellSuggestion>;
+  /** 머신 셸에 말로 시킨 것 → 명령 하나(실행하지 않는다). */
+  shellAssistSuggest(text: string): Promise<ShellSuggestion>;
   /** 사용 가능한 셸 목록. Windows 외 플랫폼은 빈 배열. */
   listAvailableShells(): Promise<AvailableShell[]>;
   /** 디렉터리를 Visual Studio Code로 연다. VS Code 미설치/경로 부재 시 reject. */

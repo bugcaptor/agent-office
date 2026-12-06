@@ -16,6 +16,9 @@
     "officeAgent": "通用代理",
     "officeAgentTooltip": "沒有角色的代理\n工作資料夾：{{cwd}}",
     "officeAgentClose": "結束通用代理",
+    "machineShell": "Shell",
+    "machineShellTooltip": "Shell 助手 — 與角色無關的這台機器的 Shell。在上方輸入列用語言寫下需求，它會填入指令。",
+    "machineShellClose": "關閉 Shell",
     "discussionClose": "關閉討論分頁"
   },
   "menu": {
@@ -40,6 +43,7 @@
     "relaunch": "重新啟動",
     "chatEnded": "對話已結束。關閉此分頁後可從任務重新開啟。",
     "officeAgentEnded": "通用代理工作階段已結束。從網頁面板送出新指令即可重新開啟。",
+    "machineShellEnded": "Shell 已結束。",
     "discussionEnded": "討論工作階段已結束。請關閉分頁。"
   },
   "review": {
@@ -227,9 +231,8 @@
     "risky": "⚠ 這可能是難以復原的命令。",
     "interactive": "(全螢幕或互動式命令)",
     "multiline": "多行命令未填入。請改成一行:",
-    "errorNone": "沒有可用的 LLM(設定 › Shell 角色)",
+    "errorNone": "沒有可用的 LLM(設定 › Shell 助手)",
     "errorFailed": "LLM 呼叫失敗",
-    "errorNotEnabled": "不是 Shell 角色",
     "errorNotReady": "應用程式尚未就緒"
   },
   "preview": {

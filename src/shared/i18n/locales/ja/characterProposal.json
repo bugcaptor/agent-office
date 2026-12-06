@@ -43,8 +43,7 @@
     "startupCommand": "起動コマンド",
     "shell": "シェル",
     "defaultAgent": "デフォルトエージェント",
-    "defaultRoleId": "議論の既定役割",
-    "shellAssist": "シェルキャラクター"
+    "defaultRoleId": "議論の既定役割"
   },
   "diff": {
     "current": "現在",
@@ -52,9 +51,7 @@
   },
   "value": {
     "empty": "(なし)",
-    "clear": "(クリア)",
-    "on": "オン",
-    "off": "オフ"
+    "clear": "(クリア)"
   },
   "badges": {
     "edited": "編集済み"

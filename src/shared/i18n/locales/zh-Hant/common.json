@@ -14,6 +14,7 @@
   "bottomBar": {
     "newAgent": "＋ 新增代理",
     "characterBatchTitle": "批次匯出 / 匯入角色（zip）",
+    "machineShellTitle": "開啟 Shell — 把語言變成指令的 Shell 助手",
     "status": "執行中 {{running}} · 待輸入 {{pending}}",
     "records": "📊 紀錄",
     "recordsAria": "紀錄",

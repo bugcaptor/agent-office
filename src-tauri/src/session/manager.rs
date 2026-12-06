@@ -485,8 +485,8 @@ impl SessionManager {
         let md_shim = ensure(&self.md_cli, "md");
         let discuss_shim = if discussion { ensure(&self.discuss_cli, "discuss") } else { None };
         let file_shim = if discussion { None } else { ensure(&self.file_cli, "file") };
-        // 에이전트끼리 대화 안내는 이 머신이 켰을 때만(토의·태스크 대화·일반 에이전트 세션은 빼고 — 캐릭터만 말한다).
-        let peer_on = !discussion && !task_chat && !crate::types::is_office_agent_id(agent_id) && self.app_data_dir.as_deref().is_some_and(crate::peer::instructions_wanted);
+        // 에이전트끼리 대화 안내는 이 머신이 켰을 때만(토의·태스크 대화·일반 에이전트·머신 셸 세션은 빼고 — 캐릭터만 말한다).
+        let peer_on = !discussion && !task_chat && !crate::types::is_characterless_id(agent_id) && self.app_data_dir.as_deref().is_some_and(crate::peer::instructions_wanted);
         let peer_shim = if peer_on { ensure(&self.peer_cli, "peer") } else { None };
         let peer_requests = self.app_data_dir.as_ref().map(|dir| dir.join(crate::peer::REQUESTS_DIR)).filter(|_| peer_shim.is_some());
         if let Some(dir) = peer_requests.as_deref() {
@@ -685,8 +685,8 @@ impl SessionManager {
             ));
         }
         // 업무 수신함. 대화 세션은 `office-task`로 만든 업무가
-        // 가짜 담당으로 들어가지 않게 agentId를 싣지 않는다(미배정). 일반 에이전트도 캐릭터가 아니라 같다.
-        if !task_chat && !discussion && !crate::types::is_office_agent_id(agent_id) {
+        // 가짜 담당으로 들어가지 않게 agentId를 싣지 않는다(미배정). 일반 에이전트·머신 셸도 캐릭터가 아니라 같다.
+        if !task_chat && !discussion && !crate::types::is_characterless_id(agent_id) {
             env.push(("AGENT_OFFICE_AGENT_ID".into(), agent_id.to_string()));
         }
         // 토의 세션: 제출 명령이 어느 참가자인지 알게 하고 안내문에 박을 제출 명령 경로를 싣는다.
@@ -791,6 +791,8 @@ impl SessionManager {
         // 에이전트가 홈 전체를 작업 폴더로 삼지 않게 한다(캐릭터 프로필에는 시작 폴더가 없다).
         let cwd = match req.cwd.clone().map(expand_tilde) {
             Some(dir) if !is_home(&dir) => dir,
+            // 머신 셸은 사람이 쓰는 보통 셸이라 홈에서 연다.
+            _ if crate::types::is_machine_shell_id(&req.agent_id) => home_dir(),
             _ if crate::types::is_side_session_id(&req.agent_id) => ensure_dir(desk_root()),
             _ => desk_dir(&profile.name, &req.agent_id),
         };
@@ -907,8 +909,8 @@ impl SessionManager {
             }
         }
 
-        // 셸 캐릭터: 명령 경계 표식을 찍는 셸 훅을 읽힌다(시작 명령보다 먼저).
-        if started && !crate::types::is_side_session_id(&req.agent_id) {
+        // 머신 셸: 명령 경계 표식을 찍는 셸 훅을 읽힌다(시작 명령보다 먼저). 다른 세션은 곧바로 None.
+        if started {
             if let Some(line) = crate::shell_assist::session_started(&req.agent_id, &session_id, &marks_shell) {
                 if let Err(error) = session.writer.lock().write_all(line.as_bytes()) {
                     eprintln!("agent-office: shell marks write failed for {session_id}: {error}");

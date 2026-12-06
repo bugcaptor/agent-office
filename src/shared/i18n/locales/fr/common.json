@@ -14,6 +14,7 @@
   "bottomBar": {
     "newAgent": "＋ Nouvel agent",
     "characterBatchTitle": "Exporter / importer des personnages (zip)",
+    "machineShellTitle": "Ouvrir le shell — l'assistant shell transforme vos mots en commandes",
     "status": "{{running}} en cours · {{pending}} à confirmer",
     "records": "📊 Bilan",
     "recordsAria": "Bilan",

@@ -431,7 +431,7 @@
 
 .folder-open-error { top: 40px; overflow-wrap: anywhere; }
 
-/* ── 셸 캐릭터 입력줄(ShellAssistBar): 터미널 위 한 줄, 터미널은 남은 높이 ── */
+/* ── 머신 셸 입력줄(ShellAssistBar): 터미널 위 한 줄, 터미널은 남은 높이 ── */
 .terminal-mount.has-shell-assist { flex-direction: column; }
 .terminal-mount.has-shell-assist > .terminal-mount-host { flex: 1; min-height: 0; height: auto; }
 .shell-assist-bar {

@@ -242,7 +242,7 @@ export interface WebDashConfig {
 
 /** 웹 상태판 기능 스위치. Rust `webdash::access::WebDashFeatures` 미러. */
 export interface WebDashFeatures {
-  /** 셸 캐릭터 실행. */
+  /** 머신 셸(셸 도우미) 명령 제안·실행. */
   shell: boolean;
   /** 파일 훑어보기·올리기·보내기. */
   files: boolean;
@@ -343,6 +343,7 @@ export interface WebDashControlRequest {
     | "autorun-start" | "autorun-pause" | "autorun-resume" | "autorun-end" | "autorun-usage-guard"
     | "discuss-start" | "discuss-answer"
     | "office-agent-open" | "office-agent-close"
+    | "machine-shell-open" | "machine-shell-close"
     /** 머신 연동 클라이언트: 호스트가 보낸 업무를 받은 업무로 넣고 보낸다. */
     | "link-work-receive"
     /** 웹 상태판 캐릭터 설정 제안 적용·거절. */

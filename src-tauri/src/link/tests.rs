@@ -651,7 +651,6 @@ async fn character_bundle_transfers_both_ways_over_link() {
         startup_command: Some("claude".into()),
         default_agent: None,
         default_role_id: None,
-        shell_assist: None,
         created_at: 1000,
         portrait_request: Some("glasses".into()),
         sprite_request: None,

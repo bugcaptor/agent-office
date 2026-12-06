@@ -12,7 +12,5 @@ export interface AgentProfile {
   name: string;
   role: string;
   seed: string; // 생성 시드 (없으면 id로 대체)
-  /** 셸 캐릭터(에이전트 CLI 없음) — 세션이 켜져 있어도 책상 등급은 "쉬는 쪽"이다. */
-  shellAssist?: boolean;
   [k: string]: unknown;
 }

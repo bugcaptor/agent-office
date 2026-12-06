@@ -16,7 +16,7 @@ export function RemoteFloorBar() {
   const office = useRemoteFloors((s) => s.office);
   const floor = useRemoteFloors((s) => s.floor);
   // 이 머신 건물: 일하는 수·답 대기 수.
-  const working = useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id] && !s.agents[id]?.shellAssist && !s.notifications.some((n) => n.agentId === id)).length);
+  const working = useAppStore((s) => s.agentOrder.filter((id) => s.agentClis[id] && !s.notifications.some((n) => n.agentId === id)).length);
   const waiting = useAppStore((s) => pendingAgentIds(s.notifications).size);
   if (!office.machines.length) return null;
   const current = floorMachine(office, floor);

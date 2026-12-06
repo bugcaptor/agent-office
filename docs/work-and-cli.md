@@ -1,6 +1,6 @@
 # 업무·팀 토의·CLI 제어 안내
 
-기본 사용 안내는 [guide.md](guide.md), 웹 상태판·셸 캐릭터·머신 연동은 [remote-and-link.md](remote-and-link.md)에 있습니다.
+기본 사용 안내는 [guide.md](guide.md), 웹 상태판·셸 도우미·머신 연동은 [remote-and-link.md](remote-and-link.md)에 있습니다.
 
 - [에이전트 세션 CLI 한눈에 보기](#에이전트-세션-cli-한눈에-보기)
 - [업무 수신함](#업무-수신함)

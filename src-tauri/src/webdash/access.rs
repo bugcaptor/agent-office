@@ -68,7 +68,7 @@ pub enum Feature {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebDashFeatures {
-    /// 셸 캐릭터에게 명령 제안 받기·실행.
+    /// 머신 셸(셸 도우미)에서 명령 제안 받기·실행.
     #[serde(default = "yes")]
     pub shell: bool,
     /// 파일 탐색·올리기·보내기·받기.
@@ -119,13 +119,14 @@ pub fn need(method: &Method, path: &str) -> Need {
     let path = path.strip_prefix("/api").unwrap_or(path);
     let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
     let first = seg.first().copied().unwrap_or("");
+    let reading = method == Method::GET || method == Method::HEAD;
     let feature = match first {
-        "shell" if seg.len() > 2 => Some(Feature::Shell),
+        // 머신 셸: 보기는 아무나, 조작(열기·제안·실행·끊기·닫기)은 셸 기능을 켠 때만.
+        "shell" if !reading => Some(Feature::Shell),
         "files" => Some(Feature::Files),
         "asks" => Some(Feature::Asks),
         _ => None,
     };
-    let reading = method == Method::GET || method == Method::HEAD;
     let level = if reading {
         // 파일 탐색과 보낸 파일 받기는 머신의 아무 파일이나 읽을 수 있다.
         // 터미널 화면 스냅샷은 재시작 경고 판단용이므로 조작 등급 이상에만 연다.
@@ -140,6 +141,8 @@ pub fn need(method: &Method, path: &str) -> Need {
                 Level::Control
             }
             ["office-agent", op] if matches!(*op, "interrupt" | "ctrl-c" | "terminate" | "queue-cancel") => Level::Control,
+            // 머신 셸 끊기·닫기는 글을 넣지 않는다. 열기·제안·실행은 전체 등급.
+            ["shell", op] if matches!(*op, "ctrl-c" | "close") => Level::Control,
             ["tasks", _, op] if matches!(*op, "done" | "delete" | "reorder") => Level::Control,
             // 저장소 스크립트는 사람이 앱에서 켠 것만 돈다(웹에서 내용을 넣을 수 없다).
             // 실패 설명(LLM)도 같다. 캐릭터에게 맡기기(`handoff`)는 글을 넣는 일이라 전체 등급.
@@ -677,7 +680,7 @@ mod tests {
         let post = |p| need(&Method::POST, p);
         assert_eq!(get("/api/state").level, Level::View);
         assert_eq!(get("/log/a1").level, Level::View);
-        assert_eq!(get("/shell/a1"), Need { level: Level::View, feature: None });
+        assert_eq!(get("/shell"), Need { level: Level::View, feature: None });
         assert_eq!(get("/files"), Need { level: Level::View, feature: Some(Feature::Files) });
         assert_eq!(get("/files/browse"), Need { level: Level::Full, feature: Some(Feature::Files) });
         assert_eq!(get("/files/t/x/file/0").level, Level::Full);
@@ -702,7 +705,9 @@ mod tests {
         assert_eq!(get("/start-options").level, Level::View);
         assert_eq!(post("/memo").level, Level::Full);
         assert_eq!(post("/asks/q1"), Need { level: Level::Full, feature: Some(Feature::Asks) });
-        assert_eq!(post("/shell/a1/run"), Need { level: Level::Full, feature: Some(Feature::Shell) });
+        assert_eq!(post("/shell/run"), Need { level: Level::Full, feature: Some(Feature::Shell) });
+        assert_eq!(post("/shell/open"), Need { level: Level::Full, feature: Some(Feature::Shell) });
+        assert_eq!(post("/shell/ctrl-c"), Need { level: Level::Control, feature: Some(Feature::Shell) });
         assert_eq!(need(&Method::PUT, "/files/uploads/u1"), Need { level: Level::Full, feature: Some(Feature::Files) });
         assert_eq!(get("/proposals").level, Level::View);
         assert_eq!(get("/proposals/cp-1/image/portrait").level, Level::View);
@@ -716,7 +721,7 @@ mod tests {
     fn proposal_apply_level_requires_full_only_for_work_setting_fields() {
         assert_eq!(proposal_apply_level(&[]), Level::Control);
         assert_eq!(
-            proposal_apply_level(&["name".into(), "role".into(), "defaultAgent".into(), "shellAssist".into()]),
+            proposal_apply_level(&["name".into(), "role".into(), "defaultAgent".into()]),
             Level::Control
         );
         for key in ["cwd", "startupCommand", "shell"] {

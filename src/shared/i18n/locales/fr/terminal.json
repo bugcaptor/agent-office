@@ -16,6 +16,9 @@
     "officeAgent": "Agent général",
     "officeAgentTooltip": "Agent sans personnage\nDossier : {{cwd}}",
     "officeAgentClose": "Terminer l’agent général",
+    "machineShell": "Shell",
+    "machineShellTooltip": "Assistant shell — le shell de cette machine, indépendant des personnages. Écrivez votre demande dans la barre au-dessus : il remplit une commande.",
+    "machineShellClose": "Fermer le shell",
     "discussionClose": "Fermer l'onglet de discussion"
   },
   "menu": {
@@ -40,6 +43,7 @@
     "relaunch": "Relancer",
     "chatEnded": "La discussion est terminée. Fermez l’onglet et rouvrez-la depuis la tâche.",
     "officeAgentEnded": "La session de l’agent général est terminée. Envoyez une nouvelle instruction depuis le tableau web pour la rouvrir.",
+    "machineShellEnded": "Le shell s'est terminé.",
     "discussionEnded": "La session de discussion est terminée. Fermez l'onglet."
   },
   "review": {
@@ -227,9 +231,8 @@
     "risky": "⚠ Commande peut-être difficile à annuler.",
     "interactive": "(commande plein écran ou interactive)",
     "multiline": "Non remplie car sur plusieurs lignes. Réécrivez-la sur une ligne :",
-    "errorNone": "Aucun LLM disponible (Réglages › Personnages shell)",
+    "errorNone": "Aucun LLM disponible (Réglages › Assistant shell)",
     "errorFailed": "L'appel au LLM a échoué",
-    "errorNotEnabled": "Ce n'est pas un personnage shell",
     "errorNotReady": "L'application n'est pas encore prête"
   },
   "preview": {

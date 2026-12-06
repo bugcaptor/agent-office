@@ -46,7 +46,6 @@ export const PROPOSAL_FIELD_SPECS: readonly ProposalFieldSpec[] = [
   { key: "shell", section: "workSettings", nullable: true },
   { key: "defaultAgent", section: "workSettings", nullable: true },
   { key: "defaultRoleId", section: "workSettings", nullable: true },
-  { key: "shellAssist", section: "workSettings", nullable: false },
 ] as const;
 
 export const PROPOSAL_SECTIONS: readonly ProposalSectionId[] = [
@@ -70,7 +69,6 @@ export function currentFieldValue(
   key: ProposalFieldKey,
 ): unknown {
   if (!agent) return undefined;
-  if (key === "shellAssist") return agent.shellAssist === true;
   return agent[key];
 }
 
@@ -94,7 +92,6 @@ function normalizeWorkAgentOrNull(raw: unknown): WorkAgent | null {
 
 /** 필드 종류에 맞게 값을 정규화한다(비교·저장·`fieldResults.appliedValue` 공용). */
 export function normalizeProposalFieldValue(key: ProposalFieldKey, raw: unknown): unknown {
-  if (key === "shellAssist") return Boolean(raw);
   if (key === "colors") return normalizeColorsOrNull(raw);
   if (key === "defaultAgent") return normalizeWorkAgentOrNull(raw);
   if (key === "name" || key === "role" || key === "seed") {
@@ -264,9 +261,6 @@ export function buildProfilePatch(
       case "defaultAgent":
         patch.defaultAgent = (v as WorkAgent | null) ?? undefined;
         break;
-      case "shellAssist":
-        patch.shellAssist = v ? true : undefined;
-        break;
       case "personalityPrompt":
       case "keyboardSound":
       case "portraitRequest":
@@ -319,7 +313,6 @@ export function buildNewAgentProfile(
     shell: (valOf("shell") as string | null | undefined) ?? "",
     defaultAgent: (valOf("defaultAgent") as WorkAgent | null | undefined) ?? undefined,
     defaultRoleId: (valOf("defaultRoleId") as string | null | undefined) ?? "",
-    shellAssist: (valOf("shellAssist") as boolean | undefined) ?? false,
   };
 
   return draftToProfile(draft, deskIndex);

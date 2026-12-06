@@ -14,14 +14,14 @@ const REG = [repo("r-a", "github.com/x/a", 0), repo("r-b", "github.com/x/b", 1),
 describe("buildTowerSnapshot", () => {
   const base = {
     agentOrder: ["p1", "p2", "p3", "p4"],
-    agents: { p1: agent("p1"), p2: agent("p2"), p3: agent("p3"), p4: agent("p4", { shellAssist: true }) },
+    agents: { p1: agent("p1"), p2: agent("p2"), p3: agent("p3"), p4: agent("p4") },
     sessions: {
       p1: { status: "running", repoKey: "github.com/x/a" },
       p2: { status: "running", repoKey: "github.com/x/b" },
       p3: { status: "exited", repoKey: "github.com/x/c" },
       p4: { status: "running", repoKey: "github.com/x/c" },
     },
-    agentClis: { p1: "claude", p2: "codex", p4: "claude" },
+    agentClis: { p1: "claude", p2: "codex" },
     pending: new Set(["p2"]),
     phases: { p1: "working" },
     registry: REG,
@@ -32,10 +32,10 @@ describe("buildTowerSnapshot", () => {
     const snap = buildTowerSnapshot(base);
     const state = Object.fromEntries(snap.repos.map((r) => [r.id, r.state]));
     expect(state).toEqual({ "r-a": "working", "r-b": "human", "r-c": "unread" });
-    expect(snap.repos.find((r) => r.id === "r-c")!.workers).toBe(1); // 셸 캐릭터도 세션은 센다
+    expect(snap.repos.find((r) => r.id === "r-c")!.workers).toBe(1); // CLI 없이 셸만 연 캐릭터도 세션은 센다
   });
 
-  it("캐릭터: 살아 있는 세션의 저장소, 셸 캐릭터는 책상에 앉지 않는다", () => {
+  it("캐릭터: 살아 있는 세션의 저장소, CLI 없이 셸만 열면 책상에 앉지 않는다", () => {
     const chars = Object.fromEntries(buildTowerSnapshot(base).characters.map((c) => [c.id, c]));
     expect(chars.p1).toMatchObject({ repoKey: "github.com/x/a", atWork: true, waiting: false });
     expect(chars.p2).toMatchObject({ repoKey: "github.com/x/b", atWork: true, waiting: true });

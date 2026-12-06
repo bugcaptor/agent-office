@@ -204,7 +204,7 @@ export function floorIdOfRepoKey(repos: readonly TowerRepoInput[], repoKey: stri
   return repos.find((r) => r.key === repoKey)?.id ?? LOBBY_ID;
 }
 
-/** 책상에 앉을 캐릭터: 에이전트 CLI가 떠 있거나(셸 캐릭터 아님) 답을 기다리는 캐릭터와 그 세션 저장소 층. */
+/** 책상에 앉을 캐릭터: 에이전트 CLI가 떠 있거나 답을 기다리는 캐릭터와 그 세션 저장소 층. */
 export interface TowerWorker {
   id: string;
   floorId: string;

@@ -13,7 +13,7 @@
     "tabShortcuts": "快捷鍵",
     "tabSystem": "系統",
     "tabControl": "控制",
-    "tabShell": "Shell 角色",
+    "tabShell": "Shell 助手",
     "tabLink": "機器連動",
     "tabRepos": "儲存庫"
   },
@@ -225,8 +225,8 @@
     "cancel": "取消",
     "featuresIntro": "網頁可用的功能(關閉後無論等級為何,所有裝置都無法使用):",
     "features": {
-      "shell": "執行 Shell 角色",
-      "shellHelp": "在網頁上請 Shell 角色給出指令並執行。Shell 指令會真正在這台電腦上執行。",
+      "shell": "執行 Shell 助手",
+      "shellHelp": "在網頁的 Shell 分頁開啟這台機器的 Shell，用語言取得指令建議並執行。Shell 指令會真正在這台電腦上執行。",
       "files": "瀏覽·上傳·傳送檔案",
       "filesHelp": "在網頁上瀏覽這台電腦的檔案,上傳檔案或傳送到其他機器。",
       "asks": "回應權限請求·問題",
@@ -271,7 +271,7 @@
     }
   },
   "shellAssist": {
-    "intro": "用語言吩咐 Shell 角色(在 個人資料 › 終端機 中開啟),這裡設定的 LLM 就會產生一條命令。依由上而下的順序嘗試,關閉或無回應時跳到下一個。命令結束後,同一個 LLM 會用一兩句話說明結果。",
+    "intro": "用語言吩咐 Shell 助手(這台機器上的一個 Shell，與角色無關)，這裡設定的 LLM 就會產生一條命令。依由上而下的順序嘗試，關閉或無回應時跳到下一個。命令結束後，同一個 LLM 會用一兩句話說明結果。",
     "examples": "任何 OpenAI 相容位址都可以。例如 Ollama http://localhost:11434 · LM Studio http://localhost:1234/v1 · 另一台電腦(如 4090 的 Windows)用 tailnet 位址 http://<電腦名稱>.<tailnet>.ts.net:11434(Ollama 需以 OLLAMA_HOST=0.0.0.0 啟動才能接受外部連線)。只是產生一條命令,14B 級的程式碼模型就足夠了。",
     "endpointN": "LLM {{n}}",
     "enabled": "使用",
@@ -301,7 +301,7 @@
     "fallbackModel": "備援模型(選填)",
     "fallbackModelHelp": "留空則使用該 provider 標籤摘要的預設模型。",
     "openrouterKey": "OpenRouter 金鑰請在「一般」分頁的摘要設定中填寫。",
-    "profileHint": "開啟或關閉 Shell 角色後,需要重新啟動該角色的終端機才會開始記錄命令。",
+    "profileHint": "在底列的 ›_ 按鈕或網頁面板的 Shell 分頁開啟 Shell。應用程式的 Shell 分頁與網頁的 Shell 分頁共用同一個 Shell。",
     "save": "儲存",
     "saving": "儲存中…",
     "saved": "已儲存"

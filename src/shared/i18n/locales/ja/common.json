@@ -14,6 +14,7 @@
   "bottomBar": {
     "newAgent": "＋ New Agent",
     "characterBatchTitle": "キャラクターをまとめてエクスポート・インポート (zip)",
+    "machineShellTitle": "シェルを開く — 言葉からコマンドを作るシェルヘルパー",
     "status": "{{running}} running · {{pending}} needs input",
     "records": "📊 記録",
     "recordsAria": "記録",

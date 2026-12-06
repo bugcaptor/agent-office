@@ -30,7 +30,7 @@ export interface TowerCharacter {
   profile: AgentProfile;
   /** 살아 있는 세션의 저장소 key. 홈·세션 없음이면 없다. */
   repoKey?: string;
-  /** 에이전트 CLI가 떠 있고 셸 캐릭터가 아니다 — 그 저장소 층 책상에 앉는다. */
+  /** 에이전트 CLI가 떠 있다 — 그 저장소 층 책상에 앉는다. */
   atWork: boolean;
   /** 사람 답을 기다린다. */
   waiting: boolean;

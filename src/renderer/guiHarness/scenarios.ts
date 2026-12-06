@@ -454,18 +454,14 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
     };
   },
   /**
-   * 핫데스킹: 캐릭터 12명(책상 8·10석보다 많다). 일곱이 일하고 둘이 답을 기다리고(활성 9), 하나는 셸 캐릭터라
-   * 세션이 있어도 탕비실에 있고, 둘은 세션 없이 탕비실에서 쉰다.
+   * 핫데스킹: 캐릭터 12명(책상 8·10석보다 많다). 일곱이 일하고 둘이 답을 기다리고(활성 9), 하나(Jun)는 셸만 열고
+   * CLI가 없어 세션이 있어도 탕비실에 있고, 둘은 세션 없이 탕비실에서 쉰다.
    * 다른 머신(crowd-pc)에도 같은 구성의 12명이 있다. 스크립트가 세션을 바꿔 자리를 넘겨주는 흐름을 본다.
    */
   crowd: (lang) => {
     const b = base(lang);
     const names = ["Ada", "Bo", "Cy", "Dee", "Eun", "Fay", "Gus", "Hana", "Ivo", "Jun", "Kai", "Lia"];
-    const agents = names.map((n, i) => {
-      const p = profile(`c${i + 1}`, n, `crowd-${n.toLowerCase()}`, i);
-      if (n === "Jun") return { ...p, shellAssist: true };
-      return p;
-    });
+    const agents = names.map((n, i) => profile(`c${i + 1}`, n, `crowd-${n.toLowerCase()}`, i));
     const busy = agents.slice(0, 9).map((a) => a.id); // Ada..Ivo
     const now = Date.now();
     const remote = linkRemoteFixture as RemoteOffice;

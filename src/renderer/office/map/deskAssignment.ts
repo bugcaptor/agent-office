@@ -2,7 +2,7 @@
 //
 // agentId -> deskSlot 배정(핫데스킹). 순수 함수 — 시계·난수 없이 입력만으로 정해진다.
 //
-// 우선순위: 활성(에이전트 CLI 실행 중·답 대기) > 그 밖. 셸 캐릭터는 늘 쉬는 쪽이다.
+// 우선순위: 활성(에이전트 CLI 실행 중·답 대기) > 그 밖.
 // - 자동 배정: 해시 책상(`hashStringToSeed(id) % n`)이 "선호 책상"이고 충돌은 선형 탐사로 푼다.
 //   직전 배정(`prev`)을 받아 그 책상을 그대로 지킨다 — 자리가 자주 바뀌지 않게.
 // - 양보: 책상보다 사람이 많을 때만 일어난다. 높은 등급이 낮은 등급의 책상을 가져가고, 같은 등급끼리는
@@ -14,7 +14,7 @@
 import { hashStringToSeed } from '../gen/prng';
 import type { OfficeMap, DeskSlot } from './mapData';
 
-/** 책상 등급. active = 에이전트 CLI 실행 중이거나 답 대기, idle = 그 밖(셸 캐릭터 포함). */
+/** 책상 등급. active = 에이전트 CLI 실행 중이거나 답 대기, idle = 그 밖. */
 export type DeskTier = 'active' | 'idle';
 
 export interface DeskCandidate {
@@ -24,10 +24,9 @@ export interface DeskCandidate {
   lastActiveAt?: number;
 }
 
-/** 책상 등급 판정: 답 대기·에이전트 CLI 실행 중은 active, 셸 캐릭터와 그 밖은 idle. */
-export function deskTierOf(shellAssist: boolean, cliRunning: boolean, pending: boolean): DeskTier {
-  if (pending) return 'active';
-  return cliRunning && !shellAssist ? 'active' : 'idle';
+/** 책상 등급 판정: 답 대기·에이전트 CLI 실행 중은 active, 그 밖은 idle. */
+export function deskTierOf(cliRunning: boolean, pending: boolean): DeskTier {
+  return pending || cliRunning ? 'active' : 'idle';
 }
 
 const TIER_RANK: Record<DeskTier, number> = { active: 0, idle: 1 };

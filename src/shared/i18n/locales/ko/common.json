@@ -14,6 +14,7 @@
   "bottomBar": {
     "newAgent": "＋ New Agent",
     "characterBatchTitle": "캐릭터 묶음 내보내기·가져오기 (zip)",
+    "machineShellTitle": "셸 열기 — 말로 시키면 명령을 만들어 주는 셸 도우미",
     "status": "{{running}} running · {{pending}} needs input",
     "records": "📊 기록",
     "recordsAria": "기록",

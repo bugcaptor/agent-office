@@ -56,12 +56,6 @@ export function ProposalFieldValueView({
   }
 
   switch (fieldKey) {
-    case "shellAssist":
-      return (
-        <span className="cprop-val-text">
-          {value ? t("characterProposal:value.on") : t("characterProposal:value.off")}
-        </span>
-      );
     case "archetype":
       return (
         <span className="cprop-val-text">
@@ -321,20 +315,6 @@ export function ProposalFieldInlineEditor({
               </option>
             ))}
           </select>
-        </div>
-      );
-
-    case "shellAssist":
-      return (
-        <div className="cprop-inline-editor">
-          <label className="cprop-inline-check">
-            <input
-              type="checkbox"
-              checked={Boolean(value)}
-              onChange={(e) => onChange(e.target.checked)}
-            />
-            <span>{t("profile:terminal.shellAssist")}</span>
-          </label>
         </div>
       );
 

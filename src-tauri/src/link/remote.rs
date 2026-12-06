@@ -29,7 +29,7 @@ const MAX_REPOS: usize = 1000;
 /// 머신 하나에서 받는 등록부 층 상한(옆 건물).
 const MAX_FLOORS: usize = 200;
 /// 명단에 남기는 키(끊긴 동안 보일 모습).
-const ROSTER_KEYS: &[&str] = &["agentId", "name", "role", "cwd", "portrait", "appearance", "shellAssist", "label", "repo"];
+const ROSTER_KEYS: &[&str] = &["agentId", "name", "role", "cwd", "portrait", "appearance", "label", "repo"];
 
 /// 오피스 씬이 보는 원격 캐릭터 하나.
 #[derive(Debug, Clone, PartialEq, Serialize)]

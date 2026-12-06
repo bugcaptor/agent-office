@@ -43,8 +43,7 @@
     "startupCommand": "啟動指令",
     "shell": "Shell",
     "defaultAgent": "預設代理",
-    "defaultRoleId": "預設討論角色",
-    "shellAssist": "Shell 角色"
+    "defaultRoleId": "預設討論角色"
   },
   "diff": {
     "current": "目前",
@@ -52,9 +51,7 @@
   },
   "value": {
     "empty": "(無)",
-    "clear": "(清空)",
-    "on": "開啟",
-    "off": "關閉"
+    "clear": "(清空)"
   },
   "badges": {
     "edited": "已修改"

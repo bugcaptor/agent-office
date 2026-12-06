@@ -921,7 +921,7 @@ body {
 }
 .combo-picker-empty { padding: 6px 8px; font-size: 0.78rem; color: var(--text-dim); }
 
-/* ── 셸 캐릭터 설정(ShellAssistSection) ─────────────────────────────── */
+/* ── 셸 도우미 설정(ShellAssistSection) ─────────────────────────────── */
 .shell-assist-endpoint {
   display: flex;
   flex-direction: column;

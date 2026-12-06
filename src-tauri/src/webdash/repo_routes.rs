@@ -193,7 +193,7 @@ pub(crate) fn summarize(
 
 // ── 모으기(블로킹) ───────────────────────────────────────────────────
 
-/// 이 머신 캐릭터들의 살아 있는 세션(셸 캐릭터 포함, 일반 에이전트 제외).
+/// 이 머신 캐릭터들의 살아 있는 세션(일반 에이전트·머신 셸 제외).
 fn live_sessions(ctx: &Dash) -> Vec<Live> {
     let profiles = ctx.ctl.store.load().agents;
     let mut out = Vec::new();
@@ -526,8 +526,8 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
         return Err("repo-start-remote".into());
     }
     let p = profile(ctx, &agent).ok_or("unknown-agent")?;
-    if p.shell_assist == Some(true) || p.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()) {
-        return Err("work-send-shell-assist".into());
+    if p.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()) {
+        return Err("work-send-startup-command".into());
     }
     // 첫 지시가 있으면 앱처럼 워크트리 기본값을 따른다: 업무로 남기면 그 업무 id, 아니면 새 이름(`r-…`)의 워크트리. 점검도
     // 그 자리로 한다(지시 없는 열기는 저장소 폴더 그대로).

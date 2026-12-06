@@ -13,7 +13,7 @@
     "tabShortcuts": "Shortcuts",
     "tabSystem": "System",
     "tabControl": "Control",
-    "tabShell": "Shell characters",
+    "tabShell": "Shell helper",
     "tabLink": "Machines",
     "tabRepos": "Repositories"
   },
@@ -225,8 +225,8 @@
     "cancel": "Cancel",
     "featuresIntro": "Features available on the web (turning one off blocks it for every device, whatever its level):",
     "features": {
-      "shell": "Run the shell character",
-      "shellHelp": "Ask the shell character for commands from the web and run them. Shell commands really run on this computer.",
+      "shell": "Run the shell helper",
+      "shellHelp": "Open this machine's shell from the web Shell tab, get commands proposed in words, and run them. Shell commands really run on this computer.",
       "files": "Browse, upload and send files",
       "filesHelp": "Browse files on this computer from the web, upload files, or send them to another machine.",
       "asks": "Answer permission requests and questions",
@@ -271,7 +271,7 @@
     }
   },
   "shellAssist": {
-    "intro": "Tell a shell character (turn it on in Profile › Terminal) what you want, and the LLM set here makes one command for it. They are tried top to bottom; one that is off or not answering is skipped. When a command finishes, the same LLM explains the result in a sentence or two.",
+    "intro": "Tell the shell helper (one shell on this machine, not tied to any character) what you want, and the LLM set here makes one command for it. They are tried top to bottom; one that is off or not answering is skipped. When a command finishes, the same LLM explains the result in a sentence or two.",
     "examples": "Any OpenAI-compatible address works. E.g. Ollama http://localhost:11434 · LM Studio http://localhost:1234/v1 · another PC (e.g. a 4090 Windows box) by its tailnet address http://<pc>.<tailnet>.ts.net:11434 (start Ollama with OLLAMA_HOST=0.0.0.0 to accept outside connections). Making one command is easy work; a 14B coder model is plenty.",
     "endpointN": "LLM {{n}}",
     "enabled": "Use",
@@ -301,7 +301,7 @@
     "fallbackModel": "Fallback model (optional)",
     "fallbackModelHelp": "Leave empty for that provider's default label-summary model.",
     "openrouterKey": "Set the OpenRouter key in the summarizer settings on the General tab.",
-    "profileHint": "After turning a shell character on or off, restart that character's terminal to start recording commands.",
+    "profileHint": "Open the shell with the ›_ button in the bottom bar or the Shell tab of the web dashboard. The app's shell tab and the web Shell tab share the same shell.",
     "save": "Save",
     "saving": "Saving…",
     "saved": "Saved"

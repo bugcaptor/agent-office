@@ -2,7 +2,7 @@
 //
 // 머신 간 캐릭터 내보내기·들여오기 번들(`PortableProfile` + `CharacterBundle`).
 // TS `src/shared/types/characterBundle.ts`·`src/renderer/profile/characterIo.ts`와 같은 스키마를 쓴다.
-// 로컬 환경 필드(cwd·startupCommand·shell·defaultAgent·defaultRoleId·shellAssist)는 내보내지 않고,
+// 로컬 환경 필드(cwd·startupCommand·shell·defaultAgent·defaultRoleId)는 내보내지 않고,
 // 받는 쪽에서는 새 캐릭터 제안(`kind: "new"`, `sourceMachine` 표시)으로 등록해 사람이 승인하면
 // 새 캐릭터로 생성한다.
 
@@ -109,7 +109,7 @@ fn read_png_base64(path: &Path, max_bytes: usize, label: &str) -> Result<Option<
 }
 
 /// 로컬 `AgentProfile`과 커스텀 이미지(초상·스프라이트·미니미)를 `CharacterBundle`로 내보낸다.
-/// 로컬 환경 필드(`cwd`·`startupCommand`·`shell`·`defaultAgent`·`defaultRoleId`·`shellAssist`)는 제외한다.
+/// 로컬 환경 필드(`cwd`·`startupCommand`·`shell`·`defaultAgent`·`defaultRoleId`)는 제외한다.
 pub fn export_bundle(app_data: &Path, profile: &AgentProfile) -> Result<CharacterBundle, String> {
     let name = profile.name.trim();
     if name.is_empty() {
@@ -253,7 +253,7 @@ pub fn bundle_to_proposal(
         shell: None,
         default_agent: None,
         default_role_id: None,
-        shell_assist: None,
+        ..Default::default()
     };
 
     Ok((fields, images))
@@ -331,7 +331,6 @@ mod tests {
                 effort: None,
             }),
             default_role_id: Some("role-dev".into()),
-            shell_assist: Some(true),
             created_at: 1000,
             portrait_request: Some("silver glasses".into()),
             sprite_request: Some("blue cloak".into()),

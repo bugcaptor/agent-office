@@ -50,7 +50,6 @@ export interface CharacterProposalFields {
   shell?: string | null;
   defaultAgent?: WorkAgent | null;
   defaultRoleId?: string | null;
-  shellAssist?: boolean;
 }
 
 /** 제안에 붙은 이미지 첨부 하나(초상·스프라이트·미니미). 원본 경로에 의존하지 않고 앱 저장소에 복사해 둔다. */

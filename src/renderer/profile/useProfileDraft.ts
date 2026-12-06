@@ -63,7 +63,6 @@ export function useProfileDraft(editingAgentId: string | undefined) {
       keyboardSound: agent.keyboardSound ?? "",
       defaultAgent: agent.defaultAgent,
       defaultRoleId: agent.defaultRoleId ?? "",
-      shellAssist: agent.shellAssist === true,
     });
   }, [editingAgentId]);
 

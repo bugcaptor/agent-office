@@ -38,12 +38,14 @@ mod memo_routes;
 mod proposal_routes;
 pub(crate) mod repo_routes;
 mod script_routes;
+mod shell_routes;
 pub(crate) mod snapshot;
 mod work_progress;
 mod wrapped;
 mod tailnet_id;
 pub(crate) mod tls;
 pub(crate) use script_routes::answer as scripts_answer;
+pub(crate) use shell_routes::answer as shell_answer;
 pub(crate) use board::{list as board_list, run as board_run, BoardOp, BOARD_OPS};
 pub(crate) use routes::{agent_op, answer_ask_local, foreground_cli, remote_image, terminal_screen_local, AgentCommandBody, AskAnswer, REMOTE_OP_TIMEOUT};
 

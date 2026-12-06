@@ -11,13 +11,13 @@ const chars: WebChar[] = [
   { agentId: "a", name: "Ada", repo: app, session: running, liveCli: "claude", turn: { phase: "working" }, asks: [], appearance: { seed: "s-a", archetype: "elf", spriteUpdatedAt: 7 } },
   { agentId: "b", name: "Bo", repo: app, session: running, liveCli: "claude", turn: { phase: "idle" }, asks: [{ id: "q" }] },
   { agentId: "c", name: "Cy", repo: { key: "", name: "", kind: "none" }, session: null, liveCli: null },
-  { agentId: "s", name: "Sh", repo: app, session: running, liveCli: "claude", shellAssist: true },
+  { agentId: "s", name: "Sh", repo: app, session: running, liveCli: null },
   { agentId: "office-agent", name: "office" },
   { agentId: "m1:x", name: "Xe", remote: true, machine: { id: "m1", name: "Desk", online: true }, repo: { key: "github.com/acme/infra", name: "infra", kind: "remote" }, session: running, liveCli: "codex", turn: { phase: "needs-human" } },
 ];
 
 describe("webTowerSnapshot", () => {
-  it("캐릭터 상태: 답 대기는 권한 요청·턴 단계, 일함은 에이전트 CLI(셸 캐릭터 제외), 저장소는 살아 있는 세션의 key", () => {
+  it("캐릭터 상태: 답 대기는 권한 요청·턴 단계, 일함은 에이전트 CLI(셸만 열면 쉼), 저장소는 살아 있는 세션의 key", () => {
     expect(charWaiting(chars[0])).toBe(false);
     expect(charWaiting(chars[1])).toBe(true);
     expect(charAtWork(chars[0])).toBe(true);

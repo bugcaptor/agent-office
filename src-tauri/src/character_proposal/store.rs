@@ -750,7 +750,8 @@ pub fn normalize_and_validate_fields(
         shell: normalize_opt_string("shell", &fields.shell, MAX_SHORT_TEXT)?,
         default_agent: normalize_work_agent(&fields.default_agent)?,
         default_role_id: normalize_opt_string("defaultRoleId", &fields.default_role_id, MAX_SHORT_TEXT)?,
-        shell_assist: fields.shell_assist,
+        // 예전 셸 캐릭터 플래그는 읽기만 하고 버린다.
+        legacy_shell_assist: None,
     })
 }
 

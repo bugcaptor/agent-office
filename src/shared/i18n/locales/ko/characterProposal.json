@@ -43,8 +43,7 @@
     "startupCommand": "시작 명령어",
     "shell": "셸",
     "defaultAgent": "기본 에이전트",
-    "defaultRoleId": "토의 기본 역할",
-    "shellAssist": "셸 캐릭터"
+    "defaultRoleId": "토의 기본 역할"
   },
   "diff": {
     "current": "현재",
@@ -52,9 +51,7 @@
   },
   "value": {
     "empty": "(없음)",
-    "clear": "(비우기)",
-    "on": "켜짐",
-    "off": "꺼짐"
+    "clear": "(비우기)"
   },
   "badges": {
     "edited": "수정됨"

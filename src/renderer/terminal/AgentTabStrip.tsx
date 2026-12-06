@@ -44,6 +44,7 @@ import {
 } from "../discussion/discussionSessionStore";
 import { useDiscussionStore } from "../discussion/discussionStore";
 import { officeAgentTitle, requestCloseOfficeAgent, useOfficeAgentStore } from "../officeAgent/officeAgentStore";
+import { closeMachineShell, machineShellTitle, useMachineShellStore } from "../machineShell/machineShellStore";
 import { useRoleStore } from "../discussion/roleStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { showAgentFloor } from "../link/localFloors";
@@ -67,7 +68,7 @@ const VIEW_MODE_BUTTON: Record<
 };
 
 /** 곁 탭 종류별 닫기 문구 키. */
-const SIDE_TAB_CLOSE = { chat: "tab.chatClose", discussion: "tab.discussionClose", office: "tab.officeAgentClose" } as const;
+const SIDE_TAB_CLOSE = { chat: "tab.chatClose", discussion: "tab.discussionClose", office: "tab.officeAgentClose", shell: "tab.machineShellClose" } as const;
 
 export function AgentTabStrip() {
   const { t } = useTranslation("terminal");
@@ -172,8 +173,19 @@ export function AgentTabStrip() {
   // 일반 에이전트 탭(캐릭터 없는 사무실 세션). 대화 탭 앞에 둔다.
   const officeIds = useOfficeAgentStore(useShallow((s) => s.order));
   const officeSessions = useOfficeAgentStore((s) => s.sessions);
+  // 머신 셸(셸 도우미) 탭. 일반 에이전트 탭 앞에 둔다.
+  const shellIds = useMachineShellStore(useShallow((s) => s.order));
+  const shellSessions = useMachineShellStore((s) => s.sessions);
   const sideTabs = useMemo(
     () => [
+      ...shellIds
+        .filter((id) => shellSessions[id])
+        .map((id) => ({
+          id,
+          name: machineShellTitle(),
+          title: t("tab.machineShellTooltip"),
+          kind: "shell" as const,
+        })),
       ...officeIds
         .map((id) => officeSessions[id])
         .filter(Boolean)
@@ -195,14 +207,16 @@ export function AgentTabStrip() {
         })),
     ],
     // agents·discussions·roles: 제목이 읽는 이름·역할이 바뀌면 다시 계산한다.
-    [officeIds, officeSessions, chatTabs, discussionIds, discussionSessions, agents, discussions, roles, t],
+    [shellIds, shellSessions, officeIds, officeSessions, chatTabs, discussionIds, discussionSessions, agents, discussions, roles, t],
   );
   const closeSideTab = (id: string) =>
-    officeSessions[id]
+    shellSessions[id]
+      ? void closeMachineShell(id)
+      : officeSessions[id]
       ? requestCloseOfficeAgent(id)
       : discussionSessions[id] ? requestCloseDiscussionSession(id) : requestCloseTaskChat(id);
   // 일반 에이전트 탭은 대화 탭처럼 다룬다(캐릭터 전용 버튼·메뉴가 없다).
-  const activeChat = activeId ? (chats[activeId] ?? officeSessions[activeId]) : undefined;
+  const activeChat = activeId ? (chats[activeId] ?? officeSessions[activeId] ?? shellSessions[activeId]) : undefined;
   const activeDiscussion = activeId ? discussionSessions[activeId] : undefined;
   const activeDiscussionCwd = activeDiscussion
     ? discussions.find((d) => d.id === activeDiscussion.discussionId)?.cwd
@@ -346,7 +360,9 @@ export function AgentTabStrip() {
       const discussion = discussionSessions[agentId];
       void tauriApi
         .exportTerminalOutput(
-          officeSessions[agentId]
+          shellSessions[agentId]
+            ? machineShellTitle()
+            : officeSessions[agentId]
             ? officeAgentTitle()
             : chat
             ? taskChatTitle(chat)
@@ -359,7 +375,7 @@ export function AgentTabStrip() {
           console.warn("AgentTabStrip: shell output export failed", err),
         );
     },
-    [agents, chats, discussionSessions, officeSessions],
+    [agents, chats, discussionSessions, officeSessions, shellSessions],
   );
 
   useEffect(() => {
@@ -513,7 +529,7 @@ export function AgentTabStrip() {
                 onClick={() => openTerminal(tab.id)}
               >
                 <span className="agent-tab-chat-icon" aria-hidden="true">
-                  {tab.kind === "office" ? "🤖" : tab.kind === "discussion" ? "🗣" : "💬"}
+                  {tab.kind === "shell" ? "›_" : tab.kind === "office" ? "🤖" : tab.kind === "discussion" ? "🗣" : "💬"}
                 </span>
                 <span className="agent-tab-chat-name">{tab.name}</span>
               </button>
@@ -577,7 +593,8 @@ export function AgentTabStrip() {
           🗒
         </button>
         )}
-        {/* 터미널 보기 ↔ 대화 보기(CLI 전사를 채팅처럼, 이미지·권한 카드 포함). 활성 탭에만 걸린다. */}
+        {/* 터미널 보기 ↔ 대화 보기(CLI 전사를 채팅처럼, 이미지·권한 카드 포함). 활성 탭에만 걸린다. 머신 셸은 CLI가 없어 뺀다. */}
+        {!(activeId && shellSessions[activeId]) && (
         <button
           type="button"
           className={chatViewOn ? "agent-tab-strip-chatview agent-tab-strip-chatview-on" : "agent-tab-strip-chatview"}
@@ -589,6 +606,7 @@ export function AgentTabStrip() {
         >
           {chatViewOn ? "⌨" : "💬"}
         </button>
+        )}
         <button
           type="button"
           className={`agent-tab-strip-viewmode mode-${viewMode}`}
@@ -631,7 +649,9 @@ export function AgentTabStrip() {
             { separator: true as const },
             {
               label: t(
-                officeSessions[chatMenu.agentId]
+                shellSessions[chatMenu.agentId]
+                  ? "tab.machineShellClose"
+                  : officeSessions[chatMenu.agentId]
                   ? "tab.officeAgentClose"
                   : discussionSessions[chatMenu.agentId] ? "tab.discussionClose" : "tab.chatClose",
               ),

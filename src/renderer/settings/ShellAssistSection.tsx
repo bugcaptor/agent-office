@@ -1,6 +1,6 @@
 // src/renderer/settings/ShellAssistSection.tsx
 //
-// 설정 다이얼로그 "셸 캐릭터" 탭. 말 → 명령 제안에 쓸 로컬 LLM(OpenAI 호환 엔드포인트)을
+// 설정 다이얼로그 "셸 도우미" 탭. 말 → 명령 제안에 쓸 로컬 LLM(OpenAI 호환 엔드포인트)을
 // 순서대로 넣고, 모두 실패했을 때 클라우드로 넘어갈지(끌 수 있음)와 어느 provider를 쓸지 고른다.
 // 값은 앱 설정과 따로 `shell-assist.json`(0600)에 저장된다 — 저장 버튼으로 한 번에 쓴다.
 import { useEffect, useState } from "react";

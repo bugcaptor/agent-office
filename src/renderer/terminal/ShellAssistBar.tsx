@@ -1,9 +1,10 @@
 // src/renderer/terminal/ShellAssistBar.tsx
 //
-// 셸 캐릭터 터미널 위의 한 줄 입력: 말로 쓰면 LLM이 명령 하나를 만들고, 그 명령을 xterm
+// 머신 셸(셸 도우미) 터미널 위의 한 줄 입력: 말로 쓰면 LLM이 명령 하나를 만들고, 그 명령을 xterm
 // 입력줄에 채워 둔다. 실행(Enter)은 사람이 터미널에서 누른다 — 웹의 [실행]과 같은 원칙.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MACHINE_SHELL_ID } from "@shared/types";
 import type { ShellSuggestion } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { backendErrorText } from "../shared/backendError";
@@ -14,7 +15,8 @@ import { terminalRegistry } from "./TerminalRegistry";
  *  Windows 모드)에는 같은 기본 키가 없어 비우지 않는다. */
 const CLEAR_LINE = IS_WINDOWS ? "" : "\x15";
 
-export function ShellAssistBar({ agentId }: { agentId: string }) {
+export function ShellAssistBar() {
+  const agentId = MACHINE_SHELL_ID;
   const { t } = useTranslation("terminal");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +29,7 @@ export function ShellAssistBar({ agentId }: { agentId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const s = await tauriApi.shellAssistSuggest(agentId, request);
+      const s = await tauriApi.shellAssistSuggest(request);
       setLast(s);
       if (!s.multiline) {
         tauriApi.writeInput(agentId, CLEAR_LINE + s.command, "human");
@@ -91,6 +93,5 @@ export function ShellAssistBar({ agentId }: { agentId: string }) {
 const ERROR_KEYS: Readonly<Record<string, string>> = {
   "shell-llm-none": "terminal:shellAssist.errorNone",
   "shell-llm-failed": "terminal:shellAssist.errorFailed",
-  "shell-not-enabled": "terminal:shellAssist.errorNotEnabled",
   "not-ready": "terminal:shellAssist.errorNotReady",
 };

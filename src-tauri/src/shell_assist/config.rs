@@ -1,6 +1,6 @@
 // src-tauri/src/shell_assist/config.rs
 //
-// 셸 캐릭터의 LLM 설정(`shell-assist.json`, 앱 데이터 폴더). API 키가 들어갈 수 있어
+// 셸 도우미(머신 셸)의 LLM 설정(`shell-assist.json`, 앱 데이터 폴더). API 키가 들어갈 수 있어
 // 0600으로 쓴다. 앱 설정(settings.json)과 따로 두는 것은 웹 상태판 설정과 같은 이유다 —
 // 이 기능만의 값이고, 키를 settings.json에 섞지 않는다.
 

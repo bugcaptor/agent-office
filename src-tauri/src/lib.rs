@@ -56,7 +56,7 @@ pub mod session_events;
 // pub: 세션 로그 전사 필터/저장소를 contract·통합 테스트가 직접 부른다.
 pub mod session_log;
 mod shell_export;
-// 셸 캐릭터: 말 → 명령 제안(로컬 LLM), 명령별 출력 블록, 결과 설명.
+// 셸 도우미(머신 셸): 말 → 명령 제안(로컬 LLM), 명령별 출력 블록, 결과 설명.
 mod shell_assist;
 #[cfg(unix)]
 mod sessiond;

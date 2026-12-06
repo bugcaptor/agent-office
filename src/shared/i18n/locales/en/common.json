@@ -14,6 +14,7 @@
   "bottomBar": {
     "newAgent": "＋ New Agent",
     "characterBatchTitle": "Export / import characters (zip)",
+    "machineShellTitle": "Open the shell — the shell helper turns words into commands",
     "status": "{{running}} running · {{pending}} needs input",
     "records": "📊 Log",
     "recordsAria": "Log",

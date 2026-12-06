@@ -233,7 +233,6 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
                 // 지금 터미널에서 에이전트 CLI가 도는가(`session::agent_cli`). 책상·휴게실을 가른다.
                 "liveCli": ctl.agent_cli.current(&a.id),
                 "atPrompt": probe.at_prompt,
-                "shellAssist": a.shell_assist == Some(true),
                 // 외형(웹 타워가 앱과 같은 생성 코드로 그린다). 올린 시트·미니미는 판만 싣고 그림은 `/api/agents/:id/sprite`·`minimi`.
                 "appearance": {
                     "archetype": a.archetype,

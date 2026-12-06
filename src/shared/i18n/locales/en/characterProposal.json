@@ -43,8 +43,7 @@
     "startupCommand": "Startup command",
     "shell": "Shell",
     "defaultAgent": "Default agent",
-    "defaultRoleId": "Default discussion role",
-    "shellAssist": "Shell character"
+    "defaultRoleId": "Default discussion role"
   },
   "diff": {
     "current": "Current",
@@ -52,9 +51,7 @@
   },
   "value": {
     "empty": "(none)",
-    "clear": "(clear)",
-    "on": "On",
-    "off": "Off"
+    "clear": "(clear)"
   },
   "badges": {
     "edited": "Edited"

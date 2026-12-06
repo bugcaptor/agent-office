@@ -374,7 +374,7 @@ export const tauriApi: AgentOfficeApi = {
   async shellAssistGetConfig() { return await invoke(Commands.shellAssistGetConfig); },
   async shellAssistSetConfig(config) { return await invoke(Commands.shellAssistSetConfig, { config }); },
   async shellAssistListModels(endpoint) { return await invoke(Commands.shellAssistListModels, { endpoint }); },
-  async shellAssistSuggest(agentId, text) { return await invoke(Commands.shellAssistSuggest, { agentId, text }); },
+  async shellAssistSuggest(text) { return await invoke(Commands.shellAssistSuggest, { text }); },
 
   async listAvailableShells() {
     return await invoke(Commands.listAvailableShells);

@@ -616,10 +616,25 @@ pub fn is_office_agent_id(agent_id: &str) -> bool {
     agent_id == OFFICE_AGENT_ID
 }
 
-/// 캐릭터가 아닌 전용 탭 세션(태스크 대화·토의·일반 에이전트)인가. 핸드오프·셸 작업중 감시·
+/// 머신 셸(셸 도우미)의 agentId. 캐릭터와 무관한 머신당 셸 세션 한 칸으로, 웹 상태판 셸 탭이나 앱
+/// 입력줄에 말로 시키면 LLM이 명령을 제안한다(`crate::shell_assist`). CLI를 띄우지 않는다.
+pub const MACHINE_SHELL_ID: &str = "office-shell";
+
+/// 머신 셸 세션의 agentId인가.
+pub fn is_machine_shell_id(agent_id: &str) -> bool {
+    agent_id == MACHINE_SHELL_ID
+}
+
+/// 캐릭터 없이 앱이 여는 한 칸짜리 세션(일반 에이전트·머신 셸)인가. persona·`AGENT_OFFICE_AGENT_ID`·
+/// 에이전트끼리 대화 안내를 싣지 않는다.
+pub fn is_characterless_id(agent_id: &str) -> bool {
+    is_office_agent_id(agent_id) || is_machine_shell_id(agent_id)
+}
+
+/// 캐릭터가 아닌 전용 탭 세션(태스크 대화·토의·일반 에이전트·머신 셸)인가. 핸드오프·셸 작업중 감시·
 /// 캐릭터 상태에서 뺀다.
 pub fn is_side_session_id(agent_id: &str) -> bool {
-    is_task_chat_id(agent_id) || is_discussion_session_id(agent_id) || is_office_agent_id(agent_id)
+    is_task_chat_id(agent_id) || is_discussion_session_id(agent_id) || is_office_agent_id(agent_id) || is_machine_shell_id(agent_id)
 }
 
 /// createSession 응답.
@@ -762,10 +777,8 @@ pub struct AgentProfile {
     /// 역할 없음으로 본다. TS `defaultRoleId?: string` 미러.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub default_role_id: Option<String>,
-    /// 셸 캐릭터: CLI 없이 셸만 두고 웹·앱에서 말로 시키면 LLM이 명령을 제안한다
-    /// (`crate::shell_assist`). 부재/false = 일반 캐릭터. TS `shellAssist?: boolean` 미러.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub shell_assist: Option<bool>,
+    // 예전 `shellAssist`(셸 캐릭터) 키는 읽지 않는다. 셸 도우미는 캐릭터와 무관한 머신 셸
+    // (`MACHINE_SHELL_ID`)이 맡는다. 파일에 남은 키는 다음 저장 때 사라진다.
 }
 
 /// 영속 상태. version은 리터럴 1.
@@ -1178,7 +1191,6 @@ mod tests {
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
-        shell_assist: None,
         default_agent: None,
         };
         let json = serde_json::to_string(&profile).unwrap();
@@ -1222,7 +1234,6 @@ mod tests {
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
-        shell_assist: None,
         default_agent: None,
         };
         let json = serde_json::to_string(&profile).unwrap();
@@ -1275,7 +1286,6 @@ mod tests {
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
-        shell_assist: None,
         default_agent: None,
         };
         let json = serde_json::to_string(&profile).unwrap();
@@ -1305,7 +1315,6 @@ mod tests {
             personality_prompt: None,
                        keyboard_sound: Some("topre-hhkb".into()),
                        default_role_id: None,
-                       shell_assist: None,
                        default_agent: None,
         };
         let json = serde_json::to_string(&profile).unwrap();
@@ -1333,7 +1342,6 @@ mod tests {
             personality_prompt: None,
         keyboard_sound: None,
         default_role_id: None,
-        shell_assist: None,
         default_agent: None,
         };
         let json = serde_json::to_string(&profile).unwrap();
@@ -2002,8 +2010,10 @@ pub struct CharacterProposalFields {
     pub default_agent: Option<Option<WorkAgent>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_double_option")]
     pub default_role_id: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shell_assist: Option<bool>,
+    /// 예전 셸 캐릭터 플래그(`shellAssist`). 그 플래그가 없어져 읽기만 하고 버린다
+    /// (남은 제안 파일이 `deny_unknown_fields`에 걸리지 않게).
+    #[serde(rename = "shellAssist", default, skip_serializing)]
+    pub legacy_shell_assist: Option<bool>,
 }
 
 impl CharacterProposalFields {
@@ -2023,7 +2033,6 @@ impl CharacterProposalFields {
             && self.shell.is_none()
             && self.default_agent.is_none()
             && self.default_role_id.is_none()
-            && self.shell_assist.is_none()
     }
 }
 

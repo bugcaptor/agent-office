@@ -30,8 +30,7 @@
           "model": "gpt-5.4",
           "effort": "high"
         },
-        "defaultRoleId": "preset-critic",
-        "shellAssist": false
+        "defaultRoleId": "preset-critic"
       },
       "images": [
         {
