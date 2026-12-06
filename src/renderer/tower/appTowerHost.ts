@@ -43,13 +43,13 @@ function isRemote(id: string | null): boolean {
 /** 앱 버스에 다른 머신 캐릭터 hover를 원격 hover 카드로 돌린다(이 머신 hover 카드는 이 머신 캐릭터만 안다). */
 const towerBus: OfficeBus = {
   ...officeBus,
-  emitAgentHoverChanged(id, x, y) {
+  emitAgentHoverChanged(id, x, y, side) {
     if (isRemote(id)) {
-      setRemoteHover(id, x, y);
+      setRemoteHover(id, x, y, side);
       return;
     }
     if (useRemoteFloors.getState().hover) setRemoteHover(null, 0, 0);
-    officeBus.emitAgentHoverChanged(id, x, y);
+    officeBus.emitAgentHoverChanged(id, x, y, side);
   },
 };
 

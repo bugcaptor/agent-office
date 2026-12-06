@@ -45,6 +45,18 @@ export default async ({ page, shot }) => {
   assert.equal(painted, 12, "얼굴이 그려진 항목 수");
   await shot("roster");
 
+  // 목록 항목 hover → 초상화 카드가 목록을 덮지 않고 왼편에 여백을 두고 뜬다.
+  const listBox = await page.locator(".tower-roster-list").boundingBox();
+  const hoverItem = await page.locator(`.tower-roster-item[data-agent="${items[0].id}"]`).boundingBox();
+  await page.mouse.move(hoverItem.x + hoverItem.width / 2, hoverItem.y + hoverItem.height / 2);
+  await page.waitForTimeout(300);
+  const cardBox = await page.locator(".agent-hover-card").boundingBox();
+  assert.ok(cardBox, "목록 호버 카드가 떠야 한다");
+  assert.ok(cardBox.x + cardBox.width <= listBox.x - 8, `호버 카드가 목록을 덮는다: cardRight=${cardBox.x + cardBox.width}, listLeft=${listBox.x}`);
+  await shot("roster-hover");
+  await page.mouse.move(10, 10);
+  await page.waitForTimeout(100);
+
   // 겹침: 이웃한 두 캐릭터 사이를 훑어 그림이 실제로 겹친 점을 찾아 누른다.
   const box = await canvasBox();
   const pts = [];

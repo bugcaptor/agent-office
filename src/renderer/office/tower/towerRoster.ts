@@ -222,7 +222,7 @@ export class TowerRoster {
     const b = (target.closest(".tower-roster-item") as HTMLElement | null) ?? target;
     const r = b.getBoundingClientRect();
     const l = this.list.getBoundingClientRect();
-    this.host.bus.emitAgentHoverChanged(id, l.left - 4, r.top + r.height / 2);
+    this.host.bus.emitAgentHoverChanged(id, l.left, r.top + r.height / 2, "left");
   }
 
   private onDown = (ev: PointerEvent): void => {

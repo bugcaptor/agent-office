@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Events } from "@shared/ipc";
 import type { RemoteCharacter, RemoteMachine, RemoteOffice } from "@shared/types";
 import type { AgentProfile } from "../office/types";
+import type { HoverSide } from "../office/bus";
 import { tauriApi } from "../ipc/tauriApi";
 
 interface RemoteFloorsState {
@@ -17,7 +18,7 @@ interface RemoteFloorsState {
   /** 대화 보기를 연 원격 캐릭터(`기기id:캐릭터id`). */
   chat: string | null;
   /** 다른 층 캐릭터 hover(창 좌표). */
-  hover: { id: string; x: number; y: number } | null;
+  hover: { id: string; x: number; y: number; side?: HoverSide } | null;
   /** 원격 캐릭터 그림(커스텀 시트·미니미)을 받을 때마다 오른다 — 타워가 그 건물 외형을 다시 맞추게(`remoteImages.ts`). */
   imagesRev: number;
 }
@@ -43,8 +44,8 @@ export function openRemoteChat(id: string | null): void {
   useRemoteFloors.setState({ chat: id, hover: null });
 }
 
-export function setRemoteHover(id: string | null, x: number, y: number): void {
-  useRemoteFloors.setState({ hover: id ? { id, x, y } : null });
+export function setRemoteHover(id: string | null, x: number, y: number, side?: HoverSide): void {
+  useRemoteFloors.setState({ hover: id ? { id, x, y, side } : null });
 }
 
 /** 원격 캐릭터와 그 머신. */
