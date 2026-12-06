@@ -1366,6 +1366,11 @@ impl SessionManager {
         self.find(agent_id).map(|s| s.cwd.clone())
     }
 
+    /// 살아 있는 모든 세션의 시작 폴더(캐릭터·대화·토의 세션 모두). 워크트리 정리가 쓰는 중인 폴더를 건너뛰는 데 쓴다.
+    pub fn session_cwds(&self) -> Vec<String> {
+        self.sessions.lock().values().map(|s| s.cwd.clone()).collect()
+    }
+
     /// 지금 세션의 시작 폴더, 세션이 없으면 이 앱이 마지막으로 띄운 세션의 시작 폴더(전사 찾기용).
     pub fn last_cwd_of(&self, agent_id: &str) -> Option<String> {
         self.cwd_of(agent_id).or_else(|| self.last_cwds.lock().get(agent_id).cloned())

@@ -57,6 +57,7 @@ import { installQueueRunner } from "./workpanels/queueRunner";
 import { installQueueDelivery } from "./workpanels/queueDelivery";
 import { installQueueTriggerAlerts } from "./workpanels/queueTriggerAlerts";
 import { installRepoMigrationNotice, installRepoRegistry } from "./repoRegistry/repoRegistryStore";
+import { installWorktreeSweep } from "./repoRegistry/worktreeSweep";
 import { installQueueTriggers } from "./workpanels/queueTriggerStore";
 import { installUsageForecast } from "./usage/usageForecastStore";
 import { installWorkInboxLifecycle } from "./workpanels/lifecycle";
@@ -219,6 +220,8 @@ export async function bootApp(): Promise<() => void> {
   // 저장소 등록부: 목록을 읽고, 이번 기동에 캐릭터·저장소 분리 이주가 돌았으면 요약을 앱 알림으로 한 번.
   const offRepoRegistry = installRepoRegistry();
   void installRepoMigrationNotice();
+  // 업무 워크트리 자동 정리: 시작 1분 뒤·30분마다·업무 완료 때. 병합·깨끗함·쓰는 세션 없음·업무 끝남만 지운다.
+  const offWorktreeSweep = installWorktreeSweep();
   const offWorkInbox = installWorkInboxLifecycle();
   const offBridge = installSessionBridge();
   // 데스크톱 마스코트(이슈 #72) — 세션 브리지 직후. officeBus(=emitAgentClicked)를
@@ -292,6 +295,7 @@ export async function bootApp(): Promise<() => void> {
     offQueueTriggerAlerts();
     offQueueTriggers();
     offRepoRegistry();
+    offWorktreeSweep();
     offUsageForecast();
     offWorkInbox();
     void stopWorkInbox().then(() => useWorkItemStore.getState().flush());

@@ -937,6 +937,7 @@
     "tabMemo": "Memo",
     "tabHistory": "History",
     "tabChanges": "Changes",
+    "tabWorktrees": "Worktrees",
     "memoOff": "Repository memos are turned off.",
     "memoNone": "This repository has no memo (not git).",
     "memoEmpty": "No memo entries.",
@@ -948,6 +949,23 @@
     "commits": "Recent commits",
     "loading": "Loading…",
     "loadError": "Could not load the details.",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "worktrees": {
+      "hint": "Task worktrees (.worktrees/). Ones merged into the default branch, with no changes, no open session and a finished task are removed automatically at app start, every 30 minutes and when a task is done (with the office/ branch the app made).",
+      "sweep": "Clean up now",
+      "remove": "Remove",
+      "empty": "No worktrees.",
+      "removed": "Removed {{count}} worktree(s).",
+      "failed": "Could not remove: {{ids}}",
+      "state": {
+        "removable": "Can be removed",
+        "missing": "Folder gone (record only)",
+        "in-use": "In use (a session is in this folder)",
+        "dirty": "Uncommitted changes",
+        "unmerged": "Not merged ({{count}} commits)",
+        "task-open": "Merged · task still open",
+        "recent": "Merged · just created"
+      }
+    }
   }
 }

@@ -47,6 +47,33 @@ export interface RepoDetailExtra {
   } | null;
 }
 
+/**
+ * 업무 워크트리 상태(Rust `repo_registry::worktrees::WorktreeState`). `removable`·`missing`만 자동 정리 대상이고,
+ * `task-open`·`recent`는 사람이 저장소 탭에서 지울 수 있다. `in-use`·`dirty`·`unmerged`는 지우지 않는다.
+ */
+export type RepoWorktreeState = "removable" | "missing" | "in-use" | "dirty" | "unmerged" | "task-open" | "recent";
+
+/** 저장소의 업무 워크트리 하나(`<저장소>/.worktrees/<id>`). */
+export interface RepoWorktree {
+  /** 폴더 이름(업무 id, 업무 없는 저장소로 시작은 `r-…`). */
+  id: string;
+  path: string;
+  branch?: string | null;
+  state: RepoWorktreeState;
+  /** 기본 브랜치에 없는 커밋 수. */
+  ahead: number;
+  /** 사람 정리로 지울 수 있다. */
+  removableByHand: boolean;
+  task?: { id: string; title: string; status: import("./workPanels").WorkStatus };
+}
+
+/** 워크트리 정리 결과. */
+export interface RepoWorktreeCleanResult {
+  removed: string[];
+  failed: { id: string; error: string }[];
+  remaining: RepoWorktree[];
+}
+
 /** 첫 실행 이주(캐릭터 작업 폴더 → 등록부, 업무 저장소·담당 정리)의 요약(Rust `migrate::Summary`). */
 export interface RepoMigrationSummary {
   reposAdded: number;

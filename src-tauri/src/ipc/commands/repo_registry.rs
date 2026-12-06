@@ -71,3 +71,31 @@ pub async fn repo_detail_extra(id: String, app_state: State<'_, AppState>) -> Re
     let agents = app_state.store.load().agents;
     blocking(move || crate::webdash::repo_routes::detail_extra(&data, &agents, &id)).await
 }
+
+/// 저장소의 업무 워크트리(`.worktrees/*`)와 상태(정리할 수 있는지와 이유). 저장소 탭의 워크트리 목록.
+#[tauri::command]
+pub async fn repo_worktrees(id: String, app_state: State<'_, AppState>) -> Result<Vec<repo_registry::worktrees::RepoWorktree>, String> {
+    let (root, items, cwds) = worktree_inputs(&app_state, &id)?;
+    blocking(move || Ok(repo_registry::worktrees::list(&root, &items, &cwds, crate::types::now_ms()))).await
+}
+
+/// 워크트리 정리: 병합됐고 깨끗하고 쓰는 세션이 없는 것만 지운다. `only`면 그 하나만. `byHand`(저장소 탭의 정리)면 업무가
+/// 안 끝났거나 막 만든 것도 지운다. 자동 정리(앱 시작·주기·업무 완료)는 `byHand` 없이 부른다.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn repo_worktrees_clean(
+    id: String,
+    only: Option<String>,
+    by_hand: Option<bool>,
+    app_state: State<'_, AppState>,
+) -> Result<repo_registry::worktrees::WorktreeCleanResult, String> {
+    let (root, items, cwds) = worktree_inputs(&app_state, &id)?;
+    let by_hand = by_hand.unwrap_or(false);
+    blocking(move || Ok(repo_registry::worktrees::clean(&root, &items, &cwds, crate::types::now_ms(), only.as_deref(), by_hand))).await
+}
+
+/// 등록부 항목의 폴더, 지금 업무 목록, 살아 있는 세션의 시작 폴더.
+fn worktree_inputs(app_state: &AppState, id: &str) -> Result<(std::path::PathBuf, Vec<crate::types::WorkItem>, Vec<String>), String> {
+    let entry = RepoStore::new(&app_state.app_data_dir).list()?.into_iter().find(|e| e.id == id).ok_or("repo-not-found")?;
+    let items = app_state.work_panels_store.load_work_items()?;
+    Ok((std::path::PathBuf::from(entry.path), items, app_state.manager.session_cwds()))
+}

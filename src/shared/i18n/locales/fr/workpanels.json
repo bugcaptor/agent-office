@@ -937,6 +937,7 @@
     "tabMemo": "Mémo",
     "tabHistory": "Historique",
     "tabChanges": "Modifications",
+    "tabWorktrees": "Worktrees",
     "memoOff": "Les mémos de dépôt sont désactivés.",
     "memoNone": "Ce dépôt n’a pas de mémo (pas git).",
     "memoEmpty": "Aucun mémo.",
@@ -948,6 +949,23 @@
     "commits": "Commits récents",
     "loading": "Chargement…",
     "loadError": "Impossible de charger les détails.",
-    "refresh": "Actualiser"
+    "refresh": "Actualiser",
+    "worktrees": {
+      "hint": "Worktrees de tâche (.worktrees/). Ceux fusionnés dans la branche par défaut, sans modification, sans session ouverte et dont la tâche est terminée sont supprimés automatiquement au démarrage, toutes les 30 minutes et à la fin d’une tâche (avec la branche office/ créée par l’app).",
+      "sweep": "Nettoyer maintenant",
+      "remove": "Supprimer",
+      "empty": "Aucun worktree.",
+      "removed": "{{count}} worktree(s) supprimé(s).",
+      "failed": "Suppression impossible : {{ids}}",
+      "state": {
+        "removable": "Peut être supprimé",
+        "missing": "Dossier absent (trace seulement)",
+        "in-use": "Utilisé (une session est dans ce dossier)",
+        "dirty": "Modifications non commitées",
+        "unmerged": "Non fusionné ({{count}} commits)",
+        "task-open": "Fusionné · tâche en cours",
+        "recent": "Fusionné · tout juste créé"
+      }
+    }
   }
 }

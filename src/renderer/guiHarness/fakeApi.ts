@@ -335,6 +335,22 @@ const memo = (): MemoSheet => ({ ...memoFixture, content: "" });
 
 let nextPickedDir: string | null = null;
 let repoState: RepoEntry[] = structuredClone(scenario.repos) ?? [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/Users/me/dev/app", remoteUrl: "github.com/acme/app", kind: "remote", order: 0 }];
+
+/** 저장소 상세 워크트리 탭(첫 저장소 경로 아래 상태별 하나씩). */
+let worktreeState: import("@shared/types").RepoWorktree[] = [];
+function seedWorktrees(root: string): void {
+  const w = (id: string, state: import("@shared/types").RepoWorktreeState, extra: Partial<import("@shared/types").RepoWorktree> = {}) =>
+    ({ id, path: `${root}/.worktrees/${id}`, branch: `office/${id}`, state, ahead: 0, removableByHand: ["removable", "missing", "task-open", "recent"].includes(state), ...extra });
+  worktreeState = [
+    w("t-merged", "removable", { task: { id: "t-merged", title: "Fix tower stairs", status: "done" } }),
+    w("t-review", "task-open", { task: { id: "t-review", title: "Cafe lobby", status: "review" } }),
+    w("t-busy", "in-use", { task: { id: "t-busy", title: "Worktree cleanup", status: "in_progress" } }),
+    w("t-wip", "dirty"),
+    w("t-ahead", "unmerged", { ahead: 3 }),
+    w("r-x8f2k1m0qa", "recent"),
+  ];
+}
+if (repoState[0]) seedWorktrees(repoState[0].path);
 let scriptsState: RepoScript[] = [
   { id: "s-1", label: "Pull", script: "set -eu\ngit pull --ff-only\ngit status -sb", note: "fast-forward only", by: "human", updatedAt: Date.now() - 86_400_000, enabled: true },
   { id: "s-2", label: "Push main", script: "git push origin main", by: "Ada@Studio", updatedAt: Date.now() - 60_000, enabled: false },
@@ -728,6 +744,19 @@ const impl: Partial<AgentOfficeApi> = {
     return repoState.map((r) => ({ ...r }));
   },
   async repoMigrationNotice() { return null; },
+  async repoWorktrees(id) {
+    const entry = repoState.find((r) => r.id === id);
+    if (!entry) throw "repo-not-found";
+    return worktreeState.filter((w) => w.path.startsWith(entry.path));
+  },
+  async repoWorktreesClean(id, options) {
+    const entry = repoState.find((r) => r.id === id);
+    if (!entry) throw "repo-not-found";
+    const gone = worktreeState.filter((w) => w.path.startsWith(entry.path) && (!options?.only || w.id === options.only)
+      && (options?.byHand ? w.removableByHand : w.state === "removable" || w.state === "missing")).map((w) => w.id);
+    worktreeState = worktreeState.filter((w) => !gone.includes(w.id));
+    return { removed: gone, failed: [], remaining: worktreeState.filter((w) => w.path.startsWith(entry.path)) };
+  },
   async repoDetailExtra(id) {
     const entry = repoState.find((r) => r.id === id);
     if (!entry) throw "repo-not-found";

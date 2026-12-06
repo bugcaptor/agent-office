@@ -67,7 +67,7 @@ pub fn normalize_remote(raw: &str) -> Option<String> {
     Some(format!("{host}/{path}"))
 }
 
-fn git(cwd: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git(cwd: &Path, args: &[&str]) -> Option<String> {
     let run = proc_runner::run(ProcSpec {
         program: "git",
         args,
@@ -239,13 +239,13 @@ fn branch_exists(root: &Path, branch: &str) -> bool {
 }
 
 /// 업무 id로 만든 워크트리 이름에 쓸 수 있는 글자만 남긴다.
-fn safe_component(s: &str) -> String {
+pub(crate) fn safe_component(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect()
 }
 
 /// git 인자로 넘길 경로. Windows `canonicalize`가 붙이는 `\\?\` 접두를 떼어 낸다 — Git for Windows가
 /// 그 꼴의 경로를 인자로 받지 못한다.
-fn git_arg_path(path: &Path) -> String {
+pub(crate) fn git_arg_path(path: &Path) -> String {
     let text = path.to_string_lossy();
     match text.strip_prefix(r"\\?\") {
         Some(rest) if !rest.starts_with("UNC\\") => rest.to_string(),

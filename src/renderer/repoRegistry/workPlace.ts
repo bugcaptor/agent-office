@@ -35,6 +35,12 @@ export function worktreePath(root: string, taskId: string): string {
   return `${trimmed}${sep}.worktrees${sep}${taskId.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
 }
 
+/** 업무 워크트리(`<저장소>/.worktrees/<id>`) 안 경로면 저장소 폴더의 같은 하위 경로, 아니면 undefined. */
+export function outsideWorktree(path: string): string | undefined {
+  const out = path.replace(/[/\\]\.worktrees[/\\][^/\\]+(?=$|[/\\])/u, "");
+  return out !== path && out ? out : undefined;
+}
+
 /**
  * 업무를 보낼 폴더(부수 효과 없음, Rust `repo_registry::planned_work_dir`와 같은 규칙): `workPlace`에 워크트리면 그 자리.
  * `worktreeId`는 워크트리 이름(`workStart.worktreeOwner`)이고 비면(업무 없는 시작) 워크트리를 쓰지 않는다. 워크트리 여부는
