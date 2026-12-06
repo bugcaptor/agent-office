@@ -23,6 +23,8 @@ const resumeAgentSession = vi.fn().mockResolvedValue(undefined);
 vi.mock("../deleteAgent", () => ({
   deleteAgent: (...args: unknown[]) => deleteAgent(...args),
 }));
+// 워크트리 남은 작업 확인은 이 테스트의 관심 밖이다 — 늘 진행으로 둔다.
+vi.mock("../../repoRegistry/worktreeLeftoverStore", () => ({ confirmLeavingWorktree: vi.fn(async () => true) }));
 vi.mock("../restartAgentSession", () => ({
   restartAgentSession: (...args: unknown[]) => restartAgentSession(...args),
 }));
@@ -192,12 +194,12 @@ describe.each(specs)("$label", (spec: Spec) => {
     expect(container.querySelector(`.pixel-panel.confirm-${spec.slug}-dialog`)).not.toBeNull();
   });
 
-  it("확인 시 액션을 호출하고 모달을 닫는다", () => {
+  it("확인 시 액션을 호출하고 모달을 닫는다", async () => {
     open();
     render(<Comp />);
     fireEvent.click(screen.getByRole("button", { name: spec.confirmLabel }));
 
-    expect(spec.action).toHaveBeenCalledWith(...spec.args);
+    await vi.waitFor(() => expect(spec.action).toHaveBeenCalledWith(...spec.args));
     expect(useAppStore.getState().modal).toEqual({ kind: "none" });
   });
 
@@ -270,33 +272,33 @@ describe("ConfirmRestartDialog cwd 선택", () => {
     expect(container.querySelectorAll(".confirm-restart-cwd-path")).toHaveLength(2);
   });
 
-  it("현재 폴더를 고르면 프로필을 건드리지 않고 그 cwd로 재시작한다", () => {
+  it("현재 폴더를 고르면 프로필을 건드리지 않고 그 cwd로 재시작한다", async () => {
     openDifferentCwds();
     render(<ConfirmRestartDialog />);
 
     fireEvent.click(screen.getByRole("button", { name: "현재 폴더에서 재시작" }));
 
     expect(useAppStore.getState().agents.a1.cwd).toBeUndefined();
-    expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/work/current" });
+    await vi.waitFor(() => expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/work/current" }));
     expect(useAppStore.getState().modal).toEqual({ kind: "none" });
   });
 
-  it("세션 시작 폴더를 고르면 그 폴더로 재시작한다", () => {
+  it("세션 시작 폴더를 고르면 그 폴더로 재시작한다", async () => {
     openDifferentCwds();
     render(<ConfirmRestartDialog />);
 
     fireEvent.click(screen.getByRole("button", { name: "세션 시작 폴더에서 재시작" }));
 
-    expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/session/start" });
+    await vi.waitFor(() => expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/session/start" }));
   });
 
-  it("같은 경로의 끝 슬래시 차이는 무시하고 기존 확인만 보인다(시작 폴더에서 재시작)", () => {
+  it("같은 경로의 끝 슬래시 차이는 무시하고 기존 확인만 보인다(시작 폴더에서 재시작)", async () => {
     openDifferentCwds("/Users/codex/dev/proj/", "/Users/codex/dev/proj");
     render(<ConfirmRestartDialog />);
 
     expect(screen.queryByRole("button", { name: "현재 폴더에서 재시작" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "재시작" }));
-    expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/Users/codex/dev/proj/" });
+    await vi.waitFor(() => expect(restartAgentSession).toHaveBeenCalledWith("a1", { cwd: "/Users/codex/dev/proj/" }));
   });
 
   it("현재 폴더가 시작 폴더의 하위면 선택지 없이 기존 확인만 보인다", () => {
@@ -316,7 +318,7 @@ describe("ConfirmRestartDialog cwd 선택", () => {
 });
 
 describe("ConfirmResumeDialog", () => {
-  it("확인 시 캡처된 native sessionId와 그 세션의 폴더를 함께 넘긴다", () => {
+  it("확인 시 캡처된 native sessionId와 그 세션의 폴더를 함께 넘긴다", async () => {
     const s = useAppStore.getState();
     s.addAgent(mkProfile("a1", "코난"));
     s.openModal({ kind: "confirm-resume", agentId: "a1", sessionId: "abc-123", cwd: "/work/a1" });
@@ -324,6 +326,6 @@ describe("ConfirmResumeDialog", () => {
     render(<ConfirmResumeDialog />);
     fireEvent.click(screen.getByRole("button", { name: "이어하기" }));
 
-    expect(resumeAgentSession).toHaveBeenCalledWith("a1", "abc-123", "/work/a1");
+    await vi.waitFor(() => expect(resumeAgentSession).toHaveBeenCalledWith("a1", "abc-123", "/work/a1"));
   });
 });

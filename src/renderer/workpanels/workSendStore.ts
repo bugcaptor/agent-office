@@ -184,6 +184,11 @@ async function sessionFor(agent: AgentProfile, job: {
     if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
     return { target, freshSession: true };
   }
+  // 사람이 누른 시작이면, 세션이 일하던 워크트리에 병합 안 된 작업을 두고 다른 폴더로 옮기기 전에 한 번 더 묻는다.
+  if (!options.auto) {
+    const { confirmLeavingWorktree } = await import("../repoRegistry/worktreeLeftoverStore");
+    if (!(await confirmLeavingWorktree(agent.id, job.planned === "~" ? undefined : job.planned))) return undefined;
+  }
   const confirmed = target;
   const current = await tauriApi.inspectWorkSendTarget(agent.id);
   unchanged();

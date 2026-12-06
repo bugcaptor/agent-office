@@ -344,6 +344,7 @@ export const tauriApi: AgentOfficeApi = {
   async repoPrepareWork(taskId, repo, label) { return await invoke(Commands.repoPrepareWork, { taskId, repo, label: label ?? null }); },
   async repoDetailExtra(id) { return await invoke(Commands.repoDetailExtra, { id }); },
   async repoWorktrees(id) { return await invoke(Commands.repoWorktrees, { id }); },
+  async worktreeLeavingWork(paths, target) { return await invoke(Commands.worktreeLeavingWork, { paths, target: target ?? null }); },
   async repoWorktreesClean(id, options) { return await invoke(Commands.repoWorktreesClean, { id, only: options?.only ?? null, ids: options?.ids ?? null, byHand: options?.byHand ?? null }); },
   async repoScriptsForAgent(agentId) { return await invoke(Commands.repoScriptsForAgent, { agentId }); },
   async repoScriptsAdd(agentId, label, script, note, timeoutMin) { return await invoke(Commands.repoScriptsAdd, { agentId, label, script, note, timeoutMin: timeoutMin ?? null }); },
@@ -576,8 +577,8 @@ export const tauriApi: AgentOfficeApi = {
     return await invoke(Commands.workdirGitStatus, { root, opId });
   },
 
-  async workdirGitBranch(root, withUpstream) {
-    return await invoke(Commands.workdirGitBranch, { root, withUpstream: withUpstream ?? false });
+  async workdirGitBranch(root, withUpstream, withBase) {
+    return await invoke(Commands.workdirGitBranch, { root, withUpstream: withUpstream ?? false, withBase: withBase ?? false });
   },
 
   async workdirDiffFile(root, relPath, mode, opId) {

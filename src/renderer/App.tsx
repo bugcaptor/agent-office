@@ -26,6 +26,7 @@ import { RepoMemoDialog } from "./repoMemo/RepoMemoDialog";
 import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
 import { CharacterProposalCard } from "./characterProposal/CharacterProposalCard";
 import { WorktreeReviewDialog } from "./repoRegistry/WorktreeReview";
+import { WorktreeLeaveDialog, WorktreeLeftoverDialog } from "./repoRegistry/WorktreeLeftover";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
 import { THEMES } from "./theme/themes";
@@ -148,6 +149,8 @@ function App() {
         <RepoScriptsDialog />
         <CharacterProposalCard />
         <WorktreeReviewDialog />
+        <WorktreeLeftoverDialog />
+        <WorktreeLeaveDialog />
         <CharacterBatchDialog />
       </div>
     </div>

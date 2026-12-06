@@ -12,6 +12,8 @@
 // 앞섬·뒤처짐은 커밋 수를 세야 해서 대용량 저장소에서 무거울 수 있다 — 폴더마다
 // 5분에 한 번만 묻고(새 폴더·브랜치 전환은 즉시), 백엔드도 HEAD·추적 브랜치 커밋
 // id가 그대로면 다시 세지 않는다.
+// 기본 브랜치 대비 미병합 커밋 수(`gitBases`, 요약 바 `main 미병합 N`)는 매 틱 묻는다 — 병합 직후 곧 지워져야 하고,
+// 백엔드가 HEAD·기본 브랜치 커밋 id로 캐시해 같으면 다시 세지 않는다.
 //
 // 갱신 로직은 전부 순수 함수(liveAgentCwds/nextGitBranches)로 빼고, 여기서는
 // 타이머·구독·in-flight 가드만 맡는다. `setInterval`은 전역(persist.ts와 동일
@@ -20,7 +22,7 @@ import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { effectiveCwd } from "./labelText";
 import type { AgentProfile, AgentTaskLabel, SessionRuntime } from "../store/types";
-import type { GitUpstream } from "@shared/types";
+import type { GitBase, GitUpstream } from "@shared/types";
 
 /** 브랜치 폴링 간격(ms). 라벨은 장식이라 실시간성이 필요 없다. */
 export const GIT_BRANCH_POLL_INTERVAL_MS = 30_000;
@@ -80,6 +82,17 @@ export function nextGitUpstreams(
   return nextByCwd(prev, asked.map((r) => ({ cwd: r.cwd, value: r.upstream ?? null })), live);
 }
 
+/** `nextGitBranches`와 같은 규칙으로 cwd→기본 브랜치 대비 병합 안 된 커밋 맵을 갱신한다(null이면 키를 지운다). 기본 브랜치는
+ * 매 틱 묻는다(백엔드가 두 커밋 id가 그대로면 다시 세지 않아 가볍다 — 병합하면 다음 틱에 바로 사라지게). */
+export function nextGitBases(
+  prev: Record<string, GitBase>,
+  results: ReadonlyArray<{ cwd: string; base?: GitBase | null }>,
+  live: ReadonlyArray<string>
+): Record<string, GitBase> {
+  const asked = results.filter((r) => r.base !== undefined);
+  return nextByCwd(prev, asked.map((r) => ({ cwd: r.cwd, value: r.base ?? null })), live);
+}
+
 /** 이번 틱에 앞섬·뒤처짐까지 물을 cwd: 한 번도 안 물었거나 간격이 지난 것. */
 export function dueUpstreamCwds(
   cwds: ReadonlyArray<string>,
@@ -125,18 +138,18 @@ function sameMap<T>(a: Record<string, T>, b: Record<string, T>): boolean {
 async function queryBranches(
   cwds: ReadonlyArray<string>,
   withUpstream: ReadonlySet<string>
-): Promise<Array<{ cwd: string; branch: string | null; upstream?: GitUpstream | null }>> {
+): Promise<Array<{ cwd: string; branch: string | null; upstream?: GitUpstream | null; base?: GitBase | null }>> {
   return await Promise.all(
     cwds.map(async (cwd) => {
       const ask = withUpstream.has(cwd);
       try {
-        const r = await tauriApi.workdirGitBranch(cwd, ask);
+        const r = await tauriApi.workdirGitBranch(cwd, ask, true);
         const branch = r.isRepo ? r.branch : null;
-        // 브랜치가 없으면 앞섬·뒤처짐도 없다(물었든 안 물었든 지운다).
-        if (!branch) return { cwd, branch, upstream: null };
-        return { cwd, branch, ...(ask ? { upstream: r.upstream ?? null } : {}) };
+        // 브랜치가 없으면 앞섬·뒤처짐·기본 브랜치 대비도 없다(물었든 안 물었든 지운다).
+        if (!branch) return { cwd, branch, upstream: null, base: null };
+        return { cwd, branch, base: r.base ?? null, ...(ask ? { upstream: r.upstream ?? null } : {}) };
       } catch {
-        return { cwd, branch: null, upstream: null };
+        return { cwd, branch: null, upstream: null, base: null };
       }
     })
   );
@@ -164,6 +177,7 @@ export function installGitBranchWatcher(): () => void {
       const s = useAppStore.getState();
       if (Object.keys(s.gitBranches).length) s.setGitBranches({});
       if (Object.keys(s.gitUpstreams).length) s.setGitUpstreams({});
+      if (Object.keys(s.gitBases).length) s.setGitBases({});
       return;
     }
     inFlight = true;
@@ -192,6 +206,8 @@ export function installGitBranchWatcher(): () => void {
       if (!sameMap(state.gitBranches, next)) state.setGitBranches(next);
       const nextUp = nextGitUpstreams(state.gitUpstreams, results, live);
       if (!sameMap(state.gitUpstreams, nextUp)) state.setGitUpstreams(nextUp);
+      const nextBase = nextGitBases(state.gitBases, results, live);
+      if (!sameMap(state.gitBases, nextBase)) state.setGitBases(nextBase);
     } finally {
       inFlight = false;
     }

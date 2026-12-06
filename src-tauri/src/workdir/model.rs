@@ -128,6 +128,20 @@ pub struct GitBranchResult {
     /// 마지막 fetch 기준이다(조회가 fetch하지 않는다).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upstream: Option<Option<GitUpstream>>,
+    /// 기본 브랜치(보통 로컬 `main`) 대비 병합 안 된 커밋. 바깥 None(키 생략)은 이번에 묻지 않았음,
+    /// `Some(None)`(null)은 기본 브랜치를 모르거나 지금 브랜치가 기본 브랜치 자신이다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<Option<GitBase>>,
+}
+
+/// 지금 브랜치가 기본 브랜치에 아직 들이지 않은 커밋.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBase {
+    /// 기본 브랜치 이름(예 `main`).
+    pub name: String,
+    /// 기본 브랜치에 없는 내 커밋 수(0이면 모두 들어갔다).
+    pub ahead: u32,
 }
 
 /// 현재 브랜치와 그 추적 브랜치의 커밋 차이.
@@ -149,6 +163,7 @@ impl GitBranchResult {
             is_repo: false,
             branch: None,
             upstream: None,
+            base: None,
         }
     }
 }

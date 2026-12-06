@@ -105,6 +105,13 @@ pub async fn repo_worktrees_clean(
     blocking(move || Ok(repo_registry::worktrees::clean(&root, &items, &cwds, crate::types::now_ms(), only.as_deref(), by_hand))).await
 }
 
+/// 세션이 떠나려는 워크트리의 남은 작업(병합 안 된 커밋·커밋 안 한 변경). `paths`는 세션 시작 폴더·지금 폴더, `target`은
+/// 새로 열 폴더(그 워크트리 안이면 떠나는 게 아니다). 재시작·종료 전 확인 창이 쓴다.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn worktree_leaving_work(paths: Vec<String>, target: Option<String>) -> Result<Vec<repo_registry::worktrees::WorktreeWork>, String> {
+    blocking(move || Ok(repo_registry::worktrees::leaving_work(&paths, target.as_deref()))).await
+}
+
 /// 등록부 항목의 폴더, 지금 업무 목록, 살아 있는 세션의 시작 폴더.
 fn worktree_inputs(app_state: &AppState, id: &str) -> Result<(std::path::PathBuf, Vec<crate::types::WorkItem>, Vec<String>), String> {
     let entry = RepoStore::new(&app_state.app_data_dir).list()?.into_iter().find(|e| e.id == id).ok_or("repo-not-found")?;

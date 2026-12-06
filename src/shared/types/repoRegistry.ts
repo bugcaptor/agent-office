@@ -62,9 +62,26 @@ export interface RepoWorktree {
   state: RepoWorktreeState;
   /** 기본 브랜치에 없는 커밋 수. */
   ahead: number;
+  /** 커밋하지 않은 변경이 있다(`state`가 쓰는 중 등 다른 것이어도). */
+  dirty: boolean;
   /** 사람 정리로 지울 수 있다. */
   removableByHand: boolean;
   task?: { id: string; title: string; status: import("./workPanels").WorkStatus };
+}
+
+/** 세션이 떠나려는 워크트리에 남은 작업(`worktree_leaving_work`). */
+export interface WorktreeWork {
+  /** 저장소 폴더. */
+  root: string;
+  /** 워크트리 폴더. */
+  path: string;
+  /** 워크트리 폴더 이름. */
+  id: string;
+  branch?: string | null;
+  /** 기본 브랜치에 없는 커밋 수. */
+  ahead: number;
+  /** 커밋하지 않은 변경이 있다. */
+  dirty: boolean;
 }
 
 /** 워크트리 정리 결과. */

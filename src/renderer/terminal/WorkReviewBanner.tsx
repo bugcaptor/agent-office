@@ -17,6 +17,7 @@ import { reviewTaskOf } from "../workpanels/reviewBanner";
 import { restartAgentSession, sessionStartCwd } from "../agent/restartAgentSession";
 import { outsideWorktree } from "../repoRegistry/workPlace";
 import { sweepWorktreeOf } from "../repoRegistry/worktreeSweep";
+import { confirmLeavingWorktree } from "../repoRegistry/worktreeLeftoverStore";
 
 /** 사람이 ✕로 숨긴 배너(업무·세션 쌍). 같은 세션이 다시 검토 대기가 돼도 숨긴 채로 둔다. */
 const hidden = new Set<string>();
@@ -44,15 +45,17 @@ export function WorkReviewBanner({ agentId }: { agentId: string }) {
   const confirm = async () => {
     setBusy(true);
     try {
+      // 업무 워크트리에서 일했으면 저장소 폴더(하위 경로 유지)에서 다시 열어 워크트리를 비우고 정리 방식대로 그 저장소를 본다.
+      const cwd = sessionStartCwd(agentId);
+      const outside = cwd ? outsideWorktree(cwd) : undefined;
+      const at = outside ?? cwd;
+      // 워크트리에 병합 안 된 작업을 두고 떠나면 먼저 묻는다(취소하면 업무도 그대로 둔다).
+      if (!(await confirmLeavingWorktree(agentId, at))) return;
       const store = useWorkItemStore.getState();
       // 그 사이 사람이 다른 상태로 옮겼으면 덮지 않는다.
       if (store.items.find((i) => i.id === item.id)?.status !== "review") return;
       store.edit(item.id, { status: "done" });
       await store.flush();
-      // 업무 워크트리에서 일했으면 저장소 폴더(하위 경로 유지)에서 다시 열어 워크트리를 비우고 정리 방식대로 그 저장소를 본다.
-      const cwd = sessionStartCwd(agentId);
-      const outside = cwd ? outsideWorktree(cwd) : undefined;
-      const at = outside ?? cwd;
       await restartAgentSession(agentId, at ? { cwd: at } : undefined);
       if (outside) void sweepWorktreeOf(item.id);
     } catch (err) {

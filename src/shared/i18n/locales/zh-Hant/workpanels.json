@@ -987,5 +987,27 @@
     "recheck": "重新檢查",
     "close": "關閉",
     "skipped": "狀態已變更而略過：{{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "工作樹中有未完成的工作",
+    "leaveBody": "{{name}} 的工作階段所在的工作樹中還有尚未合併到預設分支的工作。繼續的話工作樹會保留,但新工作階段不會知道這些工作。可在提醒卡片和儲存庫詳情的工作樹分頁中再次查看。",
+    "unmerged_one": "{{count}} 個未合併的提交",
+    "unmerged_other": "{{count}} 個未合併的提交",
+    "dirty": "有未提交的變更",
+    "cancel": "取消",
+    "proceed": "仍然繼續",
+    "cardTitle": "有未完成工作的工作樹",
+    "cardSummary": "{{count}} 個工作樹有未合併的工作 · {{repos}} 個儲存庫",
+    "view": "查看",
+    "later": "稍後",
+    "title": "有未完成工作的工作樹",
+    "help": "沒有工作階段在使用,但有未合併到預設分支的提交或未提交變更的工作樹({{time}} 檢查)。選擇一個角色在該工作樹中開啟終端機,把工作收尾。",
+    "none": "沒有留有未完成工作的工作樹。",
+    "openFolder": "開啟資料夾",
+    "pickAgent": "要開啟的角色",
+    "busyAgent": "{{name}}(工作中)",
+    "openHere": "在此開啟",
+    "recheck": "重新檢查",
+    "close": "關閉"
   }
 }

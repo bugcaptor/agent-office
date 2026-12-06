@@ -987,5 +987,27 @@
     "recheck": "重新检查",
     "close": "关闭",
     "skipped": "状态已变化而跳过：{{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "工作树中有未完成的工作",
+    "leaveBody": "{{name}} 的会话所在的工作树中还有尚未合并到默认分支的工作。继续的话工作树会保留,但新会话不会知道这些工作。可在提醒卡片和仓库详情的工作树标签中再次查看。",
+    "unmerged_one": "{{count}} 个未合并的提交",
+    "unmerged_other": "{{count}} 个未合并的提交",
+    "dirty": "有未提交的更改",
+    "cancel": "取消",
+    "proceed": "仍然继续",
+    "cardTitle": "有未完成工作的工作树",
+    "cardSummary": "{{count}} 个工作树有未合并的工作 · {{repos}} 个仓库",
+    "view": "查看",
+    "later": "稍后",
+    "title": "有未完成工作的工作树",
+    "help": "没有会话在使用,但有未合并到默认分支的提交或未提交更改的工作树({{time}} 检查)。选择一个角色在该工作树中打开终端,把工作收尾。",
+    "none": "没有留有未完成工作的工作树。",
+    "openFolder": "打开文件夹",
+    "pickAgent": "要打开的角色",
+    "busyAgent": "{{name}}(工作中)",
+    "openHere": "在此打开",
+    "recheck": "重新检查",
+    "close": "关闭"
   }
 }

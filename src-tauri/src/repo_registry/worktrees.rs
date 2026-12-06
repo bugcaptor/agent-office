@@ -54,6 +54,8 @@ pub struct RepoWorktree {
     pub state: WorktreeState,
     /// 기본 브랜치에 없는 커밋 수.
     pub ahead: u32,
+    /// 커밋하지 않은 변경(추적하지 않는 파일 포함)이 있다(`state`가 쓰는 중 등 다른 것이어도).
+    pub dirty: bool,
     /// 사람 정리로 지울 수 있다(병합·깨끗함·쓰는 세션 없음, 또는 폴더가 이미 없음).
     pub removable_by_hand: bool,
     /// 주인 업무(폴더 이름이 업무 id인 것).
@@ -211,6 +213,7 @@ pub fn list(root: &Path, items: &[WorkItem], session_cwds: &[String], now_ms: u6
                 branch: w.branch,
                 state,
                 ahead,
+                dirty: facts.dirty,
                 removable_by_hand,
                 task: task.map(|t| WorktreeTask { id: t.id.clone(), title: task_title(t), status: t.status.clone() }),
             })
@@ -269,6 +272,80 @@ fn is_merged(root: &Path, branch: &str) -> bool {
     bases(root).iter().any(|b| git(root, &["merge-base", "--is-ancestor", branch, b]).is_some())
 }
 
+/// 떠나려는 워크트리에 남은 작업(재시작·종료 확인용).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeWork {
+    /// 저장소 폴더(워크트리를 품은 곳).
+    pub root: String,
+    /// 워크트리 폴더.
+    pub path: String,
+    /// 워크트리 폴더 이름.
+    pub id: String,
+    pub branch: Option<String>,
+    /// 기본 브랜치(저장소 폴더가 체크아웃한 브랜치 또는 `origin/HEAD`)에 없는 커밋 수.
+    pub ahead: u32,
+    /// 커밋하지 않은 변경이 있다.
+    pub dirty: bool,
+}
+
+/// 경로가 워크트리(`<저장소>/.worktrees/<이름>`·`<저장소>/.claude/worktrees/<이름>`) 안이면 (저장소, 워크트리 폴더).
+fn worktree_dir_of(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let comps: Vec<_> = path.components().collect();
+    for (i, c) in comps.iter().enumerate() {
+        let name = c.as_os_str();
+        let (root_end, dir_end) = if name == WORKTREES_DIR {
+            (i, i + 2)
+        } else if name == ".claude" && comps.get(i + 1).is_some_and(|n| n.as_os_str() == "worktrees") {
+            (i, i + 3)
+        } else {
+            continue;
+        };
+        if root_end == 0 || comps.len() < dir_end {
+            return None;
+        }
+        let root: PathBuf = comps[..root_end].iter().collect();
+        let dir: PathBuf = comps[..dir_end].iter().collect();
+        return Some((root, dir));
+    }
+    None
+}
+
+/// `paths`(세션 시작 폴더·지금 폴더) 중 워크트리 안인 것의 남은 작업(병합 안 된 커밋이나 커밋 안 한 변경). `target`(새로 열
+/// 폴더, 계획 경로여도 된다)이 그 워크트리 안이면 떠나는 게 아니라 뺀다. 블로킹(git을 부른다).
+pub fn leaving_work(paths: &[String], target: Option<&str>) -> Vec<WorktreeWork> {
+    let target = target.map(|t| canon(Path::new(&repos::resolve_planned(&crate::session::manager::expand_tilde(t.to_string())))));
+    let mut seen: Vec<PathBuf> = Vec::new();
+    let mut out = Vec::new();
+    for p in paths {
+        let Some((root, dir)) = worktree_dir_of(Path::new(&crate::session::manager::expand_tilde(p.clone()))) else { continue };
+        let dir = canon(&dir);
+        if seen.contains(&dir) || !dir.is_dir() || target.as_ref().is_some_and(|t| t.starts_with(&dir)) {
+            continue;
+        }
+        seen.push(dir.clone());
+        let Some(head) = git(&dir, &["rev-parse", "HEAD"]).filter(|h| !h.is_empty()) else { continue };
+        let merged = bases(&root).iter().any(|b| git(&root, &["merge-base", "--is-ancestor", &head, b]).is_some());
+        let ahead = match bases(&root).first() {
+            Some(b) if !merged => git(&root, &["rev-list", "--count", &format!("{b}..{head}")]).and_then(|n| n.parse().ok()).unwrap_or(0),
+            _ => 0,
+        };
+        let dirty = git(&dir, &["status", "--porcelain"]).is_some_and(|s| !s.is_empty());
+        if ahead == 0 && !dirty {
+            continue;
+        }
+        out.push(WorktreeWork {
+            root: root.to_string_lossy().into_owned(),
+            path: dir.to_string_lossy().into_owned(),
+            id: dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            branch: git(&dir, &["symbolic-ref", "--quiet", "--short", "HEAD"]).filter(|b| !b.is_empty()),
+            ahead,
+            dirty,
+        });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +361,34 @@ mod tests {
         assert_eq!(decide(Facts { task_open: true, ..ok }), (WorktreeState::TaskOpen, true));
         assert_eq!(decide(Facts { recent: true, ..ok }), (WorktreeState::Recent, true));
         assert_eq!(decide(Facts { missing: true, in_use: true, ..Facts::default() }), (WorktreeState::Missing, true));
+    }
+
+    #[test]
+    fn leaving_work_reports_unmerged_and_dirty_worktrees() {
+        if std::process::Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("wt-leave-{}", uuid::Uuid::new_v4()));
+        let root = base.join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        git_ok(&root, &["init", "-q", "-b", "main"]);
+        git_ok(&root, &["config", "user.email", "t@example.com"]);
+        git_ok(&root, &["config", "user.name", "t"]);
+        git_ok(&root, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let root = canon(&root);
+        let wt = repos::prepare_named(&root, "t-1", None, None, true, &|| Some("tab".into())).unwrap();
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        assert!(leaving_work(&[s(&wt)], None).is_empty(), "새 워크트리는 남은 작업이 없다");
+        git_ok(&wt, &["commit", "-q", "--allow-empty", "-m", "a"]);
+        std::fs::write(wt.join("x.txt"), "x").unwrap();
+        let sub = wt.join("deep");
+        let got = leaving_work(&[s(&sub), s(&wt), s(&root)], None);
+        assert_eq!(got.len(), 1, "같은 워크트리는 한 번, 저장소 폴더는 대상이 아니다: {got:?}");
+        assert_eq!((got[0].ahead, got[0].dirty, got[0].id.as_str(), got[0].branch.as_deref()), (1, true, "tab-t-1", Some("office/tab-t-1")));
+        // 같은 워크트리로 다시 열면(계획 경로 `.worktrees/t-1`도) 떠나는 게 아니다.
+        assert!(leaving_work(&[s(&wt)], Some(&s(&root.join(".worktrees/t-1")))).is_empty());
+        assert_eq!(leaving_work(&[s(&wt)], Some(&s(&root))).len(), 1);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     fn git_ok(dir: &Path, args: &[&str]) {

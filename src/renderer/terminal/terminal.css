@@ -333,6 +333,20 @@
   color: var(--text-dim);
 }
 
+/* 기본 브랜치(main) 대비 병합 안 된 커밋. 병합 전이면 경고색으로 늘 보인다. */
+.terminal-summary-base {
+  margin-left: auto;
+  flex: none;
+  padding-left: 10px;
+  color: var(--text-dim);
+}
+
+.terminal-summary-base.unmerged {
+  color: var(--accent-warn);
+}
+
+.terminal-summary-base + .terminal-summary-sync,
+.terminal-summary-base + .terminal-summary-usage,
 .terminal-summary-sync + .terminal-summary-usage {
   margin-left: 0;
 }

@@ -24,6 +24,7 @@ import { agentThumb } from "../portrait/agentThumb";
 import { ContextMenu } from "../ui/ContextMenu";
 import { deriveTaskLabelLines, effectiveCwd } from "../labels/labelText";
 import { worktreeTitleResolver } from "../labels/worktreeTitle";
+import { baseTooltip } from "./TerminalSummaryBar";
 import { tauriApi } from "../ipc/tauriApi";
 import { useMarkdownStore } from "../markdown/markdownStore";
 import { useWorkdirStore } from "../workdir/workdirStore";
@@ -86,6 +87,7 @@ export function AgentTabStrip() {
   const taskLabels = useAppStore((s) => s.taskLabels);
   // 툴팁 line1의 "프로젝트 (브랜치)"용 cwd→브랜치 맵(gitBranchWatcher가 채운다).
   const gitBranches = useAppStore((s) => s.gitBranches);
+  const gitBases = useAppStore((s) => s.gitBases);
   const portraits = useAppStore((s) => s.portraits);
   const spritePreviews = useAppStore((s) => s.spritePreviews);
   // 업무 목록: 워크트리 이름 → 업무 제목(툴팁 line1의 `저장소 ⎇ 업무 제목`), 아래 대화 탭 제목.
@@ -116,7 +118,10 @@ export function AgentTabStrip() {
         );
         const status = sessions[id]?.status;
         const live = status === "starting" || status === "running";
-        const titleLines = [line1, live ? line2 : undefined].filter(Boolean);
+        // 기본 브랜치(main)에 병합 안 된 커밋이 있으면 툴팁에도 적는다.
+        const base = cwd && !dir?.home ? gitBases[cwd] : undefined;
+        const baseLine = base && base.ahead > 0 ? baseTooltip(base, gitBranches[cwd!], t) : undefined;
+        const titleLines = [line1, live ? line2 : undefined, baseLine].filter(Boolean);
         // 응답 대기·완료(아직 확인 안 한 알림)면 이름 옆에 빨간 점. 보고 있는 탭에는 띄우지 않는다.
         const notice = id === activeId ? undefined : agentNotice(id, notifications, timeTracking[id]?.phase);
         const noticeText = notice ? t(`tab.notice.${notice}`) : undefined;
@@ -131,6 +136,7 @@ export function AgentTabStrip() {
       sessions,
       taskLabels,
       gitBranches,
+      gitBases,
       portraits,
       spritePreviews,
       notifications,

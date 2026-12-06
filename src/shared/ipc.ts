@@ -82,6 +82,7 @@ export const Commands = {
   repoDetailExtra: "repo_detail_extra",
   repoWorktrees: "repo_worktrees",
   repoWorktreesClean: "repo_worktrees_clean",
+  worktreeLeavingWork: "worktree_leaving_work",
   repoScriptsForAgent: "repo_scripts_for_agent",
   repoScriptsAdd: "repo_scripts_add",
   repoScriptsEdit: "repo_scripts_edit",

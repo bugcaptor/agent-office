@@ -987,5 +987,27 @@
     "recheck": "Vérifier à nouveau",
     "close": "Fermer",
     "skipped": "Ignoré car l’état a changé : {{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "Travail en attente dans un worktree",
+    "leaveBody": "Le worktree où travaillait la session de {{name}} contient encore du travail non fusionné dans la branche par défaut. Si vous continuez, le worktree reste, mais la nouvelle session ne connaîtra pas ce travail. Vous le retrouverez dans la carte d’alerte et l’onglet Worktrees du dépôt.",
+    "unmerged_one": "{{count}} commit non fusionné",
+    "unmerged_other": "{{count}} commits non fusionnés",
+    "dirty": "modifications non validées",
+    "cancel": "Annuler",
+    "proceed": "Continuer quand même",
+    "cardTitle": "Worktrees avec du travail en attente",
+    "cardSummary": "{{count}} worktrees avec du travail non fusionné · {{repos}} dépôts",
+    "view": "Voir",
+    "later": "Plus tard",
+    "title": "Worktrees avec du travail en attente",
+    "help": "Worktrees qu’aucune session n’utilise mais qui ont des commits non fusionnés dans la branche par défaut ou des modifications non validées (vérifié à {{time}}). Choisissez un personnage pour ouvrir un terminal dans le worktree et terminer le travail.",
+    "none": "Aucun worktree n’a de travail en attente.",
+    "openFolder": "Ouvrir le dossier",
+    "pickAgent": "Personnage à ouvrir",
+    "busyAgent": "{{name}} (au travail)",
+    "openHere": "Ouvrir ici",
+    "recheck": "Revérifier",
+    "close": "Fermer"
   }
 }

@@ -987,5 +987,27 @@
     "recheck": "Review again",
     "close": "Close",
     "skipped": "Skipped because the state changed: {{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "Unfinished work in a worktree",
+    "leaveBody": "The worktree {{name}}'s session was working in still has work that is not merged into the default branch. If you continue, the worktree stays, but the new session will not know about this work. You can find it again in the notice card and the repository's Worktrees tab.",
+    "unmerged_one": "{{count}} unmerged commit",
+    "unmerged_other": "{{count}} unmerged commits",
+    "dirty": "uncommitted changes",
+    "cancel": "Cancel",
+    "proceed": "Continue anyway",
+    "cardTitle": "Worktrees with unfinished work",
+    "cardSummary": "{{count}} worktrees with unmerged work · {{repos}} repositories",
+    "view": "View",
+    "later": "Later",
+    "title": "Worktrees with unfinished work",
+    "help": "Worktrees that no session is using but that have commits not merged into the default branch or uncommitted changes (checked {{time}}). Pick a character to open a terminal in the worktree and finish the work.",
+    "none": "No worktree has unfinished work.",
+    "openFolder": "Open folder",
+    "pickAgent": "Character to open",
+    "busyAgent": "{{name}} (working)",
+    "openHere": "Open here",
+    "recheck": "Check again",
+    "close": "Close"
   }
 }
