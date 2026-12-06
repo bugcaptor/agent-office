@@ -24,16 +24,10 @@ const PAL: TrophyPalette = {
 
 /** 굽기가 성공하도록 흉내 낸 2d 컨텍스트 — 글리프 픽셀이 있는 것처럼 군다. */
 function stubWorkingContext(): void {
-  const opaque = new Uint8ClampedArray(256 * 256 * 4);
-  for (let i = 3; i < opaque.length; i += 4) opaque[i] = 255;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    textAlign: "",
-    textBaseline: "",
-    font: "",
-    imageSmoothingEnabled: true,
     fillText: () => {},
     drawImage: () => {},
-    putImageData: () => {},
+    fillRect: () => {},
     getImageData: (_x: number, _y: number, w: number, h: number) => ({
       data: new Uint8ClampedArray(w * h * 4).fill(255),
     }),
@@ -60,8 +54,9 @@ describe("TrophyOverlay", () => {
     const sprite = o.root.children[1] as Sprite;
     expect(sprite.anchor.y).toBe(1);
     // 텍스처가 외곽선만큼 사방으로 크다 — 그 몫을 더해야 글리프 바닥이 +5다.
-    expect(sprite.position.y).toBe(5 + EMOJI_OUTLINE_PX);
+    expect(sprite.position.y - EMOJI_OUTLINE_PX).toBe(5);
     expect(sprite.position.x).toBe(0);
+    expect(sprite.width).toBeLessThanOrEqual(16); // 확대용 텍스처여도 책상 타일 안에 맞는다.
   });
 
   it("테마를 바꾸면 텍스처를 교체한다(외곽선 색이 테마 축이다)", () => {

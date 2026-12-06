@@ -3,16 +3,9 @@
 // "이 달의 우수사원" 트로피 표시. ExclamationOverlay와 같은 자기완결 표시객체
 // 패턴 — 부모(TowerScene)가 좌표/visible/zIndex만 다룬다.
 //
-// 그림은 **🏆 글리프를 13px로 구운 스프라이트**가 1순위고, 굽기가 실패하면
-// (이모지 폰트 없음 / 2d 컨텍스트 없음 / 테스트 환경) 아래의 절차적 도트
-// 드로잉으로 떨어진다. 12×12px 안에 컵·손잡이·기둥·받침을 손으로 다 읽히게
-// 그리는 건 도트 예산이 빡빡해 눈검증을 세 번 물렸고(안 보임 → 너무 넓음 →
-// 금색 일변도), 글리프를 크게 그려 줄이면 그 실루엣이 통째로 살아난다.
-// 굽는 쪽 설명은 `gen/emojiTexture.ts`.
-//
-// 절차적 폴백의 색은 테마 팔레트 축(theme/themes.ts의 trophy* 키)이라
-// `paint()`로 테마 전환 시 재도색한다(파기 없이). 이모지 스프라이트는 원색
-// 고정이라 테마를 안 탄다 — 그 판단 근거도 `gen/emojiTexture.ts`에 적었다.
+// 🏆 시스템 글리프는 13 월드 px 안에서 부드럽게 표시한다. 텍스처를 만들 수
+// 없으면 절차적 도트 그림을 표시한다. 테마가 바뀌면 폴백과 글리프 외곽선만
+// 다시 칠하고 이모지 본체는 원색을 유지한다.
 import { Container, Graphics, Sprite } from "pixi.js";
 import { bakeEmojiTexture, EMOJI_OUTLINE_PX } from "../gen/emojiTexture";
 
@@ -25,9 +18,7 @@ export interface TrophyPalette {
   trophyRibbon: number;
 }
 
-/** 구울 글리프와 크기(px). 16px 타일 위에 좌우 여유를 남기는 최대치가 13이다
- * (16px로 구우면 손잡이가 책상 타일 밖으로 나간다 — 눈검증 확인). 외곽선까지
- * 하면 15px이라 타일 안에 아슬아슬하게 들어간다. */
+/** 글리프는 최대 13 월드 px. 외곽선을 포함해도 폭이 16px 타일을 넘지 않는다. */
 export const TROPHY_EMOJI = "🏆";
 export const TROPHY_EMOJI_PX = 13;
 

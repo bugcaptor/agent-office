@@ -3,17 +3,14 @@
 // 감정 이모지 말풍선: 머리 위 작은 흰 말풍선 안에 이모지 하나(☕·😌·😋 …)를 잠깐 띄운다.
 // 커피를 즐기는 캐릭터가 모금마다 기분을 보여 줄 때 쓴다(CharacterEntity가 언제·무엇을 정한다).
 //
-// 이모지는 트로피처럼 `bakeEmojiTexture`로 크게 그려 줄인 도트 스프라이트다 — 그림 px로 구워 월드에서 반으로
-// 줄이므로(타워 밀도 그림 1px = 월드 0.5px) 주변 직접 작화와 같은 격자다. 굽기에 실패하면(이모지 폰트·2d 없음,
-// 테스트) 빈 말풍선 대신 아예 띄우지 않는다 — 상태(`emoji`)는 그대로 남아 테스트가 본다.
+// 이모지는 주변 픽셀아트와 달리 시스템 글리프의 부드러운 윤곽을 유지한다.
+// 굽기에 실패하면 빈 말풍선을 띄우지 않고 상태(`emoji`)만 남긴다.
 //
 // 연출: 처음 POP_MS 동안 작게 시작해 커지고(톡), 마지막 FADE_MS 동안 흐려진다.
 import { Container, Graphics, Sprite } from "pixi.js";
 import { bakeEmojiTexture } from "../gen/emojiTexture";
 
-/** 이모지를 굽는 크기(그림 px). 월드에서는 그 절반(8px). */
-const EMOJI_ART_PX = 16;
-const EMOJI_WORLD_SCALE = 0.5;
+const EMOJI_WORLD_PX = 8;
 const POP_MS = 140;
 const FADE_MS = 260;
 
@@ -32,7 +29,6 @@ export class EmoteOverlay {
     this.bubble.moveTo(-2, -1).lineTo(0, 2).lineTo(2, -1).stroke({ width: 1, color: 0x555555 });
     this.icon.anchor.set(0.5, 0.5);
     this.icon.position.set(0, -6.5);
-    this.icon.scale.set(EMOJI_WORLD_SCALE);
     this.root.addChild(this.bubble, this.icon);
     this.root.visible = false;
   }
@@ -51,7 +47,7 @@ export class EmoteOverlay {
     this.current = emoji;
     this.t = 0;
     this.durationMs = durationMs;
-    const tex = bakeEmojiTexture(emoji, EMOJI_ART_PX);
+    const tex = bakeEmojiTexture(emoji, EMOJI_WORLD_PX);
     if (tex) this.icon.texture = tex;
     this.root.visible = tex !== null;
     this.paint();

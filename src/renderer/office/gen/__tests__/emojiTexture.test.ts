@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-// src/renderer/office/gen/__tests__/emojiTexture.test.ts
-//
-// 이모지 굽기의 **폴백 계약**을 못 박는다. 실제 래스터 결과(픽셀)는 시스템
-// 이모지 폰트에 달려 있어 테스트 대상이 아니다 — 여기서 지켜야 할 것은
-// "2d 컨텍스트가 없거나 글리프가 비면 던지지 않고 null을 낸다"와 "같은
-// (문자, 크기)는 다시 굽지 않는다" 둘뿐이다. 호출부(TrophyOverlay)가 null일 때
-// 절차적 드로잉으로 떨어지므로, 이 계약이 깨지면 트로피가 통째로 사라진다.
+// 실제 글리프 모양은 시스템 폰트에 맡기고, 표시 크기·샘플링·폴백 경로를 검증한다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bakeEmojiTexture } from "../emojiTexture";
 
@@ -25,13 +19,8 @@ describe("bakeEmojiTexture", () => {
   it("아무것도 안 그려진 글리프(폰트 없음)는 null이다", () => {
     // 알파가 전부 0인 이미지 = 경계 상자 없음.
     const blank = {
-      textAlign: "",
-      textBaseline: "",
-      font: "",
-      imageSmoothingEnabled: true,
       fillText: () => {},
-      drawImage: () => {},
-      getImageData: () => ({ data: new Uint8ClampedArray(256 * 256 * 4) }),
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     };
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
       blank as unknown as ReturnType<HTMLCanvasElement["getContext"]>,
@@ -39,14 +28,28 @@ describe("bakeEmojiTexture", () => {
     expect(bakeEmojiTexture("\u{1F9EA}\u{200D}\u{1F9EB}", 13)).toBeNull();
   });
 
-  it("같은 (문자, 크기)는 한 번만 굽는다 — 씬 재구축마다 다시 굽지 않게", () => {
-    const spy = vi
-      .spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockReturnValue(null);
-    const first = bakeEmojiTexture("🧫", 13, 0x112233);
-    const callsAfterFirst = spy.mock.calls.length;
-    const second = bakeEmojiTexture("🧫", 13, 0x112233);
-    expect(second).toBe(first);
-    expect(spy.mock.calls.length).toBe(callsAfterFirst); // 두 번째는 캐시 히트
+  it("표시 크기와 글리프 비율을 유지하면서 확대에 쓸 고해상도 텍스처를 재사용한다", () => {
+    const ctx = {
+      fillText: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: (_x: number, _y: number, w: number, h: number) => {
+        const data = new Uint8ClampedArray(w * h * 4);
+        // 세로로 긴 가짜 글리프(96×192)와 투명한 여백.
+        for (let y = 32; y < 224; y++) data.fill(255, (y * w + 80) * 4, (y * w + 176) * 4);
+        return { data };
+      },
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      ctx as unknown as ReturnType<HTMLCanvasElement["getContext"]>,
+    );
+    const tex = bakeEmojiTexture("🧫", 8)!;
+    expect(tex.width).toBe(4);
+    expect(tex.height).toBe(8);
+    // 6배 확대, DPR 2에서도 월드 px 격자로 미리 뭉개지지 않는다.
+    expect(tex.source.pixelHeight).toBeGreaterThanOrEqual(tex.height * 6 * 2);
+    expect(tex.source.scaleMode).toBe("linear");
+    expect(tex.source.autoGenerateMipmaps).toBe(true);
+    expect(bakeEmojiTexture("🧫", 8)).toBe(tex);
+    expect(ctx.fillText).toHaveBeenCalledTimes(1);
   });
 });
