@@ -524,6 +524,20 @@ function planLayout(items, cmap) {
   }
   return { members, claimed };
 }
+// 플랜 하위 작업 중 연속된 완료(done) 작업끼리 따로 묶어 접는다.
+function planMemberRuns(members) {
+  const runs = [];
+  for (const item of members) {
+    if (item.status === "done") {
+      const prev = runs[runs.length - 1];
+      if (prev && prev.kind === "done") prev.items.push(item);
+      else runs.push({ kind: "done", items: [item] });
+    } else {
+      runs.push({ kind: "item", item });
+    }
+  }
+  return runs;
+}
 function isRecurring(item) { return !!(item.schedule && item.schedule.rule && item.schedule.rule.kind !== "once"); }
 // ── 작업 큐(앱 workQueueView.ts와 같은 규칙). 웹은 보기만 한다: 켜기·끄기·거절 확인은 앱에서만. ──
 const MAX_QUEUE_ATTEMPTS = 3;
@@ -1030,10 +1044,27 @@ function renderBoardList() {
     const pkey = `plan:${root.id}`;
     const expanded = !collapsed.has(pkey) || members.some((m) => m.id === view.task);
     const toggle = members.length ? () => { setGroupCollapsed(pkey, expanded); refreshListOnly(); } : null;
+    const memberCard = (m) => renderCard(m, { member: { unassigned: !repoMode && assigneeKey(m, cmap) !== groupKey } });
     return el("div", { class: "tb-plan" },
       renderCard(root, { plan: { done: steps.filter((s) => s.status === "done").length, total: steps.length, expanded, toggle } }),
       expanded && members.length > 0 && el("div", { class: "tb-plan-members" },
-        ...members.map((m) => renderCard(m, { member: { unassigned: !repoMode && assigneeKey(m, cmap) !== groupKey } }))));
+        ...planMemberRuns(members).map((run) => {
+          if (run.kind === "item") return memberCard(run.item);
+          const runKey = `plan-done:${root.id}:${run.items[0].id}`;
+          const forceOpen = run.items.some((i) => i.id === view.task || (i.autoRun && i.autoRun.state !== "finished"));
+          const doneOpen = doneGroupOpen.has(runKey) || forceOpen;
+          return el("details", {
+            class: "tb-plan-done",
+            open: doneOpen,
+            ontoggle: (e) => {
+              const open = e.currentTarget.open;
+              if (open && forceOpen) return;
+              if (open) doneGroupOpen.add(runKey); else doneGroupOpen.delete(runKey);
+            },
+          },
+          el("summary", { text: `${T.status.done} (${run.items.length})` }),
+          ...run.items.map(memberCard));
+        })));
   };
 
   for (const g of groups) {

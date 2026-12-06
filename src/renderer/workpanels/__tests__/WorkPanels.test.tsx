@@ -301,6 +301,54 @@ it("플랜 안에서도 아직 못 하는 업무만 대기 줄을 보이고, 접
   expect(document.getElementById(`work-item-${first}`)).toBeNull();
 });
 
+it("플랜 하위 작업 중 연속된 완료 작업끼리 따로 접고 펼쳐서 볼 수 있다", () => {
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
+  useWorkGroupStore.setState({ collapsed: [] });
+  useWorkItemStore.setState({ loaded: true });
+  const store = useWorkItemStore.getState();
+  const d1 = store.add("Step 1")!;
+  const d2 = store.add("Step 2")!;
+  const open1 = store.add("Step 3")!;
+  const d3 = store.add("Step 4")!;
+  const d4 = store.add("Step 5")!;
+  const open2 = store.add("Step 6")!;
+  const root = store.add("Plan Root")!;
+  store.edit(d1, { status: "done" });
+  store.edit(d2, { status: "done", dependsOn: [d1] });
+  store.edit(open1, { status: "todo", dependsOn: [d2] });
+  store.edit(d3, { status: "done", dependsOn: [open1] });
+  store.edit(d4, { status: "done", dependsOn: [d3] });
+  store.edit(open2, { status: "in_progress", dependsOn: [d4] });
+  store.edit(root, { plan: true, dependsOn: [d1, d2, open1, d3, d4, open2] });
+  store.select(null);
+  render(<UIChrome />);
+  const members = document.querySelector(".work-plan-members")!;
+  // 순서 보존: [완료(2)] → Step 3 → [완료(2)] → Step 6
+  const children = [...members.children];
+  expect(children.map((el) => el.tagName === "DETAILS" ? el.querySelector("summary")!.textContent : el.id)).toEqual([
+    "완료 (2)", `work-item-${open1}`, "완료 (2)", `work-item-${open2}`,
+  ]);
+  const [firstDone, secondDone] = [children[0] as HTMLDetailsElement, children[2] as HTMLDetailsElement];
+  expect(firstDone.open).toBe(false);
+  expect(secondDone.open).toBe(false);
+  expect([...firstDone.querySelectorAll(".work-card")].map((el) => el.id)).toEqual([`work-item-${d1}`, `work-item-${d2}`]);
+  expect([...secondDone.querySelectorAll(".work-card")].map((el) => el.id)).toEqual([`work-item-${d3}`, `work-item-${d4}`]);
+  // 첫 번째 묶음만 펼쳐도 두 번째 묶음은 접힌 채로 유지된다.
+  firstDone.open = true; fireEvent(firstDone, new Event("toggle"));
+  expect(firstDone.open).toBe(true);
+  expect(secondDone.open).toBe(false);
+  // 다른 리렌더링이 일어나도 펼쳐 둔 묶음은 유지된다.
+  act(() => store.edit(open2, { title: "Step 6 updated" }));
+  expect((document.querySelectorAll(".work-plan-done-group")[0] as HTMLDetailsElement).open).toBe(true);
+  expect((document.querySelectorAll(".work-plan-done-group")[1] as HTMLDetailsElement).open).toBe(false);
+  // 접혀 있던 두 번째 묶음 안의 카드를 선택하면 자동으로 펼쳐지고, 닫으면 다시 접힌다.
+  act(() => store.select(d3));
+  expect((document.querySelectorAll(".work-plan-done-group")[1] as HTMLDetailsElement).open).toBe(true);
+  act(() => store.select(null));
+  expect((document.querySelectorAll(".work-plan-done-group")[0] as HTMLDetailsElement).open).toBe(true);
+  expect((document.querySelectorAll(".work-plan-done-group")[1] as HTMLDetailsElement).open).toBe(false);
+});
+
 it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, 플랜 루트는 보내지 않는다", async () => {
   useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: {
     a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 },

@@ -25,7 +25,7 @@ import { WorkTransferDialog } from "./WorkTransferDialog";
 import { PlanMarkdownDialog } from "./PlanMarkdownDialog";
 import { AutoRunSection, blockedText } from "./AutoRunSection";
 import { planStartBlockedReason, runSteps } from "./autoRun";
-import { planLayout } from "./workPlans";
+import { planLayout, planMemberRuns } from "./workPlans";
 import { useWorkGroupStore } from "./panelLayoutStore";
 import { WorkScheduleSection } from "./WorkScheduleSection";
 import { queueUsageUntil, queueUsageWaitText, requestResultText, WorkQueueSection } from "./WorkQueueSection";
@@ -85,6 +85,7 @@ export function WorkItemsPanel() {
   const [deleting, setDeleting] = useState<WorkItem | null>(null);
   const [transferring, setTransferring] = useState(false);
   const [planImporting, setPlanImporting] = useState(false);
+  const [openDoneRuns, setOpenDoneRuns] = useState<Record<string, boolean>>({});
   // 대화가 열리면 그 태스크 팝업을 닫는다(초안은 edits에 남는다).
   const closeIfOpen = (id: string) => { if (useWorkItemStore.getState().selectedId === id) select(null); };
   const chat = useTaskChatButton(selectedId ?? undefined, closeIfOpen);
@@ -257,15 +258,31 @@ export function WorkItemsPanel() {
     </div>;
   };
   // 플랜 루트와 그 아래 들인 업무. 접힘은 저장소 묶음과 같은 곳에 `plan:<id>`로 둔다.
+  // 하위 작업 중 연속된 완료 작업들은 순서대로 따로 접어 두고, 눌러서 펼쳐 볼 수 있다.
   const planBlock = (root: WorkItem) => {
     const members = plans.members.get(root.id) ?? [];
     const all = runSteps(root, items);
     const key = `plan:${root.id}`;
     const expanded = !collapsedGroups.includes(key) || members.some((item) => item.id === selectedId);
+    const runs = planMemberRuns(members);
     return <div className="work-plan" key={root.id}>
       {card(root, { plan: { done: all.filter((item) => item.status === "done").length, total: all.length, expanded, toggle: members.length ? () => setGroupCollapsed(key, expanded) : undefined } })}
       {expanded && members.length > 0 && <div className="work-plan-members">
-        {members.map((item) => card(item, { member: true }))}
+        {runs.map((run) => {
+          if (run.kind === "item") return card(run.item, { member: true });
+          const runKey = `${root.id}:${run.items[0].id}`;
+          const forceOpen = run.items.some((item) => item.id === selectedId || (item.autoRun && item.autoRun.state !== "finished"));
+          const isOpen = !!openDoneRuns[runKey] || forceOpen;
+          return <details className="work-plan-done-group" key={runKey} open={isOpen}
+            onToggle={(e) => {
+              const open = e.currentTarget.open;
+              if (open && forceOpen) return;
+              setOpenDoneRuns((current) => (!!current[runKey] === open ? current : { ...current, [runKey]: open }));
+            }}>
+            <summary>{t("status.done")} ({run.items.length})</summary>
+            {run.items.map((item) => card(item, { member: true }))}
+          </details>;
+        })}
       </div>}
     </div>;
   };

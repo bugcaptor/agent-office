@@ -225,6 +225,10 @@
 .work-plan-root .work-status-chip.work-plan-chip { color: var(--accent); }
 .work-plan-members { margin-left: 1.2em; padding-left: 6px; border-left: 1px dashed var(--border-dark); }
 .work-plan-members > .work-card { margin: 4px 0; }
+.work-plan-done-group { margin: 4px 0; }
+.work-plan-done-group > summary { cursor: pointer; padding: 2px 0; color: var(--text-dim); }
+.work-plan-done-group .work-status-chip { display: none; }
+.work-plan-done-group > .work-card { margin: 4px 0; }
 /* 머리 줄: 보드 고르기(머신 연동 호스트). */
 .work-board-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .work-panel .work-board-pick { flex: 1 1 8em; min-width: 0; margin: 0; }

@@ -17,7 +17,7 @@ import { WorkEditor, type WorkEditorBoard } from "./WorkEditor";
 import { EMPTY_WORK_DRAFT, hasWorkContent, hasWorkDraftChanges, workItemTitle, type WorkItemDraft } from "./workItemDraft";
 import { validWorkLimits } from "./autoRunLimits";
 import { dependentCount, pendingPrerequisites } from "./workDependencies";
-import { planLayout } from "./workPlans";
+import { planLayout, planMemberRuns } from "./workPlans";
 import { runSteps, planItems } from "./autoRun";
 import { pauseText } from "./AutoRunSection";
 import { WorkScheduleSection } from "./WorkScheduleSection";
@@ -79,8 +79,9 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [opError, setOpError] = useState<{ id: string; text: string } | null>(null);
   const [guard, setGuard] = useState(true);
+  const [openDoneRuns, setOpenDoneRuns] = useState<Record<string, boolean>>({});
   // 보드를 바꾸면 열린 팝업·초안을 닫는다(다른 머신 업무다).
-  useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); setPicks({}); }, [deviceId]);
+  useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); setPicks({}); setOpenDoneRuns({}); }, [deviceId]);
   const clearEdit = (id: string) => setEdits((current) => { const next = { ...current }; delete next[id]; return next; });
   // 기존 업무는 읽기 전용으로 열고, 수정을 누른 업무만 편집기로 연다(다시 열면 읽기 보기). 저장 안 한 초안이 있으면 바로 편집기다.
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -170,9 +171,26 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     const all = runSteps(root, items);
     const key = `plan:${deviceId}:${root.id}`;
     const expanded = !collapsed.includes(key) || members.some((item) => item.id === selectedId);
+    const runs = planMemberRuns(members);
     return <div className="work-plan" key={root.id}>
       {card(root, { plan: { done: all.filter((i) => i.status === "done").length, total: all.length, expanded, toggle: members.length ? () => setCollapsed(key, expanded) : undefined } })}
-      {expanded && members.length > 0 && <div className="work-plan-members">{members.map((item) => card(item, { member: true }))}</div>}
+      {expanded && members.length > 0 && <div className="work-plan-members">
+        {runs.map((run) => {
+          if (run.kind === "item") return card(run.item, { member: true });
+          const runKey = `${deviceId}:${root.id}:${run.items[0].id}`;
+          const forceOpen = run.items.some((item) => item.id === selectedId || (item.autoRun && item.autoRun.state !== "finished"));
+          const isOpen = !!openDoneRuns[runKey] || forceOpen;
+          return <details className="work-plan-done-group" key={runKey} open={isOpen}
+            onToggle={(e) => {
+              const open = e.currentTarget.open;
+              if (open && forceOpen) return;
+              setOpenDoneRuns((current) => (!!current[runKey] === open ? current : { ...current, [runKey]: open }));
+            }}>
+            <summary>{t("status.done")} ({run.items.length})</summary>
+            {run.items.map((item) => card(item, { member: true }))}
+          </details>;
+        })}
+      </div>}
     </div>;
   };
   const visible = items.filter((item) => !plans.claimed.has(item.id));

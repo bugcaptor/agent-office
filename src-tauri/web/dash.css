@@ -420,10 +420,13 @@ main.tasks-wide { max-width: 1380px; }
 .tb-plan-members { margin: 4px 0 2px 12px; padding-left: 8px; border-left: 2px solid var(--line); }
 /* 완료 묶음 */
 .tb-done { margin-top: 8px; }
-.tb-done > summary { font-size: 12.5px; color: var(--muted); cursor: pointer; padding: 4px 2px; list-style: none; }
-.tb-done > summary::-webkit-details-marker { display: none; }
-.tb-done > summary::before { content: "▸ "; }
-.tb-done[open] > summary::before { content: "▾ "; }
+.tb-plan-done { margin: 4px 0; }
+.tb-done > summary, .tb-plan-done > summary { font-size: 12.5px; color: var(--muted); cursor: pointer; padding: 4px 2px; list-style: none; }
+.tb-plan-done > summary { font-size: 12px; padding: 3px 2px; }
+.tb-done > summary::-webkit-details-marker, .tb-plan-done > summary::-webkit-details-marker { display: none; }
+.tb-done > summary::before, .tb-plan-done > summary::before { content: "▸ "; }
+.tb-done[open] > summary::before, .tb-plan-done[open] > summary::before { content: "▾ "; }
+.tb-plan-done .tb-pill.st-done { display: none; }
 .tb-more-done { width: 100%; margin-top: 4px; }
 /* 상세/편집 패널 */
 .tb-panel-head { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
