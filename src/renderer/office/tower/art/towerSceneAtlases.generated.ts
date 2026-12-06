@@ -10,6 +10,7 @@ import { ATLAS as spaceship, type OwnArtName as spaceshipOwn } from "./towerPixe
 import { ATLAS as steppe, type OwnArtName as steppeOwn } from "./towerPixelAtlas.steppe.generated";
 import { ATLAS as valley, type OwnArtName as valleyOwn } from "./towerPixelAtlas.valley.generated";
 import { ATLAS as volcano, type OwnArtName as volcanoOwn } from "./towerPixelAtlas.volcano.generated";
+import { ATLAS as zombie, type OwnArtName as zombieOwn } from "./towerPixelAtlas.zombie.generated";
 
 export const TOWER_SCENE_ATLASES: Readonly<Record<string, SceneAtlas>> = {
   "beach": beach,
@@ -20,7 +21,8 @@ export const TOWER_SCENE_ATLASES: Readonly<Record<string, SceneAtlas>> = {
   "steppe": steppe,
   "valley": valley,
   "volcano": volcano,
+  "zombie": zombie,
 };
 
 /** 풍경 세트에만 있는 부품 이름(세트마다 합친 것). */
-export type TowerSceneArtName = beachOwn | castleOwn | cruiseOwn | factoryOwn | spaceshipOwn | steppeOwn | valleyOwn | volcanoOwn;
+export type TowerSceneArtName = beachOwn | castleOwn | cruiseOwn | factoryOwn | spaceshipOwn | steppeOwn | valleyOwn | volcanoOwn | zombieOwn;

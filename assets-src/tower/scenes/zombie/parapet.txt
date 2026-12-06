@@ -1,0 +1,25 @@
+# parapet 64x24 좀비 옥상 난간 타일(parapet 덮어씀: 위 철조망 두 가닥 u·t와 가시 s, 32마다 낡은 널 말뚝 J·I·H(못), 가로 판자 두 장 — 윗빛 J·몸 I·그늘 H·맞댄 이음 G와 못 u, 아래 국방색 모래주머니 두 줄 M·L·K(줄마다 반 칸 어긋남) — 아래 11줄이 막혀 옥상 물건 발이 숨는다, 가로 이음매 없음)
+..s..ooooos.......s.......s.......s..ooooos.......s.......s.....
+uu.ttoJIHo.ttt.uuu.ttt.uuu.ttt.uuu.ttoJIHo.ttt.uuu.ttt.uuu.ttt.u
+..u..oJuHou...u...u...u...u...u...u..oJuHou...u...u...u...u...u.
+tt.uuoJIHo.uuu.ttt.uuu.ttt.uuu.ttt.uuoJIHo.uuu.ttt.uuu.ttt.uuu.t
+..s..oJIHos.......s.......s.......s..oJIHos.......s.......s.....
+ooooooJIHoooooooooooooooooooooooooooooJIHooooooooooooooooooooooo
+JJJJJoJIHoJJGJJJJJJJJJJJJJJJJJJJJJJJJoJIHoJJGJJJJJJJJJJJJJJJJJJJ
+IIIIIoJuHouIGIuIIIIIIIIIIIIIIIIIIIIIIoJuHouIGIuIIIIIIIIIIIIIIIII
+HHHHHoJIHoHHGHHHHHHHHHHHHHHHHHHHHHHHHoJIHoHHGHHHHHHHHHHHHHHHHHHH
+ooooooJIHoooooooooooooooooooooooooooooJIHooooooooooooooooooooooo
+JJJJJoJIHoJJJJJJJJJJJJJJJJJJGJJJJJJJJoJIHoJJJJJJJJJJJJJJJJJJGJJJ
+IIIIIoJuHoIIIIIIIIIIIIIIIIuIGIuIIIIIIoJuHoIIIIIIIIIIIIIIIIuIGIuI
+HHHHHoJIHoHHHHHHHHHHHHHHHHHHGHHHHHHHHoJIHoHHHHHHHHHHHHHHHHHHGHHH
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+oLMMMMMMMMMMMMLooLMMMMMMMMMMMMLooLMMMMMMMMMMMMLooLMMMMMMMMMMMMLo
+oLLLLLLLLLKLLLLooLLLLLLLLLKLLLLooLLLLLLLLLKLLLLooLLLLLLLLLKLLLLo
+oLLLLKLLLLLLLLLooLLLLKLLLLLLLLLooLLLLKLLLLLLLLLooLLLLKLLLLLLLLLo
+oLKKKKKKKKKKKKKooLKKKKKKKKKKKKKooLKKKKKKKKKKKKKooLKKKKKKKKKKKKKo
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+MMMMMMLooLMMMMMMMMMMMMLooLMMMMMMMMMMMMLooLMMMMMMMMMMMMLooLMMMMMM
+LLKLLLLooLLLLLLLLLKLLLLooLLLLLLLLLKLLLLooLLLLLLLLLKLLLLooLLLLLLL
+LLLLLLLooLLLLKLLLLLLLLLooLLLLKLLLLLLLLLooLLLLKLLLLLLLLLooLLLLKLL
+KKKKKKKooLKKKKKKKKKKKKKooLKKKKKKKKKKKKKooLKKKKKKKKKKKKKooLKKKKKK
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo

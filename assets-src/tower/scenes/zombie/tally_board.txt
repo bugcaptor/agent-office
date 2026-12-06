@@ -1,0 +1,27 @@
+# tally_board 26x26 좀비 벽 칠판 — 버틴 날 세기(시계 자리: 못에 건 끈 o·u, 낡은 널 테 J·I·H, 칠판 X에 분필 바를 정 묶음 C·D 다섯·다섯·셋, 작은 별 낙서)
+............uuo...........
+............o..o..........
+...........o....o.........
+..........o......o........
+.........o........o.......
+........o..........o......
+oooooooooooooooooooooooooo
+oJJJJJJJJJJJJJJJJJJJJJJJHo
+oJIIIIIIIIIIIIIIIIIIIIIIHo
+oJIrrrrrrrrrrrrrrrrrrrrIHo
+oJIXXXXXXXXXXXXXXXXXXXXIHo
+oJIXXCXCXCXDDXCXCXCXDDXIHo
+oJIXXCXCXDDCXXCXCXDDCXXIHo
+oJIXXCXDDCXCXXCXDDCXCXXIHo
+oJIXXDDCXCXCXXDDCXCXCXXIHo
+oJIXDCXCXCXCXDCXCXCXCXXIHo
+oJIXXXXXXXXXXXXXXXXXXXXIHo
+oJIXXCXCXCXXXXXXXDXXXXXIHo
+oJIXXCXCXCXXXXXXDCDXXXXIHo
+oJIXXCXCXCXXXXXXXDXXXXXIHo
+oJIXXCXCXCXXXXXXXXXXXXXIHo
+oJIXXCXCXCXXXXXXXXXXXXXIHo
+oJIXXXXXXXXXXXXXXXXXXXXIHo
+oJIIIIIIIIIIIIIIIIIIIIIIHo
+oHHHHHHHHHHHHHHHHHHHHHHHHo
+oooooooooooooooooooooooooo

@@ -1469,6 +1469,162 @@ export const VOLCANO: TowerSceneDef = {
   farColors: { wall: 0x564e58, wallTop: 0x72686e, base: 0x2a262e, wood: 0x3c2e52, stone: 0x72686e },
 };
 
+/** 좀비 드럼통 모닥불(그림 x 3..17, y 1..9 불꽃 + 숨구멍 다섯): 불꽃 칸마다 — 밝은 칸 W·Z, 어두운 칸 Y. */
+const BURN_BARREL_GLOW: PropGlow = {
+  cx: 10,
+  cy: 6,
+  r: 12,
+  rIn: 7,
+  glass: glowRuns([[10, 1, 1, 1], [10, 2, 1, 0], [11, 2, 1, 1], [15, 2, 1, 1], [4, 3, 1, 1], [9, 3, 2, 0], [11, 3, 1, 1], [15, 3, 1, 0], [4, 4, 1, 0], [5, 4, 1, 1], [8, 4, 4, 0], [12, 4, 1, 1], [15, 4, 1, 0], [16, 4, 1, 1], [3, 5, 2, 0], [5, 5, 1, 1], [7, 5, 5, 0], [12, 5, 1, 1], [14, 5, 2, 0], [16, 5, 1, 1], [3, 6, 3, 0], [6, 6, 1, 1], [7, 6, 6, 0], [13, 6, 1, 1], [14, 6, 3, 0], [17, 6, 1, 1], [3, 7, 14, 0], [17, 7, 1, 1], [4, 8, 13, 0], [17, 8, 1, 1], [4, 9, 1, 1], [5, 9, 12, 0], [17, 9, 1, 1], [7, 16, 2, 0], [7, 17, 1, 1], [8, 17, 1, 0], [13, 17, 2, 0], [13, 18, 1, 1], [14, 18, 1, 0], [10, 27, 2, 0], [10, 28, 1, 1], [11, 28, 1, 0], [6, 37, 2, 0], [14, 37, 2, 0], [6, 38, 1, 1], [7, 38, 1, 0], [14, 38, 1, 1], [15, 38, 1, 0]]),
+  color: "lava",
+  alpha: { dusk: 0.07, night: 0.12, duskIn: 0.09, nightIn: 0.16 },
+};
+
+/** 좀비 작업대 위 캠핑 랜턴 유리(그림 x 37..40, y 11..14) — 방 불을 꺼도 밝다. */
+const BENCH_LANTERN_GLOW: PropGlow = {
+  cx: 39,
+  cy: 13,
+  r: 9,
+  rIn: 5,
+  glass: glowRuns([[37, 11, 4, 0], [37, 12, 4, 0], [37, 13, 4, 0], [37, 14, 1, 1], [38, 14, 2, 0], [40, 14, 1, 1]]),
+  color: "lamp",
+  alpha: { dusk: 0.04, night: 0.08, duskIn: 0.06, nightIn: 0.11 },
+};
+
+/** 좀비 감시탑 처마 끝 작은 랜턴(그림 x 6, y 33..34). */
+const TOWER_LANTERN_GLOW: PropGlow = {
+  cx: 6.5,
+  cy: 34,
+  r: 5,
+  rIn: 0,
+  glass: glowRuns([[6, 33, 1, 0], [6, 34, 1, 1]]),
+  color: "lamp",
+  alpha: { dusk: 0.06, night: 0.1 },
+};
+
+/** 흐린 하늘: 낮도 맑은 파랑 대신 구름 낀 회청색 → 옅은 잿빛, 노을은 탁한 자주 → 흙빛 주황, 밤은 구름에 가려 별이 적다. */
+const ZOMBIE_SKY: TowerSceneDef["sky"] = {
+  day: { top: 0x7c8698, bottom: 0xc6c8c2 },
+  dusk: { top: 0x3c3448, bottom: 0xb27c5c },
+  night: { top: 0x0a0c12, bottom: 0x262a34 },
+};
+
+/**
+ * 좀비: 아기자기한 생존자 기지(핏자국·시체 없이 "고쳐 쓴 흔적"). 덧댄 낡은 널판 외벽(녹슨 골함석·함석·새 널 덧판), 옥상은 철조망 두른
+ * 판자 바리케이드와 모래주머니 난간·감시탑(깃발·처마 랜턴)·빗물 통·태양광 패널 조각·안테나, 현관은 빗장·자물쇠 건 널 문(아래 녹슨 함석)과
+ * 덧댄 방수포 차양. 땅은 흙 둔덕·잡초와 금 간 아스팔트(바랜 차선), 땅속은 흙과 잔해, 땅속·기초 외벽은 시멘트 블록, 멀리 무너진 폐건물·
+ * 끊긴 고가도로·연기. 바깥은 드럼통 모닥불(해 지면 불빛)·모래주머니·말라죽은 나무와 까마귀·철조망·폐타이어·깡통 경보 바리케이드.
+ * 실내는 헝겊 패치 기운 회벽·짝 안 맞는 낡은 마루·청테이프 붙인 널 걸레받이·판자 X자 못질 창(창밖 폐건물 띠)·로비는 판자 친 아치 창·
+ * 매단 캠핑 랜턴, 소품은 날 세는 칠판(시계 자리)·동네 지도·캠핑 매트·무전기 작업대(랜턴은 방 불빛과 상관없이 밝다)·통조림 보급소 선반·
+ * 드럼통 모닥불, 로비 카운터(보스 자리) 위 덧댄 천막과 깃발 줄.
+ */
+export const ZOMBIE: TowerSceneDef = {
+  id: "zombie",
+  sky: ZOMBIE_SKY,
+  starCount: 90,
+  windowView: {
+    horizon: { window: 18, window_arch: 30 },
+    bands: [
+      { color: 0xa6acb6, h: 3 },
+      { color: 0x868c98, h: 4 },
+      { color: 0x4a4a4e, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd0c8c0, deep: 0x2e2018 },
+  far: { name: "skyline", dayTint: 0xf2f2f2, tint: 0xd4d6dc },
+  outside: [
+    { name: "burn_barrel", side: "L", d: 14, glow: BURN_BARREL_GLOW },
+    { name: "dead_tree", side: "L", d: 62 },
+    { name: "barbed_fence", side: "L", d: 100 },
+    { name: "tire_stack", side: "L", d: 130 },
+    { name: "barricade", side: "L", d: 162 },
+    { name: "burn_barrel", side: "L", d: 192, glow: BURN_BARREL_GLOW },
+    { name: "sandbags", side: "L", d: 214 },
+    { name: "barbed_fence", side: "L", d: 246 },
+    { name: "dead_tree", side: "L", d: 290 },
+    { name: "burn_barrel", side: "R", d: 14, glow: BURN_BARREL_GLOW },
+    { name: "tire_stack", side: "R", d: 34 },
+    { name: "barricade", side: "R", d: 64 },
+    { name: "sandbags", side: "R", d: 96 },
+    { name: "dead_tree", side: "R", d: 132 },
+    { name: "burn_barrel", side: "R", d: 166, glow: BURN_BARREL_GLOW },
+    { name: "barbed_fence", side: "R", d: 192 },
+    { name: "tire_stack", side: "R", d: 220 },
+    { name: "barricade", side: "R", d: 252 },
+  ],
+  exterior: {
+    wall: "brick",
+    underWall: "cinder_block",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "sandbags", d: 34 },
+    underTint: 0xb8b4b0,
+    baseSlabTint: 0xb0b0b0,
+    baseWallTint: 0x9a9894,
+  },
+  roof: [
+    { name: "watch_tower", x: 60, glow: TOWER_LANTERN_GLOW },
+    { name: "water_barrel", x: 112 },
+    { name: "solar_panel", x: 156 },
+    { name: "solar_panel", x: 186 },
+    { name: "sandbags", x: 226 },
+    { name: "antenna", x: 276, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "tally_board", x: 160, at: "top", y: 10 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "bedroll", x: 46, at: "floor" },
+        { name: "radio_bench", x: 262, at: "floor", glow: BENCH_LANTERN_GLOW },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "tally_board", x: 188, at: "top", y: 9 },
+        { name: "sandbags", x: 268, at: "floor" },
+        { name: "burn_barrel", x: 28, at: "floor", glow: BURN_BARREL_GLOW },
+      ],
+      lamps: [104, 168],
+    },
+    // 보급소 로비: 카운터(보스 자리) 위 덧댄 천막과 깃발 줄, 라운지 소파 위 동네 지도, 아치 창 사이 캠핑 매트·날 세는 칠판,
+    // 옷걸이 자리에 드럼통 모닥불, 오른쪽에 통조림 보급소 선반.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "supply_canopy", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 4 },
+        { name: "survival_map", x: LOUNGE_X, at: "top", y: 14 },
+        { name: "doormat", x: 26, at: "floor" },
+        { name: "bedroll", x: 160, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "burn_barrel", x: LOUNGE.x * S + 90, at: "floor", glow: BURN_BARREL_GLOW },
+        { name: "tally_board", x: 160, at: "top", y: 15 },
+        { name: "ration_shelf", x: 222, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 헝겊 패치 회벽은 크림 빛을 살려 저장소 색을 반쯤 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.5), lobby: 0xf6eee2, meeting: 0xeeeee8, server: WALL_TINT.server },
+  farColors: { wall: 0x786a5a, wallTop: 0x9c8c74, base: 0x4a4a4e, wood: 0x786a5a, stone: 0x6c6a6a },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
@@ -1480,6 +1636,7 @@ export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>>
   cruise: CRUISE,
   factory: FACTORY,
   volcano: VOLCANO,
+  zombie: ZOMBIE,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 
