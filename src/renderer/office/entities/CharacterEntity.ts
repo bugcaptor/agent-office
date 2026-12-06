@@ -31,8 +31,12 @@
 // 탕비실 타일은 예약해 겹쳐 서지 않고, 꽉 차면 그 곁의 다른 바닥으로 흩어진다(pathing.overflowTiles).
 //
 // 커피(맵 `coffeeSpot`, 저장소 타워 로비): 쉬다가 가끔 머신 앞에 가서 커피를 내리고(`coffee` 상태, 자리는 탕비실 예약을 같이
-// 써서 한 사람씩), 잔을 손에 들고 돌아와 몇 번 홀짝인다(처음 두 모금은 김이 난다). 다 마시면 잔이 없어지고, 일하러 가면 자리에
+// 써서 한 사람씩), 잔을 손에 들고 돌아와 몇 번 홀짝인다. 들고 있는 동안 잔에서 김이 나고(입에 댄 동안만 쉰다), 잔을 받을 때와
+// 모금마다 머리 위에 기분 이모지를 잠깐 띄운다(EmoteOverlay). 다 마시면 잔이 없어지고, 일하러 가면 자리에
 // 내려놓는다(도착하면 잔이 사라진다). 잔·김 그림은 호스트가 준다(`setCarryArt`) — 없으면 동작만 하고 잔은 보이지 않는다.
+//
+// 기분 이모지(EmoteOverlay, 머리 위 생각 말풍선 자리): 커피 말고도 일하는 중엔 "…" 차례에 가끔 💪·💡 같은 이모지로 바꿔 띄우고,
+// 잔 없이 쉬거나 회의실에서 듣는 동안엔 가끔 쉬는·듣는 기분을, 일을 마치고 쉬러 일어설 때 🙌·🎉를 띄운다. 알림 "!"·발언 말풍선이 이긴다.
 
 import { Container, Point, Rectangle, Sprite, Texture } from "pixi.js";
 
@@ -44,7 +48,7 @@ import { GridPos, pickBreakTarget, pickOverflowTarget, tileCenterPx, tileKey } f
 import { BehaviorState, inLift, isTraveling, stepBehavior, stepLift } from "./behaviorFsm";
 import { bandAtPx } from "../tower/towerLayout";
 import type { Elevator } from "../world/elevator";
-import { hashStringToSeed } from "../gen/prng";
+import { hashStringToSeed, mulberry32 } from "../gen/prng";
 import { ExclamationOverlay } from "./ExclamationOverlay";
 import {
   MODERATOR_BADGE_POS,
@@ -54,6 +58,7 @@ import {
   SpeechOverlay,
 } from "./DiscussionOverlay";
 import { MiniAgentsOverlay } from "./MiniAgentsOverlay";
+import { EmoteOverlay } from "./EmoteOverlay";
 import { ThinkingOverlay } from "./ThinkingOverlay";
 import { alphaAt } from "./alphaHit";
 
@@ -91,8 +96,6 @@ export interface CarryArt {
 /** 손에 든 커피. */
 interface HeldCup {
   sipsLeft: number;
-  /** 마신 모금 수(처음 `CUP_HOT_SIPS` 모금까지 뜨겁다). */
-  taken: number;
   /** 다음 모금까지(쉬는 동안만 줄어든다). */
   untilSipMs: number;
   /** 모금 중 남은 시간(0 = 손에 들고 있음). */
@@ -101,14 +104,27 @@ interface HeldCup {
 
 const CUP_SIPS_MIN = 3;
 const CUP_SIPS_MAX = 5;
-/** 처음 이만큼 마실 때까지 뜨겁다(김이 난다). */
-const CUP_HOT_SIPS = 2;
 const SIP_MS = 1200;
 /** 모금 처음·끝에 잔이 손과 입 사이에 머무는 시간(두 단 들기). */
 const SIP_LIFT_MS = 150;
 const SIP_GAP_MIN_MS = 2500;
 const SIP_GAP_MAX_MS = 5500;
 const STEAM_FRAME_MS = 360;
+/** 커피를 즐기며 띄우는 이모지: 잔을 받을 때, 모금 뒤, 마지막 모금 뒤. */
+const CUP_TAKE_EMOTES = ["☕"] as const;
+const SIP_EMOTES = ["😌", "😊", "🥰", "✨", "☕"] as const;
+const LAST_SIP_EMOTES = ["😋", "👍"] as const;
+const EMOTE_MS = 1800;
+/** 일하는 중: 생각 말풍선("…")이 뜰 차례에 이 확률로 대신 띄운다(같은 자리·같은 주기). */
+const WORK_EMOTE_CHANCE = 0.4;
+const WORK_EMOTES = ["💪", "🔥", "💡", "🤔", "💻", "📝"] as const;
+/** 잔 없이 쉬는 중·회의실에서 듣는 중: 이 간격마다 하나. */
+const REST_EMOTES = ["😌", "🎵", "😴", "💭", "🙂"] as const;
+const MEETING_EMOTES = ["🤔", "👀", "👍", "💡", "📝"] as const;
+const AMBIENT_EMOTE_MIN_MS = 9000;
+const AMBIENT_EMOTE_MAX_MS = 18000;
+/** 일을 마치고(세션이 쉬고 알림도 없이) 자리에서 일어날 때. */
+const DONE_EMOTES = ["🙌", "✅", "🎉"] as const;
 /** 잔 자리(몸 16px 기준 px — 몸 배율을 곱한다, 발이 0). 손: 몸 옆 허리 높이, 입: 얼굴 아래쪽 가운데 가까이. */
 const CUP_HAND = { x: 3.5, y: -4.5 };
 const CUP_MOUTH = { x: 2, y: -7.5 };
@@ -131,6 +147,11 @@ export class CharacterEntity {
   private sprite: Sprite;
   private overlay: ExclamationOverlay;
   private thinkOverlay: ThinkingOverlay;
+  private emoteOverlay: EmoteOverlay;
+  // 다음 한가한 기분 이모지까지(쉬는 중·회의에서 듣는 중). 0 = 조건이 열리면 새로 굴린다.
+  private moodMs = 0;
+  // 기분 이모지 전용 난수(이름으로 고정). 행동 난수(`rand`)를 건드리지 않아 꾸밈이 동작 순서를 바꾸지 않는다.
+  private moodRand: () => number;
   private miniOverlay: MiniAgentsOverlay;
   private speechOverlay: SpeechOverlay;
   private moderatorBadge: ModeratorBadge;
@@ -221,6 +242,10 @@ export class CharacterEntity {
     // 손에 든 잔(몸 앞). 머리 위 표시와 겹치지 않아 맨 뒤에 붙인다(자식 순서는 기존 표시들 그대로).
     this.cupLayer.visible = false;
     this.root.addChild(this.cupLayer);
+    // 기분 이모지(커피를 즐길 때). 생각 말풍선과 같은 자리 — 생각 말풍선은 앉아서 일할 때만, 이것은 쉴 때만 뜬다.
+    this.emoteOverlay = new EmoteOverlay();
+    this.emoteOverlay.root.position.set(0, -TILE_SIZE - 2 - lift);
+    this.root.addChild(this.emoteOverlay.root);
 
     if (seat) {
       // Seated placement (feet sunk toward the desk so it overlaps the legs).
@@ -232,6 +257,7 @@ export class CharacterEntity {
     }
     this.root.zIndex = this.root.y;
     this.liftJitter = (hashStringToSeed(agentId) % 5) - 2;
+    this.moodRand = mulberry32(hashStringToSeed(`mood:${agentId}`));
 
     // Click hit test: eventMode + explicit hit area (the 16x16 sprite is
     // small, so widen it a touch beyond the anchor-derived default bounds).
@@ -253,9 +279,14 @@ export class CharacterEntity {
     return Math.round(TILE_SIZE * (this.bodyScale - 1));
   }
 
-  /** 머리 위에 ! 배지나 생각 풍선이 떠 있다(이름표가 그만큼 비켜 선다). */
+  /** 머리 위에 ! 배지·생각 풍선·기분 이모지가 떠 있다(이름표가 그만큼 비켜 선다). */
   get headBadgeShown(): boolean {
-    return this.overlay.root.visible || this.thinkOverlay.root.visible;
+    return this.overlay.root.visible || this.thinkOverlay.root.visible || this.emoteOverlay.visible;
+  }
+
+  /** 지금 머리 위에 띄운 기분 이모지(없으면 null, 테스트·진단용). */
+  get emote(): string | null {
+    return this.emoteOverlay.emoji;
   }
 
   /** 책상이 없다(핫데스킹으로 자리를 못 받음). */
@@ -315,7 +346,7 @@ export class CharacterEntity {
     this.mugSprite.anchor.set(0.5, 1);
     this.steamSprite = new Sprite(art.steam[0] ?? Texture.EMPTY);
     this.steamSprite.anchor.set(0.5, 1);
-    this.steamSprite.alpha = 0.85;
+    this.steamSprite.alpha = 0.9;
     this.cupLayer.addChild(this.steamSprite, this.mugSprite);
     this.layoutCup();
   }
@@ -429,8 +460,11 @@ export class CharacterEntity {
     if (this.state === "sitting" && this.hasPending && !v) this.stateTimer = 0;
     this.hasPending = v;
     this.overlay.setVisible(v);
-    // Priority: the exclamation badge always wins over the thinking bubble.
-    if (v) this.thinkOverlay.setVisible(false);
+    // Priority: the exclamation badge always wins over the thinking bubble (and the mood emoji).
+    if (v) {
+      this.thinkOverlay.setVisible(false);
+      this.emoteOverlay.hide();
+    }
     this.syncDiscussionMarks();
   }
 
@@ -547,9 +581,12 @@ export class CharacterEntity {
         accepted = this.setCoffeeTarget();
       }
       if (accepted) {
+        const prev = this.state;
         this.state = res.next;
         this.stateTimer = 0;
         if (res.brewed) this.takeCup();
+        // 일을 마치고 일어선다(알림·줄·회의로 불려 가는 게 아니라 쉬러 간다).
+        if (prev === "sitting" && res.requestBreakTarget && !this.sessionActive && !this.hasPending) this.emoteFrom(DONE_EMOTES);
       }
       // else: no reachable break-room tile (e.g. a misconfigured/tiny map)
       // — stay in the current state and let a future tick retry.
@@ -572,6 +609,7 @@ export class CharacterEntity {
     this.syncDiscussionMarks(); // 회의실 도착·이탈에 따라 말풍선·의사봉이 분신과 자리를 바꾼다
     this.animate(dt);
     this.updateCup(dt);
+    this.updateMood(dt);
     this.updateThinkingOverlay(dt);
     this.root.zIndex = this.root.y + (this.raised ? RAISED_Z : 0); // y-sort refresh
     this.overlay.update(dt);
@@ -593,6 +631,7 @@ export class CharacterEntity {
     this.releaseBreakTile();
     this.overlay.destroy();
     this.thinkOverlay.destroy();
+    this.emoteOverlay.destroy();
     this.miniOverlay.destroy();
     this.speechOverlay.destroy();
     this.moderatorBadge.destroy();
@@ -705,8 +744,41 @@ export class CharacterEntity {
   /** 커피를 다 내렸다 — 잔을 손에 든다. */
   private takeCup(): void {
     const sips = CUP_SIPS_MIN + Math.floor(this.rand() * (CUP_SIPS_MAX - CUP_SIPS_MIN + 1));
-    this.cup = { sipsLeft: sips, taken: 0, untilSipMs: this.randRange(SIP_GAP_MIN_MS, SIP_GAP_MAX_MS) * 0.5, sipMs: 0 };
+    this.cup = { sipsLeft: sips, untilSipMs: this.randRange(SIP_GAP_MIN_MS, SIP_GAP_MAX_MS) * 0.5, sipMs: 0 };
     this.steamMs = 0;
+    this.emoteFrom(CUP_TAKE_EMOTES);
+  }
+
+  /** 한가할 때의 기분 이모지: 잔 없이 쉬는 중이면 쉬는 기분, 회의실에서 듣고 있으면 듣는 기분. */
+  private updateMood(dt: number): void {
+    const pool =
+      this.state === "breakIdle" && !this.cup ? REST_EMOTES : this.state === "meeting" && !this.speaking ? MEETING_EMOTES : null;
+    if (!pool) {
+      this.moodMs = 0;
+      return;
+    }
+    if (this.moodMs <= 0) {
+      this.moodMs = this.moodGapMs();
+      return;
+    }
+    this.moodMs -= dt;
+    if (this.moodMs > 0) return;
+    if (this.emoteOverlay.emoji === null) this.emoteFrom(pool);
+    this.moodMs = this.moodGapMs();
+  }
+
+  private pickMood(pool: readonly string[]): string {
+    return pool[Math.floor(this.moodRand() * pool.length) % pool.length];
+  }
+
+  private moodGapMs(): number {
+    return AMBIENT_EMOTE_MIN_MS + this.moodRand() * (AMBIENT_EMOTE_MAX_MS - AMBIENT_EMOTE_MIN_MS);
+  }
+
+  /** 머리 위에 기분 이모지를 잠깐 띄운다(알림 !·발언 중이면 참는다). */
+  private emoteFrom(pool: readonly string[]): void {
+    if (this.hasPending || this.speechOverlay.visible) return;
+    this.emoteOverlay.show(this.pickMood(pool), EMOTE_MS);
   }
 
   /**
@@ -714,15 +786,17 @@ export class CharacterEntity {
    */
   private updateCup(dt: number): void {
     const cup = this.cup;
-    if (cup && (this.state === "sitting" || this.state === "meeting" || this.state === "queueing")) this.cup = null;
-    else if (cup) {
+    if (cup && (this.state === "sitting" || this.state === "meeting" || this.state === "queueing")) {
+      this.cup = null;
+      this.emoteOverlay.hide();
+    } else if (cup) {
       if (cup.sipMs > 0) {
         cup.sipMs -= dt;
         if (cup.sipMs <= 0) {
           cup.sipMs = 0;
           cup.sipsLeft--;
-          cup.taken++;
           cup.untilSipMs = this.randRange(SIP_GAP_MIN_MS, SIP_GAP_MAX_MS);
+          this.emoteFrom(cup.sipsLeft <= 0 ? LAST_SIP_EMOTES : SIP_EMOTES);
           if (cup.sipsLeft <= 0) this.cup = null;
         }
       } else if (this.state === "breakIdle") {
@@ -730,6 +804,8 @@ export class CharacterEntity {
         if (cup.untilSipMs <= 0) cup.sipMs = SIP_MS;
       }
     }
+    if (this.hasPending || this.speechOverlay.visible) this.emoteOverlay.hide();
+    this.emoteOverlay.update(dt);
     this.steamMs += dt;
     this.layoutCup();
   }
@@ -750,8 +826,8 @@ export class CharacterEntity {
     const y = half((CUP_HAND.y + (CUP_MOUTH.y - CUP_HAND.y) * t) * k);
     mug.position.set(x, y);
     mug.scale.x = dir;
-    // 김: 잔 몸통(손잡이 반대쪽) 위. 마시는 동안은 쉰다.
-    const hot = cup.taken < CUP_HOT_SIPS && cup.sipMs <= 0;
+    // 김: 잔 몸통(손잡이 반대쪽) 위. 들고 즐기는 동안 내내 나고, 입에 댄 동안만 쉰다.
+    const hot = cup.sipMs <= 0;
     steam.visible = hot;
     if (hot) {
       const frames = this.carryArt.steam;
@@ -930,10 +1006,13 @@ export class CharacterEntity {
     if (this.thinkPhaseTimer >= this.thinkPhaseDurationMs) {
       this.thinkPhaseTimer = 0;
       this.thinkHidden = !this.thinkHidden;
-      this.thinkOverlay.setVisible(!this.thinkHidden);
       this.thinkPhaseDurationMs = this.thinkHidden
         ? this.randRange(THINK_HIDDEN_MIN_MS, THINK_HIDDEN_MAX_MS)
         : this.randRange(THINK_VISIBLE_MIN_MS, THINK_VISIBLE_MAX_MS);
+      // 뜰 차례면 가끔 "…" 대신 일하는 기분 이모지(💪·💡 …)를 그 시간만큼 띄운다.
+      const asEmote = !this.thinkHidden && this.moodRand() < WORK_EMOTE_CHANCE;
+      if (asEmote) this.emoteOverlay.show(this.pickMood(WORK_EMOTES), this.thinkPhaseDurationMs);
+      this.thinkOverlay.setVisible(!this.thinkHidden && !asEmote);
     }
     this.thinkOverlay.update(dt);
   }

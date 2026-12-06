@@ -1742,5 +1742,5 @@ const ESPRESSO_FRAME_MS = 300;
 
 /** 캐릭터가 손에 드는 커피 잔·김 그림. */
 function carryArtOf(art: TowerArt): CarryArt {
-  return { mug: art.texture("mug"), steam: [art.texture("steam_a"), art.texture("steam_b")] };
+  return { mug: art.texture("mug"), steam: [art.texture("cup_steam_a"), art.texture("cup_steam_b")] };
 }

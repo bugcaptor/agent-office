@@ -41,6 +41,49 @@ describe("CharacterEntity 커피", () => {
     expect(e.holdingCup).toBe(false);
   });
 
+  it("커피를 즐기며 기분 이모지를 띄운다: 잔을 받으면 ☕, 모금마다 하나씩", () => {
+    const res = new Set<string>();
+    const e = new CharacterEntity("ada", makeTestCharacterAssets(), null, map, COFFEE_RAND, res);
+    run(e, () => e.holdingCup);
+    expect(e.emote).toBe("☕");
+    const seen = new Set<string>();
+    for (let t = 0; t < 60_000 && e.holdingCup; t += 16) {
+      e.update(16);
+      if (e.emote) seen.add(e.emote);
+    }
+    expect([...seen].some((m) => m !== "☕")).toBe(true);
+  });
+
+  it("일하러 가면 이모지도 거둔다", () => {
+    const res = new Set<string>();
+    const e = new CharacterEntity("ada", makeTestCharacterAssets(), null, map, COFFEE_RAND, res);
+    run(e, () => e.holdingCup);
+    e.setPending(true);
+    expect(e.emote).toBeNull();
+  });
+
+  it("잔 없이 쉬는 동안에도 가끔 쉬는 기분 이모지를 띄운다", () => {
+    const e = new CharacterEntity("ada", makeTestCharacterAssets(), null, map, () => 0.99, new Set<string>());
+    const seen = new Set<string>();
+    for (let t = 0; t < 60_000; t += 16) {
+      e.update(16);
+      if (e.emote) seen.add(e.emote);
+    }
+    expect(e.holdingCup).toBe(false);
+    expect(seen.size).toBeGreaterThan(0);
+    for (const m of seen) expect(["😌", "🎵", "😴", "💭", "🙂"]).toContain(m);
+  });
+
+  it("일을 마치고 쉬러 일어설 때 🙌·✅·🎉 중 하나", () => {
+    const seat = tower.floors.find((f) => f.id === "a")!.desks[0].seat;
+    const e = new CharacterEntity("ada", makeTestCharacterAssets(), seat, map, () => 0.99, new Set<string>());
+    e.setSessionActive(true);
+    run(e, () => false, 1000);
+    e.setSessionActive(false);
+    run(e, () => e.behaviorState !== "sitting");
+    expect(["🙌", "✅", "🎉"]).toContain(e.emote);
+  });
+
   it("머신 자리는 한 사람씩", () => {
     const res = new Set<string>();
     const a = new CharacterEntity("a", makeTestCharacterAssets(), null, map, COFFEE_RAND, res);

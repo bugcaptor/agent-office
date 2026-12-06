@@ -123,6 +123,7 @@ function strokeOutline(data: Uint8ClampedArray, side: number, color: number): vo
 }
 
 function bake(char: string, size: number, outline?: number): Texture | null {
+  if (typeof document === "undefined") return null; // DOM 없는 테스트 환경(node)
   try {
     const hi = document.createElement("canvas");
     hi.width = HI_RES;

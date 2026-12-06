@@ -589,6 +589,25 @@ describe("CharacterEntity: '...' thinking bubble", () => {
     expect(thinkOverlayRootOf(e).visible).toBe(false);
   });
 
+  // "…" 차례에 가끔 일하는 기분 이모지가 대신 뜬다 — 주기는 같으니 둘 중 하나가 떠 있는지를 본다.
+  const headMarkOf = (e: CharacterEntity): boolean => thinkOverlayRootOf(e).visible || e.emote !== null;
+
+  it("sometimes shows a working mood emoji instead of the dots (same slot, same cadence, never both)", () => {
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), SEAT, makeMap(), () => 0);
+    e.setSessionActive(true);
+    let dots = 0;
+    let emojis = 0;
+    for (let i = 0; i < 40; i++) {
+      e.update(4000); // hidden -> visible
+      if (thinkOverlayRootOf(e).visible) dots++;
+      if (e.emote !== null) emojis++;
+      expect(thinkOverlayRootOf(e).visible && e.emote !== null).toBe(false);
+      e.update(2000); // visible -> hidden
+    }
+    expect(dots).toBeGreaterThan(0);
+    expect(emojis).toBeGreaterThan(0);
+  });
+
   it("cycles hidden -> visible -> hidden on a dt-accumulator cadence while sitting+active+idle", () => {
     // rand = 0 always -> every duration roll resolves to its MIN
     // (THINK_HIDDEN_MIN_MS=4000, THINK_VISIBLE_MIN_MS=2000).
@@ -596,16 +615,16 @@ describe("CharacterEntity: '...' thinking bubble", () => {
     e.setSessionActive(true);
 
     e.update(1000); // hidden phase timer: 1000 < 4000
-    expect(thinkOverlayRootOf(e).visible).toBe(false);
+    expect(headMarkOf(e)).toBe(false);
 
     e.update(3000); // hidden phase timer: 4000 >= 4000 -> flips to visible, rolls a 2000ms visible duration
-    expect(thinkOverlayRootOf(e).visible).toBe(true);
+    expect(headMarkOf(e)).toBe(true);
 
     e.update(1999); // visible phase timer: 1999 < 2000
-    expect(thinkOverlayRootOf(e).visible).toBe(true);
+    expect(headMarkOf(e)).toBe(true);
 
     e.update(1); // visible phase timer: 2000 >= 2000 -> flips back to hidden
-    expect(thinkOverlayRootOf(e).visible).toBe(false);
+    expect(headMarkOf(e)).toBe(false);
   });
 
   it("hides immediately (mid-visible-phase) once a notification becomes pending", () => {
@@ -613,12 +632,12 @@ describe("CharacterEntity: '...' thinking bubble", () => {
     e.setSessionActive(true);
     e.update(1000);
     e.update(3000); // now visible
-    expect(thinkOverlayRootOf(e).visible).toBe(true);
+    expect(headMarkOf(e)).toBe(true);
 
     e.setPending(true);
-    expect(thinkOverlayRootOf(e).visible).toBe(false); // instant, even before the next update()
+    expect(headMarkOf(e)).toBe(false); // instant, even before the next update()
     e.update(1);
-    expect(thinkOverlayRootOf(e).visible).toBe(false);
+    expect(headMarkOf(e)).toBe(false);
   });
 });
 
