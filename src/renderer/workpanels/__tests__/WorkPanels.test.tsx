@@ -802,3 +802,25 @@ it("외부에서 추가한 플랜 단계가 재마운트 없이 보이고 편집
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   expect(useWorkItemStore.getState().items[0]).toMatchObject({ title: "Unsaved local title", body: "New external memo", dependsOn: [step.id] });
 });
+
+it("업무 목록은 같은 상태 안에서 최신 업무가 위로 오고 완료 목록도 최근 완료가 위로 온다", async () => {
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
+  useWorkGroupStore.setState({ collapsed: [] });
+  useWorkItemStore.setState({ loaded: true });
+  const store = useWorkItemStore.getState();
+  const first = store.add("First todo")!;
+  const second = store.add("Second todo")!;
+  const doneOld = store.add("Old done")!;
+  const doneNew = store.add("New done")!;
+  store.edit(doneOld, { status: "done" });
+  store.edit(doneNew, { status: "done" });
+  store.select(null);
+  render(<UIChrome />);
+  const openTitles = [...document.querySelectorAll(".work-repo-group > .work-card strong")].map((el) => el.textContent);
+  expect(openTitles).toEqual(["Second todo", "First todo"]);
+  const doneTitles = [...document.querySelectorAll(".work-done-group .work-card strong")].map((el) => el.textContent);
+  expect(doneTitles).toEqual(["New done", "Old done"]);
+  // 드래그 순서 변경도 화면 기준(위쪽이 앞)으로 반영된다.
+  act(() => store.reorder(first, second, false));
+  expect([...document.querySelectorAll(".work-repo-group > .work-card strong")].map((el) => el.textContent)).toEqual(["First todo", "Second todo"]);
+});

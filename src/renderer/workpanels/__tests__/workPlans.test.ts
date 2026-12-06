@@ -15,11 +15,11 @@ describe("plan layout", () => {
     expect(members.get("root")!.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect([...claimed].sort()).toEqual(["a", "b", "c"]);
   });
-  it("완료된 루트는 묶지 않고, 두 플랜에 걸린 업무는 앞선 루트가 가져간다", () => {
+  it("완료된 루트는 묶지 않고, 두 플랜에 걸린 업무는 패널 순서가 앞선 루트가 가져간다", () => {
     const items = [work("s", "k", 0), work("r1", "k", 1, ["s"]), work("r2", "k", 2, ["s"]), work("r3", "k", 3, ["s"], "done")];
     const { members } = planLayout(items, keyOf);
-    expect(members.get("r1")!.map((i) => i.id)).toEqual(["s"]);
-    expect(members.get("r2")).toEqual([]);
+    expect(members.get("r2")!.map((i) => i.id)).toEqual(["s"]);
+    expect(members.get("r1")).toEqual([]);
     expect(members.has("r3")).toBe(false);
   });
   it("선행 작업이 모두 지워진 업무는 루트가 아니다", () => {

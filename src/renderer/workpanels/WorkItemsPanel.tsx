@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkItem } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { useNewWorkRequest } from "./newWorkRequest";
-import { useWorkItemStore, WORK_STATUS_ORDER } from "./workItemStore";
+import { compareWorkOrder, useWorkItemStore, WORK_STATUS_ORDER } from "./workItemStore";
 import { WorkPanelFrame } from "./WorkPanelFrame";
 import { validWorkLimits } from "./autoRunLimits";
 import { WorkEditor } from "./WorkEditor";
@@ -327,8 +327,8 @@ export function WorkItemsPanel() {
     </div>}
     {groups.map(({ key, fold, name, items: owned, repo, entry }) => {
       // 상태는 소제목 대신 카드의 칩·색 띠로 보여 주고, 완료만 맨 아래에 접어 둔다.
-      const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort((a, b) => a.order - b.order));
-      const done = owned.filter((i) => i.status === "done").sort((a, b) => a.order - b.order);
+      const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort(compareWorkOrder));
+      const done = owned.filter((i) => i.status === "done").sort(compareWorkOrder);
       const remaining = open.length + open.reduce((sum, item) => sum + (plans.members.get(item.id)?.filter((member) => member.status !== "done").length ?? 0)
         + (item.queue ? items.filter((member) => member.queueRoot === item.id && queueClaimed.has(member.id)).length : 0), 0);
       return <details className={`work-group work-agent-group work-repo-group${owned.length ? "" : " empty"}`} key={fold} open={!collapsedGroups.includes(fold)}

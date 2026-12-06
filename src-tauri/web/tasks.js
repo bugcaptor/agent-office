@@ -506,11 +506,14 @@ function assigneeKey(item, cmap) {
   if (!item.assigneeAgentId) return "";
   return cmap.has(item.assigneeAgentId) ? item.assigneeAgentId : MISSING_ASSIGNEE;
 }
+function compareWorkOrder(a, b) {
+  return (b.order || 0) - (a.order || 0) || (a.status === "done" ? (b.updatedAt || 0) - (a.updatedAt || 0) : (b.createdAt || 0) - (a.createdAt || 0));
+}
 // 담당자별: 루트와 같은 담당(또는 미배정) 단계만 루트 밑에 둔다. 저장소별: 단계는 모두 루트 밑(묶음이 갈라지지 않게).
 function planLayout(items, cmap) {
   const waitedOn = new Set(items.flatMap((i) => i.dependsOn || []));
   const roots = items.filter((i) => i.status !== "done" && i.dependsOn && i.dependsOn.length && !waitedOn.has(i.id))
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
+    .sort(compareWorkOrder);
   const members = new Map();
   const claimed = new Set();
   const all = byRepo();
@@ -1069,7 +1072,7 @@ function renderBoardList() {
 
   for (const g of groups) {
     const open = WORK_STATUS_ORDER.filter((st) => st !== "done").flatMap((st) =>
-      g.items.filter((i) => i.status === st).sort((a, b) => (a.order || 0) - (b.order || 0)));
+      g.items.filter((i) => i.status === st).sort(compareWorkOrder));
     const done = g.items.filter((i) => i.status === "done").sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const remaining = open.length + open.reduce((sum, it) => sum + ((plans.members.get(it.id) || []).filter((m) => m.status !== "done").length), 0);
     const proj = g.char ? leaf(cwdOf(g.char)) : "";
@@ -1709,7 +1712,7 @@ function siblingsForReorder(item) {
   const cmap = charsMap();
   const gk = groupKeyOf(item, cmap);
   return items.filter((i) => i.status === item.status && groupKeyOf(i, cmap) === gk)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
+    .sort(compareWorkOrder);
 }
 
 function renderSendActions(item) {

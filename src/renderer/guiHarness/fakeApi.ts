@@ -114,7 +114,7 @@ function applyBoardOp(op: RemoteBoardOp): unknown {
     case "edit": Object.assign(find(op.id), op.patch, { updatedAt: now }); break;
     case "delete": liveBoard.open = liveBoard.open.filter((r) => r.id !== op.id); liveBoard.done = liveBoard.done.filter((r) => r.id !== op.id); break;
     case "done": Object.assign(find(op.id), { status: "done", updatedAt: now }); break;
-    case "reorder": { const target = find(op.targetId); find(op.id).order = target.order + (op.after ? 0.5 : -0.5); break; }
+    case "reorder": { const target = find(op.targetId); find(op.id).order = target.order + (op.after ? -0.5 : 0.5); break; }
     case "send": {
       const t = find(op.id);
       if (t.assigneeAgentId === "agent-a" && !op.restart) throw new Error("restart-required");

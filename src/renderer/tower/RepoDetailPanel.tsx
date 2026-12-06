@@ -15,7 +15,7 @@ import { useAppStore } from "../store/appStore";
 import { pendingAgentIds } from "../store/selectors";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { repoUsage } from "../repoRegistry/repoRegistryTabModel";
-import { useWorkItemStore } from "../workpanels/workItemStore";
+import { compareWorkOrder, useWorkItemStore } from "../workpanels/workItemStore";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
 import { startRepoWithPicker } from "../workpanels/startActions";
 import { requestNewWork } from "../workpanels/newWorkRequest";
@@ -113,7 +113,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
     return home ? s.home === true || !s.repoKey : !s.home && s.repoKey === key;
   });
   const mine = items.filter((item) => itemRepoKey(item, items, registry) === key);
-  const byStatus = (status: WorkStatus) => mine.filter((i) => i.status === status && !i.scheduledFrom).sort((a, b) => a.order - b.order);
+  const byStatus = (status: WorkStatus) => mine.filter((i) => i.status === status && !i.scheduledFrom).sort(compareWorkOrder);
   const done = mine.filter((i) => i.status === "done").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DONE_RECENT);
   const name = entry?.name ?? t("group.noRepo");
   const data = extra?.id === entry?.id ? extra?.data : null;

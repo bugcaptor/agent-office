@@ -34,11 +34,11 @@ afterEach(() => cleanup());
 describe("remote board model", () => {
   it("maps board rows to work items without null fields", () => {
     const board = fixture();
-    const item = boardTaskToWorkItem(board.open[0]);
+    const item = boardTaskToWorkItem(board.open[4]);
     expect(item).toMatchObject({ id: "t-r1", assigneeAgentId: "agent-a", status: "in_progress", repo: { url: "github.com/acme/app", subpath: "server" }, sessionIds: ["s-9"] });
     expect("lastError" in item || "autoRun" in item || "dependsOn" in item || "plan" in item).toBe(false);
     expect(boardTaskToWorkItem(board.open[2])).toMatchObject({ plan: true, dependsOn: ["t-r2"] });
-    expect(boardItems(board).map((i) => i.id)).toEqual(["t-r1", "t-r2", "t-r3", "t-r4", "t-r5", "t-r6"]);
+    expect(boardItems(board).map((i) => i.id)).toEqual(["t-r5", "t-r4", "t-r3", "t-r2", "t-r1", "t-r6"]);
   });
 
   it("builds edit patches with only route fields and nulls for cleared values", () => {

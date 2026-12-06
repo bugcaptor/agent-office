@@ -2,7 +2,7 @@ import type { WorkItem } from "@shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { load, save } = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }));
 vi.mock("../../ipc/tauriApi", () => ({ tauriApi: { loadWorkItems: load, saveWorkItems: save } }));
-import { useWorkItemStore } from "../workItemStore";
+import { compareWorkOrder, useWorkItemStore } from "../workItemStore";
 const initial = useWorkItemStore.getState();
 beforeEach(() => { vi.useFakeTimers(); load.mockReset().mockResolvedValue([]); save.mockReset().mockResolvedValue(undefined); useWorkItemStore.setState(initial, true); });
 afterEach(async () => { await useWorkItemStore.getState().flush(); vi.useRealTimers(); });
@@ -52,16 +52,18 @@ describe("work items", () => {
     const id = useWorkItemStore.getState().add("task"); await useWorkItemStore.getState().load();
     expect(useWorkItemStore.getState().items[0].id).toBe(id);
   });
-  it("생성·편집·순서 변경을 자동저장하고 상태 변경은 그룹 끝에 배치한다", async () => {
+  it("생성·편집·순서 변경을 자동저장하고 새 항목과 상태 변경을 그룹 맨 위에 배치한다", async () => {
     const store = useWorkItemStore.getState(); await store.load();
     const a = store.add(" Alpha ")!; const b = store.add("Beta")!;
-    store.edit(a, { body: "notes", assigneeAgentId: "a1" }); store.reorder(b, a);
+    expect([...useWorkItemStore.getState().items].sort(compareWorkOrder).map((i) => i.title)).toEqual(["Beta", "Alpha"]);
+    store.edit(a, { body: "notes", assigneeAgentId: "a1" }); store.reorder(a, b);
     await vi.advanceTimersByTimeAsync(1000);
     expect(save).toHaveBeenCalledTimes(1);
-    expect([...save.mock.calls[0][0]].sort((a,b) => a.order-b.order).map((i) => i.title)).toEqual(["Beta", "Alpha"]);
-    store.reorder(b, a, true);
-    expect([...useWorkItemStore.getState().items].sort((a,b) => a.order-b.order).map((i) => i.title)).toEqual(["Alpha", "Beta"]);
+    expect([...save.mock.calls[0][0]].sort(compareWorkOrder).map((i) => i.title)).toEqual(["Alpha", "Beta"]);
+    store.reorder(a, b, true);
+    expect([...useWorkItemStore.getState().items].sort(compareWorkOrder).map((i) => i.title)).toEqual(["Beta", "Alpha"]);
     store.edit(a, { status: "done" }); store.edit(b, { status: "done" });
+    expect([...useWorkItemStore.getState().items].sort(compareWorkOrder).map((i) => i.title)).toEqual(["Beta", "Alpha"]);
     expect(useWorkItemStore.getState().items.find((i) => i.id===b)?.order).toBeGreaterThan(useWorkItemStore.getState().items.find((i) => i.id===a)!.order);
   });
   it("저장 중 편집도 직렬 저장해 최신 스냅샷을 보존한다", async () => {

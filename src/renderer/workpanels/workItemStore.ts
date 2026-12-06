@@ -11,6 +11,13 @@ import { disabledQueue, guardQueue, inboxRequester, isQueueRoot, MAX_QUEUE_ATTEM
 import { canRemoveQueue, queueCreateBlocked } from "./workQueueView";
 
 export const WORK_STATUS_ORDER: WorkStatus[] = ["review", "in_progress", "todo", "done"];
+/** 업무 목록 표시 순서(같은 상태 안): 최신(큰 order)이 위로 온다. 동률이면 완료는 최근 수정순, 열린 업무는 최근 생성순. */
+export function compareWorkOrder(
+  a: Pick<WorkItem, "status" | "order" | "createdAt" | "updatedAt">,
+  b: Pick<WorkItem, "status" | "order" | "createdAt" | "updatedAt">,
+): number {
+  return b.order - a.order || (a.status === "done" ? b.updatedAt - a.updatedAt : b.createdAt - a.createdAt);
+}
 let timer: ReturnType<typeof setTimeout> | undefined;
 let saving: Promise<void> | undefined;
 let loading: Promise<void> | undefined;
@@ -508,9 +515,9 @@ export const useWorkItemStore = create<WorkItemState>((set, get) => ({
     const item = items.find((i) => i.id === id);
     const before = items.find((i) => i.id === beforeId);
     if (!item || !before || item.status !== before.status || id === beforeId) return;
-    const group = items.filter((i) => i.status === item.status && i.id !== id).sort((a, b) => a.order - b.order);
+    const group = items.filter((i) => i.status === item.status && i.id !== id).sort(compareWorkOrder);
     group.splice(group.findIndex((i) => i.id === beforeId) + (after ? 1 : 0), 0, item);
-    const ranks = new Map(group.map((i, n) => [i.id, n]));
+    const ranks = new Map(group.map((i, n) => [i.id, group.length - 1 - n]));
     set({ items: items.map((i) => ranks.has(i.id) ? { ...i, order: ranks.get(i.id)!, updatedAt: Date.now() } : i), dirty: true });
     changed();
   },

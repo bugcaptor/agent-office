@@ -1,5 +1,6 @@
 import type { WorkItem } from "@shared/types";
 import { planItems } from "./autoRun";
+import { compareWorkOrder } from "./workItemStore";
 
 /** 업무 목록에서 플랜 머리로 묶는 루트와 그 아래에 들여 보일 업무. */
 export interface PlanLayout {
@@ -40,7 +41,7 @@ export function planMemberRuns(members: WorkItem[]): PlanMemberRun[] {
  */
 export function planLayout(items: WorkItem[], keyOf: (item: WorkItem) => string): PlanLayout {
   const waitedOn = new Set(items.flatMap((item) => item.dependsOn ?? []));
-  const roots = items.filter((item) => item.status !== "done" && item.dependsOn?.length && !waitedOn.has(item.id)).sort((a, b) => a.order - b.order);
+  const roots = items.filter((item) => item.status !== "done" && item.dependsOn?.length && !waitedOn.has(item.id)).sort(compareWorkOrder);
   const members = new Map<string, WorkItem[]>();
   const claimed = new Set<string>();
   for (const root of roots) {

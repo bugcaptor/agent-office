@@ -79,9 +79,9 @@ describe("웹 상태판: 업무 만들기·편집·삭제·순서", () => {
     expect(edited.plan).toBe(true);
     expect(edited.maxFollowUps).toBeUndefined();
 
-    expect(await handleWebDashControl({ requestId: "r2", op: "work-reorder", itemId: b, targetId: a, after: false })).toEqual({});
+    expect(await handleWebDashControl({ requestId: "r2", op: "work-reorder", itemId: a, targetId: b, after: false })).toEqual({});
     const orders = new Map(useWorkItemStore.getState().items.map((i) => [i.id, i.order]));
-    expect(orders.get(b)!).toBeLessThan(orders.get(a)!);
+    expect(orders.get(a)!).toBeGreaterThan(orders.get(b)!);
 
     expect(await handleWebDashControl({ requestId: "r3", op: "work-delete", itemId: b })).toEqual({});
     expect(useWorkItemStore.getState().items).toHaveLength(1);

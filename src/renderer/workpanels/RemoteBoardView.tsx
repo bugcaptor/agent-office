@@ -11,7 +11,7 @@ import { formatRelativeTime } from "../shared/relativeTime";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { BOARD_POLL_MS, boardItems, defaultRemotePick, editPatch, refreshRemoteBoard, remoteBoardOp, remotePickState, setAllDone, useRemoteBoard } from "../link/remoteBoard";
-import { WORK_STATUS_ORDER } from "./workItemStore";
+import { compareWorkOrder, WORK_STATUS_ORDER } from "./workItemStore";
 import { WorkDialog } from "./WorkDialog";
 import { WorkEditor, type WorkEditorBoard } from "./WorkEditor";
 import { EMPTY_WORK_DRAFT, hasWorkContent, hasWorkDraftChanges, workItemTitle, type WorkItemDraft } from "./workItemDraft";
@@ -252,7 +252,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     </div>}
     {board && !items.length && <p className="work-muted">{t("board.empty")}</p>}
     {board && groups.map((g) => {
-      const open = WORK_STATUS_ORDER.filter((s: WorkStatus) => s !== "done").flatMap((s) => g.items.filter((i) => i.status === s).sort((a, b) => a.order - b.order));
+      const open = WORK_STATUS_ORDER.filter((s: WorkStatus) => s !== "done").flatMap((s) => g.items.filter((i) => i.status === s).sort(compareWorkOrder));
       const done = g.items.filter((i) => i.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
       const remaining = open.length + open.reduce((sum, i) => sum + (plans.members.get(i.id)?.filter((m) => m.status !== "done").length ?? 0), 0);
       return <details className={`work-group work-agent-group work-remote-group${g.items.length ? "" : " empty"}`} key={g.fold} open={!collapsed.includes(g.fold)} onToggle={(e) => setCollapsed(g.fold, !e.currentTarget.open)}>

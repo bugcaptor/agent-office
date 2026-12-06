@@ -31,7 +31,12 @@ pub(crate) fn agent_work(items: &[WorkItem], agent_id: &str) -> Option<Value> {
         .iter()
         .filter(|i| i.status != WorkStatus::Done && !i.depends_on.is_empty() && !waited_on.contains(i.id.as_str()))
         .collect();
-    roots.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal));
+    roots.sort_by(|a, b| {
+        b.order
+            .partial_cmp(&a.order)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.created_at.cmp(&a.created_at))
+    });
     let driving = |r: &WorkItem| live_run(r).and_then(|run| run.get("currentId")?.as_str()) == Some(task.id.as_str());
     let plan = roots
         .iter()
