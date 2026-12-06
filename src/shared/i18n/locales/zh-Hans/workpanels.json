@@ -137,6 +137,14 @@
   "add": "添加",
   "save": "保存",
   "collapseWork": "关闭",
+  "closeConfirm": {
+    "title": "未保存的更改",
+    "body": "有未保存的更改。保留后关闭，下次打开时可以继续编辑。",
+    "bodyNoKeep": "有未保存的更改。关闭后更改将丢失。",
+    "keepEditing": "继续编辑",
+    "keepDraft": "保留并关闭",
+    "discard": "丢弃并关闭"
+  },
   "copyId": "复制任务 ID",
   "idCopied": "已复制",
   "idCopyFailed": "无法复制",

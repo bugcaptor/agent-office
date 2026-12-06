@@ -137,6 +137,14 @@
   "add": "追加",
   "save": "保存",
   "collapseWork": "閉じる",
+  "closeConfirm": {
+    "title": "未保存の変更",
+    "body": "保存していない変更があります。残して閉じると、次に開いたときに続きを編集できます。",
+    "bodyNoKeep": "保存していない変更があります。閉じると変更は失われます。",
+    "keepEditing": "編集を続ける",
+    "keepDraft": "残して閉じる",
+    "discard": "破棄して閉じる"
+  },
   "copyId": "タスク ID をコピー",
   "idCopied": "コピーしました",
   "idCopyFailed": "コピーできません",
