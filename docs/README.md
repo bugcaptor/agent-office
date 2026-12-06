@@ -135,9 +135,9 @@
 | 머신 간 파일 보내기(`office-file`·`ctl file`) | `files/` (`mod.rs`, `model.rs`, `manifest.rs`, `receive.rs`, `engine.rs`, `cli.rs`), `link/files.rs`, `control/files.rs`, `ipc/commands/files.rs`, 렌더러 `files/` (`filesStore.ts`, `FilesDialog.tsx`) |
 | 에이전트끼리 조회·대화(`office-peer`) | `peer/` (`mod.rs`, `cli.rs`), `link/peer.rs`, `settings/LinkSection.tsx`(`PeerTalkSection`) |
 | 저장소 공유 메모(`office-memo`): 저장·세션 목차, CLI, 연동 사본·쓰기 올리기, 설정 토글 | `repo_memo/` (`mod.rs`, `store.rs`, `cli.rs`, `sync.rs`), 저장소 키 `link/repos.rs`(`RepoId`), `settings/LinkSection.tsx`(`RepoMemoSection`) |
-| 저장소 메모 화면: 화면 계약(목록·판 지문·판 확인 쓰기), 웹 라우트·시트, 앱 IPC·창 | `repo_memo/screen.rs`, 캐릭터 저장소 `webdash/snapshot.rs`(`character_repos`), `webdash/memo_routes.rs`, `src-tauri/web/memo.js`, `ipc/commands/repo_memo.rs`, 렌더러 `repoMemo/` (`RepoMemoDialog.tsx`, `repoMemoModel.ts`), 타입 `src/shared/types/repoMemo.ts` |
+| 저장소 메모 화면: 화면 계약(목록·판 지문·판 확인 쓰기), 웹 라우트·시트, 앱 IPC·창 | `repo_memo/screen.rs`, 캐릭터 저장소 `webdash/snapshot.rs`(`character_repos`), `webdash/memo_routes.rs`, `src-tauri/web/memo.js`, `ipc/commands/repo_memo.rs`, 렌더러 `repoMemo/` (`RepoMemoBoard.tsx` 편집판 — 창과 오른쪽 패널 저장소 상세 메모 탭이 함께 씀, `RepoMemoDialog.tsx`, `repoMemoModel.ts`), 타입 `src/shared/types/repoMemo.ts` |
 | 머신 간 캐릭터 보내기(`office-character send`·`machines`) | 번들 `character_proposal/bundle.rs`(`PortableProfile`·`CharacterBundle`, 로컬 환경 필드 제외·PNG base64), 링크 `link/character.rs`(`character-import`·`character-send`·`character-send-res`, 호스트가 보낸 쪽 머신 id·이름 덮어씀), CLI `character_proposal/cli.rs`·요청 감시 `<app_data>/character-requests/` |
-| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`(옆 건물·건물 고르기), `machines-character.mjs`(`--scenario machines-character`), `remote-board.mjs`(앱 업무 패널 원격 보드, `--scenario machines-work`), `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs` |
+| gui 확인 | `scripts/gui-steps/link.mjs`, `machines.mjs`(옆 건물·건물 고르기), `machines-character.mjs`(`--scenario machines-character`), `remote-board.mjs`(앱 업무 패널 원격 보드, `--scenario machines-work`), `discussion-machines.mjs`, `files.mjs`, `repo-memo.mjs`, `repo-detail-memo.mjs`(저장소 상세 메모 탭) |
 
 ### 팀 토의
 
