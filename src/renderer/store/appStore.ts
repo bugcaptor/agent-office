@@ -236,15 +236,6 @@ interface AppState {
    * 반영함. 런타임 전용(비영속).
    */
   sessionUsageFirstAt: number | null;
-  /**
-   * "오늘 일한 시간" 헤드라인 베이스: 부팅 시 JSONL에서 산출한 오늘자 합
-   * (자정 리셋 시 0). `memoryWorkedBaselineMs`와 함께 이후 Σ메모리 workedMs
-   * 델타를 더해 오늘 총량을 구한다(계산은 selectors.useTodayWorkedMs).
-   * 런타임 전용 — persist.ts는 agents만 저장하므로 대상 아님.
-   */
-  todayWorkedBaseMs: number;
-  /** 위 베이스가 세팅된 시점의 Σ메모리 workedMs(이중 집계 방지 기준선). */
-  memoryWorkedBaselineMs: number;
   /** 머리 위 작업 라벨 소스 상태. 비영속. */
   taskLabels: Record<string, AgentTaskLabel>;
   /**
@@ -375,11 +366,6 @@ interface AppState {
     at: number;
     bySession: Record<string, SessionUsageTotals>;
   }): void;
-  /**
-   * "오늘" 헤드라인 베이스+기준선을 함께 세팅. 부팅 시 `(base, 0)`,
-   * 로컬 자정 리셋 시 `(0, 현재 Σ메모리 workedMs)`.
-   */
-  setTodayWorkedBase(baseMs: number, baselineMs: number): void;
 
   // ---- overhead task label ----
   setTaskLabelSummary(
@@ -492,8 +478,6 @@ export const useAppStore = create<AppState>()(
     sessionUsage: {},
     sessionUsageSeed: null,
     sessionUsageFirstAt: null,
-    todayWorkedBaseMs: 0,
-    memoryWorkedBaselineMs: 0,
     taskLabels: {},
     gitBranches: {},
     gitUpstreams: {},
@@ -948,8 +932,6 @@ export const useAppStore = create<AppState>()(
     setSessionUsageSeed: (seed) =>
       set((s) => (s.sessionUsageSeed ? s : { sessionUsageSeed: seed })),
 
-    setTodayWorkedBase: (baseMs, baselineMs) =>
-      set({ todayWorkedBaseMs: baseMs, memoryWorkedBaselineMs: baselineMs }),
 
     hydrate: (state) =>
       set(() => {

@@ -53,6 +53,14 @@ describe("workingRows", () => {
     ] });
     expect(rows.map((r) => [r.id, r.phase, r.task?.id])).toEqual([["a", "working", undefined], ["c", "assigned", "t2"], ["e", "starting", undefined]]);
   });
+  it("남은 알림이 있으면 응답 대기·완료로 보인다(세션이 끝났어도), 응답 대기는 일하는 중보다 앞선다", () => {
+    const rows = workingRows({ items: [], agents: [
+      { id: "a", status: "running", phase: "working", notice: "waiting" }, { id: "b", status: "exited", notice: "done" },
+      { id: "c", status: "running", phase: "working", notice: "done" }, { id: "d", status: "running", phase: "idle", notice: "done" },
+      { id: "e", status: "exited", phase: "waiting" },
+    ] });
+    expect(rows.map((r) => [r.id, r.phase])).toEqual([["a", "waiting"], ["b", "done"], ["c", "working"], ["d", "done"]]);
+  });
 });
 
 describe("repoGroupsOf", () => {

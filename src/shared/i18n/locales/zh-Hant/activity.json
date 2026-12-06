@@ -143,25 +143,6 @@
       "unexpected": "{{name}} 取得失敗:回應格式已變更({{detail}})。顯示的是上次取得的值"
     }
   },
-  "timeline": {
-    "showOnFloor": "在辦公室裡查看{{name}}",
-    "title": "工作階段時間",
-    "expand": "展開",
-    "collapse": "收合",
-    "todayTotal": "今天 {{total}}",
-    "statsToggle": "統計",
-    "statsExpand": "展開統計",
-    "statsCollapse": "收合統計",
-    "statsError": "無法載入統計",
-    "retry": "重試",
-    "loading": "載入中…",
-    "noRecords": "沒有紀錄",
-    "statVals": "今天 {{today}} · 總計 {{total}}",
-    "rowCum": "進行 {{worked}} · 總計 {{total}} · {{turns}}",
-    "turns_one": "{{count}} 回合",
-    "turns_other": "{{count}} 回合",
-    "departed": "{{short}}…（已離職）"
-  },
   "analytics": {
     "title": "工作階段活動分析",
     "periodAria": "選擇期間",

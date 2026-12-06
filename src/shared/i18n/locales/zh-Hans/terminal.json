@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "等待回复", "done": "已完成 — 尚未查看" },
     "scrollPrev": "看上一个角色标签",
     "scrollNext": "看下一个角色标签",
     "toolsAria": "终端工具",

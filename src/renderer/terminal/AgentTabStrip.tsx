@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "../store/appStore";
+import { agentNotice } from "../store/selectors";
 import { agentThumb } from "../portrait/agentThumb";
 import { ContextMenu } from "../ui/ContextMenu";
 import { deriveTaskLabelLines, effectiveCwd } from "../labels/labelText";
@@ -89,6 +90,8 @@ export function AgentTabStrip() {
   const spritePreviews = useAppStore((s) => s.spritePreviews);
   // 업무 목록: 워크트리 이름 → 업무 제목(툴팁 line1의 `저장소 ⎇ 업무 제목`), 아래 대화 탭 제목.
   const workItems = useWorkItemStore((s) => s.items);
+  const notifications = useAppStore((s) => s.notifications);
+  const timeTracking = useAppStore((s) => s.timeTracking);
   const tabs = useMemo(
     () => {
       const worktreeTitle = worktreeTitleResolver(workItems);
@@ -114,8 +117,11 @@ export function AgentTabStrip() {
         const status = sessions[id]?.status;
         const live = status === "starting" || status === "running";
         const titleLines = [line1, live ? line2 : undefined].filter(Boolean);
-        const title = titleLines.length > 0 ? titleLines.join("\n") : undefined;
-        return { id, name: agent?.name ?? id, thumb, title };
+        // 응답 대기·완료(아직 확인 안 한 알림)면 이름 옆에 빨간 점. 보고 있는 탭에는 띄우지 않는다.
+        const notice = id === activeId ? undefined : agentNotice(id, notifications, timeTracking[id]?.phase);
+        const noticeText = notice ? t(`tab.notice.${notice}`) : undefined;
+        const title = [...titleLines, noticeText].filter(Boolean).join("\n") || undefined;
+        return { id, name: agent?.name ?? id, thumb, title, notice, noticeText };
       });
     },
     [
@@ -127,6 +133,10 @@ export function AgentTabStrip() {
       gitBranches,
       portraits,
       spritePreviews,
+      notifications,
+      timeTracking,
+      activeId,
+      t,
     ],
   );
   // 태스크 대화 탭. 제목은 태스크의 지금 표시 제목을 따라가므로 업무 목록도 구독한다.
@@ -466,6 +476,13 @@ export function AgentTabStrip() {
                 />
               )}
               {tab.name}
+              {tab.notice && (
+                <span
+                  className={`agent-tab-notice agent-tab-notice-${tab.notice}`}
+                  role="img"
+                  aria-label={tab.noticeText}
+                />
+              )}
             </button>
           ))}
           {sideTabs.map((tab) => (
