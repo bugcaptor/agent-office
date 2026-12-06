@@ -424,7 +424,13 @@ export class TowerScene {
   }
 
   async init(): Promise<void> {
-    const art = await TowerArt.load(this.sceneId);
+    let art = await TowerArt.load(this.sceneId);
+    // 불러오는 동안 풍경이 바뀌었으면(웹 타워의 첫 상태·🎨 빠른 전환) 그 풍경 그림 세트로 다시 불러온다 — 아니면 새 풍경 정의를 옛
+    // 세트로 지어 풍경 전용 부품을 못 찾는다.
+    while (!this.destroyed && art.set !== artSetOf(this.sceneId)) {
+      art.destroy();
+      art = await TowerArt.load(this.sceneId);
+    }
     if (this.destroyed) {
       art.destroy();
       return;
@@ -468,6 +474,8 @@ export class TowerScene {
     }
 
     this.unsub.push(this.host.subscribe(() => this.refresh()));
+    // 그림·렌더러를 불러오는 동안 온 변경(웹 타워 첫 상태 — 풍경 그림 세트를 받는 동안 저장소가 들어온다)은 구독 전이라 놓쳤다: 한 번 따라잡는다.
+    if (this.host.snapshot() !== this.snap) this.refresh();
     this.unsub.push(this.bus.onVacationModeChanged((on) => {
       this.vacationOn = on;
       if (this.bossSign) this.bossSign.visible = on;
