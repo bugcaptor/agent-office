@@ -134,6 +134,33 @@ oyyyyyyyyyyyy…
 - **크기**: 웹 타워 번들(IIFE 한 파일)은 모든 아틀라스를 data URL로 품는다. `build`가 `report.txt`에 번들 크기를 적는다
   (12-06 기준 사무실+해변+계곡+우주선+성+초원+크루즈+공장+화산+좀비 약 796KB — 풍경 세트 PNG 각 7KB 안팎, 풍경 하나에 약 13~14KB) — 크게 늘면 풍경별 지연 로드를 검토한다.
 
+### 풍경 10종(12-06)
+
+| 풍경 | 정의 | 부품(덮어쓴 것 + 전용) | 추가 색 |
+| --- | --- | --- | --- |
+| 사무실(기본) | `OFFICE` | 공용 58 | 공용 36 |
+| 해변 | `BEACH` | 26 (13 + 13) | 11 |
+| 계곡 | `VALLEY` | 27 (13 + 14) | 14 |
+| 우주선 | `SPACESHIP` | 32 (15 + 17) | 13 |
+| 성 | `CASTLE` | 30 (15 + 15) | 14 |
+| 초원 | `STEPPE` | 30 (15 + 15) | 11 |
+| 크루즈 | `CRUISE` | 31 (15 + 16) | 12 |
+| 공장 | `FACTORY` | 31 (15 + 16) | 12 |
+| 화산 | `VOLCANO` | 30 (15 + 15) | 16 |
+| 좀비 | `ZOMBIE` | 31 (15 + 16) | 16 |
+
+풍경은 머신별 설정이다(🎨 메뉴, 저장은 `theme/sceneStorage.ts`). 이 머신 건물은 고른 풍경으로, 연동 머신 건물은 그 머신이 보낸 풍경으로,
+웹 타워는 접속한 머신 풍경으로 그린다(데이터 흐름은 `docs/README.md` "연동 머신 건물"). 예전 사무실 씬의 타일 그리기 풍경은 지웠다 — 풍경은 이 세트만이다.
+
+### 풍경 하나를 더하거나 고치는 순서
+
+1. `src/shared/scenes.ts`에 id(새 풍경일 때), `scenes/<풍경>/palette.txt`에 추가 색(16 안팎, 공용 기호와 겹치지 않게).
+2. 덮어쓸 부품(`brick`·`parapet`·`skyline`·`grass`·`sidewalk`·`soil`·`wallpaper`·`floor_planks`·`baseboard`·`window`·`window_arch`·
+   `lamp_on`·`lamp_off`·`awning`·`door`)과 전용 소품을 목표 해상도로 찍는다 — 도형 보조로 뼈대를 만들고 점 단위로 다듬는다.
+3. `check`·`preview`·`tile --scene <풍경>`, `mock --scene <풍경>`으로 캐릭터와 나란히 크기·밀도를 본다. 그다음 `build`.
+4. `art/towerScenes.ts`에 풍경 정의(하늘 보정·땅·외벽·옥상·바깥 물건·방 소품 자리·창 밖 띠·불빛)를 쓰고 `TOWER_SCENE_DEFS`에 넣는다.
+5. 화면 확인(아래): 그 풍경의 `tower-scene.mjs`, 다른 풍경과 나란히 `tower-scene-grid.mjs`, 웹 `DASH_SCENE`.
+
 ## 도구(`scripts/tower-pixel.mjs`)
 
 ```sh
@@ -154,5 +181,9 @@ node scripts/tower-pixel.mjs check --scene beach   # 풍경 세트(check·previe
 - `npm run gui:shot -- --scenario tower --script scripts/gui-steps/<단계>.mjs --dpr 2 --size 1920x1200`
   - `tower.mjs` 낮·밤·노을·핍보이·가까이, `tower-rooms.mjs` 회의실·로비, `tower-structure.mjs` 서버실·엘리베이터,
     `tower-outside.mjs` 옥상·바깥 시간대 4종, `tower-lift.mjs` 엘리베이터 동작.
-- 웹 상태판: `npm run build:web-tower && node scripts/dash-tower-shot.mjs [출력 폴더]` — 풍경은 `DASH_SCENE=<풍경>`.
+- 전체 점검: `npm run gui:shot -- --scenario tower --script scripts/gui-steps/tower-scene-grid.mjs --dpr 1 --size 1280x900` — 10종 × 시간대 4종을
+  한 장(`scene-grid.png`, 행 = 풍경, 열 = 낮·노을·밤·핍보이)으로 모은다. 풍경 사이 품질 차이를 볼 때 쓴다(칸은 줄인 그림이라 점 확인은 원본 칸 PNG로).
+- 연동 머신 건물: `npm run gui:shot -- --scenario machines --script scripts/gui-steps/machines.mjs` — 붙은 머신(studio-pc)은 화산 풍경, 이 머신은 사무실.
+- 웹 상태판: `npm run build:web-tower && node scripts/dash-tower-shot.mjs [출력 폴더]` — 접속 머신 풍경은 `DASH_SCENE=<풍경>`,
+  연동 머신(ZOMENDESK) 건물 풍경은 `DASH_REMOTE_SCENE=<풍경>`(둘 다 주면 그 풍경으로 그렸는지 단언한다).
 - 화면을 확대해 그림 1px이 고른 정수 기기 px인지 본다(배율이 단위에 안 맞는 좁은 화면 — 배율 1 — 은 예외).

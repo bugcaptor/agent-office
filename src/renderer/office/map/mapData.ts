@@ -87,9 +87,7 @@ export interface TileRect {
 }
 
 // F=Floor, W=Wall, D=DeskTop, R=Rug, P=Plant, C=Counter, T=Table, B=BossDesk, M=MeetingFloor 로 읽기 쉽게
-// 구성 후 숫자로 변환. 씬(scenes/*)들도 자기 GRID를 이 함수로 읽는다 —
-// 의미 타일(Tile) 계약은 씬 전체가 공유하고, 각 칸을 무엇으로 *그릴지*만
-// 씬이 정한다(scenes/sceneTypes.ts의 TileDrawFn).
+// 구성 후 숫자로 변환.
 export const L = (row: string): Tile[] =>
   [...row].map(
     (ch) =>

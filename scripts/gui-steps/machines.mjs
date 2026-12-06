@@ -15,6 +15,7 @@ export default async ({ page, shot, harness }) => {
   };
   const start = await waitFor((i) => i.building === "@here", "this machine's building");
   assert.equal(start.street, undefined, "옆 건물은 그리지 않는다");
+  assert.equal(start.scene, "office", "이 머신 건물은 이 머신 풍경");
   // 건물 고르기 탭은 '세션 시간' 창과 겹치지 않는다.
   const bar = await page.locator(".remote-floor-tabs").boundingBox();
   const timeline = await page.locator(".session-time-panel").first().boundingBox().catch(() => null);
@@ -30,6 +31,8 @@ export default async ({ page, shot, harness }) => {
   assert.equal(await page.locator('[role=tab][data-floor="d-1a2b3c4d"]').getAttribute("aria-selected"), "true");
   // 그 머신 등록부 층(notes·app)과 캐릭터(Ada는 app 층에서 답 대기).
   assert.equal(moved.floors, 5, "서버실·로비·회의실 + 그 머신 저장소 2층");
+  // 그 머신이 고른 풍경(시나리오에서 화산)으로 그린다 — 이 머신 건물은 이 머신 풍경(사무실).
+  await waitFor((i) => i.scene === "volcano", "studio-pc building uses its machine's scene (volcano)");
   await waitFor((i) => i.agents["d-1a2b3c4d:agent-a"]?.floor === "github.com/acme/app", "Ada sits on the app floor", 15000);
   await page.waitForTimeout(400);
   await shot("machines-remote");

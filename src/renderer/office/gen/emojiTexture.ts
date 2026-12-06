@@ -2,7 +2,7 @@
 //
 // 유니코드 이모지 글리프 → 픽셀아트 텍스처. 시스템 이모지 폰트로 큼직하게
 // 그린 다음 **nearest로 축소**해 16px 타일 아트에 어울리는 저해상도 스프라이트를
-// 굽는다(`gen/awardPortraitTexture.ts`와 같은 canvas → Texture.from 패턴).
+// 굽는다(canvas → Texture.from).
 //
 // ## 왜 손그림 대신 이모지인가
 //

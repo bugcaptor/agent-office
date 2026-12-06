@@ -15,7 +15,6 @@
 | `release-notes.mjs` | 직전 태그 이후 커밋 요약 노트: `--local`은 claude -p→codex→Ollama→LM Studio, CI는 태그 메시지→API 키, 실패 시 커밋 제목 나열 |
 | `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
 | `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs`, `dash-queue-shot.mjs`, `dash-session-card-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
-| `render-scenes.mjs` | 10개 풍경 × 4개 테마 배경 및 캐릭터 가독성 PNG 렌더링 |
 
 ## 빌드 앤 런 (build-and-run.sh / .cmd / .ps1)
 
@@ -67,16 +66,18 @@ node scripts/dash-scripts-shot.mjs [출력 폴더] # 다른 머신 캐릭터 화
 node scripts/dash-pair-shot.mjs [출력 폴더]    # 기기 등록(초대 → 확인 코드 → 허용), 등급 표시, 거절·tailnet 거절 화면
 ```
 
-## 풍경 미리보기 (render-scenes.mjs)
+## 타워 풍경 점검
 
-10개 풍경 × 4개 테마의 개별 PNG와 테마별 모음 이미지를 만든다. 실제 `drawTile`의 사각형·색을 CPU 캔버스에 그리며, 좌석에 생성 캐릭터를 올려 배경 위 가독성을 확인한다. 앱의 Pixi 캐시·y-sort·실시간 오버레이까지 재현하는 도구는 아니다.
+풍경 그림은 `assets-src/tower/`의 직접 작화 격자에서 만든다(규칙·도구 `node scripts/tower-pixel.mjs` — [assets-src/tower/README.md](../assets-src/tower/README.md)). 앱 화면으로 보는 단계:
 
 ```bash
-node scripts/render-scenes.mjs /tmp/agent-office-scenes
-node scripts/render-scenes.mjs /tmp/agent-office-scenes-before --baseline
+# 풍경 하나: 시간대 4종·멀리 보기·층 가까이·옥상·땅
+TOWER_SCENE=beach npm run gui:shot -- --scenario tower --script scripts/gui-steps/tower-scene.mjs --dpr 2 --size 1920x1200 --out /tmp/scene-beach
+# 10종 × 시간대 4종을 한 장으로(scene-grid.png)
+npm run gui:shot -- --scenario tower --script scripts/gui-steps/tower-scene-grid.mjs --dpr 1 --size 1280x900 --out /tmp/scene-grid
+# 웹 타워: 접속 머신 풍경·연동 머신 건물 풍경
+npm run build:web-tower && DASH_SCENE=castle DASH_REMOTE_SCENE=cruise node scripts/dash-tower-shot.mjs /tmp/dash-tower
 ```
-
-`--baseline`은 풍경 모듈을 Git `HEAD`에서 읽어 커밋 전 배경과 비교한다. 작업 파일은 변경하지 않는다. 출력은 저장소 밖에 두고, 확인할 때는 개별 PNG를 정수 배율로 확대한다.
 
 ## macOS 서명 (make-signing-cert.sh, sign-macos.sh)
 

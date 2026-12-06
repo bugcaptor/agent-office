@@ -21,10 +21,10 @@
 // (호스트에 `onPickChanged`로 알린다) 층·간판·빈 책상·멀리 보기 띠를 누르면 그 저장소에서 시작한다. 같은 캐릭터를 다시 누르면 연다.
 // 호스트가 숨기라고 하거나(`setPaused`) 문서가 숨으면 그리기(티커)를 멈춘다.
 // 연동 머신 건물(`towerStreet.ts`): 호스트가 크게 볼 건물을 고르면(건물 고르기 탭) 그 건물로 바꾼다(가로로 미끄러지며 옮겨 간다).
-// 옆에 작은 건물을 늘 세우지는 않는다. 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로 세우되 상태는 스냅샷에서 가짜 버스로 넣고(`RemoteFloor`와 같은 방식), 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
+// 옆에 작은 건물을 늘 세우지는 않는다. 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로 세우되 상태는 스냅샷에서 가짜 버스(`createMockOfficeBus`)로 넣고, 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
 // 서버 랙)은 막는다. 끊긴 머신 건물은 어둡게 그린다.
 //
-// 파기 안전: init()은 비동기라 그 전에 destroy()가 올 수 있다 — OfficeScene과 같은 규칙(`started` 가드)을 쓴다.
+// 파기 안전: init()은 비동기라 그 전에 destroy()가 올 수 있다 — `started` 가드로 시작 전 파기를 받는다.
 import { Application, Container, Graphics, Rectangle, Sprite, Text, type FederatedPointerEvent, type Ticker } from "pixi.js";
 import { TILE_SIZE, type DeskSlot } from "../map/mapData";
 import { OfficeWorld } from "../world/OfficeWorld";
@@ -34,7 +34,6 @@ import { sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "./art/t
 import { sceneOrDefault, type SceneId } from "@shared/scenes";
 import { RECEPTION_PROPS_PX, SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
 import { createMockOfficeBus, type LabelAnchor, type MockOfficeBus, type OfficeAwardee, type OfficeBus, type ScreenRect } from "../bus";
-import { OFFLINE_ALPHA } from "../world/RemoteFloor";
 import { streetOrder, streetSplit, subjectOf, type StreetBuilding } from "./towerStreet";
 import { TowerViewMemory, defaultViewStorage, type ViewStorage } from "./towerViewMemory";
 import { TrophyOverlay } from "../entities/TrophyOverlay";
@@ -83,6 +82,8 @@ import { bandAtPx } from "./towerLayout";
 import { HERE_BUILDING, type TowerCharacter, type TowerDebugInfo, type TowerHost, type TowerRepo, type TowerSnapshot } from "./towerTypes";
 
 const S = TILE_SIZE;
+/** 끊긴 머신(옆 건물) 캐릭터의 불투명도. */
+const OFFLINE_ALPHA = 0.35;
 /** 끌기로 볼 만큼 움직였는가(화면 px). */
 const DRAG_START_PX = 6;
 /** 답 대기 불빛 깜박임 주기(ms). */
@@ -781,7 +782,7 @@ export class TowerScene {
     this.cancelDrag();
   }
 
-  /** 지하 서버실 랙. 누르면 저장소 점검(OfficeScene의 공용 서버 랙과 같은 동작). */
+  /** 지하 서버실 랙. 누르면 저장소 점검. */
   private buildRacks(): void {
     const art = this.art!;
     const { w, h } = art.size("rack");

@@ -5,7 +5,7 @@
 //
 // The interface is what subsystem B depends on; the concrete
 // zustand-store-backed implementation is subsystem C's responsibility and is
-// injected via `<OfficeCanvas bus={...} .../>`. `createMockOfficeBus` below
+// handed to the tower (`renderer/tower/appTowerHost.ts`). `createMockOfficeBus` below
 // is a dependency-free stand-in used by this task's own tests and by manual
 // skeleton verification before C wires the real one.
 

@@ -1,7 +1,7 @@
 // src/renderer/office/entities/TrophyOverlay.ts
 //
 // "이 달의 우수사원" 트로피 표시. ExclamationOverlay와 같은 자기완결 표시객체
-// 패턴 — 부모(OfficeScene)가 좌표/visible/zIndex만 다룬다.
+// 패턴 — 부모(TowerScene)가 좌표/visible/zIndex만 다룬다.
 //
 // 그림은 **🏆 글리프를 13px로 구운 스프라이트**가 1순위고, 굽기가 실패하면
 // (이모지 폰트 없음 / 2d 컨텍스트 없음 / 테스트 환경) 아래의 절차적 도트
@@ -16,7 +16,7 @@
 import { Container, Graphics, Sprite } from "pixi.js";
 import { bakeEmojiTexture, EMOJI_OUTLINE_PX } from "../gen/emojiTexture";
 
-/** theme/themes.ts의 TILE_PALETTE_KEYS 트로피 축(trophy*) 그대로 — 팔레트
+/** theme/themes.ts의 TROPHY_PALETTE_KEYS 그대로 — 팔레트
  * 객체(theme.pixi)를 변환 없이 바로 넘길 수 있게 키 이름을 맞췄다. */
 export interface TrophyPalette {
   trophyCup: number;

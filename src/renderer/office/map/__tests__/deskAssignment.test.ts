@@ -6,7 +6,6 @@
 import { describe, it, expect } from 'vitest';
 import { assignDesks, deskTierOf, type DeskCandidate, type DeskTier } from '../deskAssignment';
 import { OFFICE_MAP, type OfficeMap } from '../mapData';
-import { FACTORY_MAP } from '../../scenes/factoryScene';
 import { hashStringToSeed } from '../../gen/prng';
 
 /** 예전(핫데스킹 전) 배정 그대로 — 8명 이하 동등성 기준. */
@@ -76,12 +75,6 @@ describe('assignDesks: 8명 이하는 예전 배정과 같다', () => {
       expect(indexMap(assignDesks(OFFICE_MAP, list))).toEqual(legacyAssign(OFFICE_MAP, list.map((c) => c.id)));
     });
   }
-
-  it('공장(10석)에서도 10명까지 같다', () => {
-    const list = ids('f', 10).map((id) => cand(id, 'active'));
-    expect(FACTORY_MAP.desks.length).toBe(10);
-    expect(indexMap(assignDesks(FACTORY_MAP, list))).toEqual(legacyAssign(FACTORY_MAP, list.map((c) => c.id)));
-  });
 
   it('직전 배정을 그대로 넣으면 같은 결과가 나온다(되먹임이 고정점)', () => {
     const list = ids('agent-', 8).map((id) => cand(id));

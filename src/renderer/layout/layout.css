@@ -42,7 +42,7 @@ body {
   background: var(--bg-base);
 }
 
-/* Layer 0 (z:0) -- OfficeCanvas mount point (subsystem B, wired in App.tsx).
+/* Layer 0 (z:0) -- TowerCanvas mount point (subsystem B, wired in App.tsx).
    No explicit z-index needed: it's `app-root`'s first child in
    document order and every other layer declares z-index >= 10, so it always
    paints beneath them. */

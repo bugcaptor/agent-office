@@ -19,7 +19,6 @@ import {
   tileCenterPx,
   tileKey,
 } from "../pathing";
-import { SCENES } from "../../scenes/scenes";
 import { BOSS_DESK_RECT, BREAK_ROOM_RECT, OFFICE_MAP, QUEUE_SLOTS, Tile, TILE_SIZE, type OfficeMap } from "../../map/mapData";
 
 const makeMap = (rows: string[]): OfficeMap => {
@@ -219,14 +218,6 @@ describe("overflowTiles / pickOverflowTarget (탕비실 넘침)", () => {
     const d = tiles.map(dist);
     expect(d).toEqual([...d].sort((a, b) => a - b));
     expect(d[0]).toBe(1);
-  });
-
-  it("모든 풍경에 넘침 칸이 탕비실 칸보다 많다(출근 인원이 책상 + 탕비실을 넘어도 설 곳이 있다)", () => {
-    for (const scene of Object.values(SCENES)) {
-      const m = scene.map;
-      const r = m.breakRoom!;
-      expect(overflowTiles(m).length, scene.id).toBeGreaterThan(r.w * r.h);
-    }
   });
 
   it("예약된 칸은 건너뛰고, 가까운 빈 칸 몇 개 중에서 고른다", () => {

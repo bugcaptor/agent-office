@@ -425,8 +425,14 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
   fresh: (lang) => ({ ...base(lang), state: { version: 1, agents: [] }, settings: settings(true, lang) }),
   /** 온보딩을 마친 사무실, 세션 없음. */
   office: base,
-  /** 머신 연동 호스트: 붙은 머신 하나·끊긴 머신 하나의 층이 생긴다. */
-  machines: (lang) => ({ ...base(lang), remote: linkRemoteFixture as RemoteOffice }),
+  /** 머신 연동 호스트: 붙은 머신 하나·끊긴 머신 하나의 층이 생긴다. 붙은 머신(studio-pc)은 화산 풍경을 골랐다(이 머신은 사무실). */
+  machines: (lang) => {
+    const remote = linkRemoteFixture as RemoteOffice;
+    return {
+      ...base(lang),
+      remote: { ...remote, machines: remote.machines.map((m) => (m.deviceId === "d-1a2b3c4d" ? { ...m, scene: "volcano" } : m)) },
+    };
+  },
   /** 머신 간 파일 보내기: 이 머신·붙은 머신(캐릭터 포함)·끊긴 머신 대상과 보내는 중·받음·멈춤 기록. */
   files: (lang) => ({ ...base(lang), remote: linkRemoteFixture as RemoteOffice, fileTargets: FILE_TARGETS, fileTransfers: FILE_TRANSFERS }),
   /**

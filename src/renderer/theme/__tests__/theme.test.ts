@@ -14,7 +14,7 @@ import {
   DEFAULT_THEME_ID,
   THEMES,
   THEME_ORDER,
-  TILE_PALETTE_KEYS,
+  TROPHY_PALETTE_KEYS,
   isThemeId,
   nextThemeId,
 } from "../themes";
@@ -64,9 +64,9 @@ describe("THEMES 레지스트리 무결성", () => {
     }
   });
 
-  it("모든 테마의 pixi 팔레트가 타일 키 전부 + background를 유효한 0xRRGGBB로 정의한다", () => {
+  it("모든 테마의 pixi 팔레트가 트로피 키 전부를 유효한 0xRRGGBB로 정의한다", () => {
     for (const id of ALL_IDS) {
-      for (const key of [...TILE_PALETTE_KEYS, "background"] as const) {
+      for (const key of TROPHY_PALETTE_KEYS) {
         const v = THEMES[id].pixi[key];
         expect(Number.isInteger(v), `${id} ${key}`).toBe(true);
         expect(v).toBeGreaterThanOrEqual(0x000000);

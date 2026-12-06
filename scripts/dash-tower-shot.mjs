@@ -4,6 +4,7 @@
 // 찍고 조작을 확인한다. 먼저 번들을 만든다: `npm run build:web-tower`.
 //   node scripts/dash-tower-shot.mjs [출력 폴더(기본 /tmp/dash-tower-shot)]
 //   DASH_SCENE=<풍경> — 접속 머신 풍경(`/api/state.scene`, 웹 타워가 따라 그린다). 기본은 값 없음(사무실).
+//   DASH_REMOTE_SCENE=<풍경> — 연동 머신(ZOMENDESK) 풍경(`machines[].scene`). 그 건물을 크게 볼 때 그 풍경으로 그리는지 본다.
 // 확인하는 것:
 // - 페이지는 실제 상태판과 같은 CSP(`script-src 'self'`, eval 없음)로 서빙하고, `/tower.js`는 저장소 탭을 열 때만 한 번 받는다.
 // - 넓은 화면: 왼쪽 타워(기본) + 오른쪽 상세, 간판 누르기 → 그 저장소 상세(#repo-<id>), 로비 캐릭터를 층으로 끌기 → 시작 창(그 캐릭터 미리
@@ -53,7 +54,7 @@ const characters = [
   { agentId: "m-2:y", name: "와이", role: "웹", remote: true, machine: { id: "m-2", name: "ZOMENDESK", online: true }, repo: null,
     appearance: look("why"), liveCli: null, session: null, turn: null, asks: [], queue: { items: [] } },
 ];
-const machines = [{ id: "m-2", name: "ZOMENDESK", online: true, count: 2, floors: [{ key: app.key, name: "agent-office", kind: "remote" }, { key: "github.com/acme/infra", name: "infra", kind: "remote" }] }];
+const machines = [{ id: "m-2", name: "ZOMENDESK", online: true, count: 2, ...(process.env.DASH_REMOTE_SCENE ? { scene: process.env.DASH_REMOTE_SCENE } : {}), floors: [{ key: app.key, name: "agent-office", kind: "remote" }, { key: "github.com/acme/infra", name: "infra", kind: "remote" }] }];
 let order = ["r-4", "r-3", "r-2", "r-1"]; // 아래층부터
 let summaryRev = 1;
 const repoRows = () => {
@@ -256,9 +257,14 @@ const settle = async (p, id) => {
   assert.equal((await info(p)).building, "m-2");
   assert.equal(await p.locator(".rp-bchip.on").textContent(), "ZOMENDESK");
   await p.waitForTimeout(700);
+  if (process.env.DASH_REMOTE_SCENE) assert.equal((await info(p)).scene, process.env.DASH_REMOTE_SCENE);
   await p.screenshot({ path: `${outDir}/tower-desktop-remote.png` });
   await p.locator(".rp-bchip").filter({ hasText: "이 머신" }).click();
   for (let i = 0; i < 30 && (await info(p)).building !== "@here"; i++) await p.waitForTimeout(100);
+  if (process.env.DASH_SCENE) {
+    for (let i = 0; i < 30 && (await info(p)).scene !== process.env.DASH_SCENE; i++) await p.waitForTimeout(100);
+    assert.equal((await info(p)).scene, process.env.DASH_SCENE);
+  }
 
   // 목록 보기 전환(기억) → 다시 타워.
   await p.locator(".rp-vbtn").filter({ hasText: "목록" }).click();

@@ -1,13 +1,13 @@
 // src/renderer/theme/themes.ts
 //
-// 테마 레지스트리 — DOM(CSS 커스텀 프로퍼티)과 Pixi(오피스 씬 팔레트) 색의
+// 테마 레지스트리 — DOM(CSS 커스텀 프로퍼티)과 Pixi(타워 트로피 팔레트) 색의
 // 단일 원천(single source of truth).
 //
 // - DOM 쪽: `applyTheme()`(./applyTheme.ts)가 각 테마의 `css` 맵을
 //   documentElement 인라인 커스텀 프로퍼티로 주입한다. tokens.css의 :root
 //   블록은 기본 테마(daylight)의 부트 폴백일 뿐이다.
-// - Pixi 쪽: `pixi` 팔레트는 TileRenderer의 타일 색 전부 + 씬 배경색.
-//   테마 전환 시 OfficeScene.setTheme()이 타일 텍스처를 재베이크한다.
+// - Pixi 쪽: `pixi` 팔레트는 타워 트로피 색. 타워 그림은 테마가 고르는 시간대(낮·밤·노을·초록 화면)로
+//   물든다(`office/tower/art/towerArt.ts` `timeOfDay`).
 // - xterm 쪽: `xterm` 팔레트는 터미널 화면(ITheme) 전용. 해석/영속은
 //   terminal/theme.ts(resolveXtermTheme)가 맡고, 라이브 재도색은
 //   TerminalRegistry.setTheme()이 한다. 유저가 "터미널 색상만 딴 테마로
@@ -39,50 +39,17 @@ export const CSS_TOKEN_KEYS = [
 ] as const;
 type CssTokenKey = (typeof CSS_TOKEN_KEYS)[number];
 
-/** TileRenderer가 소비하는 타일 팔레트 키 전부(구 PAL 상수의 키셋). */
-export const TILE_PALETTE_KEYS = [
-  "floorA",
-  "floorB",
-  "floorDot",
-  "wall",
-  "wallTop",
-  "desk",
-  "deskEdge",
-  "deskTop",
-  "rug",
-  "rugEdge",
-  "plant",
-  "plantPot",
-  "counter",
-  "counterTop",
-  "table",
-  "tableTop",
-  "laptopLid",
-  "laptopBody",
-  // "이 달의 우수사원" 오피스 연출.
+/** 타워 트로피(`entities/TrophyOverlay.ts`)가 테마마다 받는 색 키. */
+export const TROPHY_PALETTE_KEYS = [
   "trophyCup", // 책상 위 트로피 컵/손잡이
   "trophyCupShine", // 트로피 광택 하이라이트
   "trophyBase", // 트로피 받침/기둥
   "trophyRibbon", // 트로피 목 리본 + 받침 명패(금색 일변도를 깨는 포인트 색)
-  "frameBorder", // 벽 폴라로이드: 그림자·압정·인물 실루엣(짙은 축)
-  "frameMat", // 벽 폴라로이드: 카드 종이(밝은 축)
-  "frameSilhouette", // 벽 폴라로이드: 사진칸 바탕 + 아래 턱의 별(중간 축)
-  // 토의 회의실.
-  "meetingFloor", // 회의실 카펫(바닥 체커와 다른 한색 계열 — 구역이 한눈에 갈린다)
-  "meetingFloorEdge", // 회의실 카펫 테두리·결
-  "meetingChair", // 빈 의자(앉으면 캐릭터가 덮는다)
 ] as const;
-type TilePaletteKey = (typeof TILE_PALETTE_KEYS)[number];
+type TrophyPaletteKey = (typeof TROPHY_PALETTE_KEYS)[number];
 
-/** 타일 색만(0xRRGGBB). TileRenderer의 생성자 인자 타입. */
-export type OfficeTilePalette = Record<TilePaletteKey, number>;
-
-/** 타일 색 + 씬 배경색 + 씬 내 텍스트색. OfficeScene이 소비. */
-export interface PixiThemePalette extends OfficeTilePalette {
-  background: number;
-  /** 씬 안에 그리는 텍스트(휴가중 팻말 등) — css `--text`의 미러. */
-  text: number;
-}
+/** Pixi 씬이 테마마다 받는 색(0xRRGGBB). 타워 외관·실내 색은 풍경 세트·시간대가 정한다(`office/tower/art/`). */
+export type PixiThemePalette = Record<TrophyPaletteKey, number>;
 
 export type ThemeId = "daylight" | "midnight" | "sakura" | "pipboy";
 
@@ -126,36 +93,10 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       "--postit-ink-dim": "#7b6f58",
     },
     pixi: {
-      background: 0xd9ccb4, // 맵 밖 레터박스: 바닥보다 살짝 어둡게 → 맵이 떠 보인다
-      text: 0x3a3428, // = --text
-      floorA: 0xe8dcc8, // 밝은 웜 우드 체커
-      floorB: 0xe0d3bc,
-      floorDot: 0xcfc0a4,
-      wall: 0xf3edda, // 크림 벽
-      wallTop: 0xfdfaf0,
-      desk: 0xc08a4e, // 웜 오크 책상
-      deskEdge: 0x96682f,
-      deskTop: 0xd9a768,
-      rug: 0x9fd3c0, // 민트/틸 러그
-      rugEdge: 0x86bfab,
-      plant: 0x4f9b5c, // 화분 잎(선명한 그린)
-      plantPot: 0xb5713f, // 테라코타 화분
-      counter: 0xd8c9a8, // 탕비실 카운터(웜 크림 캐비닛)
-      counterTop: 0xf0e6cf, // 카운터 상판(밝은 스톤)
-      table: 0xcaa06a, // 탕비실 테이블(밝은 우드)
-      tableTop: 0xe0bc8a,
-      laptopLid: 0x525a6e, // 랩탑 뚜껑 등판(슬레이트)
-      laptopBody: 0x3a4050, // 랩탑 본체/디테일(더 어두운 슬레이트)
       trophyCup: 0xe0a53d, // 골드 트로피
       trophyCupShine: 0xfff0c2,
       trophyBase: 0x8a6a2f, // 짙은 황동 받침
       trophyRibbon: 0xc0453a, // 딥 레드 리본 — 골드·오크 웜톤 사이에서 유일한 한색 대비축
-      frameBorder: 0x96682f, // deskEdge와 같은 계열의 짙은 액자 테두리
-      frameMat: 0xf7f0dd, // 밝은 매트
-      frameSilhouette: 0xb7a98a,
-      meetingFloor: 0xc9d3df, // 회의실: 차분한 블루그레이 카펫
-      meetingFloorEdge: 0xaebccc,
-      meetingChair: 0x6d7a8c,
     },
     // 밝은 배경의 터미널 — ANSI 16색은 "밝을수록 잘 보인다"가 뒤집히므로
     // 흰색 계열을 어둡게 보정하고, bright는 더 진하게(대비 강화) 간다.
@@ -210,36 +151,10 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       "--postit-ink-dim": "#9099ad",
     },
     pixi: {
-      background: 0x1b1b24,
-      text: 0xc8d0e0, // = --text
-      floorA: 0x3a3a4a,
-      floorB: 0x34343f,
-      floorDot: 0x2e2e38,
-      wall: 0x22222c,
-      wallTop: 0x3a3a48,
-      desk: 0x8a5a34,
-      deskEdge: 0x6b4526,
-      deskTop: 0xa9723f,
-      rug: 0x2f5d5b,
-      rugEdge: 0x264b49,
-      plant: 0x3f6b46, // 화분 잎(어둡고 차분한 그린)
-      plantPot: 0x4a3524, // 어두운 갈색 화분
-      counter: 0x2c2e3a, // 탕비실 카운터(어두운 무채색 캐비닛)
-      counterTop: 0x3d4152,
-      table: 0x5a3d24, // 탕비실 테이블(어두운 우드)
-      tableTop: 0x6f4d2e,
-      laptopLid: 0x5b647e, // 랩탑 뚜껑 등판(어두운 배경 대비 살짝 밝은 슬레이트)
-      laptopBody: 0x424a60,
       trophyCup: 0xd9b84a, // 골드 트로피(어두운 배경에서도 도드라지게)
       trophyCupShine: 0xf3e2a0,
       trophyBase: 0x6b5a2e,
       trophyRibbon: 0xd4534d, // 어두운 배경이라 daylight보다 한 단계 밝은 레드
-      frameBorder: 0x6b5a2e, // 짙은 황동 액자 테두리
-      frameMat: 0x33384a, // 벽보다 살짝 밝은 매트
-      frameSilhouette: 0x5a6178,
-      meetingFloor: 0x35405c, // 회의실: 짙은 인디고 카펫
-      meetingFloorEdge: 0x2a334b,
-      meetingChair: 0x5d6a8c,
     },
     // 터미널 테마 도입 이전의 유일한 팔레트(구 XTERM_THEME)를 값 그대로 이관.
     // "green-CRT meets modern dark" — 가독성 유지한 레트로.
@@ -289,36 +204,10 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
       "--postit-ink-dim": "#8f6a7c",
     },
     pixi: {
-      background: 0xe9cfda,
-      text: 0x4a2b3c, // = --text
-      floorA: 0xf6e2ea, // 연분홍 체커 바닥
-      floorB: 0xefd7e1,
-      floorDot: 0xe2c2d0,
-      wall: 0xe3bfce, // 로지 벽
-      wallTop: 0xf5e0e9,
-      desk: 0xc78a74, // 로즈 브라운 책상
-      deskEdge: 0xa2685a,
-      deskTop: 0xdea78f,
-      rug: 0xafe0cb, // 민트 러그
-      rugEdge: 0x94ccb5,
-      plant: 0x7cb98a, // 화분 잎(파스텔 그린)
-      plantPot: 0xc48a76, // 더스티 로즈 화분
-      counter: 0xf0dde5, // 탕비실 카운터(파스텔 핑크 캐비닛)
-      counterTop: 0xfbeef4,
-      table: 0xc79482, // 탕비실 테이블(로즈 우드)
-      tableTop: 0xdcb09c,
-      laptopLid: 0x6e5d73, // 랩탑 뚜껑 등판(플럼 그레이)
-      laptopBody: 0x504256,
       trophyCup: 0xe0a85c, // 골드 트로피(블러시 배경에 어울리는 살구빛 웜톤)
       trophyCupShine: 0xffe9c2,
       trophyBase: 0x8a6a4a,
       trophyRibbon: 0x4f9a94, // 블러시·로즈 일색이라 레드는 묻힌다 — 보색 틸로 간다
-      frameBorder: 0xa2685a, // deskEdge와 같은 계열의 로즈브라운 테두리
-      frameMat: 0xfbeef4, // counterTop과 같은 계열의 밝은 매트
-      frameSilhouette: 0xc48a9a,
-      meetingFloor: 0xe0d6f0, // 회의실: 라벤더 카펫
-      meetingFloorEdge: 0xc9bce2,
-      meetingChair: 0x9884b8,
     },
     // 밝은 블러시 배경 + 플럼 전경. 유채색 6색은 daylight와 같은 이유로
     // 전경·배경 겸용 균형 휘도에 맞춘다(이 배경/black에서는 양방향 약 3.5:1).
@@ -370,40 +259,10 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     },
     // midnight의 명암 구조(바닥 < 벽 < 가구 < 하이라이트)를 그대로 초록으로 옮김.
     pixi: {
-      background: 0x071209, // = --bg-base
-      text: 0x8dffa8, // = --text
-      floorA: 0x143b1f, // 어두운 초록 체커 바닥
-      floorB: 0x113318,
-      floorDot: 0x0d2814,
-      wall: 0x0b2010, // 벽(바닥보다 어둡게 → 씬이 깊어 보인다)
-      wallTop: 0x1a4a26,
-      desk: 0x1f6b35, // 책상(중간 초록)
-      deskEdge: 0x14532a,
-      deskTop: 0x2b8a45,
-      rug: 0x155040, // 러그(청록으로 살짝 기울인 초록)
-      rugEdge: 0x104036,
-      plant: 0x39c96a, // 화분 잎(가장 밝은 인광 초록)
-      plantPot: 0x1b4a28,
-      counter: 0x102a16, // 탕비실 카운터
-      counterTop: 0x1c4a28,
-      table: 0x1a5c2e, // 탕비실 테이블
-      tableTop: 0x24743a,
-      laptopLid: 0x2e8a55, // 랩탑(가구보다 한 단계 밝게)
-      laptopBody: 0x1d5c39,
-      // 골드 대신 이 테마의 인광 초록 모노크롬을 그대로 따른다(plant와 같은
-      // 가장 밝은 톤을 트로피 하이라이트로).
       trophyCup: 0x2e8a55,
       trophyCupShine: 0x8dffa8, // = --text(가장 밝은 인광 초록)
       trophyBase: 0x1b4a28,
-      // 이 테마만 유채색 포인트를 안 쓴다(인광 초록 모노크롬 규칙). 리본은
-      // 색상이 아니라 **명도**로 구분한다 — 컵보다 밝고 하이라이트보다 어둡게.
       trophyRibbon: 0x4bbf6b,
-      frameBorder: 0x2e8a55,
-      frameMat: 0x0f2a16,
-      frameSilhouette: 0x1f6b35,
-      meetingFloor: 0x173f2a, // 회의실: 짙은 청록 카펫
-      meetingFloorEdge: 0x10301f,
-      meetingChair: 0x2f8048,
     },
     // 완전 단색은 로그 가독성을 죽인다(빨강 에러/노랑 경고 구분 불가) —
     // 색상(hue) 정체성은 남기되 채도를 낮추고 전부 초록 쪽으로 기울인다.

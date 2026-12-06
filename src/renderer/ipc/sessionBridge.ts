@@ -237,7 +237,7 @@ export function ensureSession(agentId: string): void {
   });
 }
 
-/** Store-backed `OfficeBus` implementation injected into subsystem B (`<OfficeCanvas bus={officeBus} .../>`). */
+/** Store-backed `OfficeBus` implementation handed to the tower (`renderer/tower/appTowerHost.ts`). */
 export const officeBus: OfficeBus = {
   onNotificationChanged(cb) {
     notifCbs.add(cb);

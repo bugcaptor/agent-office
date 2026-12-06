@@ -16,11 +16,9 @@
 // the registry, which for the real `@xterm/xterm` `Terminal.open()` needs
 // canvas/`matchMedia` APIs jsdom doesn't implement.
 //
-// `../office/OfficeCanvas` is mocked out (no real Pixi
-// canvas/WebGL context in jsdom -- that's `OfficeCanvas.test.tsx`'s job).
-// This test only cares that `App` wires the real `officeBus`
-// (`sessionBridge.ts`) and the store's live agent list (`useAgentList`)
-// through to it as props.
+// `../tower/TowerCanvas` is mocked out (no real Pixi canvas/WebGL context in
+// jsdom). This test only cares that `App` mounts the layers and wires the real
+// `officeBus` (`sessionBridge.ts`).
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../store/appStore";
@@ -55,15 +53,7 @@ vi.mock("../terminal/TerminalRegistry", () => ({
   },
 }));
 
-const officeCanvasProps = vi.fn();
-vi.mock("../office/OfficeCanvas", () => ({
-  OfficeCanvas: (props: { bus: unknown; profiles: unknown }) => {
-    officeCanvasProps(props);
-    return <div className="office-canvas-stub" />;
-  },
-}));
-
-// 씬은 저장소 타워(`TowerCanvas`, Pixi)다 — 여기서는 자리만 본다. 다른 머신은 타워 옆 건물이라 `OfficeCanvas`는 마운트되지 않는다.
+// 씬은 저장소 타워(`TowerCanvas`, Pixi)다 — 여기서는 자리만 본다. 다른 머신도 같은 타워에서 그 머신 건물로 본다.
 vi.mock("../tower/TowerCanvas", () => ({
   TowerCanvas: () => <div className="tower-canvas-stub" />,
 }));
@@ -92,7 +82,6 @@ const initialState = useAppStore.getState();
 
 beforeEach(() => {
   useAppStore.setState(initialState, true);
-  officeCanvasProps.mockClear();
   useRemoteFloors.setState({ office: { machines: [] }, floor: null });
   clearNotifications.mockClear();
 });
@@ -105,17 +94,15 @@ describe("App shell", () => {
 
     expect(container.querySelector(".app-root")).not.toBeNull();
     expect(container.querySelector(".tower-canvas-stub")).not.toBeNull();
-    expect(container.querySelector(".office-canvas-stub")).toBeNull();
     expect(container.querySelector(".ui-chrome")).not.toBeNull();
     expect(container.querySelector(".terminal-overlay")).not.toBeNull();
     expect(container.querySelector(".modal-root")).not.toBeNull();
   });
 
-  it("keeps the tower mounted when another machine's building is picked (side buildings, no old office scene)", () => {
+  it("keeps the tower mounted when another machine's building is picked", () => {
     viewRemoteFloor();
     const { container } = render(<App />);
     expect(container.querySelector(".tower-canvas-stub")).not.toBeNull();
-    expect(officeCanvasProps).not.toHaveBeenCalled();
   });
 
   it("routes officeBus.emitAgentClicked through to openTerminal + tauriApi.clearNotifications", async () => {
