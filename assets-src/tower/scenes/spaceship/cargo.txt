@@ -1,0 +1,25 @@
+# cargo 28x24 화물 컨테이너(바깥·입간판 자리: 금속 상자 u — 빛 v·그늘 s, 세로 보강대 t, 노랑·검정 빗금 표지, 잠금판(상태등 I·H), 외곽선)
+oooooooooooooooooooooooooooo
+ovvvvvvvvvvvvvvvvvvvvvvvvvvo
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuooooooooooooooooutuuso
+ovuutuoZZZkkkZZZkkkZZoutuuso
+ovuutuoZZkkkZZZkkkZZZoutuuso
+ovuutuoZkkkZZZkkkZZZkoutuuso
+ovuutuokkkZZZkkkZZZkkoutuuso
+ovuutuooooooooooooooooutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuuuuoooooooooouuuutuuso
+ovuutuuuuossssssssouuuutuuso
+ovuutuuuuottttttttouuuutuuso
+ovuutuuuuotIIttHHtouuuutuuso
+ovuutuuuuottttttttouuuutuuso
+ovuutuuuuoooooooooouuuutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+ovuutuuuuuuuuuuuuuuuuuutuuso
+osssssssssssssssssssssssssso
+oooooooooooooooooooooooooooo

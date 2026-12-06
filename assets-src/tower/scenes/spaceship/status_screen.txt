@@ -1,0 +1,25 @@
+# status_screen 32x24 벽 상태 화면(방·시계 자리: 금속 테 s·u, 화면 b에 레이더 원 둘·십자 G와 훑는 선 H, 신호 I, 오른쪽 글자 막대, 아래 시안 등 — 외곽선)
+oooooooooooooooooooooooooooooooo
+ouuuuuuuuuuuuuuuuuuuuuuuuuuuuuuo
+osooooooooooooooooooooooooooooso
+osobbbbbbbbbbbbbbbbbbbbbbbbbboso
+osobbbbGGGGGGGGbbbbbbbbbbbbbboso
+osobbbGGbbGbbbGGHbbbbIIIIIIIboso
+osobbGbbbbGbbbbHGbbbbbbbbbbbboso
+osobGGbIGGGGGGHbGGbbbbbbbbbbboso
+osobGbbGGbGbbHGbbGbbbHHHHHbbboso
+osobGbbGbbGbHbGbbGbbbbbbbbbbboso
+osobGGGGGGGHGGGGGGbbbbbbbbbbboso
+osobGbbGbbGbbbGbbGbbbHHHHHHbboso
+osobGbbGbbGbbbGbbGbbbbbbbbbbboso
+osobGbbGGbGbbGGbbGbbbbbbbbbbboso
+osobGGbbGGGGGGIbGGbbbHHHHbbbboso
+osobbGbbbbGbbbbbGbbbbbbbbbbbboso
+osobbbGGbbGbbbGGbbbbbbbbbbbbboso
+osobbbbGGGGGGGGbbbbbbbbbbbbbboso
+osobbbbbbbbbbbbbbbbbbbbbbbbbboso
+osooooooooooooooooooooooooooooso
+osssssssssssssssssssssssssssssso
+osssttttttsssssIIsssssttttttssso
+osssssssssssssssssssssssssssssso
+oooooooooooooooooooooooooooooooo

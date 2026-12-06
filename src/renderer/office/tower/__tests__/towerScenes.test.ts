@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { BEACH, OFFICE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
+import { BEACH, OFFICE, SPACESHIP, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -48,6 +48,7 @@ describe("풍경 정의", () => {
       r.baseboard,
       ...[r.repo, r.meeting, r.lobby, r.server].flatMap((d) => [...d.props.map((p) => p.name), ...d.windows.map((w) => w.name)]),
       ...r.repoRoomy.props.map((p) => p.name),
+      ...(def.skyArt ?? []).map((a) => a.name),
     ];
   };
 
@@ -80,6 +81,27 @@ describe("풍경 정의", () => {
     const ch = (c: number) => ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
     expect(ch(VALLEY.walls.repo("github.com/a/b"))).toBeGreaterThan(ch(OFFICE.walls.repo("github.com/a/b")));
     for (const n of ["pine", "tent", "campfire", "chimney", "stone_wall", "cabin_eave"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
+  });
+
+  it("우주선: 자기 그림 세트, 시간대와 상관없는 우주 하늘(별·행성·성운), 땅속은 현창 없는 외판, 시안 유도등", () => {
+    expect(towerScene("spaceship")).toBe(SPACESHIP);
+    expect(artSetOf("spaceship")).toBe("spaceship");
+    // 낮·노을·밤 하늘은 같은 우주 — 시간대는 조명 색(shade)·방 어둠으로만 갈린다. 단색 화면은 공용 초록 하늘.
+    const day = sceneSky(SPACESHIP, "day");
+    for (const t of ["dusk", "night"] as const) {
+      const sky = sceneSky(SPACESHIP, t);
+      expect([sky.top, sky.bottom, sky.stars]).toEqual([day.top, day.bottom, true]);
+      expect(sky.shade).toBe(SKY[t].shade);
+    }
+    expect(day.stars).toBe(true);
+    expect(sceneSky(SPACESHIP, "crt")).toBe(SKY.crt);
+    expect(SPACESHIP.skyArt?.map((a) => a.name)).toEqual(["nebula", "planet"]);
+    expect(OFFICE.skyArt).toBeUndefined();
+    expect(SPACESHIP.starCount).toBeGreaterThan(260);
+    expect(SPACESHIP.exterior.underWall).toBe("hull_plate");
+    expect(SPACESHIP.outside.filter((p) => p.glow).every((p) => p.name === "guide_light" && p.glow!.color === "cyan")).toBe(true);
+    expect(SPACESHIP.roof.filter((p) => p.name === "thruster").every((p) => p.glow?.color === "cyan")).toBe(true);
+    for (const n of ["shuttle", "hydro_pod", "holo_pad", "nav_console", "bridge_header", "planet", "nebula", "hull_plate"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

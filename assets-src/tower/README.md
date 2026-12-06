@@ -81,8 +81,14 @@ oyyyyyyyyyyyy…
   `rock`·`stump`·`chimney`, 방 `woodpile`·`paddles`·`mountain_pic`·`kettle_shelf`·`camp_mat`·`pine_pot`·`cabin_eave`, 땅속 외벽
   `stone_wall`), 추가 색 14(돌 L→U, 침엽수 H→K, 물 G·V, 먼 산 j·p·q, 불꽃 X). 통나무·풀은 공용 나무·잎 램프를 쓴다. 실내 통나무 벽은
   외벽보다 한 단계 밝게(외벽과 방이 갈리게), 저장소 벽 색은 흰색과 6:4로 섞어 옅게 곱한다.
+- **우주선(12-06)**: 해변 기준에 덮어쓴 부품 15(해변 목록 + 걸레받이 `baseboard` 조명 띠·문 `door` 에어록), 전용 소품 17(바깥·옥상
+  `guide_light`(시안 불빛)·`shuttle`·`crystal`·`boulder`·`cargo`·`dish`·`thruster`(노즐 불빛), 하늘 `planet`·`nebula`, 방 `hydro_pod`·
+  `holo_pad`·`nav_console`·`status_screen`·`star_chart`·`bridge_header`·`hazard_mat`, 땅속 외벽 `hull_plate`), 추가 색 13(시안 G·H·I,
+  보라 J·K, 행성 지표 L→U, 먼 능선 j·p·q, 성운 a). 선체·격벽·데크는 공용 금속(k→w)을 쓴다. 하늘은 시간대와 상관없는 우주 — 풍경 정의
+  `sky`에서 낮·노을·밤의 하늘 색을 같게 두고 별을 늘 띄우며(`starCount`로 더 빽빽하게), `skyArt`(하늘 그림: 건물 끝에서 잰 거리·옥상 위 높이)가
+  해·달을 대신한다. 시간대는 바깥 조명 색(`shade`)과 방 어둠으로만 드러난다(단색 화면은 공용 초록 하늘). 불빛 색 `cyan`(유도등·추진기).
 - **크기**: 웹 타워 번들(IIFE 한 파일)은 모든 아틀라스를 data URL로 품는다. `build`가 `report.txt`에 번들 크기를 적는다
-  (12-06 기준 사무실+해변+계곡 약 689KB — 풍경 세트 PNG 각 7KB 안팎, 풍경 하나에 약 14KB) — 크게 늘면 풍경별 지연 로드를 검토한다.
+  (12-06 기준 사무실+해변+계곡+우주선 약 702KB — 풍경 세트 PNG 각 7KB 안팎, 풍경 하나에 약 13~14KB) — 크게 늘면 풍경별 지연 로드를 검토한다.
 
 ## 도구(`scripts/tower-pixel.mjs`)
 

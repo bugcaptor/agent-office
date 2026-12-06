@@ -52,8 +52,8 @@ export interface PropGlow {
   rIn: number;
   /** 색조 없이 다시 칠할 유리(밝은 칸 0, 어두운 칸 1). */
   glass: readonly { x: number; y: number; w: number; h: number; tone: 0 | 1 }[];
-  /** 불빛 색(밝음·어두움): lamp = 노란 등, beacon = 빨간 항공등. 단색 화면은 초록. */
-  color: "lamp" | "beacon";
+  /** 불빛 색(밝음·어두움): lamp = 노란 등, beacon = 빨간 항공등, cyan = 시안 유도등. 단색 화면은 초록. */
+  color: "lamp" | "beacon" | "cyan";
   /** 빛 둘레 진하기(노을·밤). */
   alpha: { dusk: number; night: number; duskIn?: number; nightIn?: number };
 }
@@ -73,6 +73,14 @@ export interface RoofProp {
   glow?: PropGlow;
 }
 
+/** 하늘에 거는 그림(행성·성운): 건물 왼쪽(L)·오른쪽(R) 끝에서 잰 가운데 거리 `d`, 옥상 위로 잰 가운데 높이 `y`(월드 px). */
+export interface SkyArt {
+  name: TowerArtName;
+  side: "L" | "R";
+  d: number;
+  y: number;
+}
+
 /** 창 밖 풍경 띠: 유리 아래쪽에 하늘 대신 까는 가로 띠(바다·산 등). 색은 바깥 그늘(`SkyColors.shade`)을 곱해 시간대를 따른다. */
 export interface WindowView {
   /** 띠가 시작하는 높이(창 그림 위 끝에서 그림 px) — 창 종류마다. */
@@ -87,6 +95,10 @@ export interface TowerSceneDef {
   sky?: Partial<Record<TimeOfDay, Partial<SkyColors>>>;
   /** 창 밖 풍경 띠(없으면 하늘만). */
   windowView?: WindowView;
+  /** 하늘 그림(별 위에 덮인다). 주면 해·달 대신 이것을 그린다 — 우주처럼 시간대와 상관없는 하늘. */
+  skyArt?: readonly SkyArt[];
+  /** 별 개수(별이 뜨는 시간대, 없으면 260) — 우주처럼 별이 빽빽한 하늘. */
+  starCount?: number;
   /** 땅: 길(땅 위 끝에 까는 띠)·흙(그 아래)·땅 위 풀숲 띠·맨 아래 바탕 색. */
   ground: {
     surface: TowerArtName;
@@ -571,11 +583,160 @@ export const VALLEY: TowerSceneDef = {
   farColors: { wall: 0xb06c3a, wallTop: 0xd18e4e, base: 0x57524b, wood: 0xd18e4e, stone: 0xa1998b },
 };
 
+/** 착륙장 유도등 머리(그림 x 2..9, y 3..6): 위 두 줄 밝은 칸, 아래 두 줄 어두운 칸. */
+const GUIDE_GLOW: PropGlow = {
+  cx: 6,
+  cy: 5,
+  r: 9,
+  rIn: 5,
+  glass: [
+    { x: 2, y: 3, w: 8, h: 2, tone: 0 },
+    { x: 2, y: 5, w: 8, h: 2, tone: 1 },
+  ],
+  color: "cyan",
+  alpha: { dusk: 0.06, night: 0.11, duskIn: 0.08, nightIn: 0.15 },
+};
+
+/** 옥상 추진기 노즐 입(그림 x 6..25, y 5). */
+const THRUSTER_GLOW: PropGlow = {
+  cx: 16,
+  cy: 5,
+  r: 10,
+  rIn: 0,
+  glass: [{ x: 6, y: 5, w: 20, h: 1, tone: 1 }],
+  color: "cyan",
+  alpha: { dusk: 0.06, night: 0.1 },
+};
+
+/** 우주의 하늘(시간대와 상관없이 같은 어둠 — 시간대는 조명 색 `shade`·방 어둠으로만 드러난다). 단색 화면은 공용 초록 하늘. */
+const SPACE_SKY: Partial<SkyColors> = { top: 0x070a1c, bottom: 0x2a2250, stars: true };
+
+/**
+ * 우주선: 행성에 내려앉은 우주선 — 금속 선체 외판(현창·리벳·환기 슬릿, 땅속은 현창 없는 외판), 경고 빗금·유도등이 든 선체 윗테.
+ * 하늘은 우주(별·고리 행성·성운, 해·달 없음), 땅 대신 착륙장 데크(경고 빗금·시안 유도등)와 그 아래 붉은 행성 지표·먼 능선과 돔 기지.
+ * 바깥은 유도등 기둥(해 지면 시안 불빛)·셔틀·외계 수정·바위·화물 컨테이너, 옥상은 안테나 접시·추진기 둘(노즐 불빛)·화물·항공등.
+ * 실내는 금속 격벽 판·금속 데크(아래 천장 조명 띠)·바닥 조명 띠·금속 틀 관측창(창밖 행성 지평선 띠)·조명 막대, 소품은 수경재배 포드·
+ * 홀로그램 패드·조종 콘솔·상태 화면(시계 자리)·성도(액자 자리)·에어록 경고 매트, 로비 카운터(보스 자리 = 함장석) 위 함교 휘장.
+ */
+export const SPACESHIP: TowerSceneDef = {
+  id: "spaceship",
+  sky: { day: SPACE_SKY, dusk: SPACE_SKY, night: SPACE_SKY },
+  starCount: 900,
+  skyArt: [
+    { name: "nebula", side: "L", d: 100, y: 80 },
+    { name: "planet", side: "R", d: 112, y: 96 },
+  ],
+  windowView: {
+    horizon: { window: 20, window_arch: 32 },
+    bands: [
+      { color: 0x342c5a, h: 2 },
+      { color: 0x4e3c5c, h: 2 },
+      { color: 0x7a5866, h: 1 },
+      { color: 0x643e46, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xe0d8d8, deep: 0x2c1c24 },
+  far: { name: "skyline", dayTint: 0xffffff, tint: 0xe4e4f0 },
+  outside: [
+    { name: "guide_light", side: "L", d: 18, glow: GUIDE_GLOW },
+    { name: "crystal", side: "L", d: 42 },
+    { name: "boulder", side: "L", d: 68 },
+    { name: "shuttle", side: "L", d: 126 },
+    { name: "guide_light", side: "L", d: 184, glow: GUIDE_GLOW },
+    { name: "cargo", side: "L", d: 208 },
+    { name: "crystal", side: "L", d: 234 },
+    { name: "boulder", side: "L", d: 264 },
+    { name: "guide_light", side: "L", d: 298, glow: GUIDE_GLOW },
+    { name: "guide_light", side: "R", d: 18, glow: GUIDE_GLOW },
+    { name: "cargo", side: "R", d: 42 },
+    { name: "cargo", side: "R", d: 57 },
+    { name: "crystal", side: "R", d: 84 },
+    { name: "boulder", side: "R", d: 116 },
+    { name: "guide_light", side: "R", d: 150, glow: GUIDE_GLOW },
+    { name: "crystal", side: "R", d: 178 },
+    { name: "boulder", side: "R", d: 210 },
+    { name: "guide_light", side: "R", d: 246, glow: GUIDE_GLOW },
+  ],
+  exterior: {
+    wall: "brick",
+    underWall: "hull_plate",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "cargo", d: 28 },
+    underTint: 0xb0b0bc,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x7a7c8c,
+  },
+  roof: [
+    { name: "dish", x: 60 },
+    { name: "thruster", x: 122, glow: THRUSTER_GLOW },
+    { name: "thruster", x: 142, glow: THRUSTER_GLOW },
+    { name: "cargo", x: 200 },
+    { name: "antenna", x: 270, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "status_screen", x: 160, at: "top", y: 12 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "hydro_pod", x: 38, at: "floor" },
+        { name: "holo_pad", x: 62, at: "floor" },
+        { name: "hydro_pod", x: 256, at: "floor" },
+        { name: "cooler", x: 275, at: "floor" },
+        { name: "star_chart", x: 256, at: "top", y: 11 },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "star_chart", x: 190, at: "top", y: 11 },
+        { name: "nav_console", x: 270, at: "floor" },
+        { name: "hydro_pod", x: 206, at: "floor" },
+        { name: "holo_pad", x: 28, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 함교 로비: 카운터(보스 자리 = 함장석) 위 천장에 함교 휘장, 라운지 소파 위 성도, 아치 창 사이 상태 화면, 옷걸이 자리에 조종 콘솔.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "bridge_header", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 6 },
+        { name: "star_chart", x: LOUNGE_X, at: "top", y: 21 },
+        { name: "hazard_mat", x: 26, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "nav_console", x: LOUNGE.x * S + 92, at: "floor" },
+        { name: "status_screen", x: 160, at: "top", y: 22 },
+        { name: "hydro_pod", x: 226, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 격벽은 밝은 금속이라 저장소 색을 조금 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.35), lobby: 0xe6ecf6, meeting: 0xdee6f0, server: WALL_TINT.server },
+  farColors: { wall: 0x6e7286, wallTop: 0xc8ccd8, base: 0x3c2a36, wood: 0x9a9eb0, stone: 0x6e7286 },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
   beach: BEACH,
   valley: VALLEY,
+  spaceship: SPACESHIP,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 

@@ -107,6 +107,7 @@ export function skyAt(scene: TowerSceneDef, time: TimeOfDay, t: number): number 
 /** 불빛 색(밝음·어두움). */
 function glowColors(kind: PropGlow["color"], time: TimeOfDay): [number, number] {
   if (time === "crt") return [0xd8ffe0, 0x8dffb0];
+  if (kind === "cyan") return [0xd0fff8, 0x5fe0d6];
   return kind === "beacon" ? [0xff8a70, 0xe0604e] : [0xfff0b0, 0xf0c040];
 }
 
@@ -182,7 +183,7 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
     const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     const starColor = time === "crt" ? 0x8dffb0 : 0xfff8e8;
     const px = 1 / ART_DENSITY;
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < (scene.starCount ?? 260); i++) {
       // 그림 px 격자에: 대부분 1점, 가끔 2×2, 드물게 십자(밝은 별). 밝기는 세 단계.
       const x = snapArt(x0 + rnd() * (x1 - x0));
       const y = snapArt(gradTop - 300 + rnd() * (ground - 80 - gradTop + 300));
@@ -196,17 +197,21 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
         g.rect(x, y - px, px, 3 * px).fill({ color: starColor, alpha: 1 });
       }
     }
+  }
+  // 하늘 그림(행성·성운 — 아래에서 별 위에 놓는다)이 있으면 해·달을 그리지 않는다.
+  const orb = !scene.skyArt;
+  if (orb && sky.stars) {
     // 초승달: 밝은 원에 하늘색 원을 오른쪽 위로 비켜 덮는다.
     pixelDisc(g, orbX, orbY, 9, time === "crt" ? 0xb8ffc8 : 0xfff4d0);
     pixelDisc(g, orbX + 4, orbY - 3, 8, skyColorAt(orbY));
-  } else if (time === "day") {
+  } else if (orb && time === "day") {
     // 해: 옅은 둘레(반투명 원) + 밝은 원 + 왼쪽 위 빛.
     pixelDisc(halo, orbX, orbY, 14, 0xfff6c8);
     halo.alpha = 0.35;
     pixelDisc(g, orbX, orbY, 10, 0xffe58a);
     pixelDisc(g, orbX - 1, orbY - 1, 8, 0xfff1a8);
     pixelDisc(g, orbX - 3, orbY - 3, 3, 0xfffbe0);
-  } else if (time === "dusk") {
+  } else if (orb && time === "dusk") {
     // 노을 해: 지평선 쪽 띠 색에 묻히는 큰 주황 원(아래는 먼 도시가 가린다).
     pixelDisc(g, orbX, ground - 40, 16, 0xffb07a);
     pixelDisc(g, orbX - 1, ground - 41, 13, 0xffcc96);
@@ -216,6 +221,11 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
   g.rect(x0, ground, x1 - x0, bottom - ground + 4000).fill(mulColor(deep, sky.shade));
   root.addChild(g, halo);
   const shade = sky.shade;
+  // 하늘 그림: 시간대 조명을 옅게(밤에도 보이게) 곱한다.
+  for (const a of scene.skyArt ?? []) {
+    const { w, h } = art.size(a.name);
+    art.sprite(a.name, snapArt((a.side === "L" ? -a.d : W + a.d) - w / 2), snapArt(-a.y - h / 2), root).tint = mixColor(shade, 0xffffff, 0.45);
+  }
   const far = mulColor(shade, time === "day" ? scene.far.dayTint : scene.far.tint);
   // 먼 풍경 띠와 땅 위 풀숲·길·흙.
   const farH = art.size(scene.far.name).h;

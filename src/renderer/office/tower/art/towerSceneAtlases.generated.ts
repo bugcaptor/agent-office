@@ -3,12 +3,14 @@
 // 아틀라스(`towerPixelAtlas.generated.ts`)만 쓴다.
 import type { SceneAtlas } from "./towerArtTypes";
 import { ATLAS as beach, type OwnArtName as beachOwn } from "./towerPixelAtlas.beach.generated";
+import { ATLAS as spaceship, type OwnArtName as spaceshipOwn } from "./towerPixelAtlas.spaceship.generated";
 import { ATLAS as valley, type OwnArtName as valleyOwn } from "./towerPixelAtlas.valley.generated";
 
 export const TOWER_SCENE_ATLASES: Readonly<Record<string, SceneAtlas>> = {
   "beach": beach,
+  "spaceship": spaceship,
   "valley": valley,
 };
 
 /** 풍경 세트에만 있는 부품 이름(세트마다 합친 것). */
-export type TowerSceneArtName = beachOwn | valleyOwn;
+export type TowerSceneArtName = beachOwn | spaceshipOwn | valleyOwn;
