@@ -13,6 +13,7 @@
   },
   "bottomBar": {
     "newAgent": "＋ Nouvel agent",
+    "characterBatchTitle": "Exporter / importer des personnages (zip)",
     "status": "{{running}} en cours · {{pending}} à confirmer",
     "records": "📊 Bilan",
     "recordsAria": "Bilan",

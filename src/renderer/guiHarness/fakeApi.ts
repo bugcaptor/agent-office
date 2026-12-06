@@ -360,6 +360,13 @@ const scriptRuns: RepoScriptRun[] = [
   { id: "r2", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-2", label: "Push main", script: "git push origin main", origin: "web", startedAt: Date.now() - 120_000, endedAt: Date.now() - 118_000, exit: 1, status: "failed", output: "To github.com:acme/app.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'github.com:acme/app.git'", lines: 3, dropped: 0, timeoutSec: 600, repoState: ["ahead:2", "behind:1", "index-lock"] },
 ];
 
+// 캐릭터 묶음 zip: gui 스텝은 `window.__guiCharacterZip.exported`로 내보낸 파일 이름을 본다.
+// 가져오기 zip에는 이미 있는 이름(Bo)·새 캐릭터 둘·잘못된 파일·읽지 못한 파일이 들어 있다.
+const characterZipExports: { defaultName: string; names: string[] }[] = [];
+(window as unknown as { __guiCharacterZip: unknown }).__guiCharacterZip = { exported: characterZipExports };
+const fakeBundle = (name: string, role: string, seed: string, archetype?: string) =>
+  JSON.stringify({ kind: "agent-office.character", schemaVersion: 1, profile: { name, role, seed, ...(archetype ? { archetype } : {}) } });
+
 const impl: Partial<AgentOfficeApi> = {
   // ── 부팅 ──
   async loadState() { return state; },
@@ -484,6 +491,21 @@ const impl: Partial<AgentOfficeApi> = {
   async deletePortrait() {},
   async deleteSprite() {},
   async deleteMinimi() {},
+  async exportCharactersZip(defaultName, _filterName, entries) {
+    characterZipExports.push({ defaultName, names: entries.map((e) => e.name) });
+    return `/Users/me/Downloads/${defaultName}`;
+  },
+  async importCharactersZip() {
+    return {
+      entries: [
+        { name: "team/Bo.aoc.json", content: fakeBundle("Bo", "Reviewer", "zz9") },
+        { name: "team/Mina.aoc.json", content: fakeBundle("Mina", "Designer", "mina42", "cat") },
+        { name: "team/Rex.aoc.json", content: fakeBundle("Rex", "Ops", "rex77", "robot") },
+        { name: "team/notes.json", content: "{\"hello\": 1}" },
+      ],
+      skipped: ["team/huge.aoc.json"],
+    };
+  },
 
   // ── 세션 ──
   // 업무 보내기 대상: 세션이 있으면 그 폴더가 다르면 재시작이 필요하다(CLI 실행 여부는 보지 않는다).

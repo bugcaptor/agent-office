@@ -35,7 +35,7 @@ import type { Dispatch, SetStateAction } from "react";
  *  그리는 쪽 언어를 따라야 하므로) 번역은 여기서 한다 — SummarySection의
  *  `SUMMARY_TEST_ERROR_KEY`와 같은 관례. `Record<CharacterBundleError, …>`라
  *  코드가 늘면 타입 검사에서 걸린다. */
-const BUNDLE_ERROR_KEY: Record<CharacterBundleError, string> = {
+export const BUNDLE_ERROR_KEY: Record<CharacterBundleError, string> = {
   "bundle-not-json": "common:errors.bundleNotJson",
   "bundle-not-character-file": "common:errors.bundleNotCharacterFile",
   "bundle-schema-version-missing": "common:errors.bundleSchemaVersionMissing",

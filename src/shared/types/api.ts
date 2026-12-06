@@ -38,6 +38,7 @@ import type {
   WebDashStatus,
 } from './settings';
 import type { ApiKeyStatus } from './apiKeys';
+import type { CharacterZipRead, ZipTextEntry } from './characterBundle';
 import type { UpdateInfo, UpdateDownloadProgress } from './appUpdate';
 import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './shellAssist';
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
@@ -444,6 +445,12 @@ export interface AgentOfficeApi {
   /** 캐릭터 번들(#77) 가져오기 — 열기 다이얼로그로 고른 파일 텍스트를 반환.
    * 취소 시 null. 파싱/검증은 호출부가 수행한다. */
   importCharacterFile(): Promise<string | null>;
+  /** 캐릭터 묶음 내보내기 — 저장 다이얼로그(zip)로 고른 곳에 번들 텍스트들을 zip으로 쓴다.
+   * `name`은 zip 안 파일 이름(같은 이름은 번호를 붙인다). 저장한 절대 경로, 취소 시 null. */
+  exportCharactersZip(defaultName: string, filterName: string, entries: ZipTextEntry[]): Promise<string | null>;
+  /** 캐릭터 묶음 가져오기 — 열기 다이얼로그(zip)로 고른 zip 안의 `.json`들을 텍스트로 읽는다.
+   * 너무 크거나 UTF-8이 아닌 `.json`은 `skipped`에 zip 안 경로로. 취소 시 null. */
+  importCharactersZip(filterName: string): Promise<CharacterZipRead | null>;
   /** 캐릭터 일기(#65) 내보내기 — 저장 다이얼로그로 위치를 고르게 하고, 고른
    * 확장자가 `.json`이면 `json`을, 아니면 `markdown`을 쓴다(둘 다 미리 만들어
    * 넘긴다). 저장한 절대 경로, 취소 시 null. */

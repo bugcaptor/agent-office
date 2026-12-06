@@ -13,6 +13,7 @@
   },
   "bottomBar": {
     "newAgent": "＋ New Agent",
+    "characterBatchTitle": "Export / import characters (zip)",
     "status": "{{running}} running · {{pending}} needs input",
     "records": "📊 Log",
     "recordsAria": "Log",
