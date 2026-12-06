@@ -1,0 +1,9 @@
+# baseboard 64x8 64x8 화산 흑요석 걸레받이 타일(baseboard 덮어씀: 위 윤 q·판 r·아래 X, 32마다 이음 X, 16마다 마름모 홈(왼쪽 위 윤 q·오른쪽 아래 X) 속 용암 점 U, 가로 이음매 없음)
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqXqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqX
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrXrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrX
+rrrrrrrrqrrrrrrrrrrrrrrrqrrrrrrXrrrrrrrrqrrrrrrrrrrrrrrrqrrrrrrX
+rrrrrrrqUXrrrrrrrrrrrrrqUXrrrrrXrrrrrrrqUXrrrrrrrrrrrrrqUXrrrrrX
+rrrrrrrrXrrrrrrrrrrrrrrrXrrrrrrXrrrrrrrrXrrrrrrrrrrrrrrrXrrrrrrX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo

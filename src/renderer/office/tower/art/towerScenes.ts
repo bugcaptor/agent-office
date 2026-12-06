@@ -54,8 +54,8 @@ export interface PropGlow {
   rIn: number;
   /** 색조 없이 다시 칠할 유리(밝은 칸 0, 어두운 칸 1). */
   glass: readonly { x: number; y: number; w: number; h: number; tone: 0 | 1 }[];
-  /** 불빛 색(밝음·어두움): lamp = 노란 등, beacon = 빨간 항공등, cyan = 시안 유도등. 단색 화면은 초록. */
-  color: "lamp" | "beacon" | "cyan";
+  /** 불빛 색(밝음·어두움): lamp = 노란 등, beacon = 빨간 항공등, cyan = 시안 유도등, lava = 주황 용암·화덕 불. 단색 화면은 초록. */
+  color: "lamp" | "beacon" | "cyan" | "lava";
   /** 빛 둘레 진하기(노을·밤). */
   alpha: { dusk: number; night: number; duskIn?: number; nightIn?: number };
 }
@@ -1306,6 +1306,169 @@ export const FACTORY: TowerSceneDef = {
   farColors: { wall: 0x8e3828, wallTop: 0xf0c040, base: 0x7c7870, wood: 0x9c978c, stone: 0x9aa0aa },
 };
 
+/** 불빛 유리 줄 목록([x, y, w, 톤] — 높이 1)을 유리 사각형으로. */
+function glowRuns(runs: readonly (readonly [number, number, number, 0 | 1])[]): PropGlow["glass"] {
+  return runs.map(([x, y, w, tone]) => ({ x, y, w, h: 1, tone }));
+}
+
+/** 화산 용암 웅덩이(그림 x 10..61, y 6..15): 용암 칸마다 — 밝은 칸 Z·W, 어두운 칸 V·U. 해가 지면 웅덩이가 환하다. */
+const LAVA_POOL_GLOW: PropGlow = {
+  cx: 36,
+  cy: 11,
+  r: 18,
+  rIn: 11,
+  glass: glowRuns([[23, 6, 3, 0], [22, 7, 5, 0], [22, 8, 5, 0], [44, 8, 2, 1], [10, 9, 26, 0], [41, 9, 13, 0], [57, 9, 5, 0], [10, 10, 16, 1], [26, 10, 1, 0], [27, 10, 9, 1], [41, 10, 5, 1], [46, 10, 1, 0], [47, 10, 7, 1], [57, 10, 2, 1], [61, 10, 1, 1], [10, 11, 1, 1], [13, 11, 45, 1], [14, 12, 44, 1], [14, 13, 44, 1], [14, 15, 44, 1]]),
+  color: "lava",
+  alpha: { dusk: 0.07, night: 0.13, duskIn: 0.09, nightIn: 0.17 },
+};
+
+/** 화산 바깥 화로 등 불꽃(그림 x 3..10, y 0..10). */
+const LAVA_LANTERN_GLOW: PropGlow = {
+  cx: 7,
+  cy: 6,
+  r: 9,
+  rIn: 5,
+  glass: glowRuns([[6, 0, 1, 1], [6, 1, 2, 1], [5, 2, 3, 1], [5, 3, 4, 1], [4, 4, 5, 1], [4, 5, 2, 1], [6, 5, 2, 0], [8, 5, 2, 1], [4, 6, 2, 1], [6, 6, 2, 0], [8, 6, 2, 1], [3, 7, 2, 1], [5, 7, 4, 0], [9, 7, 1, 1], [3, 8, 2, 1], [5, 8, 4, 0], [9, 8, 2, 1], [3, 9, 2, 1], [5, 9, 4, 0], [9, 9, 2, 1], [3, 10, 2, 1], [5, 10, 4, 0], [9, 10, 2, 1]]),
+  color: "lava",
+  alpha: { dusk: 0.07, night: 0.12, duskIn: 0.09, nightIn: 0.16 },
+};
+
+/** 화산 화덕 불 아가리(그림 x 13..34, y 64..78): 불꽃·잉걸 — 방 불을 꺼도 밝다. */
+const FORGE_GLOW: PropGlow = {
+  cx: 24,
+  cy: 71,
+  r: 16,
+  rIn: 9,
+  glass: glowRuns([[18, 64, 1, 1], [29, 64, 1, 1], [17, 65, 3, 1], [28, 65, 3, 1], [16, 66, 5, 1], [23, 66, 2, 1], [27, 66, 5, 1], [15, 67, 18, 1], [14, 68, 20, 1], [14, 69, 4, 1], [18, 69, 12, 0], [30, 69, 4, 1], [13, 70, 4, 1], [17, 70, 14, 0], [31, 70, 4, 1], [13, 71, 4, 1], [17, 71, 14, 0], [31, 71, 4, 1], [13, 72, 3, 1], [16, 72, 16, 0], [32, 72, 3, 1], [13, 73, 2, 1], [16, 73, 3, 1], [20, 73, 3, 1], [24, 73, 3, 1], [28, 73, 7, 1], [13, 74, 1, 1], [15, 74, 7, 1], [23, 74, 3, 1], [27, 74, 3, 1], [31, 74, 3, 1], [14, 75, 3, 1], [18, 75, 3, 1], [22, 75, 7, 1], [30, 75, 3, 1], [34, 75, 1, 1], [13, 76, 3, 1], [17, 76, 3, 1], [21, 76, 3, 1], [25, 76, 3, 1], [29, 76, 6, 1], [14, 77, 1, 1], [16, 77, 7, 1], [24, 77, 3, 1], [28, 77, 3, 1], [32, 77, 2, 1], [15, 78, 3, 1], [19, 78, 3, 1], [23, 78, 7, 1], [31, 78, 2, 1]]),
+  color: "lava",
+  alpha: { dusk: 0.05, night: 0.1, duskIn: 0.07, nightIn: 0.14 },
+};
+
+/** 재 낀 하늘: 낮에도 맑은 파랑 대신 잿빛 남색 → 흙먼지 살구(너무 밝지 않게), 노을은 붉게, 밤은 지평선이 용암 빛으로 붉다. */
+const VOLCANO_SKY: TowerSceneDef["sky"] = {
+  day: { top: 0x66708a, bottom: 0xcfb09a },
+  dusk: { top: 0x3a2040, bottom: 0xec7e4e },
+  night: { top: 0x0a0710, bottom: 0x3e1618 },
+};
+
+/**
+ * 화산: 화산 대장간 캠프. 주상절리 현무암 외벽(용암 빛 틈), 옥상은 부러진 현무암 기둥 끝 난간과 대장간 굴뚝 둘(아가리 불씨·연기)·
+ * 광석 수레·흑요석 바위·안테나, 현관은 현무암 문틀 쇠 양문(불빛 엿보기 창살·용암 룬 쐐기돌)과 흑요석 이빨 쇠 갓. 땅은 현무암 덩이와
+ * 식은 용암 껍질(용암 빛 틈), 땅속은 마그마 맥, 땅속·기초 외벽은 마그마 맥 막돌, 멀리 연기 오르는 화산 봉우리(용암 줄기). 바깥은 화로 등
+ * (해 지면 불)·용암 웅덩이(해 지면 환하게)·흑요석 바위·용암꽃·광석 수레. 실내는 응회암 막돌 암벽·흑요석 판 바닥(아래 현무암 들보)·
+ * 흑요석 걸레받이·깎은 현무암 창(창밖 화산 띠)·매단 쇠 등롱, 소품은 망치 문장(시계 자리)·모루 작업대·연장 걸이·담금질 물통·화덕(불은
+ * 방 불빛과 상관없이 밝다)·용암석 바·용암 무늬 깔개, 로비 카운터(보스 자리) 위 용암 왕좌 등받이 장식.
+ */
+export const VOLCANO: TowerSceneDef = {
+  id: "volcano",
+  sky: VOLCANO_SKY,
+  starCount: 140,
+  windowView: {
+    horizon: { window: 18, window_arch: 30 },
+    bands: [
+      { color: 0x9a8a92, h: 2 },
+      { color: 0x786a74, h: 3 },
+      { color: 0xd23c1e, h: 1 },
+      { color: 0x564e58, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd8d0d0, deep: 0x1c1418 },
+  far: { name: "skyline", dayTint: 0xf4eeec, tint: 0xd8d0d8 },
+  outside: [
+    { name: "lava_lantern", side: "L", d: 16, glow: LAVA_LANTERN_GLOW },
+    { name: "obsidian_rock", side: "L", d: 50 },
+    { name: "lava_pool", side: "L", d: 100, glow: LAVA_POOL_GLOW },
+    { name: "lava_flower", side: "L", d: 144 },
+    { name: "ore_cart", side: "L", d: 174 },
+    { name: "lava_lantern", side: "L", d: 202, glow: LAVA_LANTERN_GLOW },
+    { name: "lava_flower", side: "L", d: 222 },
+    { name: "obsidian_rock", side: "L", d: 254 },
+    { name: "lava_pool", side: "L", d: 306, glow: LAVA_POOL_GLOW },
+    { name: "lava_lantern", side: "R", d: 16, glow: LAVA_LANTERN_GLOW },
+    { name: "lava_flower", side: "R", d: 38 },
+    { name: "obsidian_rock", side: "R", d: 66 },
+    { name: "lava_pool", side: "R", d: 118, glow: LAVA_POOL_GLOW },
+    { name: "lava_flower", side: "R", d: 160 },
+    { name: "lava_lantern", side: "R", d: 186, glow: LAVA_LANTERN_GLOW },
+    { name: "ore_cart", side: "R", d: 216 },
+    { name: "obsidian_rock", side: "R", d: 256 },
+    { name: "lava_flower", side: "R", d: 282 },
+  ],
+  exterior: {
+    wall: "brick",
+    underWall: "magma_rock",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "quench_barrel", d: 30 },
+    underTint: 0xb8b0b0,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x9a9290,
+  },
+  roof: [
+    { name: "forge_chimney", x: 56 },
+    { name: "ore_cart", x: 112 },
+    { name: "obsidian_rock", x: 160 },
+    { name: "forge_chimney", x: 214 },
+    { name: "antenna", x: 276, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "forge_emblem", x: 160, at: "top", y: 12 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "anvil", x: 38, at: "floor" },
+        { name: "quench_barrel", x: 63, at: "floor" },
+        { name: "forge", x: 254, at: "floor", glow: FORGE_GLOW },
+        { name: "lava_flower", x: 279, at: "floor" },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "forge_emblem", x: 188, at: "top", y: 10 },
+        { name: "ore_cart", x: 270, at: "floor" },
+        { name: "lava_flower", x: 206, at: "floor" },
+        { name: "quench_barrel", x: 28, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 대장간 로비: 카운터(보스 자리) 위 벽에 용암 왕좌 등받이 장식, 라운지 소파 위 연장 걸이, 문 안쪽·가운데 용암 무늬 깔개,
+    // 아치 창 사이 망치 문장, 옷걸이 자리에 담금질 물통, 오른쪽에 용암석 바.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "throne_crest", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 5 },
+        { name: "tool_rack", x: LOUNGE_X, at: "top", y: 19 },
+        { name: "ember_rug", x: 40, at: "floor" },
+        { name: "ember_rug", x: 160, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "quench_barrel", x: LOUNGE.x * S + 90, at: "floor" },
+        { name: "forge_emblem", x: 160, at: "top", y: 17 },
+        { name: "lava_bar", x: 222, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 응회암 막돌 벽은 돌 빛을 살려 저장소 색을 반쯤 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.5), lobby: 0xfff0e4, meeting: 0xf2ece8, server: WALL_TINT.server },
+  farColors: { wall: 0x564e58, wallTop: 0x72686e, base: 0x2a262e, wood: 0x3c2e52, stone: 0x72686e },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
@@ -1316,6 +1479,7 @@ export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>>
   steppe: STEPPE,
   cruise: CRUISE,
   factory: FACTORY,
+  volcano: VOLCANO,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 

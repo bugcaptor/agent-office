@@ -108,6 +108,7 @@ export function skyAt(scene: TowerSceneDef, time: TimeOfDay, t: number): number 
 function glowColors(kind: PropGlow["color"], time: TimeOfDay): [number, number] {
   if (time === "crt") return [0xd8ffe0, 0x8dffb0];
   if (kind === "cyan") return [0xd0fff8, 0x5fe0d6];
+  if (kind === "lava") return [0xffd27a, 0xf0642a];
   return kind === "beacon" ? [0xff8a70, 0xe0604e] : [0xfff0b0, 0xf0c040];
 }
 
