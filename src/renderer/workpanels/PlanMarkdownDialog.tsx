@@ -4,7 +4,7 @@ import type { PlanChange, PlanIssue } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { currentLocale } from "../i18n";
 import { useWorkItemStore } from "./workItemStore";
-import { WorkDialog } from "./WorkDialog";
+import { WorkDialog, WorkDialogCloseButton } from "./WorkDialog";
 import { exportPlanMarkdown, importPlanMarkdown, isNoop, planFileName, planIssueText } from "./planMarkdown";
 
 type Checked = { text: string; force: boolean; change: PlanChange } | { text: string; force: boolean; issues: PlanIssue[] };
@@ -65,7 +65,7 @@ export function PlanMarkdownDialog({ initial, onClose }: { initial?: string; onC
     select(outcome.change.rootId);
   });
   const ready = fresh && "change" in fresh && !isNoop(fresh.change);
-  return <WorkDialog title={t(initial ? "planMd.editTitle" : "planMd.title")} className="work-plan-md-dialog" onClose={onClose}>
+  return <WorkDialog title={t(initial ? "planMd.editTitle" : "planMd.title")} className="work-plan-md-dialog" onClose={onClose} dirty={text !== (initial ?? "")}>
     <p className="work-muted">{t("planMd.hint")}</p>
     <div className="work-dialog-actions">
       <button type="button" className="pixel-btn" disabled={busy} onClick={() => void onTemplate()}>{t("planMd.template")}</button>
@@ -81,7 +81,7 @@ export function PlanMarkdownDialog({ initial, onClose }: { initial?: string; onC
     {fresh && "change" in fresh && <PlanChangeSummary change={fresh.change} />}
     {note && <p role="status" className={note.error ? "work-send-hint" : "work-muted"}>{note.text}</p>}
     <div className="work-dialog-actions">
-      <button type="button" className="pixel-btn" onClick={onClose}>{t("planMd.close")}</button>
+      <WorkDialogCloseButton>{t("planMd.close")}</WorkDialogCloseButton>
       <span className="work-dialog-spacer" />
       <button type="button" className="pixel-btn" disabled={busy || !text.trim()} onClick={() => void onCheck()}>{t("planMd.check")}</button>
       <button type="button" className="pixel-btn primary" disabled={busy || !ready} onClick={() => void onApply()}>{t("planMd.apply")}</button>

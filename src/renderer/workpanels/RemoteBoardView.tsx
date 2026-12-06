@@ -197,7 +197,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     const save = () => run({ op: "edit", id: item.id, patch: editPatch(patch) }, () => { clearEdit(item.id); setEditingId(null); });
     const row = taskRow(item.id);
     const error = opError?.id === item.id ? opError.text : undefined;
-    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => setSelectedId(null)}>
+    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => setSelectedId(null)} dirty={dirty} onDiscard={() => { clearEdit(item.id); setEditingId(null); }}>
       <p className="work-muted work-board-where">{t("board.where", { machine: name })}</p>
       <WorkEditor itemId={item.id} value={value} busy={working} dirty={dirty} board={editorBoard} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
@@ -253,7 +253,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     })}
     {board && doneTotal > shownDone && <button type="button" className="pixel-btn work-board-more" onClick={() => setAllDone(deviceId, true)}>{t("board.showAllDone", { shown: shownDone, total: doneTotal })}</button>}
     {board && allDone && <button type="button" className="pixel-btn work-board-more" onClick={() => setAllDone(deviceId, false)}>{t("board.showRecentDone")}</button>}
-    {creating && <WorkDialog title={t("board.newTitle", { machine: name })} onClose={() => setCreating(null)}>
+    {creating && <WorkDialog title={t("board.newTitle", { machine: name })} onClose={() => setCreating(null)} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, creating)}>
       <WorkEditor creating value={creating} busy={!!busy.create} board={editorBoard} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, creating)} onChange={(p) => setCreating({ ...creating, ...p })}
         onSave={() => void run({
           op: "create", title: creating.title, body: creating.body, assigneeAgentId: creating.assigneeAgentId ?? null, status: creating.status,

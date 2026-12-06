@@ -137,6 +137,14 @@
   "add": "新增",
   "save": "儲存",
   "collapseWork": "關閉",
+  "closeConfirm": {
+    "title": "未儲存的變更",
+    "body": "有未儲存的變更。保留後關閉，下次開啟時可以繼續編輯。",
+    "bodyNoKeep": "有未儲存的變更。關閉後變更將遺失。",
+    "keepEditing": "繼續編輯",
+    "keepDraft": "保留並關閉",
+    "discard": "捨棄並關閉"
+  },
   "copyId": "複製任務 ID",
   "idCopied": "已複製",
   "idCopyFailed": "無法複製",

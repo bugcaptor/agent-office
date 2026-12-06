@@ -137,6 +137,14 @@
   "add": "추가",
   "save": "저장",
   "collapseWork": "닫기",
+  "closeConfirm": {
+    "title": "저장하지 않은 변경",
+    "body": "저장하지 않은 수정값이 있습니다. 남겨 두고 닫으면 다음에 열 때 이어서 고칠 수 있습니다.",
+    "bodyNoKeep": "저장하지 않은 수정값이 있습니다. 닫으면 수정값이 사라집니다.",
+    "keepEditing": "계속 편집",
+    "keepDraft": "남기고 닫기",
+    "discard": "버리고 닫기"
+  },
   "copyId": "태스크 ID 복사",
   "idCopied": "복사됨",
   "idCopyFailed": "복사 못 함",

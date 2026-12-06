@@ -133,7 +133,7 @@ export function WorkItemsPanel() {
       setEdits((current) => { const { status: _status, ...rest } = current[item.id] ?? {}; return { ...current, [item.id]: rest }; });
       void useWorkItemStore.getState().flush(); select(null);
     };
-    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => select(null)}>
+    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => select(null)} dirty={dirty} onDiscard={() => { clearEdit(item.id); setEditingId(null); }}>
       {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} onOpen={openTerminalOf} />}
       <WorkEditor itemId={item.id} value={value} busy={sending} dirty={dirty} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
@@ -337,7 +337,8 @@ export function WorkItemsPanel() {
     </>}
   </WorkPanelFrame>
     {!remoteBoard && <>
-    {creating && draft && <WorkDialog title={t("newWorkTitle")} onClose={() => setCreating(false)}>
+    {/* ＋가 채운 저장소만으로는 묻지 않는다. */}
+    {creating && draft && <WorkDialog title={t("newWorkTitle")} onClose={() => setCreating(false)} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, { ...draft, repo: undefined })} onDiscard={() => setDraft(null)}>
       <WorkEditor creating value={draft} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, draft)} onChange={(patch) => setDraft({ ...draft, ...patch })}
         onSave={() => { if (add(draft)) { setDraft(null); setCreating(false); select(null); void useWorkItemStore.getState().flush(); } }}
         onDiscard={() => { setDraft(null); setCreating(false); }} />

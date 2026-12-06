@@ -145,6 +145,9 @@ it("새 태스크는 추가할 때까지 저장하지 않고 초안을 버리거
   expect(useWorkItemStore.getState().items).toHaveLength(0);
   expect(api.saveWorkItems).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  // 수정값이 있으면 닫기 전에 묻는다. 남기고 닫으면 이어 쓸 수 있다.
+  expect(within(screen.getByRole("alertdialog")).getByText(/남겨 두고 닫으면/)).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   expect(screen.queryByLabelText("본문")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "새 태스크 작성 계속" }));
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("새 태스크의 본문\n둘째 줄");
@@ -186,6 +189,7 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
   expect(api.saveWorkItems).not.toHaveBeenCalled();
   expect(useWorkItemStore.getState().items.find((item) => item.id === id)).toMatchObject({ title: "Original", body: "", status: "todo" });
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   fireEvent.click(screen.getByText("Other", { selector: "strong" }));
   fireEvent.click(screen.getByText("Original", { selector: "strong" }));
   expect((screen.getByLabelText("제목") as HTMLInputElement).value).toBe("Draft");
@@ -320,6 +324,37 @@ it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, �
   expect(screen.getByRole("button", { name: "보내기" }).hasAttribute("disabled")).toBe(true);
 });
 
+it("수정값이 있는 팝업을 닫으면 확인을 받고, 계속 편집·버리고 닫기를 고를 수 있다", async () => {
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
+  useWorkItemStore.setState({ loaded: true });
+  const id = useWorkItemStore.getState().add("Guarded")!; useWorkItemStore.getState().select(id);
+  render(<UIChrome />);
+  // 수정을 눌렀어도 고친 값이 없으면 묻지 않고 닫는다.
+  editMode();
+  fireEvent.keyDown(screen.getByLabelText("본문"), { key: "Escape" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByText("Guarded", { selector: "strong" }));
+  editMode();
+  fireEvent.change(screen.getByLabelText("본문"), { target: { value: "half done" } });
+  // Esc → 확인, 확인 창의 Esc·계속 편집은 편집기로 돌아간다.
+  fireEvent.keyDown(screen.getByLabelText("본문"), { key: "Escape" });
+  fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("half done");
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "계속 편집" }));
+  expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("half done");
+  // 버리고 닫기: 초안이 사라져 다시 열면 읽기 보기다.
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "버리고 닫기" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText("저장하지 않은 변경")).toBeNull();
+  fireEvent.click(screen.getByText("Guarded", { selector: "strong" }));
+  expect(screen.queryByLabelText("본문")).toBeNull();
+  expect(screen.getByText("본문이 없습니다.")).toBeTruthy();
+});
+
 it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴다", async () => {
   useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
@@ -338,6 +373,7 @@ it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴
   expect((screen.getByLabelText("상태") as HTMLSelectElement).value).toBe("done");
   expect(screen.queryByRole("button", { name: "완료로 표시" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -475,6 +511,7 @@ it("저장소 묶음의 ＋는 그 저장소를 채운 새 태스크를 열고, 
   expect((within(dialog).getByLabelText("저장소") as HTMLSelectElement).value).toBe("local:m:/dev/web");
   fireEvent.change(within(dialog).getByLabelText("본문"), { target: { value: "keep me" } });
   fireEvent.keyDown(within(dialog).getByLabelText("본문"), { key: "Escape" });
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   // 쓰던 초안은 살리고 저장소만 바꾼다.
   fireEvent.click(screen.getByRole("button", { name: "app에 새 태스크" }));
   expect((screen.getByLabelText("저장소") as HTMLSelectElement).value).toBe("github.com/acme/app");
