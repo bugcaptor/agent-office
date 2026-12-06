@@ -66,6 +66,17 @@ export interface GitBranchResult {
   /** 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐. `withUpstream`으로 물었을
    * 때만 키가 있고, 추적 브랜치가 없으면 null. 마지막 fetch 기준이다(조회가 fetch하지 않는다). */
   upstream?: GitUpstream | null;
+  /** 기본 브랜치(보통 로컬 `main`) 대비 병합 안 된 커밋. `withBase`로 물었을 때만 키가 있고, 기본 브랜치를 모르거나 지금
+   * 브랜치가 기본 브랜치 자신이면 null. */
+  base?: GitBase | null;
+}
+
+/** 지금 브랜치가 기본 브랜치에 아직 들이지 않은 커밋. */
+export interface GitBase {
+  /** 기본 브랜치 이름(예 `main`). */
+  name: string;
+  /** 기본 브랜치에 없는 내 커밋 수(0이면 모두 들어갔다). */
+  ahead: number;
 }
 
 /** 현재 브랜치와 추적 브랜치의 커밋 차이. */

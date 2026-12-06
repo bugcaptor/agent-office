@@ -49,6 +49,7 @@ import type {
   ActivityEvent,
   AppSettings,
   GitUpstream,
+  GitBase,
   SessionState,
   UsageSnapshot,
 } from "@shared/types";
@@ -251,6 +252,8 @@ interface AppState {
    * 함께 채운다. 추적 브랜치가 있을 때만 키가 있다(비영속).
    */
   gitUpstreams: Record<string, GitUpstream>;
+  /** cwd → 기본 브랜치(보통 `main`) 대비 병합 안 된 커밋(gitBranchWatcher가 채운다). 기본 브랜치 자신·모름이면 키가 없다. */
+  gitBases: Record<string, GitBase>;
   /**
    * 터미널 재시작 에폭(agentId -> 정수, 기본 0). TerminalMount의 key에
    * 반영되어, 증가하면 강제 리마운트 -> attach()가 새 xterm을 만든다.
@@ -377,6 +380,7 @@ interface AppState {
   setGitBranches(next: Record<string, string>): void;
   /** cwd→앞섬·뒤처짐 맵을 통째로 교체한다(gitBranchWatcher의 폴링 1회분 결과). */
   setGitUpstreams(next: Record<string, GitUpstream>): void;
+  setGitBases(next: Record<string, GitBase>): void;
 
   // ---- persistence hydration ----
   hydrate(state: PersistedState): void;
@@ -481,6 +485,7 @@ export const useAppStore = create<AppState>()(
     taskLabels: {},
     gitBranches: {},
     gitUpstreams: {},
+    gitBases: {},
     terminalEpochs: {},
     appSettings: DEFAULT_APP_SETTINGS,
     settingsFirstRun: false,
@@ -852,6 +857,7 @@ export const useAppStore = create<AppState>()(
 
     setGitBranches: (next) => set({ gitBranches: next }),
     setGitUpstreams: (next) => set({ gitUpstreams: next }),
+    setGitBases: (next) => set({ gitBases: next }),
 
     applyNotificationTiming: (e) =>
       set((s) => {

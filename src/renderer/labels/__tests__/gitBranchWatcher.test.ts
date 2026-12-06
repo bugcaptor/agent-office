@@ -125,3 +125,12 @@ describe("dueUpstreamCwds", () => {
     expect([...dueUpstreamCwds(["/w/recent", "/w/old", "/w/new"], checked, now)]).toEqual(["/w/old", "/w/new"]);
   });
 });
+
+describe("nextGitBases", () => {
+  it("물은 결과만 반영하고 null이면 지우며, live 밖은 떨군다", async () => {
+    const { nextGitBases } = await import("../gitBranchWatcher");
+    const main = (ahead: number) => ({ name: "main", ahead });
+    expect(nextGitBases({ "/a": main(1), "/gone": main(2) }, [{ cwd: "/a", base: main(3) }, { cwd: "/b" }], ["/a", "/b"])).toEqual({ "/a": main(3) });
+    expect(nextGitBases({ "/a": main(1) }, [{ cwd: "/a", base: null }], ["/a"])).toEqual({});
+  });
+});

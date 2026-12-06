@@ -58,4 +58,4 @@ pub use listing::{list_workdir_files, search_workdir_files};
 #[allow(unused_imports)]
 pub use model::*;
 #[allow(unused_imports)]
-pub use status::{collect_git_branch, collect_git_status, parse_porcelain_v2};
+pub use status::{collect_git_branch, collect_git_branch_with, collect_git_status, parse_porcelain_v2};

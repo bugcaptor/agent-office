@@ -79,6 +79,13 @@
       "behind_one": "{{count}} commit de retard",
       "behind_other": "{{count}} commits de retard",
       "even": "à jour"
+    },
+    "base": {
+      "unmerged": "{{count}} hors de {{base}}",
+      "merged": "{{base}} ✓",
+      "unmergedTitle_one": "{{count}} commit de {{branch}} n’est pas encore fusionné dans {{base}} ({{base}} local).",
+      "unmergedTitle_other": "{{count}} commits de {{branch}} ne sont pas encore fusionnés dans {{base}} ({{base}} local).",
+      "mergedTitle": "Tous les commits de {{branch}} sont dans {{base}}."
     }
   },
   "officeAgent": {

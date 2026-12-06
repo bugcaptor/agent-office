@@ -10,6 +10,7 @@ import { SessionHistoryPanel } from "../workpanels/SessionHistoryPanel";
 import { NotificationTicker } from "../notification/NotificationTicker";
 import { CharacterProposalTicker } from "../characterProposal/CharacterProposalTicker";
 import { WorktreeReviewTicker } from "../repoRegistry/WorktreeReview";
+import { WorktreeLeftoverTicker } from "../repoRegistry/WorktreeLeftover";
 import { BottomBar } from "./BottomBar";
 import { ProfileLoadBanner } from "./ProfileLoadBanner";
 import { TopBar } from "./TopBar";
@@ -27,6 +28,7 @@ export function UIChrome() {
       <div className="ticker-column">
         <CharacterProposalTicker />
         <WorktreeReviewTicker />
+        <WorktreeLeftoverTicker />
         <NotificationTicker />
       </div>
       <WebDashIndicator />

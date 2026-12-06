@@ -1125,6 +1125,7 @@ pub fn run() {
             ipc::commands::repo_detail_extra,
             ipc::commands::repo_worktrees,
             ipc::commands::repo_worktrees_clean,
+            ipc::commands::worktree_leaving_work,
             ipc::commands::repo_scripts_for_agent,
             ipc::commands::repo_scripts_add,
             ipc::commands::repo_scripts_edit,

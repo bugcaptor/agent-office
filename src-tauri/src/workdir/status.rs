@@ -12,7 +12,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use super::git_runner::{register_cancel, run_git};
-use super::model::{GitBranchResult, GitFileStatus, GitStatusResult, GitUpstream};
+use super::model::{GitBase, GitBranchResult, GitFileStatus, GitStatusResult, GitUpstream};
 
 /// git status subprocess 타임아웃. **UX 제한이 아니라 폭주 방지 백스톱이다** --
 /// 거대 저장소에서 status가 수십 초 걸리는 건 정상이라 짧은 상한은 "무조건
@@ -62,6 +62,11 @@ pub fn collect_git_status(root: &str, op_id: Option<&str>) -> Result<GitStatusRe
 ///
 /// `with_upstream`이면 추적 브랜치 대비 앞섬·뒤처짐도 채운다(`collect_upstream`).
 pub fn collect_git_branch(root: &str, with_upstream: bool) -> GitBranchResult {
+    collect_git_branch_with(root, with_upstream, false)
+}
+
+/// `collect_git_branch`에 기본 브랜치 대비 병합 안 된 커밋(`with_base`)을 더한다.
+pub fn collect_git_branch_with(root: &str, with_upstream: bool, with_base: bool) -> GitBranchResult {
     let Ok(canon_root) = std::fs::canonicalize(root) else {
         return GitBranchResult::not_repo();
     };
@@ -83,7 +88,74 @@ pub fn collect_git_branch(root: &str, with_upstream: bool) -> GitBranchResult {
     if with_upstream {
         result.upstream = Some(if result.branch.is_some() { collect_upstream(&canon_root) } else { None });
     }
+    if with_base {
+        result.base = Some(result.branch.clone().and_then(|b| collect_base(&canon_root, &b)));
+    }
     result
+}
+
+/// 기본 브랜치 캐시 한 칸: 이 HEAD·기본 브랜치 커밋으로 센 결과.
+struct BaseCacheEntry {
+    head: String,
+    base_oid: String,
+    value: GitBase,
+}
+
+fn base_cache() -> &'static Mutex<HashMap<PathBuf, BaseCacheEntry>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, BaseCacheEntry>>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// 기본 브랜치 이름(로컬 브랜치): `origin/HEAD`가 가리키는 이름의 로컬 브랜치 → 주 작업 트리(워크트리가 아닌 저장소 폴더)가
+/// 체크아웃한 브랜치 → `main` → `master` 중 처음 있는 것. 지금 브랜치가 그것이면 None(기본 브랜치 자신).
+fn base_branch_name(root: &Path, current: &str) -> Option<String> {
+    let ok = |dir: &Path, args: &[&str]| {
+        let run = run_git(dir, args, GIT_BRANCH_TIMEOUT, None);
+        (!run.spawn_failed && !run.timed_out && run.success).then(|| String::from_utf8_lossy(&run.stdout).trim().to_string())
+    };
+    let exists = |name: &str| ok(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{name}")]).is_some();
+    let from_origin = ok(root, &["rev-parse", "--abbrev-ref", "refs/remotes/origin/HEAD"])
+        .and_then(|s| s.strip_prefix("origin/").map(str::to_string));
+    let from_main_tree = ok(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .map(PathBuf::from)
+        .filter(|d| d.file_name().is_some_and(|n| n == ".git"))
+        .and_then(|d| d.parent().map(Path::to_path_buf))
+        .and_then(|main| ok(&main, &["rev-parse", "--abbrev-ref", "HEAD"]))
+        .filter(|b| b != "HEAD");
+    let name = [from_origin, from_main_tree, Some("main".into()), Some("master".into())]
+        .into_iter()
+        .flatten()
+        .find(|n| !n.is_empty() && exists(n))?;
+    (name != current).then_some(name)
+}
+
+/// 지금 브랜치가 기본 브랜치에 아직 들이지 않은 커밋 수. 두 커밋 id가 지난번과 같으면 다시 세지 않는다.
+fn collect_base(root: &Path, current: &str) -> Option<GitBase> {
+    let Some(name) = base_branch_name(root, current) else {
+        base_cache().lock().unwrap().remove(root);
+        return None;
+    };
+    let ok = |args: &[&str]| {
+        let run = run_git(root, args, GIT_BRANCH_TIMEOUT, None);
+        (!run.spawn_failed && !run.timed_out && run.success).then(|| String::from_utf8_lossy(&run.stdout).into_owned())
+    };
+    let base_ref = format!("refs/heads/{name}");
+    let oids = ok(&["rev-parse", "HEAD", &base_ref])?;
+    let mut lines = oids.lines().map(str::trim);
+    let (head, base_oid) = (lines.next()?.to_string(), lines.next()?.to_string());
+    if let Some(hit) = base_cache().lock().unwrap().get(root) {
+        if hit.head == head && hit.base_oid == base_oid && hit.value.name == name {
+            return Some(hit.value.clone());
+        }
+    }
+    let ahead: u32 = ok(&["rev-list", "--count", &format!("{base_oid}..{head}")])?.trim().parse().ok()?;
+    let value = GitBase { name, ahead };
+    let mut cache = base_cache().lock().unwrap();
+    if cache.len() >= UPSTREAM_CACHE_MAX {
+        cache.clear();
+    }
+    cache.insert(root.to_path_buf(), BaseCacheEntry { head, base_oid, value: value.clone() });
+    Some(value)
 }
 
 /// 앞섬·뒤처짐 캐시 한 칸: 이 HEAD·추적 브랜치 커밋으로 센 결과.
@@ -168,12 +240,14 @@ pub fn parse_abbrev_ref(stdout: &[u8]) -> GitBranchResult {
             is_repo: true,
             branch: None,
             upstream: None,
+            base: None,
         };
     }
     GitBranchResult {
         is_repo: true,
         branch: Some(name),
         upstream: None,
+        base: None,
     }
 }
 
@@ -460,6 +534,38 @@ mod tests {
         assert_eq!(collect_git_branch(clone.to_str().unwrap(), true).upstream, want(2, 1), "캐시 적중");
         commit(&clone, "mine-3");
         assert_eq!(collect_git_branch(clone.to_str().unwrap(), true).upstream, want(3, 1), "HEAD가 바뀌면 다시 센다");
+    }
+
+    #[test]
+    fn collect_git_branch_reports_unmerged_commits_against_base() {
+        if std::process::Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap();
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        let commit = |dir: &Path, msg: &str| {
+            git(dir, &["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", msg]);
+        };
+        let base = tempfile::tempdir().unwrap();
+        let repo = base.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        commit(&repo, "init");
+        let at = |dir: &Path| collect_git_branch_with(dir.to_str().unwrap(), false, true).base;
+        assert_eq!(at(&repo), Some(None), "기본 브랜치 자신이면 null");
+        assert_eq!(collect_git_branch(repo.to_str().unwrap(), false).base, None, "묻지 않으면 생략");
+        // 워크트리(주 작업 트리는 main)의 작업 브랜치.
+        let wt = repo.join(".worktrees").join("w");
+        git(&repo, &["worktree", "add", "-q", "-b", "office/w", wt.to_str().unwrap()]);
+        let want = |ahead| Some(Some(GitBase { name: "main".into(), ahead }));
+        assert_eq!(at(&wt), want(0));
+        commit(&wt, "a");
+        commit(&wt, "b");
+        assert_eq!(at(&wt), want(2));
+        git(&repo, &["merge", "-q", "--no-ff", "-m", "m", "office/w"]);
+        assert_eq!(at(&wt), want(0), "병합하면 0");
     }
 
     /// 없는 폴더는 에러가 아니라 "브랜치 없음" 정상 응답이다(폴링 경로).

@@ -79,6 +79,13 @@
       "behind_one": "{{count}}コミット遅れ",
       "behind_other": "{{count}}コミット遅れ",
       "even": "同じ"
+    },
+    "base": {
+      "unmerged": "{{base}} 未マージ {{count}}",
+      "merged": "{{base}} ✓",
+      "unmergedTitle_one": "{{branch}} のコミット {{count}} 件がまだ {{base}} にマージされていません(このコンピューターの {{base}} 基準)。",
+      "unmergedTitle_other": "{{branch}} のコミット {{count}} 件がまだ {{base}} にマージされていません(このコンピューターの {{base}} 基準)。",
+      "mergedTitle": "{{branch}} のコミットはすべて {{base}} に入っています。"
     }
   },
   "officeAgent": {

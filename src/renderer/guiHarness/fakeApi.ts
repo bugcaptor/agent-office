@@ -340,7 +340,7 @@ let repoState: RepoEntry[] = structuredClone(scenario.repos) ?? [{ id: "r-1", ke
 let worktreeState: import("@shared/types").RepoWorktree[] = [];
 function seedWorktrees(root: string): void {
   const w = (id: string, state: import("@shared/types").RepoWorktreeState, extra: Partial<import("@shared/types").RepoWorktree> = {}) =>
-    ({ id, path: `${root}/.worktrees/${id}`, branch: `office/${id}`, state, ahead: 0, removableByHand: ["removable", "missing", "task-open", "recent"].includes(state), ...extra });
+    ({ id, path: `${root}/.worktrees/${id}`, branch: `office/${id}`, state, ahead: 0, dirty: state === "dirty", removableByHand: ["removable", "missing", "task-open", "recent"].includes(state), ...extra });
   worktreeState = [
     w("t-merged", "removable", { task: { id: "t-merged", title: "Fix tower stairs", status: "done" } }),
     w("t-review", "task-open", { task: { id: "t-review", title: "Cafe lobby", status: "review" } }),
@@ -475,7 +475,25 @@ const impl: Partial<AgentOfficeApi> = {
   // 마스코트 창 리사이즈 — 헤드리스 페이지는 창이 아니라 뷰포트라 할 일이 없다.
   async setMascotLayout() {},
   async mascotActivate() {},
-  async workdirGitBranch() { return { isRepo: true, branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 } }; },
+  // 워크트리(`…/.worktrees/<이름>`) 안이면 브랜치 `office/<이름>`, main에 병합 안 된 커밋 2개.
+  async workdirGitBranch(root) {
+    const wt = /\/\.worktrees\/([^/]+)/u.exec(root ?? "")?.[1];
+    return wt
+      ? { isRepo: true, branch: `office/${wt}`, base: { name: "main", ahead: 2 } }
+      : { isRepo: true, branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 }, base: null };
+  },
+  // 워크트리 안 폴더를 떠나면(새 폴더가 그 워크트리 밖) 병합 안 된 커밋 2개·변경 있음.
+  async worktreeLeavingWork(paths, target) {
+    const out: import("@shared/types").WorktreeWork[] = [];
+    for (const p of paths) {
+      const m = /^(.*)\/\.worktrees\/([^/]+)/u.exec(p);
+      if (!m) continue;
+      const path = `${m[1]}/.worktrees/${m[2]}`;
+      if ((target && (target === path || target.startsWith(`${path}/`))) || out.some((w) => w.path === path)) continue;
+      out.push({ root: m[1], path, id: m[2], branch: `office/${m[2]}`, ahead: 2, dirty: true });
+    }
+    return out;
+  },
   async markdownListFiles() { return { files: [{ relPath: "docs/plan.md", name: "plan.md" }], truncated: false }; },
   async markdownReadFile() { return { content: markdownSample, version: "v1" }; },
   async markdownWriteFile() { return { version: "v2" }; },
