@@ -309,7 +309,7 @@
 .work-detail-dialog .start-candidates .start-candidate { display: flex; flex-direction: row; align-items: center; margin: 0; gap: 8px; padding: 3px 6px; border: 1px solid transparent; cursor: pointer; }
 .start-candidate.picked { border-color: var(--accent); background: var(--bg-panel-hi); }
 .start-candidate.blocked { opacity: .5; cursor: not-allowed; }
-.work-detail-dialog .start-candidate input[type="radio"] { flex: none; width: auto; margin: 0; padding: 0; }
+.start-dialog input[type="radio"] { flex: none; width: auto; margin: 0; padding: 0; }
 .start-face .work-agent-face { height: 28px; width: 28px; }
 .start-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .start-name small { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
