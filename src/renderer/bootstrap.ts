@@ -1,9 +1,9 @@
 // src/renderer/bootstrap.ts
 //
 // App boot sequence: `loadState` -> `hydrate` -> `getAppSettings` ->
-// today-worked-total base load -> `installSessionBridge` -> `adoptDetachedSessions`
-// seed -> `installPersistence` -> ... -> `installTaskLabelSummarizer` ->
-// `installQuitGuard` -> `installSoundManager` -> `installDayRollover`.
+// `installSessionBridge` -> `adoptDetachedSessions` seed -> `installPersistence`
+// -> ... -> `installTaskLabelSummarizer` -> `installQuitGuard` ->
+// `installSoundManager`.
 //
 // Pulled out of `main.tsx` into its own function so it's unit-testable
 // without a real DOM root / ReactDOM.render. Order matters:
@@ -75,11 +75,6 @@ import { useAwardsStore } from "./awards/awardsStore";
 import { tauriApi } from "./ipc/tauriApi";
 import { adoptDetachedSessions } from "./ipc/sessionAdoption";
 import { loadProfiles } from "./store/profileLoad";
-import {
-  msUntilNextLocalMidnight,
-  startOfLocalDay,
-  sumWorkedSince,
-} from "./timeline/todayTotal";
 
 /**
  * 이 달의 우수사원 부팅 시 자동 확정:
@@ -98,32 +93,6 @@ function finalizeAwardsInBackground(): void {
   })().catch((err) =>
     console.warn("bootstrap: award backfill finalization failed", err),
   );
-}
-
-/**
- * "오늘 일한 시간" 헤드라인의 로컬 자정 리셋 타이머. 발화 시 베이스를 0으로,
- * 기준선을 그 시점의 Σ메모리 workedMs로 세팅(파일 재읽기 없음)한 뒤
- * 다음 자정으로 재예약한다. `window.setTimeout`이 아니라 전역 `setTimeout`을
- * 쓴다 — persist.ts의 디바운스 타이머와 동일 컨벤션이며, `window`가 없는
- * Node 테스트 환경(bootstrap.test.ts)에서도 안전하다.
- */
-function installDayRollover(): () => void {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const schedule = () => {
-    timer = setTimeout(() => {
-      const memorySum = Object.values(
-        useAppStore.getState().timeTracking,
-      ).reduce((a, t) => a + t.workedMs, 0);
-      useAppStore.getState().setTodayWorkedBase(0, memorySum);
-      schedule();
-    }, msUntilNextLocalMidnight(Date.now()));
-  };
-  schedule();
-
-  return () => {
-    if (timer !== null) clearTimeout(timer);
-  };
 }
 
 /**
@@ -161,17 +130,6 @@ export async function bootApp(): Promise<() => void> {
       "bootstrap: app settings load failed, continuing with defaults (all off)",
       err,
     );
-  }
-
-  // "오늘 일한 시간" 헤드라인 베이스 — 실패해도 부팅 계속(base=0, loadState
-  // 실패 패턴과 동일). 부팅 스냅샷은 이후 재읽기 안 함(계산 모델은
-  // todayTotal.ts 참고) — 이번 실행 정산분은 메모리로만 누적된다.
-  try {
-    const records = await tauriApi.loadSessionTurns();
-    const base = sumWorkedSince(records, startOfLocalDay(Date.now()));
-    useAppStore.getState().setTodayWorkedBase(base, 0);
-  } catch (err) {
-    console.warn("bootstrap: today-worked load failed, starting from 0", err);
   }
 
   await useWorkItemStore.getState().load();
@@ -261,7 +219,6 @@ export async function bootApp(): Promise<() => void> {
   // 설정 하이드레이트 이후에 설치 — fireImmediately 구독이 최신 사운드
   // 설정(typingSoundEnabled/notifySoundEnabled/soundVolume)을 읽는다.
   const offSound = installSoundManager();
-  const offDayRollover = installDayRollover();
   // 세션 브로커 v2 주기 스냅샷 업로드(브로커 모드일 때만 타이머 가동).
   // 이 달의 우수사원 소급 확정 — fire-and-forget(위 함수 주석 참고).
   finalizeAwardsInBackground();
@@ -315,6 +272,5 @@ export async function bootApp(): Promise<() => void> {
     offDiaryAuto();
     offQuitGuard();
     offSound();
-    offDayRollover();
   };
 }

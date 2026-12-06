@@ -2,15 +2,9 @@
 //
 // Derived selector hooks. Selectors that build a fresh
 // array/object each call are typically wrapped in `useShallow` to avoid
-// infinite re-render loops from zustand's reference-equality check; selectors
-// that build fresh *nested* objects (each element itself a fresh object, so
-// `useShallow`'s one-level shallow-equal still fails per element) instead
-// subscribe to raw slices and memoize with `useMemo` — see
-// `useSessionTimeRows` below.
-import { useMemo } from "react";
+// infinite re-render loops from zustand's reference-equality check.
 import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "./appStore";
-import { initialTurnState } from "../timeline/turnReducer";
 import type { TurnPhase } from "../timeline/turnReducer";
 
 /** 에이전트 목록, 생성 순서. 오피스 캔버스가 소비한다. */
@@ -86,65 +80,6 @@ export function pickMascotTarget(input: {
   }
   return best === null ? NO_MASCOT_PICK : { agentId: best, hasPending: false, working: true };
 }
-
-export interface SessionTimeRow {
-  agentId: string;
-  name: string;
-  phase: TurnPhase;
-  /** 열린 턴 시작 백엔드 ms(없으면 null). 라이브 경과는 컴포넌트가 계산. */
-  turnStartedAt: number | null;
-  totalMs: number;
-  workedMs: number;
-  waitedMs: number;
-  turns: number;
-}
-
-/**
- * 에이전트 생성 순서대로 시간 추적 행 목록(집계 없으면 idle 기본값).
- * 매 호출 새 행 객체를 만들기 때문에 useShallow로는 안정 참조를 얻을 수
- * 없다(원소별 Object.is 비교 실패). 대신 원시 슬라이스 3개를 구독하고
- * useMemo로 감싸 agentOrder/agents/timeTracking 참조가 바뀔 때만 재계산한다.
- */
-export const useSessionTimeRows = (): SessionTimeRow[] => {
-  const agentOrder = useAppStore((s) => s.agentOrder);
-  const agents = useAppStore((s) => s.agents);
-  const timeTracking = useAppStore((s) => s.timeTracking);
-  return useMemo(
-    () =>
-      agentOrder.map((id) => {
-        const t = timeTracking[id] ?? initialTurnState();
-        return {
-          agentId: id,
-          name: agents[id]?.name ?? id,
-          phase: t.phase,
-          turnStartedAt: t.turnStartedAt,
-          totalMs: t.totalMs,
-          workedMs: t.workedMs,
-          waitedMs: t.waitedMs,
-          turns: t.turns,
-        };
-      }),
-    [agentOrder, agents, timeTracking]
-  );
-};
-
-/**
- * "오늘 일한 시간" 헤드라인. `todayWorkedBaseMs + (Σ메모리 workedMs -
- * memoryWorkedBaselineMs)` — 부팅/자정 리셋 베이스라인 위에 이번 실행에서
- * 새로 정산된 workedMs 델타만 더한다(이중 집계 없음).
- */
-export const useTodayWorkedMs = (): number => {
-  const base = useAppStore((s) => s.todayWorkedBaseMs);
-  const baseline = useAppStore((s) => s.memoryWorkedBaselineMs);
-  const timeTracking = useAppStore((s) => s.timeTracking);
-  return useMemo(
-    () =>
-      base +
-      Object.values(timeTracking).reduce((a, t) => a + t.workedMs, 0) -
-      baseline,
-    [base, baseline, timeTracking]
-  );
-};
 
 /**
  * 캐릭터가 사용자에게 알릴 것(순수): 질문 알림이 남았거나 턴이 답을 기다리면 "waiting"(응답 대기),

@@ -143,25 +143,6 @@
       "unexpected": "{{name}} の取得に失敗: 応答の形式が変わりました({{detail}})。表示値は最後に取得した値です"
     }
   },
-  "timeline": {
-    "showOnFloor": "オフィスで{{name}}を見る",
-    "title": "セッション時間",
-    "expand": "展開",
-    "collapse": "折りたたむ",
-    "todayTotal": "本日 {{total}}",
-    "statsToggle": "統計",
-    "statsExpand": "統計を展開",
-    "statsCollapse": "統計を折りたたむ",
-    "statsError": "統計を読み込めませんでした",
-    "retry": "再試行",
-    "loading": "読み込み中…",
-    "noRecords": "記録なし",
-    "statVals": "本日 {{today}} · 合計 {{total}}",
-    "rowCum": "進行 {{worked}} · 合計 {{total}} · {{turns}}",
-    "turns_one": "{{count}}ターン",
-    "turns_other": "{{count}}ターン",
-    "departed": "{{short}}…（退社）"
-  },
   "analytics": {
     "title": "セッション活動分析",
     "periodAria": "期間の選択",

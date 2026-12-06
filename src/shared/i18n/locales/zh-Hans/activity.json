@@ -143,25 +143,6 @@
       "unexpected": "{{name}} 获取失败:响应格式已变化({{detail}})。显示的是上次获取的值"
     }
   },
-  "timeline": {
-    "showOnFloor": "在办公室里查看{{name}}",
-    "title": "会话时长",
-    "expand": "展开",
-    "collapse": "收起",
-    "todayTotal": "今日 {{total}}",
-    "statsToggle": "统计",
-    "statsExpand": "展开统计",
-    "statsCollapse": "收起统计",
-    "statsError": "无法加载统计",
-    "retry": "重试",
-    "loading": "加载中…",
-    "noRecords": "无记录",
-    "statVals": "今日 {{today}} · 总计 {{total}}",
-    "rowCum": "进行 {{worked}} · 总计 {{total}} · {{turns}}",
-    "turns_one": "{{count}} 轮",
-    "turns_other": "{{count}} 轮",
-    "departed": "{{short}}…（已离职）"
-  },
   "analytics": {
     "title": "会话活动分析",
     "periodAria": "选择时段",

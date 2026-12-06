@@ -143,25 +143,6 @@
       "unexpected": "Échec de la récupération {{name}} : le format de réponse a changé ({{detail}}). Valeurs affichées : dernière récupération"
     }
   },
-  "timeline": {
-    "showOnFloor": "Voir {{name}} dans le bureau",
-    "title": "Temps de session",
-    "expand": "Déplier",
-    "collapse": "Replier",
-    "todayTotal": "Aujourd'hui {{total}}",
-    "statsToggle": "Stats",
-    "statsExpand": "Déplier les stats",
-    "statsCollapse": "Replier les stats",
-    "statsError": "Impossible de charger les stats",
-    "retry": "Réessayer",
-    "loading": "Chargement…",
-    "noRecords": "Aucun enregistrement",
-    "statVals": "aujourd'hui {{today}} · total {{total}}",
-    "rowCum": "en cours {{worked}} · total {{total}} · {{turns}}",
-    "turns_one": "{{count}} tour",
-    "turns_other": "{{count}} tours",
-    "departed": "{{short}}… (parti)"
-  },
   "analytics": {
     "title": "Analyse des sessions",
     "periodAria": "Choisir la période",

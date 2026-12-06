@@ -143,25 +143,6 @@
       "unexpected": "{{name}} 조회 실패: 응답 형태가 바뀌었습니다({{detail}}). 표시값은 마지막으로 받아온 값입니다"
     }
   },
-  "timeline": {
-    "showOnFloor": "오피스에서 {{name}} 보기",
-    "title": "세션 시간",
-    "expand": "펼치기",
-    "collapse": "접기",
-    "todayTotal": "오늘 {{total}}",
-    "statsToggle": "통계",
-    "statsExpand": "통계 펼치기",
-    "statsCollapse": "통계 접기",
-    "statsError": "통계를 불러오지 못했습니다",
-    "retry": "다시 시도",
-    "loading": "불러오는 중…",
-    "noRecords": "기록 없음",
-    "statVals": "오늘 {{today}} · 총 {{total}}",
-    "rowCum": "진행 {{worked}} · 총 {{total}} · {{turns}}",
-    "turns_one": "{{count}}턴",
-    "turns_other": "{{count}}턴",
-    "departed": "{{short}}… (퇴사)"
-  },
   "analytics": {
     "title": "세션 활동 분석",
     "periodAria": "기간 선택",
