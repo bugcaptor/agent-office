@@ -231,5 +231,10 @@
     "errorFailed": "The LLM call failed",
     "errorNotEnabled": "Not a shell character",
     "errorNotReady": "The app isn't ready yet"
+  },
+  "preview": {
+    "title": "Current terminal screen",
+    "empty": "(Terminal screen is empty)",
+    "loading": "Loading terminal screen…"
   }
 }

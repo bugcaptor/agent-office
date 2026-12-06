@@ -231,5 +231,10 @@
     "errorFailed": "L'appel au LLM a échoué",
     "errorNotEnabled": "Ce n'est pas un personnage shell",
     "errorNotReady": "L'application n'est pas encore prête"
+  },
+  "preview": {
+    "title": "Écran actuel du terminal",
+    "empty": "(L'écran du terminal est vide)",
+    "loading": "Chargement de l'écran du terminal…"
   }
 }

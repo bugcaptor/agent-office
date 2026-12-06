@@ -231,5 +231,10 @@
     "errorFailed": "LLM 呼叫失敗",
     "errorNotEnabled": "不是 Shell 角色",
     "errorNotReady": "應用程式尚未就緒"
+  },
+  "preview": {
+    "title": "目前終端畫面",
+    "empty": "(終端畫面為空)",
+    "loading": "正在載入終端畫面…"
   }
 }

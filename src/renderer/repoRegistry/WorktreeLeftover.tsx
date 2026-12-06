@@ -14,6 +14,7 @@ import { useWorkItemStore } from "../workpanels/workItemStore";
 import { projectLabel } from "../labels/labelText";
 import { worktreeTitleResolver } from "../labels/worktreeTitle";
 import { restartAgentSession } from "../agent/restartAgentSession";
+import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 import {
   confirmLeavingWorktree,
   decideLeave,
@@ -68,6 +69,7 @@ export function WorktreeLeaveDialog() {
         {shownBranch(w) && <small> ⎇ {shownBranch(w)}</small>}
         <div className="wt-leave-state">{workText(w, t)}</div>
       </li>)}</ul>
+      <TerminalScreenPreview agentId={pending.agentId} />
       <div className="dialog-actions">
         <button type="button" className="pixel-btn primary" autoFocus onClick={() => decideLeave(false)}>{t("worktreeLeftover.cancel")}</button>
         <button type="button" className="pixel-btn" onClick={() => decideLeave(true)}>{t("worktreeLeftover.proceed")}</button>

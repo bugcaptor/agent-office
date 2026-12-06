@@ -1078,6 +1078,7 @@ pub fn run() {
             ipc::commands::autorun_control_reply,
             ipc::commands::discussion_control_reply,
             ipc::commands::chat_view_log,
+            ipc::commands::chat_view_terminal_screen,
             ipc::commands::chat_view_image,
             ipc::commands::chat_view_download,
             ipc::commands::chat_view_asks,

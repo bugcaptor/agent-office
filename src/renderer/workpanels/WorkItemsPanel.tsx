@@ -13,6 +13,7 @@ import { WorkCardMonitor } from "./WorkCardMonitor";
 import { useWorkMonitorStore } from "./workMonitor";
 import { useSessionSummaryStore } from "./sessionSummaryStore";
 import { decideWorkSend, useWorkSendStore } from "./workSendStore";
+import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 import { inheritedRepo } from "./workStart";
 import { sendWorkWithPicker, startPlanWithPicker, startRepoWithPicker } from "./startActions";
 import { useStartDialog } from "./startDialogStore";
@@ -372,6 +373,7 @@ export function WorkItemsPanel() {
         <p>{t("restartSendWarning")}</p>
         {confirmation.place && <p>{t("restartSendMove", { place: confirmation.place })}</p>}
         {confirmation.target.hasUncommitted && <p>{t("restartSendUncommitted")}</p>}
+        <TerminalScreenPreview agentId={confirmation.agentId} />
         <div className="dialog-actions">
           <button className="pixel-btn" autoFocus onClick={() => decideWorkSend(false)}>{t("cancel")}</button>
           <span className="work-dialog-spacer" />

@@ -23,6 +23,7 @@ export const Commands = {
   autoRunControlReply: "autorun_control_reply",
   discussionControlReply: "discussion_control_reply",
   chatViewLog: "chat_view_log",
+  chatViewTerminalScreen: "chat_view_terminal_screen",
   chatViewImage: "chat_view_image",
   chatViewDownload: "chat_view_download",
   chatViewAsks: "chat_view_asks",

@@ -354,7 +354,9 @@ export interface WebDashControlRequest {
     /** 웹 저장소 탭 ‘저장소로 시작’(`repoId`·`agentId`·`text`·`keepAsTask`·`restartConfirmed`·`worktreeId`). */
     | "repo-start"
     /** 웹 타워 간판 끌기: 층 순서(`ids`, 아래층부터 모든 저장소 id). */
-    | "repo-reorder";
+    | "repo-reorder"
+    /** 재시작 경고 미리보기: 현재 xterm 화면 스냅샷(`agentId`). 결과는 `TerminalScreenSnapshot | null`. */
+    | "terminal-screen";
   /** repo-reorder: 아래층부터 모든 저장소 id. */
   ids?: string[];
   /** start-options·repo-start의 등록부 항목 id. */

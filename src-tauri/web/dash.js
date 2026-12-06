@@ -53,6 +53,12 @@ const S = {
     viewImage: "이미지 확대", download: "다운로드", downloadImage: "이미지 다운로드", downloadFailed: "파일을 다운로드할 수 없습니다",
     cliRunning: (n) => `${n} 실행 중`, cliBusy: "터미널에서 명령이 실행 중입니다", restartNeeded: "이 터미널은 재시작해야 업무를 보낼 수 있습니다",
     restartWarn: (what) => `${what}. 보내면 터미널을 재시작하므로 지금 세션은 끊깁니다.`,
+    cancel: "취소",
+    termPreview: "현재 터미널 화면", termEmpty: "(터미널 화면이 비어 있습니다)", termLoading: "터미널 화면을 불러오는 중…", termRefresh: "새로고침",
+    restartConfirmTitle: "터미널 재시작", restartConfirmBody: (name) => `${name}의 터미널을 재시작할까요?`,
+    restartConfirmWarn: "실행 중인 세션이 종료되고 스크롤백이 지워집니다.",
+    resumeConfirmTitle: "이전 세션 이어하기", resumeConfirmBody: (name) => `${name}의 현재 세션을 종료하고 이전 Claude 세션을 이어할까요?`,
+    officeRestartTitle: "새 세션으로 보내기",
     talkState: { pending: "준비 중", ready: "준비됨", running: "진행 중", waiting_user: "답을 기다림", wrapping_up: "정리 중", review: "검토", finished: "끝남", paused: "멈춤", "waiting-usage": "사용량 대기" },
     start: "시작", answer: "답하기", answerPh: "사회자에게 보낼 답", noTalks: "토의가 없습니다.", question: "사회자 질문",
     win: { session: "5시간", weekly: "주간", session_model: "5시간", weekly_model: "주간", monthly: "월간", unknown: "기타" },
@@ -130,6 +136,12 @@ const S = {
     viewImage: "Enlarge image", download: "Download", downloadImage: "Download image", downloadFailed: "Could not download this file",
     cliRunning: (n) => `${n} running`, cliBusy: "A command is running in the terminal", restartNeeded: "This terminal must restart to receive the task",
     restartWarn: (what) => `${what}. Sending restarts the terminal, so the current session ends.`,
+    cancel: "Cancel",
+    termPreview: "Current terminal screen", termEmpty: "(Terminal screen is empty)", termLoading: "Loading terminal screen…", termRefresh: "Refresh",
+    restartConfirmTitle: "Restart terminal", restartConfirmBody: (name) => `Restart ${name}'s terminal?`,
+    restartConfirmWarn: "The running session will end and its scrollback will be cleared.",
+    resumeConfirmTitle: "Resume previous session", resumeConfirmBody: (name) => `End ${name}'s current session and resume the previous Claude session?`,
+    officeRestartTitle: "Send in a new session",
     talkState: { pending: "Pending", ready: "Ready", running: "Running", waiting_user: "Waiting for you", wrapping_up: "Wrapping up", review: "Review", finished: "Finished", paused: "Paused", "waiting-usage": "Waiting for usage" },
     start: "Start", answer: "Answer", answerPh: "Your answer to the moderator", noTalks: "No discussions.", question: "Moderator question",
     win: { session: "5 hours", weekly: "Weekly", session_model: "5 hours", weekly_model: "Weekly", monthly: "Monthly", unknown: "Other" },
@@ -406,6 +418,99 @@ function confirmBtn(label, run, cls = "b danger") {
     armed = setTimeout(() => { armed = null; b.className = cls; b.textContent = label; }, 3000);
   });
   return b;
+}
+/** 재시작 경고에서 보여 주는 현재 터미널 화면의 작은 미리보기. */
+function termPreview(agentId, opts = {}) {
+  if (!agentId || (access && access.level === "view")) return null;
+  const meta = el("span", { class: "term-prev-meta" });
+  const body = el("div", { class: "term-prev-slot" }, el("div", { class: "term-prev-status", text: S.termLoading }));
+  let seq = 0;
+  let loaded = false;
+  const load = async () => {
+    loaded = true;
+    const my = ++seq;
+    meta.textContent = "";
+    const path = agentId === OFFICE ? "/office-agent/screen" : `/agents/${encodeURIComponent(agentId)}/screen`;
+    try {
+      const snap = await api(path);
+      if (my !== seq) return;
+      if (!snap || !Array.isArray(snap.lines)) { box.hidden = true; return; }
+      box.hidden = false;
+      meta.textContent = `${snap.cols}×${snap.totalRows}`;
+      const pre = el("pre", { class: "term-prev-body" });
+      if (snap.bg) pre.style.backgroundColor = snap.bg;
+      if (snap.fg) pre.style.color = snap.fg;
+      if (snap.empty) {
+        pre.append(el("span", { class: "term-prev-empty", text: S.termEmpty }));
+      } else {
+        snap.lines.forEach((line, rowIdx) => {
+          const row = el("span", { class: "term-prev-line" });
+          for (const sp of line) {
+            if (!sp.fg && !sp.bg && !sp.b && !sp.d && !sp.i && !sp.u) {
+              row.append(document.createTextNode(sp.t));
+            } else {
+              const node = document.createElement("span");
+              node.textContent = sp.t;
+              if (sp.fg) node.style.color = sp.fg;
+              if (sp.bg) node.style.backgroundColor = sp.bg;
+              if (sp.b) node.style.fontWeight = "700";
+              if (sp.d) node.style.opacity = "0.65";
+              if (sp.i) node.style.fontStyle = "italic";
+              if (sp.u) node.style.textDecoration = "underline";
+              row.append(node);
+            }
+          }
+          if (rowIdx < snap.lines.length - 1) row.append(document.createTextNode("\n"));
+          pre.append(row);
+        });
+      }
+      body.replaceChildren(pre);
+      requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+    } catch (_) {
+      if (my === seq) box.hidden = true;
+    }
+  };
+  const refresh = el("button", { class: "term-prev-refresh", type: "button", text: "↻", title: S.termRefresh, "aria-label": S.termRefresh, onclick: (e) => { e.stopPropagation(); void load(); } });
+  const box = el("div", { class: "term-prev", role: "region", "aria-label": S.termPreview },
+    el("div", { class: "term-prev-head" }, el("span", { class: "term-prev-title", text: S.termPreview }), el("span", { class: "term-prev-right" }, meta, refresh)),
+    body);
+  box._load = () => { if (!loaded) void load(); };
+  box._refresh = () => { void load(); };
+  if (!opts.lazy) void load();
+  return box;
+}
+/** 터미널 재시작·이어하기·새 세션 확인 모달(현재 터미널 화면 미리보기 포함). */
+function confirmRestart({ agentId, title, body, warning, confirmLabel, onConfirm }) {
+  document.getElementById("rc-layer")?.remove();
+  const opener = document.activeElement;
+  let busy = false;
+  const close = () => {
+    document.getElementById("rc-layer")?.remove();
+    document.removeEventListener("keydown", onKey);
+    if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  const onKey = (e) => { if (e.key === "Escape" && !busy) close(); };
+  const preview = agentId ? termPreview(agentId) : null;
+  const goBtn = el("button", { class: "b danger", type: "button", text: confirmLabel, onclick: async () => {
+    if (busy) return;
+    busy = true;
+    goBtn.disabled = true;
+    try { await onConfirm(); } finally { close(); }
+  } });
+  const cancelBtn = el("button", { class: "b", type: "button", text: S.cancel, onclick: () => { if (!busy) close(); } });
+  const layer = el("div", { class: "st-layer", id: "rc-layer", onclick: (e) => { if (e.target === e.currentTarget && !busy) close(); } },
+    el("section", { class: "st-dialog rc-dialog", role: "alertdialog", "aria-modal": "true", "aria-label": title },
+      el("div", { class: "st-top" },
+        el("div", { class: "grow" }, el("h2", { text: title })),
+        el("button", { class: "b", type: "button", text: "✕", "aria-label": S.close, onclick: () => { if (!busy) close(); } })),
+      el("div", { class: "st-body" },
+        body && el("div", { class: "rc-body", text: body }),
+        warning && el("div", { class: "warn", text: "⚠ " + warning }),
+        preview),
+      el("div", { class: "st-foot" }, el("div", { class: "btns" }, goBtn, cancelBtn))));
+  document.body.append(layer);
+  document.addEventListener("keydown", onKey);
+  cancelBtn.focus({ preventScroll: true });
 }
 function fmtTime(ms) {
   if (!ms) return "";
@@ -1288,8 +1393,22 @@ function renderHead(c) {
       el("button", { class: "b", disabled: !running, text: S.ctrlc, onclick: () => act(`/agents/${id}/ctrl-c`) }),
       renderLaunch(c, running)),
     online && el("div", { class: "btns" },
-      confirmBtn(S.restart, () => act(`/agents/${id}/restart`), "b"),
-      !c.shellAssist && confirmBtn(S.resume, () => act(`/agents/${id}/resume`), "b"),
+      el("button", { class: "b", type: "button", text: S.restart, onclick: () => confirmRestart({
+        agentId: running ? c.agentId : null,
+        title: S.restartConfirmTitle,
+        body: S.restartConfirmBody(c.name),
+        warning: running ? S.restartConfirmWarn : null,
+        confirmLabel: S.restart,
+        onConfirm: () => act(`/agents/${id}/restart`),
+      }) }),
+      !c.shellAssist && el("button", { class: "b", type: "button", text: S.resume, onclick: () => confirmRestart({
+        agentId: running ? c.agentId : null,
+        title: S.resumeConfirmTitle,
+        body: S.resumeConfirmBody(c.name),
+        warning: running ? S.restartConfirmWarn : null,
+        confirmLabel: S.resume,
+        onConfirm: () => act(`/agents/${id}/resume`),
+      }) }),
       running && confirmBtn(S.terminate, () => act(`/agents/${id}/terminate`))));
 }
 
@@ -1505,7 +1624,10 @@ function renderTaskForm(c) {
   const d = draftOf(c);
   const cli = el("select", { onchange: (e) => { d.cli = e.target.value; } },
     ...["claude", "codex", "agy", "kilo", "pi"].map((v) => el("option", { value: v, text: CLI_NAMES[v] || v, selected: d.cli === v })));
-  return el("details", { class: "card taskform", id: "taskform", open: d.open, ontoggle: (e) => { d.open = e.currentTarget.open; } },
+  return el("details", { class: "card taskform", id: "taskform", open: d.open, ontoggle: (e) => {
+    d.open = e.currentTarget.open;
+    if (d.open) e.currentTarget.querySelector(".term-prev")?._load?.();
+  } },
     el("summary", null, S.sendTask, el("span", { class: "sub", text: S.taskHelp })),
     el("input", { value: d.title, style: "margin-top:8px", placeholder: S.titlePh, oninput: (e) => { d.title = e.target.value; } }),
     el("textarea", { placeholder: S.bodyPh, style: "margin-top:6px", oninput: (e) => { d.body = e.target.value; } }, d.body),
@@ -1537,6 +1659,7 @@ function renderTaskActions(c) {
   };
   return el("div", { id: "taskact", "data-key": key },
     restart && el("div", { class: "warn", text: "⚠ " + S.restartWarn(what) }),
+    restart && termPreview(c.agentId, { lazy: !d.open }),
     el("div", { class: "btns" }, restart
       ? confirmBtn(S.restartSend, submit, "b danger")
       : el("button", { class: "b primary", disabled: d.sending, text: S.send, onclick: submit })));
@@ -1598,7 +1721,17 @@ function renderOfficeActions(c) {
     } catch (e) { toast(e.message); }
     finally { d.sending = false; refreshTaskActions(); }
   };
-  const restartBtn = confirmBtn(S.newSession, submit(true), "b danger");
+  const restartBtn = el("button", { class: "b danger", type: "button", disabled: d.sending, text: S.newSession, onclick: () => {
+    if (d.sending) return;
+    if (!d.text.trim()) { toast(errText("empty")); return; }
+    confirmRestart({
+      agentId: OFFICE,
+      title: S.officeRestartTitle,
+      body: S.newWarn,
+      confirmLabel: S.newSession,
+      onConfirm: submit(true),
+    });
+  } });
   const note = { working: steer && !hasQueue ? S.officeWorkingSteer : S.officeWorking, human: S.officeHuman, "shell-busy": S.officeShellBusy }[mode];
   let row;
   if (mode === "opening") row = [el("button", { class: "b primary", disabled: true, text: S.opening })];
@@ -2282,7 +2415,7 @@ function boot() {
 }
 
 window.Dash = {
-  L, S, el, errText, toast, copyText, api, act, confirmBtn, fmtTime, firstLine, markdownBody,
+  L, S, el, errText, toast, copyText, api, act, confirmBtn, termPreview, confirmRestart, fmtTime, firstLine, markdownBody,
   store, load, sstore, sload, avatar, phaseOf, waitingMessage, busyShell,
   leaf, cwdOf, placeOf, CLI_NAMES, WIDE, view, openAgent, openTask, render, nowMs, tildePath,
   refreshNow, setHeaderVar, boot, previewSlot,

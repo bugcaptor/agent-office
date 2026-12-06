@@ -719,6 +719,64 @@ body {
   border-top: 2px solid var(--border-dark);
 }
 
+/* 재시작 경고 창의 작은 터미널 화면 미리보기 */
+.pixel-panel:has(.term-preview) {
+  width: min(560px, 92vw);
+}
+.term-preview {
+  margin: calc(var(--unit) * 2) 0;
+  border: 2px solid var(--border-dark);
+  background: var(--bg-panel);
+  overflow: hidden;
+  text-align: left;
+}
+.term-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-dark);
+  background: var(--bg-surface, var(--bg-panel));
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.term-preview-title {
+  font-weight: 700;
+}
+.term-preview-meta {
+  font-family: "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
+  font-size: 10px;
+  opacity: 0.75;
+}
+.term-preview-body {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 170px;
+  overflow: auto;
+  font-family: "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: pre;
+  tab-size: 4;
+  user-select: text;
+  overscroll-behavior: contain;
+}
+.term-preview-line {
+  display: inline;
+}
+.term-preview-empty,
+.term-preview-status {
+  display: block;
+  font-size: 11px;
+  opacity: 0.7;
+  font-style: italic;
+}
+.term-preview-status {
+  padding: 10px 8px;
+  color: var(--text-secondary);
+}
+
 /* 설정 폼(첫 실행/설정 다이얼로그 공유): 토글 + 설명 2단 구성 */
 .settings-form { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
 .folder-open-settings {

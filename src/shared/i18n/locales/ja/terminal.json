@@ -231,5 +231,10 @@
     "errorFailed": "LLM の呼び出しに失敗しました",
     "errorNotEnabled": "シェルキャラクターではありません",
     "errorNotReady": "アプリの準備がまだできていません"
+  },
+  "preview": {
+    "title": "現在のターミナル画面",
+    "empty": "(ターミナル画面は空です)",
+    "loading": "ターミナル画面を読み込み中…"
   }
 }

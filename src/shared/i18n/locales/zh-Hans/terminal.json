@@ -231,5 +231,10 @@
     "errorFailed": "LLM 调用失败",
     "errorNotEnabled": "不是 Shell 角色",
     "errorNotReady": "应用尚未就绪"
+  },
+  "preview": {
+    "title": "当前终端画面",
+    "empty": "(终端画面为空)",
+    "loading": "正在加载终端画面…"
   }
 }

@@ -329,3 +329,39 @@ describe("ConfirmResumeDialog", () => {
     await vi.waitFor(() => expect(resumeAgentSession).toHaveBeenCalledWith("a1", "abc-123", "/work/a1"));
   });
 });
+
+describe("재시작·이어하기 확인창 터미널 미리보기", () => {
+  it("터미널 스냅샷이 있으면 재시작·폴더 선택·이어하기 확인창 모두에 작은 화면을 보여 준다", async () => {
+    const { terminalRegistry } = await import("../../terminal/TerminalRegistry");
+    const spy = vi.spyOn(terminalRegistry, "captureScreen").mockReturnValue({
+      cols: 90,
+      rows: 1,
+      totalRows: 24,
+      bg: "#1a1b26",
+      fg: "#c0caf5",
+      altBuffer: false,
+      empty: false,
+      lines: [[{ t: "$ cargo test" }]],
+    });
+    try {
+      const s = useAppStore.getState();
+      s.addAgent(mkProfile("a1", "코난"));
+      s.setSessionState({ agentId: "a1", status: "running", dir: { cwd: "/start" } });
+      s.openModal({ kind: "confirm-restart", agentId: "a1" });
+      const r1 = render(<ConfirmRestartDialog />);
+      expect(r1.getByText("$ cargo test")).toBeTruthy();
+      r1.unmount();
+
+      useAppStore.setState({ taskLabels: { a1: { sessionId: "s1", cwd: "/other" } } });
+      const r2 = render(<ConfirmRestartDialog />);
+      expect(r2.getByText("$ cargo test")).toBeTruthy();
+      r2.unmount();
+
+      s.openModal({ kind: "confirm-resume", agentId: "a1", sessionId: "s-prev" });
+      const r3 = render(<ConfirmResumeDialog />);
+      expect(r3.getByText("$ cargo test")).toBeTruthy();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

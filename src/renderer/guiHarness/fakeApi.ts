@@ -964,6 +964,7 @@ const impl: Partial<AgentOfficeApi> = {
   async listProviderModels() { return []; },
   async workAgentModels() { return []; },
   async runRecipeStatus() { return null; },
+  async chatViewTerminalScreen() { return null; },
   async chatViewLog(agentId, after, epoch) {
     const items = chatLog(agentId);
     const last = items[items.length - 1]?.seq ?? 0;

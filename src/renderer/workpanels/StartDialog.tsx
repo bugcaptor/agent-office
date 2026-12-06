@@ -25,6 +25,7 @@ import { blockedText } from "./AutoRunSection";
 import { codeText } from "./sendErrorText";
 import { concurrentNames, initialPick, sessionNote, startRows, type SessionNote, type StartRow, type StartRowInput } from "./startDialogModel";
 import { closeStartDialog, useStartDialog, type StartRequest } from "./startDialogStore";
+import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 
 export function StartDialog() {
   const request = useStartDialog((s) => s.request);
@@ -185,6 +186,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     {others.length > 0 && <p className="work-send-hint start-concurrent" role="status">{t("start.concurrent", { names: others.join(", "), place: target.place })}</p>}
     {note && note.agentId === picked && <p className={`start-session-note note-${note.note}`} role="status">
       {t(`start.session.${note.note}`, { place: target.place })}{note.uncommitted && (note.note === "restart" || note.note === "restart-move") ? ` ${t("start.session.uncommitted")}` : ""}</p>}
+    {note && note.agentId === picked && (note.note === "restart" || note.note === "restart-move") && <TerminalScreenPreview agentId={picked} />}
     {mode === "work" && worktreeField}
     {withAgent && <WorkAgentFields value={agent} inherited={picked ? agents[picked]?.defaultAgent : undefined} hideEffective={remotePick} onChange={setAgent} />}
     {mode === "repo" && <>

@@ -392,3 +392,41 @@ export interface StudyMaterialResult {
   dir: string;
   fileName: string;
 }
+
+/** 터미널 화면 미리보기의 스타일 구간 하나(같은 색·속성을 가진 연속 글자). */
+export interface TerminalScreenSpan {
+  /** 평문 텍스트(HTML 아님 — DOM에는 textContent로만 넣는다). */
+  t: string;
+  /** 전경색(CSS hex). 터미널 기본 전경색과 같으면 생략. */
+  fg?: string;
+  /** 배경색(CSS hex). 터미널 기본 배경색과 같으면 생략. */
+  bg?: string;
+  /** 굵게. */
+  b?: true;
+  /** 흐리게(dim). */
+  d?: true;
+  /** 기울임. */
+  i?: true;
+  /** 밑줄. */
+  u?: true;
+}
+
+/** 재시작 경고 창에서 작게 보여 주는 현재 터미널 화면 스냅샷. */
+export interface TerminalScreenSnapshot {
+  /** 터미널 열 수. */
+  cols: number;
+  /** 캡처된 줄 수(앞뒤 빈 줄 정리 후). */
+  rows: number;
+  /** 원래 터미널 뷰포트 행 수. */
+  totalRows: number;
+  /** 터미널 기본 배경색(CSS hex). */
+  bg: string;
+  /** 터미널 기본 전경색(CSS hex). */
+  fg: string;
+  /** 대체 화면 버퍼(vim·htop·TUI) 여부. */
+  altBuffer: boolean;
+  /** 보이는 화면이 공백뿐인지. */
+  empty: boolean;
+  /** 각 줄의 스타일 구간 목록(빈 줄은 `[]`). */
+  lines: TerminalScreenSpan[][];
+}

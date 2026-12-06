@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentProfile } from "@shared/types";
-const { api, workSend, autoRun } = vi.hoisted(() => ({
+const { api, workSend, autoRun, captureScreen } = vi.hoisted(() => ({
   api: { loadWorkItems: vi.fn(), saveWorkItems: vi.fn(), clearNotifications: vi.fn() },
   workSend: { startWork: vi.fn(), workSendDisabledReason: vi.fn(), defaultStartAgent: vi.fn() },
   autoRun: { endAutoRun: vi.fn(), pauseAutoRun: vi.fn(), resumeAutoRun: vi.fn(), setAutoRunUsageGuard: vi.fn(), startAutoRun: vi.fn() },
+  captureScreen: vi.fn(),
 }));
 vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("../../workpanels/workSendStore", () => workSend);
 vi.mock("../../workpanels/autoRun", () => autoRun);
 vi.mock("../../discussion/discussionControl", () => ({ handleDiscussionControl: vi.fn() }));
+vi.mock("../../terminal/TerminalRegistry", () => ({ terminalRegistry: { captureScreen } }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../../workpanels/workItemStore";
 import { handleWebDashControl } from "../webDashControl";
@@ -132,5 +134,15 @@ describe("웹 상태판: 보내기·자동 진행·예약", () => {
     expect(useWorkItemStore.getState().items[0].schedule?.enabled).toBe(true);
     expect(await handleWebDashControl({ requestId: "r4", op: "work-schedule", itemId: id, action: "remove" })).toEqual({});
     expect(useWorkItemStore.getState().items[0].schedule).toBeUndefined();
+  });
+});
+describe("웹 상태판: 터미널 화면 미리보기", () => {
+  it("캐릭터와 일반 에이전트의 현재 터미널 스냅샷을 돌려주고 없는 캐릭터는 거절한다", async () => {
+    const snap = { cols: 80, rows: 1, totalRows: 24, bg: "#000", fg: "#fff", altBuffer: false, empty: false, lines: [[{ t: "$ ls" }]] };
+    captureScreen.mockImplementation((id: string) => (id === "a" || id === "office-agent" ? snap : null));
+    expect(await handleWebDashControl({ requestId: "r1", op: "terminal-screen", agentId: "a" })).toEqual({ data: snap });
+    expect(await handleWebDashControl({ requestId: "r2", op: "terminal-screen", agentId: "office-agent" })).toEqual({ data: snap });
+    expect(await handleWebDashControl({ requestId: "r3", op: "terminal-screen", agentId: "missing" })).toEqual({ error: "unknown-agent" });
+    expect(await handleWebDashControl({ requestId: "r4", op: "terminal-screen" })).toEqual({ error: "bad-request" });
   });
 });

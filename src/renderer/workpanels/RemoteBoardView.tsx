@@ -25,6 +25,7 @@ import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { codeText } from "./sendErrorText";
 import { useWorkGroupStore } from "./panelLayoutStore";
 import { groupByRepo, NO_REPO, REPO_FOLD } from "./repoGroups";
+import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
@@ -298,6 +299,11 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
         <h2 id="remote-restart-title">{t("restartSendTitle")}</h2>
         <p id="remote-restart-body">{t("board.restartBody", { title: workItemTitle(restart.item), machine: name, name: agentName(restart.agentId ?? restart.item.assigneeAgentId ?? "") ?? "" })}</p>
         <p>{t("restartSendWarning")}</p>
+        {(() => {
+          const targetId = restart.agentId ?? restart.item.assigneeAgentId;
+          const remoteId = targetId ? (targetId.includes(":") ? targetId : `${deviceId}:${targetId}`) : undefined;
+          return <TerminalScreenPreview agentId={remoteId} remote />;
+        })()}
         <div className="dialog-actions">
           <button className="pixel-btn" autoFocus onClick={() => setRestart(null)}>{t("cancel")}</button>
           <span className="work-dialog-spacer" />

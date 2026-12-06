@@ -4,7 +4,8 @@
 // `characters`와 같은 것 + 오피스 씬용 외형)을 몇 초마다 올리고(`Up::Live` 종류 `agents`, 바뀌었을 때나
 // 다시 붙었을 때, 아니면 가끔), 호스트가 묻는 대화 로그·초상·커스텀 시트·미니미·이미지·파일에 답한다.
 //
-// 터미널 화면(PTY)은 보내지 않는다 — 대화 보기 수준(전사·권한 요청·대기열·상태)까지만이다.
+// 터미널 스트림(실시간 PTY)은 보내지 않는다 — 대화 보기 수준(전사·권한 요청·대기열·상태)까지만이다.
+// 다만 재시작 경고 창에서 판단할 수 있도록 요청 시점의 정적 화면 스냅샷(`terminal-screen`)만 1회 묻는다.
 // 호스트가 시키는 조작도 같은 물음(`Request`)으로 온다: `op`(웹 상태판 `/api/agents/:agent/:op`와 같은 일 —
 // 메시지·대기열 빼기·중단·CLI 실행·세션 열기(재시작)·이어하기·닫기)와 `ask`(권한 요청·질문 답). 이 머신의
 // 웹 상태판 조작과 같은 함수를 부르므로 이 머신 앱에도 웹 조작처럼 알림이 뜬다. 권한 등급은 없다(페어링 = 전부 허용).
@@ -219,6 +220,7 @@ async fn answer(ctl: &Arc<ControlContext>, dash: &Arc<WebDashState>, kind: &str,
             crate::webdash::agent_op(ctl.clone(), dash.clone(), &agent, &op, body).await
         }
         "status" => serde_json::to_value(crate::chat_queue::live_status(ctl, &agent)).map_err(|e| e.to_string()),
+        "terminal-screen" => crate::webdash::terminal_screen_local(ctl, dash, &agent).await,
         _ => Err("link-unsupported".into()),
     }
 }

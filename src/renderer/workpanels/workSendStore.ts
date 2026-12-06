@@ -19,7 +19,7 @@ import { isRemoteAgentId, remoteAssignee, repoIssue, sendRemoteWork } from "../l
 import { inheritedRepo, localRepoIssue, recommendStartAgent, resolveWorktree, worktreeOwner, sameRepoWorkers, sessionStep, type StartCandidate, type StartPick } from "./workStart";
 
 /** 재시작 확인창. `place`는 폴더가 달라 옮겨 여는 곳(저장소 이름, 홈이면 `~`). */
-interface Confirmation { itemId: string; title: string; agentName: string; target: WorkSendTarget; place?: string }
+interface Confirmation { itemId: string; title: string; agentId: string; agentName: string; target: WorkSendTarget; place?: string }
 export const useWorkSendStore = create<{ busy: Record<string, string>; confirmation: Confirmation | null }>(() => ({ busy: {}, confirmation: null }));
 const active = new Map<string, { itemId: string; promise: Promise<StartWorkResult> }>();
 let decide: ((accepted: boolean) => void) | undefined;
@@ -171,7 +171,7 @@ async function sessionFor(agent: AgentProfile, job: {
     if (decide) throw new Error("work-send-busy");
     const accepted = await new Promise<boolean>((resolve) => {
       decide = resolve;
-      useWorkSendStore.setState({ confirmation: { itemId: job.itemId, title: job.title, agentName: agent.name, target, ...target.cwdMismatch ? { place: job.place } : {} } });
+      useWorkSendStore.setState({ confirmation: { itemId: job.itemId, title: job.title, agentId: agent.id, agentName: agent.name, target, ...target.cwdMismatch ? { place: job.place } : {} } });
     });
     if (!accepted) return undefined;
   }

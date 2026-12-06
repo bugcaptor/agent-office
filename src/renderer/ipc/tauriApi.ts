@@ -289,6 +289,7 @@ export const tauriApi: AgentOfficeApi = {
     await invoke(Commands.controlRevoke);
   },
 
+  async chatViewTerminalScreen(agentId) { return await invoke(Commands.chatViewTerminalScreen, { agentId }); },
   async chatViewLog(agentId, after, epoch) { return await invoke(Commands.chatViewLog, { agentId, after: after ?? null, epoch: epoch ?? null }); },
   async chatViewImage(agentId, imageId) { return await invoke(Commands.chatViewImage, { agentId, imageId }); },
   async chatViewDownload(agentId, source) { return await invoke(Commands.chatViewDownload, { agentId, source }); },

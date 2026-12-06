@@ -20,6 +20,7 @@ import { cwdSameOrUnder } from "../labels/labelText";
 import { deleteAgent } from "./deleteAgent";
 import { restartAgentSession } from "./restartAgentSession";
 import { confirmLeavingWorktree } from "../repoRegistry/worktreeLeftoverStore";
+import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 
 /** 워크트리에 남은 작업을 두고 떠나면 한 번 더 묻고(같은 워크트리로 다시 열면 묻지 않는다) 진행한다. */
 async function afterLeaveCheck(agentId: string, target: string | undefined, go: () => unknown): Promise<void> {
@@ -194,6 +195,7 @@ export function ConfirmRestartDialog() {
               {t("confirm.restart.warning")}
             </p>
           )}
+          <TerminalScreenPreview agentId={agentId} />
           <div className="dialog-actions confirm-restart-cwd-actions">
             <button className="pixel-btn primary" onClick={() => restart(startCwd)}>
               {t("confirm.restart.restartFromStart")}
@@ -220,6 +222,7 @@ export function ConfirmRestartDialog() {
         if (agentId) void afterLeaveCheck(agentId, startCwd, () => restartAgentSession(agentId, startCwd ? { cwd: startCwd } : undefined));
       }}
       warning={running && t("confirm.restart.warning")}
+      footer={<TerminalScreenPreview agentId={agentId} />}
     >
       <p>
         <Trans
@@ -253,6 +256,7 @@ export function ConfirmResumeDialog() {
         if (agentId && sessionId) void afterLeaveCheck(agentId, resumeCwd, () => resumeAgentSession(agentId, sessionId, resumeCwd));
       }}
       warning={running && t("confirm.resume.warning")}
+      footer={<TerminalScreenPreview agentId={agentId} />}
     >
       <p>
         <Trans

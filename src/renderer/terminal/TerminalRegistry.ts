@@ -19,11 +19,13 @@ import type { ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
+import type { TerminalScreenSnapshot } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { resolveXtermTheme } from "./theme";
 import { createImeBridge } from "./imeBridge";
 import { createScrollbackGuard, type ScrollbackGuard } from "./scrollbackGuard";
+import { captureTerminalScreen } from "./terminalScreen";
 
 interface Entry {
   term: Terminal;
@@ -254,6 +256,20 @@ class TerminalRegistry {
       }
     }
     return lines.join("\n").replace(/\n+$/, "") + "\n";
+  }
+
+  /**
+   * 재시작 경고 창 미리보기용: 현재 화면(활성 뷰포트)의 스타일 스냅샷을 뽑는다.
+   * 아직 터미널 인스턴스가 없으면 null.
+   */
+  captureScreen(agentId: string): TerminalScreenSnapshot | null {
+    const e = this.entries.get(agentId);
+    if (!e) return null;
+    try {
+      return captureTerminalScreen(e.term);
+    } catch {
+      return null;
+    }
   }
 
   /** Attaches the (keep-alive) container to a DOM host, opening the term the first time only. */

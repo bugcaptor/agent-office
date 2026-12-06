@@ -128,8 +128,10 @@ pub fn need(method: &Method, path: &str) -> Need {
     let reading = method == Method::GET || method == Method::HEAD;
     let level = if reading {
         // 파일 탐색과 보낸 파일 받기는 머신의 아무 파일이나 읽을 수 있다.
+        // 터미널 화면 스냅샷은 재시작 경고 판단용이므로 조작 등급 이상에만 연다.
         match seg.as_slice() {
             ["files", "browse"] | ["files", "t", ..] => Level::Full,
+            ["agents", _, "screen"] | ["office-agent", "screen"] => Level::Control,
             _ => Level::View,
         }
     } else {
@@ -688,6 +690,8 @@ mod tests {
         assert_eq!(post("/tasks/t1/done").level, Level::Control);
         assert_eq!(post("/repos/order").level, Level::Control);
         assert_eq!(get("/agents/a1/sprite").level, Level::View);
+        assert_eq!(get("/agents/a1/screen").level, Level::Control);
+        assert_eq!(get("/office-agent/screen").level, Level::Control);
         assert_eq!(post("/repos/r-1/start").level, Level::Full);
         assert_eq!(post("/tasks/t1/send").level, Level::Full);
         assert_eq!(post("/tasks/t1/edit").level, Level::Full);

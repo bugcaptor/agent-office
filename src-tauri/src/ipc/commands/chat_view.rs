@@ -49,6 +49,19 @@ async fn remote_op(
     remote.request_with(device, "op", ask, crate::webdash::REMOTE_OP_TIMEOUT).await
 }
 
+/// 다른 머신 캐릭터(`기기id:캐릭터id`)의 현재 터미널 화면 스냅샷(재시작 경고 미리보기).
+/// 로컬 캐릭터이거나 원격 머신이 미지원이면 None.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn chat_view_terminal_screen(
+    agent_id: String,
+    app_state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let Some((remote, device, agent)) = remote_of(&app_state, &agent_id) else {
+        return Ok(serde_json::Value::Null);
+    };
+    remote.request(&device, "terminal-screen", serde_json::json!({ "agentId": agent })).await
+}
+
 /// 대화 한 쪽(`after`·`epoch`는 웹 상태판 `/api/log`와 같은 뜻).
 #[tauri::command(rename_all = "camelCase")]
 pub async fn chat_view_log(

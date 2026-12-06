@@ -231,5 +231,10 @@
     "errorFailed": "LLM 호출에 실패했습니다",
     "errorNotEnabled": "셸 캐릭터가 아닙니다",
     "errorNotReady": "앱이 아직 준비되지 않았습니다"
+  },
+  "preview": {
+    "title": "현재 터미널 화면",
+    "empty": "(터미널 화면이 비어 있습니다)",
+    "loading": "터미널 화면을 불러오는 중…"
   }
 }

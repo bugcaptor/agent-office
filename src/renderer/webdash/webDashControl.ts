@@ -382,6 +382,14 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const { handleProposalControl } = await import("../characterProposal/webDashProposalControl");
       return handleProposalControl(request);
     }
+    case "terminal-screen": {
+      const agentId = request.agentId ?? "";
+      if (!agentId) return { error: "bad-request" };
+      const { isOfficeAgentId } = await import("@shared/types");
+      if (!isOfficeAgentId(agentId) && !app.agents[agentId]) return { error: "unknown-agent" };
+      const { terminalRegistry } = await import("../terminal/TerminalRegistry");
+      return { data: terminalRegistry.captureScreen(agentId) };
+    }
     default:
       return { error: "unknown-op" };
   }

@@ -20,6 +20,7 @@ import type {
   ClaudeResumeEntry,
   SessionLogPage,
   StudyMaterialResult,
+  TerminalScreenSnapshot,
 } from './session';
 import type { NotificationEvent, ActivityEvent, TurnUsageEvent } from './notification';
 import type { PersistedState, CodexImageStatus, GeneratedCodexImage } from './profile';
@@ -259,6 +260,8 @@ export interface AgentOfficeApi {
   /** CLI 제어 승인 취소(토큰 폐기). 이후 모든 CLI 요청 401. */
   controlRevoke(): Promise<void>;
   /** 터미널 탭 대화 보기: 그 탭 세션의 CLI 전사 한 쪽(`after`·`epoch`는 이어 받기). */
+  /** 다른 머신 캐릭터(`기기id:캐릭터id`)의 현재 터미널 화면 스냅샷(재시작 경고 미리보기). 없거나 미지원이면 null. */
+  chatViewTerminalScreen(agentId: AgentId): Promise<TerminalScreenSnapshot | null>;
   chatViewLog(agentId: AgentId, after?: number, epoch?: number): Promise<ChatLogPage>;
   /** 대화 보기 로그의 이미지(`data:` URL). 오래되어 비웠으면 null. */
   chatViewImage(agentId: AgentId, imageId: string): Promise<string | null>;

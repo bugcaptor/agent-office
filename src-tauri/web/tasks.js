@@ -1733,7 +1733,7 @@ function renderSendActions(item) {
   const prevSib = idx > 0 ? sibs[idx - 1] : null;
   const nextSib = idx >= 0 && idx < sibs.length - 1 ? sibs[idx + 1] : null;
 
-  const box = el("div", { id: "tb-sendact", "data-key": JSON.stringify([item.status, dirty, blocked, restart, what, sending, canSend, prevSib && prevSib.id, nextSib && nextSib.id, readOnly()]) });
+  const box = el("div", { id: "tb-sendact", "data-key": JSON.stringify([item.status, dirty, blocked, restart, what, targetChar && targetChar.agentId, sending, canSend, prevSib && prevSib.id, nextSib && nextSib.id, readOnly()]) });
 
   const doSend = async () => {
     if (!canSend) return;
@@ -1759,7 +1759,13 @@ function renderSendActions(item) {
     }
   };
 
-  if (restart) box.append(el("div", { class: "warn", text: "⚠ " + S.restartWarn(what) }));
+  if (restart) {
+    box.append(el("div", { class: "warn", text: "⚠ " + S.restartWarn(what) }));
+    if (targetChar && D.termPreview) {
+      const prev = D.termPreview(targetChar.agentId);
+      if (prev) box.append(prev);
+    }
+  }
 
   const row = el("div", { class: "tb-actions" },
     confirmBtn(T.deleteBtn, async () => {

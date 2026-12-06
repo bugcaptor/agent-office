@@ -85,6 +85,17 @@ function paint() {
     const s = selected();
     const others = s ? (s.concurrent || []) : [];
     if (others.length) parts.push(el("div", { class: "st-note", text: T.concurrent(others.map(nameOf).join(", ")) }));
+    const restart = !!(s && s.restartRequired) || cur.forceRestart;
+    if (s && restart && D.termPreview) {
+      if (cur.previewAgentId !== s.agentId) {
+        cur.previewAgentId = s.agentId;
+        cur.previewEl = D.termPreview(s.agentId);
+      }
+      if (cur.previewEl) parts.push(cur.previewEl);
+    } else {
+      cur.previewAgentId = null;
+      cur.previewEl = null;
+    }
   }
   if (cur.mode === "repo") {
     parts.push(el("label", { class: "f", for: "st-text", text: T.text }),
@@ -168,6 +179,7 @@ function open(opts) {
     title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
     confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
     data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", keep: false,
+    previewAgentId: null, previewEl: null,
   };
   const layer = el("div", { class: "st-layer", id: "st-layer", onclick: (e) => { if (e.target === e.currentTarget && !cur.busy) close(); } },
     el("section", { class: "st-dialog", role: "dialog", "aria-modal": "true", "aria-label": cur.title || T.pick },

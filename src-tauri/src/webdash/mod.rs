@@ -45,7 +45,7 @@ mod tailnet_id;
 pub(crate) mod tls;
 pub(crate) use script_routes::answer as scripts_answer;
 pub(crate) use board::{list as board_list, run as board_run, BoardOp, BOARD_OPS};
-pub(crate) use routes::{agent_op, answer_ask_local, foreground_cli, remote_image, AgentCommandBody, AskAnswer, REMOTE_OP_TIMEOUT};
+pub(crate) use routes::{agent_op, answer_ask_local, foreground_cli, remote_image, terminal_screen_local, AgentCommandBody, AskAnswer, REMOTE_OP_TIMEOUT};
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};

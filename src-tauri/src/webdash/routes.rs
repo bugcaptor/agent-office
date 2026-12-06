@@ -91,6 +91,8 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/portrait/:agent", get(portrait))
         .route("/agents/:agent/sprite", get(sprite_png))
         .route("/agents/:agent/minimi", get(minimi_png))
+        .route("/agents/:agent/screen", get(agent_screen))
+        .route("/office-agent/screen", get(office_agent_screen))
         .route("/image/:agent/:id", get(image))
         .route("/file/:agent/:epoch/:seq/:index", get(download_file))
         .route("/asks/:id", post(answer_ask))
@@ -617,6 +619,39 @@ async fn log(State(ctx): Ctx, Path(agent): Path<String>, Query(q): Query<LogQuer
             None => page,
         }),
         Err(e) => fail(e.to_string()),
+    }
+}
+
+/// 이 머신의 캐릭터(또는 일반 에이전트) 현재 터미널 화면 스냅샷을 렌더러에서 받아 온다.
+/// 웹 상태판 재시작 경고 미리보기와 머신 연동 원격 미리보기가 함께 쓴다.
+pub(crate) async fn terminal_screen_local(
+    ctl: &Arc<ControlContext>,
+    dash: &Arc<WebDashState>,
+    agent: &str,
+) -> Result<Value, String> {
+    if !is_office_agent_id(agent) && !ctl.store.load().agents.iter().any(|p| p.id == agent) {
+        return Err("unknown-agent".into());
+    }
+    dash.bridge.send(json!({ "op": "terminal-screen", "agentId": agent })).await
+}
+
+async fn agent_screen(State(ctx): Ctx, Path(agent): Path<String>) -> Json<Value> {
+    if let Some((remote, device, id)) = remote_of(&ctx, &agent) {
+        return match remote.request(&device, "terminal-screen", json!({ "agentId": id })).await {
+            Ok(v) => ok(v),
+            Err(e) => fail(e),
+        };
+    }
+    match terminal_screen_local(&ctx.ctl, &ctx.dash, &agent).await {
+        Ok(v) => ok(v),
+        Err(e) => fail(e),
+    }
+}
+
+async fn office_agent_screen(State(ctx): Ctx) -> Json<Value> {
+    match terminal_screen_local(&ctx.ctl, &ctx.dash, OFFICE_AGENT_ID).await {
+        Ok(v) => ok(v),
+        Err(e) => fail(e),
     }
 }
 
