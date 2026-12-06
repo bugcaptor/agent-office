@@ -689,7 +689,7 @@ await p.locator(".card", { hasText: "Ada" }).waitFor();
 await p.getByRole("switch", { name: "스플릿뷰" }).click();
 await p.locator("#panes > .pane").first().waitFor();
 assert.deepEqual(await paneIds(), ["a", "b", "e", "d-1a2b3c4d:r1"], "저장소 구역 순서(acme/agent-office → acme/backend-service)");
-assert.equal(await p.locator('#panes .pane[data-agent="d-1a2b3c4d:r1"] .repo-chip').textContent(), "📝 acme/backend-service · 3", "칸 머리 저장소 칩은 메모를 연다");
+assert.equal(await p.locator('#panes .pane[data-agent="d-1a2b3c4d:r1"] .repo-chip').textContent(), "acme/backend-service", "칸 머리에는 저장소 이름만 표시한다");
 await p.screenshot({ path: `${outDir}/split-repo-phone.png` });
 await p.getByRole("button", { name: /다른 캐릭터/ }).click();
 await p.locator("#split.side-open #side .group-h.repo").first().waitFor();

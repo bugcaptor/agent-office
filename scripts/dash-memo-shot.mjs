@@ -4,7 +4,7 @@
 //   node scripts/dash-memo-shot.mjs [출력 폴더(기본 /tmp/dash-memo-shot)]
 // 찍는 것: 저장소 구역 머리 `📝 메모 n`으로 열기(폰·넓은 화면·다크), 항목 펼쳐 보기(정화된 HTML), 편집 중 새로 받아도
 // 글이 남는지, 다른 곳에서 고친 뒤 저장(conflict → 알림 → 덮어쓰기), 두 번 눌러 삭제, 새 항목, 컨텍스트 편집,
-// 캐릭터 화면 머리 칩으로 열기, 연동 클라이언트가 끊겼을 때 알림.
+// 스플릿뷰에서는 메모 단추 숨기기, 캐릭터 화면 머리 칩으로 열기, 연동 클라이언트가 끊겼을 때 알림.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -27,7 +27,7 @@ const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(as
 const now = Date.now();
 const APP = { key: "github.com/acme/app", name: "acme/app", kind: "remote" };
 const characters = [
-  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", session: { sessionId: "s1", state: "running" }, turn: { phase: "idle", at: now }, asks: [], repo: APP, label: { cwd: "/w/app" } },
+  { agentId: "a", name: "에이다", role: "개발", cwd: "/w/app", session: { sessionId: "s1", state: "running" }, turn: { phase: "working", at: now }, asks: [], repo: APP, label: { cwd: "/w/app" } },
   { agentId: "b", name: "보리", role: "리뷰", cwd: "/w/notes", session: null, turn: null, asks: [], repo: { key: "local:m1:/w/notes", name: "notes · 맥미니", kind: "local" } },
 ];
 const hash = (...parts) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 16);
@@ -124,6 +124,20 @@ const appHead = p.locator(".group-h", { hasText: "acme/app" });
 await appHead.locator(".group-memo", { hasText: "📝 메모 2" }).waitFor();
 assert.equal(await p.locator(".group-h", { hasText: "notes · 맥미니" }).locator(".group-memo").textContent(), "📝 메모 0");
 await p.screenshot({ path: `${outDir}/memo-list.png` });
+// 스플릿 칸은 저장소 이름만, 다른 캐릭터 서랍은 메모 단추 없이 표시한다.
+const splitSwitch = p.getByRole("switch", { name: "스플릿뷰" });
+await splitSwitch.click();
+const paneRepo = p.locator('#panes .pane[data-agent="a"] .repo-chip');
+await paneRepo.waitFor();
+assert.equal(await paneRepo.textContent(), "acme/app");
+assert.equal(await p.locator("#panes .memo-chip").count(), 0);
+await p.getByRole("button", { name: /다른 캐릭터/ }).click();
+await p.locator("#split.side-open #side .group-h.repo", { hasText: "notes · 맥미니" }).waitFor();
+assert.equal(await p.locator("#side .group-memo").count(), 0);
+await p.screenshot({ path: `${outDir}/memo-split-drawer.png` });
+await p.locator("#split .backdrop").click({ position: { x: 370, y: 400 } });
+await p.screenshot({ path: `${outDir}/memo-split-pane.png` });
+await splitSwitch.click();
 await appHead.locator(".group-memo").click();
 const sheet = p.locator(".memo-sheet");
 await sheet.locator(".memo-item").first().waitFor();

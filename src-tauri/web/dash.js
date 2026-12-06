@@ -758,13 +758,13 @@ function machineGroup(id, name, online, list) {
   return { fold: id, name, online, kind: "machine", title: S.machineFold, sub: online ? S.machineCount(list.length) : S.machineOff };
 }
 /** 구역 머리 모양: 저장소 하나(`repoGroups`의 항목). 머신 수·캐릭터 수를 보이고 답 대기 수는 펼쳐 있어도 보인다. */
-function repoGroup(g) {
+function repoGroup(g, { showMemo = false } = {}) {
   const ms = new Set(g.list.map((c) => (c.remote && c.machine ? c.machine.id : "local")));
   return { fold: "repo:" + g.key, name: g.name, online: true, kind: "repo " + g.kind, title: S.repoFold, waitAlways: true,
-    sub: [S.repoMachines(ms.size), S.machineCount(g.list.length)].join(" · "), memo: g.kind === "none" ? null : { key: g.key, name: g.name, kind: g.kind } };
+    sub: [S.repoMachines(ms.size), S.machineCount(g.list.length)].join(" · "), memo: showMemo && g.kind !== "none" ? { key: g.key, name: g.name, kind: g.kind } : null };
 }
 /** 구역 머리(머신·저장소 공용) — 눌러서 접고 편다. 접혀 있으면(저장소는 늘) 답을 기다리는 캐릭터 수를 보인다.
- *  저장소 구역은 오른쪽에 저장소 메모 단추(`📝 메모 n`, memo.js `groupButton`)를 둔다. 저장소 없음 구역에는 없다. */
+ *  일반 목록의 저장소 구역에만 저장소 메모 단추(`📝 메모 n`, memo.js `groupButton`)를 둔다. */
 function groupHead(g, list) {
   const folded = foldedGroups.has(g.fold);
   const waiting = folded || g.waitAlways ? list.filter((c) => phaseOf(c)[0] === "human").length : 0;
@@ -793,7 +793,7 @@ function renderChars() {
   // 저장소별: 일반 에이전트를 맨 위에 두고 저장소 구역들(`repoGroups`).
   if (groupBy === "repo") {
     const out = [renderListBar(), loose, renderOfficeCard()];
-    for (const g of repoGroups(sortedChars())) out.push(...groupSection(repoGroup(g), g.list, charCard));
+    for (const g of repoGroups(sortedChars())) out.push(...groupSection(repoGroup(g, { showMemo: true }), g.list, charCard));
     return out.filter(Boolean);
   }
   // 머신 연동 호스트: 이 머신 캐릭터 뒤에 붙은 머신마다 구역을 둔다(`machines`, 이름 순).
@@ -992,7 +992,7 @@ function renderPaneHead(c) {
   return el("div", { class: "pane-head" },
     el("div", { class: "row" },
       el("div", { class: "row grow clickable", onclick: () => openAgent(c.agentId) }, avatar(c),
-        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), memoChip(c) || repoChip(c)), placeLine(c, sub.filter(Boolean).join(" · "), !c.office))),
+        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), repoChip(c)), placeLine(c, sub.filter(Boolean).join(" · "), !c.office))),
       chips(c),
       el("button", { class: "b", type: "button", title: S.paneDoneHint, text: S.paneDone, onclick: () => dismissPane(c.agentId) })),
     !c.office && goalOf(c) && el("div", { class: "goal", title: goalOf(c), text: goalOf(c) }),
