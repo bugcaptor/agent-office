@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { BEACH, OFFICE, TOWER_SCENE_DEFS, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
+import { BEACH, OFFICE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -67,6 +67,19 @@ describe("풍경 정의", () => {
     expect(BEACH.outside.map((p) => p.name)).toContain("lifeguard");
     // 풍경 세트에만 있는 소품은 공용 아틀라스에 없다(사무실에 새지 않는다).
     for (const n of ["palm", "parasol", "tiki_torch", "lifeguard"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
+  });
+
+  it("계곡: 자기 그림 세트, 땅속·기초는 막돌, 창 밖 산·숲 띠, 저장소 벽은 통나무 색을 살린다", () => {
+    expect(towerScene("valley")).toBe(VALLEY);
+    expect(artSetOf("valley")).toBe("valley");
+    expect(VALLEY.exterior.underWall).toBe("stone_wall");
+    expect(OFFICE.exterior.underWall).toBeUndefined();
+    expect(VALLEY.windowView?.bands.length).toBeGreaterThan(0);
+    expect(VALLEY.outside.filter((p) => p.glow).map((p) => p.name)).toEqual(["campfire", "campfire", "campfire", "campfire"]);
+    // 저장소 색은 흰색 쪽으로 섞여 옅다(사무실 벽지 색보다 밝다).
+    const ch = (c: number) => ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
+    expect(ch(VALLEY.walls.repo("github.com/a/b"))).toBeGreaterThan(ch(OFFICE.walls.repo("github.com/a/b")));
+    for (const n of ["pine", "tent", "campfire", "chimney", "stone_wall", "cabin_eave"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

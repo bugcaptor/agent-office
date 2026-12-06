@@ -1,0 +1,17 @@
+# parapet 64x16 옥상 통나무 난간 타일(parapet 덮어씀: 위·아래 가로 통나무 h → l → n, 굵은 기둥 32마다(폭 6), 사이 가지 난간살 넷(폭 2) — 사이로 하늘)
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+hhhhhhhhhyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhyyyyhhhhhhhhhhhhhhhh
+llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
+nnnnnnnnnnnnnnnnnnnnnnnnmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+ohllno...olno..olno..olno.olno..ohllno...olno..olno..olno.olno..
+ohllno...olno..olno..olno.olno..ohllno...olno..olno..olno.olno..
+ohllno...olno..olno..olno.olno..ohllno...olno..olno..olno.olno..
+ohllno...olno..olno..olno.olno..ohllno...olno..olno..olno.olno..
+ohllno...olno..olno..olno.olno..ohllno...olno..olno..olno.olno..
+ohllno...olno..olno..olno.olno..ohllno...olno..olno..olno.olno..
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
+nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmmmmnnnnnnnnnnnnnnnnnnnnnnn
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo

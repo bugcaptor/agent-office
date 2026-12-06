@@ -1,0 +1,11 @@
+# camp_mat 44x10 바닥에 편 캠핑 돗자리(빨강·크림 체크 T·C, 앞 단 S·B) + 왼쪽 끝 말아 둔 단면
+............................................
+............................................
+.oooo.oooooooooooooooooooooooooooooooooooo..
+oTSSRoCCCCTTTTCCCCTTTTCCCCTTTTCCCCTTTTCCCCo.
+oSCCSoCCCCTTTTCCCCTTTTCCCCTTTTCCCCTTTTCCCCo.
+oSCRSoRTTTRCCCRTTTRCCCRTTTRCCCRTTTRCCCRTTTo.
+oRSSRoTTTTCCCCTTTTCCCCTTTTCCCCTTTTCCCCTTTTo.
+.oooooBBBBSSSSBBBBSSSSBBBBSSSSBBBBSSSSBBBBo.
+......oooooooooooooooooooooooooooooooooooB..
+............................................

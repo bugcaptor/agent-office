@@ -1,0 +1,14 @@
+# awning 54x13 현관 위 나무 너와 차양(awning 덮어씀: 용마루 들보 n, 너와 세 줄 반 칸씩 어긋남 y·h → l → n·m, 아래 끝 톱니), 좌우 대칭
+oooooooooooooooooooooooooooooooooooooooooooooooooooooo
+onnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnno
+oooooooooooooooooooooooooooooooooooooooooooooooooooooo
+oyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyo
+ohhmhhhhhmhhhhhmhhhhhmhhhhhmhhhhhmhhhhhmhhhhhmhhhhhmho
+ollmlllllmlllllmlllllmlllllmlllllmlllllmlllllmlllllmlo
+ohhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhho
+olllllmlllllmlllllmlllllmlllllmlllllmlllllmlllllmllllo
+onnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnno
+ollllllllllllllllllllllllllllllllllllllllllllllllllllo
+onnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmnnnnnmno
+omoommmmoommmmoommmmoommmmoommmmoommmmoommmmoommmmoomo
+.o..oooo..oooo..oooo..oooo..oooo..oooo..oooo..oooo..o.

@@ -332,8 +332,9 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   fp.shaded.push({ s: art.sprite("landing", SHAFT_X + S - landing.w, yB - landing.h, back), base: 0xffffff });
   // 외벽.
   const wall = underground ? mulColor(exterior, ext.underTint) : exterior;
-  art.fill(back, ext.wall, 0, y0, S, yB - y0, wall);
-  art.fill(back, ext.wall, IN_X1 + S, y0, S, yB - y0, wall);
+  const wallPart = underground && ext.underWall ? ext.underWall : ext.wall;
+  art.fill(back, wallPart, 0, y0, S, yB - y0, wall);
+  art.fill(back, wallPart, IN_X1 + S, y0, S, yB - y0, wall);
   if (f.kind === "lobby") {
     art.stand(ext.door, 14, yB, back, exterior);
     // 현관 바깥: 문 위 차양, 길가 입간판.
@@ -346,7 +347,7 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     const fy = yB;
     art.fill(back, ext.slab, 0, fy, layout.map.width * S, SLAB_PX, mulColor(exterior, ext.baseSlabTint));
     // 슬래브 아래 기초 벽: 외벽을 땅속 쪽으로 더 어둡게(민 회색 판 대신 — 건물이 땅에 박힌 느낌).
-    art.fill(back, ext.wall, 0, fy + SLAB_PX, layout.map.width * S, S - SLAB_PX, mulColor(exterior, ext.baseWallTint));
+    art.fill(back, ext.underWall ?? ext.wall, 0, fy + SLAB_PX, layout.map.width * S, S - SLAB_PX, mulColor(exterior, ext.baseWallTint));
   }
 
   // 앞 물건.

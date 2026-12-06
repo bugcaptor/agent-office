@@ -14,7 +14,7 @@ import { sceneOrDefault } from "@shared/scenes";
 import { TILE_SIZE } from "../../map/mapData";
 import { LOUNGE, RECEPTION, type TowerFloor } from "../towerLayout";
 import type { SkyColors, TimeOfDay, TowerArtName } from "./towerArt";
-import { repoWallTint, SKY, WALL_TINT } from "./towerArt";
+import { mixColor, repoWallTint, SKY, WALL_TINT } from "./towerArt";
 
 const S = TILE_SIZE;
 
@@ -103,6 +103,8 @@ export interface TowerSceneDef {
   /** 외벽: 벽 타일·승강로·층 바닥 단면(나무 층 아래 / 돌 층 아래)·옥상 난간·현관(문·차양·입간판). */
   exterior: {
     wall: TowerArtName;
+    /** 땅속 외벽(서버실 층)·기초 벽 부품(없으면 `wall`) — 계곡의 막돌 기초처럼 땅 아래만 재질이 다를 때. */
+    underWall?: TowerArtName;
     shaft: TowerArtName;
     planks: TowerArtName;
     slab: TowerArtName;
@@ -401,10 +403,179 @@ export const BEACH: TowerSceneDef = {
   farColors: { wall: 0x78cac6, wallTop: 0xe4d9c2, base: 0x4a4c56, wood: 0xddb97e, stone: 0x9aa0aa },
 };
 
+/** 모닥불 불꽃(그림 x 4..23, y 1..14): 줄마다 바깥 불꽃(어두운 칸) 사이 속불(밝은 칸). */
+const CAMPFIRE_GLOW: PropGlow = {
+  cx: 14,
+  cy: 9,
+  r: 16,
+  rIn: 9,
+  glass: [
+    { x: 13, y: 1, w: 2, h: 1, tone: 1 },
+    { x: 13, y: 2, w: 2, h: 1, tone: 1 },
+    { x: 12, y: 3, w: 4, h: 1, tone: 1 },
+    { x: 12, y: 4, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 4, w: 2, h: 1, tone: 0 },
+    { x: 15, y: 4, w: 1, h: 1, tone: 1 },
+    { x: 11, y: 5, w: 2, h: 1, tone: 1 },
+    { x: 13, y: 5, w: 2, h: 1, tone: 0 },
+    { x: 15, y: 5, w: 2, h: 1, tone: 1 },
+    { x: 6, y: 6, w: 1, h: 1, tone: 1 },
+    { x: 11, y: 6, w: 1, h: 1, tone: 1 },
+    { x: 12, y: 6, w: 4, h: 1, tone: 0 },
+    { x: 16, y: 6, w: 1, h: 1, tone: 1 },
+    { x: 21, y: 6, w: 1, h: 1, tone: 1 },
+    { x: 6, y: 7, w: 1, h: 1, tone: 1 },
+    { x: 10, y: 7, w: 1, h: 1, tone: 1 },
+    { x: 11, y: 7, w: 6, h: 1, tone: 0 },
+    { x: 17, y: 7, w: 1, h: 1, tone: 1 },
+    { x: 21, y: 7, w: 1, h: 1, tone: 1 },
+    { x: 5, y: 8, w: 3, h: 1, tone: 1 },
+    { x: 10, y: 8, w: 1, h: 1, tone: 1 },
+    { x: 11, y: 8, w: 6, h: 1, tone: 0 },
+    { x: 17, y: 8, w: 1, h: 1, tone: 1 },
+    { x: 20, y: 8, w: 3, h: 1, tone: 1 },
+    { x: 5, y: 9, w: 1, h: 1, tone: 1 },
+    { x: 6, y: 9, w: 1, h: 1, tone: 0 },
+    { x: 7, y: 9, w: 3, h: 1, tone: 1 },
+    { x: 10, y: 9, w: 8, h: 1, tone: 0 },
+    { x: 18, y: 9, w: 3, h: 1, tone: 1 },
+    { x: 21, y: 9, w: 1, h: 1, tone: 0 },
+    { x: 22, y: 9, w: 1, h: 1, tone: 1 },
+    { x: 4, y: 10, w: 2, h: 1, tone: 1 },
+    { x: 6, y: 10, w: 16, h: 1, tone: 0 },
+    { x: 22, y: 10, w: 2, h: 1, tone: 1 },
+    { x: 4, y: 11, w: 1, h: 1, tone: 1 },
+    { x: 5, y: 11, w: 18, h: 1, tone: 0 },
+    { x: 23, y: 11, w: 1, h: 1, tone: 1 },
+    { x: 4, y: 12, w: 1, h: 1, tone: 1 },
+    { x: 5, y: 12, w: 18, h: 1, tone: 0 },
+    { x: 23, y: 12, w: 1, h: 1, tone: 1 },
+    { x: 5, y: 13, w: 1, h: 1, tone: 1 },
+    { x: 6, y: 13, w: 16, h: 1, tone: 0 },
+    { x: 22, y: 13, w: 1, h: 1, tone: 1 },
+    { x: 6, y: 14, w: 2, h: 1, tone: 1 },
+    { x: 8, y: 14, w: 12, h: 1, tone: 0 },
+    { x: 20, y: 14, w: 2, h: 1, tone: 1 },
+  ],
+  color: "lamp",
+  alpha: { dusk: 0.08, night: 0.14, duskIn: 0.1, nightIn: 0.18 },
+};
+
+/**
+ * 계곡: 통나무 오두막(땅속·기초는 막돌), 너와 차양·통나무 난간. 바깥은 풀밭·자갈길과 계곡 물줄기 뒤로 침엽수림·눈 덮인 산능선,
+ * 양옆에 전나무·텐트·바위·그루터기·모닥불(해 지면 불), 옥상은 막돌 굴뚝·장작더미·화분 전나무. 실내는 통나무 벽·널마루·나무 창틀
+ * (창밖에 산·숲 띠)·랜턴 조명, 소품은 장작더미·카누 노·산 그림 액자·주전자 선반·캠핑 돗자리·화분 전나무, 로비 카운터 위 오두막 처마(깃발 줄).
+ */
+export const VALLEY: TowerSceneDef = {
+  id: "valley",
+  sky: { day: { top: 0x58aee6, bottom: 0xdaf0f2 } },
+  windowView: {
+    horizon: { window: 18, window_arch: 30 },
+    bands: [
+      { color: 0xa6c4d2, h: 2 },
+      { color: 0x7c9cb0, h: 2 },
+      { color: 0x50786e, h: 3 },
+      { color: 0x2a5644, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd8ccc0, deep: 0x4a3020 },
+  far: { name: "skyline", dayTint: 0xf0f6f8, tint: 0xd0dae6 },
+  outside: [
+    { name: "pine", side: "L", d: 62 },
+    { name: "campfire", side: "L", d: 100, glow: CAMPFIRE_GLOW },
+    { name: "tent", side: "L", d: 136 },
+    { name: "rock", side: "L", d: 178 },
+    { name: "pine", side: "L", d: 214 },
+    { name: "stump", side: "L", d: 246 },
+    { name: "pine", side: "L", d: 278 },
+    { name: "campfire", side: "L", d: 312, glow: CAMPFIRE_GLOW },
+    { name: "campfire", side: "R", d: 22, glow: CAMPFIRE_GLOW },
+    { name: "rock", side: "R", d: 48 },
+    { name: "pine", side: "R", d: 82 },
+    { name: "stump", side: "R", d: 112 },
+    { name: "tent", side: "R", d: 148 },
+    { name: "pine", side: "R", d: 194 },
+    { name: "rock", side: "R", d: 228 },
+    { name: "campfire", side: "R", d: 258, glow: CAMPFIRE_GLOW },
+    { name: "pine", side: "R", d: 290 },
+  ],
+  exterior: {
+    wall: "brick",
+    underWall: "stone_wall",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "woodpile", d: 30 },
+    underTint: 0xb8b4ae,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x8a8680,
+  },
+  roof: [
+    { name: "chimney", x: 58 },
+    { name: "woodpile", x: 110 },
+    { name: "pine_pot", x: 150 },
+    { name: "antenna", x: 270, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "mountain_pic", x: 160, at: "top", y: 12 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "woodpile", x: 38, at: "floor" },
+        { name: "paddles", x: 62, at: "top", y: 10 },
+        { name: "pine_pot", x: 256, at: "floor" },
+        { name: "cooler", x: 275, at: "floor" },
+        { name: "kettle_shelf", x: 256, at: "top", y: 10 },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "mountain_pic", x: 190, at: "top", y: 11 },
+        { name: "woodpile", x: 272, at: "floor" },
+        { name: "pine_pot", x: 204, at: "floor" },
+        { name: "camp_mat", x: 28, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 오두막 로비: 카운터(보스 자리) 위 천장에 너와 처마와 깃발 줄, 라운지 소파 위 주전자 선반, 아치 창 사이 산 그림.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "cabin_eave", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 6 },
+        { name: "kettle_shelf", x: LOUNGE_X, at: "top", y: 19 },
+        { name: "camp_mat", x: 26, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "mountain_pic", x: 160, at: "top", y: 22 },
+        { name: "pine_pot", x: 226, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 통나무 벽은 나무 색을 살려 저장소 색을 옅게만(흰색과 섞음) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.6), lobby: 0xfff2e0, meeting: 0xf2f2ee, server: WALL_TINT.server },
+  farColors: { wall: 0xb06c3a, wallTop: 0xd18e4e, base: 0x57524b, wood: 0xd18e4e, stone: 0xa1998b },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
   beach: BEACH,
+  valley: VALLEY,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 

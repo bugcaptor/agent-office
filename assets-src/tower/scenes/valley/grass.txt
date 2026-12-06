@@ -1,0 +1,13 @@
+# grass 64x12 계곡 물줄기 띠 타일(grass 덮어씀: 건너편 풀둑 f·e → 물(물빛 z·반짝 w, 아래로 V → G) → 앞 자갈 물가 N·U·M과 풀포기 여섯(외곽선) → 풀, 가로 이음매 없음)
+................................................................
+..ggg...gg....ggg.....ggg....gg....ggg.....gg...ggg.....gg....g.
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+VVzzzzzzVVVVVVVVVzzzzVVVVVVVVVzzzzzzzVVVVVVVVVzzzzzVVVVVVVzzzVVV
+VVVVoVVVVwwwVVVVVVVVVVVVwwVoVVVVVVVVVVVwwwwVVVVVVoVVVwwVVVVVVVVV
+VVVoioGoGVVVVVVVoVoVVGGGGGoioVoVVVVGGGVoVoVVVVVVoioGoGGGVVVoVoVV
+GGGoiooioGGGVVVoioioGGGGGGoiooioGGGGGGoioioVVVGGoiooioGGGGoioioG
+GGoiggiioGGGGGGoiigoGGGGGoiggiioGGGGGGoiigoGGGGoiggiioGGGGoiigoG
+MNNUNNNMMNNUNNNMNNNUNNMMNNNUNNNMNNUNNNMNNNUNNMMNNUNNMNNNUNNMNNUN
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
