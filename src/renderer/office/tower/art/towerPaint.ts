@@ -309,10 +309,13 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   // 방 소품(풍경 정의). 저장소 층은 책상이 넉넉하면 장식을 더 놓고 천장등을 책상마다 단다.
   const counter = art.size("reception");
   const counterLeft = RECEPTION.x * S + (RECEPTION.w * S) / 2 - counter.w / 2;
+  const roomLit: [Sprite, PropGlow][] = [];
   const place = (p: RoomProp) => {
-    if (p.at === "top") roomTop(p.name, p.x, y0 + (p.y ?? 0));
-    else if (p.at === "counter") room(p.name, counterLeft + p.x, yB - counter.h + RECEPTION_PROPS_PX + 1, p.tint);
-    else room(p.name, p.x, yB, p.tint);
+    let s: Sprite;
+    if (p.at === "top") s = roomTop(p.name, p.x, y0 + (p.y ?? 0));
+    else if (p.at === "counter") s = room(p.name, counterLeft + p.x, yB - counter.h + RECEPTION_PROPS_PX + 1, p.tint);
+    else s = room(p.name, p.x, yB, p.tint);
+    if (p.glow) roomLit.push([s, p.glow]);
   };
   const def: RoomDef = f.kind === "repo" ? rooms.repo : f.kind === "meeting" ? rooms.meeting : f.kind === "lobby" ? rooms.lobby : rooms.server;
   for (const w of def.windows) windowAt(w.name, w.x, y0 + w.top);
@@ -322,6 +325,8 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     for (const p of rooms.repoRoomy.props) place(p);
     lampXs.push(...f.desks.map((d) => d.seat.tx * S + S / 2));
   } else lampXs.push(...def.lamps);
+  // 방 소품 불빛(화로 불꽃 등): 방 그늘과 상관없이 밝게, 해가 지면 둘레 빛.
+  paintGlows(back, roomLit, time);
   // 천장등과 빛 원뿔.
   back.addChild(fp.cones);
   for (const x of lampXs) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { BEACH, CASTLE, OFFICE, SPACESHIP, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
+import { BEACH, CASTLE, OFFICE, SPACESHIP, STEPPE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -116,6 +116,29 @@ describe("풍경 정의", () => {
     for (const r of CASTLE.roof.find((p) => p.name === "brazier")!.glow!.glass) expect(r.x + r.w).toBeLessThanOrEqual(brazier.w);
     expect(CASTLE.rooms.lobby.props.map((p) => p.name)).toContain("royal_canopy");
     for (const n of ["torch_post", "turret", "royal_canopy", "armor", "tapestry", "crest", "red_carpet"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
+  });
+
+  it("초원: 자기 그림 세트, 창 밖 산·언덕 띠, 말뚝 등불, 무쇠 화로 불꽃은 방 소품 불빛(사무실 방에는 없다)", () => {
+    expect(towerScene("steppe")).toBe(STEPPE);
+    expect(artSetOf("steppe")).toBe("steppe");
+    expect(STEPPE.windowView?.bands.length).toBeGreaterThan(0);
+    expect(STEPPE.outside.filter((p) => p.glow).every((p) => p.name === "hitch_post" && p.glow!.color === "lamp")).toBe(true);
+    expect(STEPPE.outside.map((p) => p.name)).toEqual(expect.arrayContaining(["ger", "ovoo", "shrub"]));
+    const roomProps = (def: TowerSceneDef) => {
+      const r = def.rooms;
+      return [r.repo, r.meeting, r.lobby, r.server, r.repoRoomy].flatMap((d) => d.props);
+    };
+    const stoves = roomProps(STEPPE).filter((p) => p.glow);
+    expect(stoves.map((p) => p.name)).toEqual(["iron_stove", "iron_stove"]);
+    // 화로 불꽃 빛은 그림 안(불 문 자리)에 있다.
+    const stove = TOWER_SCENE_ATLASES.steppe!.frames.iron_stove;
+    for (const r of stoves[0].glow!.glass) {
+      expect(r.x + r.w).toBeLessThanOrEqual(stove.w);
+      expect(r.y + r.h).toBeLessThanOrEqual(stove.h);
+    }
+    for (const def of [OFFICE, BEACH, VALLEY, SPACESHIP, CASTLE]) expect(roomProps(def).some((p) => p.glow)).toBe(false);
+    expect(STEPPE.rooms.lobby.props.map((p) => p.name)).toContain("ger_canopy");
+    for (const n of ["ger", "hitch_post", "ovoo", "iron_stove", "ger_canopy", "morin_khuur", "airag_barrel", "felt_rug"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

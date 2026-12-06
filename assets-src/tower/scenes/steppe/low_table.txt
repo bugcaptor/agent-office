@@ -1,0 +1,17 @@
+# low_table 40x16 초원 낮은 좌탁(커피 탁자 자리: 주황 상판 Q·O·P, 앞판 O·P 사이 파랑 c 띠에 금 Z·크림 C 마름모, 바깥으로 굽은 다리 O·P·Q), 좌우 대칭
+oooooooooooooooooooooooooooooooooooooooo
+oQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQo
+oOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOo
+oPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPo
+oooooooooooooooooooooooooooooooooooooooo
+.oOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOo.
+.occcccZZccccCCccccZZccccCCccccZZccccco.
+.ocCccZZZZccCCCCccZZZZccCCCCccZZZZccCco.
+.occcccZZccccCCccccZZccccCCccccZZccccco.
+.oPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPo.
+.oooooooooooooooooooooooooooooooooooooo.
+.oOOPo............................oPOOo.
+..oOPo............................oPOo..
+..oOPo............................oPOo..
+..oQOPo..........................oPOQo..
+..ooooo..........................ooooo..

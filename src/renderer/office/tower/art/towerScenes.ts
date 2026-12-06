@@ -27,6 +27,8 @@ export interface RoomProp {
   y?: number;
   /** 시간대 그늘에 곱하기 전 바탕 색조. */
   tint?: number;
+  /** 해가 지면(노을·밤) 켜지는 불빛 — 초원 무쇠 화로의 불꽃처럼 방 불을 꺼도 밝은 것. 그림 px, 부품 왼쪽 위 기준. */
+  glow?: PropGlow;
 }
 
 /** 창 하나(유리 자리는 엔진이 하늘색을 깐다). `top`은 층 위 끝에서. */
@@ -855,6 +857,174 @@ export const CASTLE: TowerSceneDef = {
   farColors: { wall: 0x77737a, wallTop: 0xbdb7b6, base: 0x34303a, wood: 0x9a9599, stone: 0x9a9599 },
 };
 
+/** 초원 말뚝 등불: 성 횃불 기둥과 같은 불꽃 자리. */
+const HITCH_GLOW = flameGlow(0);
+
+/** 초원 무쇠 화로 불 문(그림 x 12..23, y 57..65): 불꽃 줄마다 바깥(어두운 칸 X)·속(밝은 칸 Z·W) — 방 불을 꺼도 밝다. */
+const STOVE_GLOW: PropGlow = {
+  cx: 18,
+  cy: 61,
+  r: 14,
+  rIn: 8,
+  glass: [
+    { x: 14, y: 57, w: 1, h: 1, tone: 1 },
+    { x: 21, y: 57, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 58, w: 2, h: 1, tone: 1 },
+    { x: 17, y: 58, w: 2, h: 1, tone: 1 },
+    { x: 21, y: 58, w: 2, h: 1, tone: 1 },
+    { x: 13, y: 59, w: 1, h: 1, tone: 1 },
+    { x: 14, y: 59, w: 1, h: 1, tone: 0 },
+    { x: 15, y: 59, w: 1, h: 1, tone: 1 },
+    { x: 17, y: 59, w: 2, h: 1, tone: 1 },
+    { x: 20, y: 59, w: 1, h: 1, tone: 1 },
+    { x: 21, y: 59, w: 1, h: 1, tone: 0 },
+    { x: 22, y: 59, w: 1, h: 1, tone: 1 },
+    { x: 12, y: 60, w: 2, h: 1, tone: 1 },
+    { x: 14, y: 60, w: 1, h: 1, tone: 0 },
+    { x: 15, y: 60, w: 2, h: 1, tone: 1 },
+    { x: 17, y: 60, w: 2, h: 1, tone: 0 },
+    { x: 19, y: 60, w: 2, h: 1, tone: 1 },
+    { x: 21, y: 60, w: 1, h: 1, tone: 0 },
+    { x: 22, y: 60, w: 2, h: 1, tone: 1 },
+    { x: 12, y: 61, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 61, w: 3, h: 1, tone: 0 },
+    { x: 16, y: 61, w: 1, h: 1, tone: 1 },
+    { x: 17, y: 61, w: 2, h: 1, tone: 0 },
+    { x: 19, y: 61, w: 1, h: 1, tone: 1 },
+    { x: 20, y: 61, w: 3, h: 1, tone: 0 },
+    { x: 23, y: 61, w: 1, h: 1, tone: 1 },
+    { x: 12, y: 62, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 62, w: 10, h: 1, tone: 0 },
+    { x: 23, y: 62, w: 1, h: 1, tone: 1 },
+    { x: 12, y: 63, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 63, w: 10, h: 1, tone: 0 },
+    { x: 23, y: 63, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 64, w: 1, h: 1, tone: 1 },
+    { x: 14, y: 64, w: 8, h: 1, tone: 0 },
+    { x: 22, y: 64, w: 1, h: 1, tone: 1 },
+    { x: 13, y: 65, w: 2, h: 1, tone: 1 },
+    { x: 15, y: 65, w: 6, h: 1, tone: 0 },
+    { x: 21, y: 65, w: 2, h: 1, tone: 1 },
+  ],
+  color: "lamp",
+  alpha: { dusk: 0.05, night: 0.1, duskIn: 0.07, nightIn: 0.14 },
+};
+
+/**
+ * 초원: 몽골 초원 캠프. 펠트 누빔 외벽(꼰 밧줄 띠)·게르 지붕 끝 띠(파랑 기하 문양)·칠한 주황 나무 문 위 펠트 차양. 땅은 풀밭과
+ * 야생화·흙 수레길, 멀리 눈 덮인 산맥·구름·완만한 언덕. 바깥은 게르·말뚝 등불(해 지면 불)·관목·오보, 옥상은 게르·깃발 둘·마유주 통.
+ * 실내는 크림 펠트 위 나무 격자 벽(게르 벽)·기하 문양 펠트 깔개 바닥·칠한 걸레받이·주황 창틀(창밖 산·언덕 띠)·로비는 천창 바퀴살
+ * 아치 창·놋쇠 매단 등, 소품은 장식 접시(시계 자리)·칠한 궤짝·마두금·무쇠 화로(불꽃은 방 불빛과 상관없이 밝다)·마유주 통·
+ * 벽걸이 펠트·화분 들꽃·낮은 좌탁·펠트 깔개, 로비 카운터 위 게르 천창 휘장.
+ */
+export const STEPPE: TowerSceneDef = {
+  id: "steppe",
+  sky: { day: { top: 0x3c9ee8, bottom: 0xd2ecf8 } },
+  windowView: {
+    horizon: { window: 18, window_arch: 30 },
+    bands: [
+      { color: 0xa6b8d0, h: 2 },
+      { color: 0x8498b6, h: 2 },
+      { color: 0xb8c886, h: 2 },
+      { color: 0x96ae64, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd8ccc0, deep: 0x4a3020 },
+  far: { name: "skyline", dayTint: 0xf0f6f8, tint: 0xd0dae6 },
+  outside: [
+    { name: "hitch_post", side: "L", d: 16, glow: HITCH_GLOW },
+    { name: "shrub", side: "L", d: 50 },
+    { name: "ger", side: "L", d: 96 },
+    { name: "ovoo", side: "L", d: 144 },
+    { name: "shrub", side: "L", d: 170 },
+    { name: "hitch_post", side: "L", d: 192, glow: HITCH_GLOW },
+    { name: "shrub", side: "L", d: 212 },
+    { name: "ger", side: "L", d: 258 },
+    { name: "hitch_post", side: "L", d: 304, glow: HITCH_GLOW },
+    { name: "hitch_post", side: "R", d: 18, glow: HITCH_GLOW },
+    { name: "shrub", side: "R", d: 40 },
+    { name: "ovoo", side: "R", d: 70 },
+    { name: "ger", side: "R", d: 122 },
+    { name: "shrub", side: "R", d: 168 },
+    { name: "hitch_post", side: "R", d: 192, glow: HITCH_GLOW },
+    { name: "shrub", side: "R", d: 214 },
+    { name: "ovoo", side: "R", d: 244 },
+    { name: "hitch_post", side: "R", d: 280, glow: HITCH_GLOW },
+  ],
+  exterior: {
+    wall: "brick",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "airag_barrel", d: 30 },
+    underTint: 0xa8a4a0,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x76706a,
+  },
+  roof: [
+    { name: "ger", x: 70 },
+    { name: "banner", x: 132 },
+    { name: "banner", x: 180 },
+    { name: "airag_barrel", x: 222 },
+    { name: "antenna", x: 270, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "ornament_plate", x: 160, at: "top", y: 12 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "chest", x: 38, at: "floor" },
+        { name: "flower_pot", x: 62, at: "floor" },
+        { name: "iron_stove", x: 256, at: "floor", glow: STOVE_GLOW },
+        { name: "airag_barrel", x: 277, at: "floor" },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "wall_rug", x: 188, at: "top", y: 6 },
+        { name: "chest", x: 270, at: "floor" },
+        { name: "flower_pot", x: 206, at: "floor" },
+        { name: "airag_barrel", x: 28, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 게르 로비: 카운터(보스 자리) 위 천장에 게르 천창 휘장, 라운지 소파 위 장식 접시·앞에 낮은 좌탁, 옷걸이 자리 벽에 마두금,
+    // 아치 창 사이 벽걸이 펠트, 문 안쪽·가운데 펠트 깔개, 오른쪽에 무쇠 화로(불꽃).
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "ger_canopy", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 5 },
+        { name: "ornament_plate", x: LOUNGE_X, at: "top", y: 22 },
+        { name: "felt_rug", x: 40, at: "floor" },
+        { name: "felt_rug", x: 160, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "low_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "morin_khuur", x: LOUNGE.x * S + 90, at: "top", y: 12 },
+        { name: "wall_rug", x: 160, at: "top", y: 14 },
+        { name: "iron_stove", x: 228, at: "floor", glow: STOVE_GLOW },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 크림 펠트 격자 벽은 펠트 빛을 살려 저장소 색을 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.45), lobby: 0xfff4e4, meeting: 0xf4eee4, server: WALL_TINT.server },
+  farColors: { wall: 0xc2b59c, wallTop: 0x3a64a8, base: 0x4a4c56, wood: 0xb06c3a, stone: 0x9aa0aa },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
@@ -862,6 +1032,7 @@ export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>>
   valley: VALLEY,
   spaceship: SPACESHIP,
   castle: CASTLE,
+  steppe: STEPPE,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 

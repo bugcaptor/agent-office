@@ -1,0 +1,13 @@
+# floor_planks 64x12 초원 바닥 단면 타일(floor_planks 덮어씀: 위 펠트 깔개 끝 — 크림 테 C·빨강 S 바탕에 크림 C·파랑 c 마름모 번갈아 8마다·아래 그늘 R, 외곽선 아래 나무 마루 널 h → l → n → m → d, 32마다 이음(왼쪽 빛), 가로 이음매 없음)
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+SSSCSSSSSSScSSSSSSSCSSSSSSScSSSSSSSCSSSSSSScSSSSSSSCSSSSSSScSSSS
+SSCCCSSSSScccSSSSSCCCSSSSScccSSSSSCCCSSSSScccSSSSSCCCSSSSScccSSS
+SSSCSSSSSSScSSSSSSSCSSSSSSScSSSSSSSCSSSSSSScSSSSSSSCSSSSSSScSSSS
+RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+dhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhdhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+dhlllllllllllllllllllllllllllllldhllllllllllllllllllllllllllllll
+dhllllllllnnnnnllllllllllllllllldhllllllllllnnnnnnllllllllllllll
+dhnnnnnnnnnnnnnnnnnnnnnnnnnnnnnndhnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+dmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
