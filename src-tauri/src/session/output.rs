@@ -78,16 +78,23 @@ pub(super) enum ReaderMsg {
 
 /// agentId당 출력 Channel + 등록 이전 백로그. FlushSink 구현체.
 pub struct OutputSink {
-    channel: Mutex<Option<Channel<OutputChunk>>>,
+    target: Mutex<OutputTarget>,
     backlog: Mutex<std::collections::VecDeque<OutputChunk>>,
     /// 마지막으로 PTY 출력을 받은 시각(유닉스 ms, 0 = 아직 없음). CLI가 작업 중에
     /// 스피너·경과 시간을 다시 그리므로 "생각 중"과 "멈춤"을 가르는 데 쓴다.
     last_data_ms: std::sync::atomic::AtomicU64,
 }
+
+#[derive(Default)]
+struct OutputTarget {
+    channel: Option<Channel<OutputChunk>>,
+    session_id: Option<SessionId>,
+}
+
 impl OutputSink {
     pub fn new() -> Self {
         Self {
-            channel: Mutex::new(None),
+            target: Mutex::new(OutputTarget::default()),
             backlog: Mutex::new(Default::default()),
             last_data_ms: std::sync::atomic::AtomicU64::new(0),
         }
@@ -102,17 +109,25 @@ impl OutputSink {
         self.last_data_ms.store(crate::types::now_ms(), std::sync::atomic::Ordering::Relaxed);
     }
 
+    pub(super) fn begin_session(&self, session_id: &str, reset_screen: bool) {
+        let mut target = self.target.lock();
+        target.session_id = Some(session_id.to_owned());
+        if reset_screen {
+            self.backlog.lock().clear();
+        }
+    }
+
     pub fn attach(&self, ch: Channel<OutputChunk>) {
-        // 락 순서 항상 channel → backlog (데드락 방지, emit과 동일 순서).
-        let mut c = self.channel.lock();
+        // 락 순서 항상 target → backlog (emit과 동일 순서).
+        let mut target = self.target.lock();
         let mut b = self.backlog.lock();
         for chunk in b.drain(..) {
             let _ = ch.send(chunk);
         }
-        *c = Some(ch);
+        target.channel = Some(ch);
     }
     pub fn detach(&self) {
-        *self.channel.lock() = None;
+        self.target.lock().channel = None;
     }
     /// 핸드오프 스냅샷 폴백(실증에서 발견된 빈틈): 프론트가 이 터미널을
     /// 한 번도 구독하지 않은 채 종료하면 xterm 쪽 직렬화 스냅샷이 없다 --
@@ -131,8 +146,12 @@ impl OutputSink {
 }
 impl FlushSink for OutputSink {
     fn emit(&self, chunk: OutputChunk) {
-        let c = self.channel.lock();
-        if let Some(ch) = c.as_ref() {
+        let target = self.target.lock();
+        // 종료된 PTY의 마지막 청크가 새 세션 화면에 섞이지 않게 한다.
+        if target.session_id.as_ref().is_some_and(|id| *id != chunk.session_id) {
+            return;
+        }
+        if let Some(ch) = target.channel.as_ref() {
             let _ = ch.send(chunk); // Channel 전송 실패(웹뷰 소멸)는 무시
         } else {
             let mut b = self.backlog.lock();

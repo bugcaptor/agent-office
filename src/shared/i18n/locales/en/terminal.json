@@ -48,6 +48,7 @@
   },
   "review": {
     "title": "Work finished · awaiting review",
+    "restartFailed": "Could not reopen the terminal. Try again.",
     "doneRestart": "Mark done & restart terminal",
     "confirmBody": "Mark the task done and restart the terminal? The current CLI session and its screen history will end.",
     "confirm": "Done & restart",

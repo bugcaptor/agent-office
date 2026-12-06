@@ -755,6 +755,15 @@ impl SessionManager {
         req: CreateSessionRequest,
         profile: AgentEventProfile,
     ) -> Result<CreateSessionResult, String> {
+        self.create_or_replace(req, profile, None)
+    }
+
+    pub(crate) fn create_or_replace(
+        self: &Arc<Self>,
+        req: CreateSessionRequest,
+        profile: AgentEventProfile,
+        replace_session_id: Option<&str>,
+    ) -> Result<CreateSessionResult, String> {
         // 대화 세션 표시는 옵션과 agentId 접두사가 늘 함께 간다 -- 핸드오프 제외·셸 작업중
         // 감시 끄기는 접두사만 보고 정한다.
         if req.task_chat != is_task_chat_id(&req.agent_id) {
@@ -770,7 +779,16 @@ impl SessionManager {
         // 재사용하지 않을 세션은 이 임계구역 안에서 맵 슬롯을 즉시 비운다. 그래야
         // 뒤늦게 도는 그 세션의 on_exit이 "이미 교체됨(superseded)"을 보고 새
         // 세션의 맵 엔트리·sink를 지우지 않는다(아래 on_exit의 identity 가드 참조).
-        {
+        let replaced = if let Some(expected) = replace_session_id {
+            let session = self.find(&req.agent_id)
+                .filter(|s| {
+                    s.session_id == expected
+                        && !s.kill_requested.load(Ordering::SeqCst)
+                        && !s.handed_off.load(Ordering::SeqCst)
+                })
+                .ok_or("session-replacement-changed")?;
+            Some(session)
+        } else {
             let mut map = self.sessions.lock();
             if let Some(s) = map.get(&req.agent_id) {
                 let st = *s.state.lock();
@@ -784,7 +802,8 @@ impl SessionManager {
                 }
                 map.remove(&req.agent_id);
             }
-        }
+            None
+        };
 
         let session_id = Uuid::new_v4().to_string(); // uuid는 URL-safe → hook 라우팅 키로 안전
         // 시작 폴더: 요청이 고른 폴더. 없거나 홈(`~`)이면 캐릭터 책상 폴더(`~/AgentOffice/<이름>`) —
@@ -859,6 +878,15 @@ impl SessionManager {
             Err(e) => return Err(e.to_string()),
         };
 
+        // Keep the old PTY and its output intact until the replacement has spawned.
+        if let Some(old) = &replaced {
+            let state = *old.state.lock();
+            if matches!(state, SessionState::Starting | SessionState::Running) {
+                kill_session(old);
+                self.emit_state(old, SessionState::Disposed, None);
+            }
+        }
+
         self.events.session_started(&SessionStartedEvent {
             agent_id: req.agent_id.clone(),
             session_id: session_id.clone(),
@@ -880,6 +908,7 @@ impl SessionManager {
             spawned,
             None, // eof_stop_gate: create() 경로는 RealWaiter가 독립적으로 exit 판정
             None, // initial_output: 입양 전용
+            replaced.is_some(),
         );
         // `ResolvedShell`은 이 직접 생성 경로에서만 실제로 PTY에 전달된 값이다.
         // 외부 attach, 재입양은 이 근거를 갖지 않으므로 auto receipt 경로를 열지
@@ -967,10 +996,12 @@ impl SessionManager {
         spawned: SpawnedPty,
         eof_stop_gate: Option<Arc<AtomicBool>>,
         initial_output: Option<Vec<u8>>,
+        reset_screen: bool,
     ) -> (Arc<Session>, bool) {
         // 세션 수명과 독립인 agentId sink 재사용: 이미 붙은 채널/백로그를
         // 그대로 이어받아 재생성/재입양 시 재구독이 필요 없다.
         let output = self.sink_for(&agent_id);
+        output.begin_session(&session_id, reset_screen);
         // 셸 작업중 감시(kbm #2f9)에 필요한 두 조각을 Session이 소유하기 전에
         // 떠 둔다. control은 Arc라 복제해도 같은 마스터를 가리킨다.
         #[cfg(unix)]
@@ -1034,6 +1065,10 @@ impl SessionManager {
 
         // 1) reader thread (블로킹 read → mpsc)
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<ReaderMsg>();
+        if reset_screen {
+            // 이전 세션의 제어 시퀀스가 청크 중간에 끊겼을 수 있다. 취소 후 화면을 초기화한다.
+            let _ = tx.send(ReaderMsg::Restore(b"\x18\x1bc".to_vec()));
+        }
         if let Some(bytes) = initial_output.filter(|b| !b.is_empty()) {
             // 리더 스레드보다 먼저 보내야 한다 -- unbounded 채널은 send() 호출
             // 순서를 그대로 보존하므로, 아래 스레드 스폰보다 앞서 이 send가

@@ -48,6 +48,7 @@
   },
   "review": {
     "title": "工作結束 · 等待審核",
+    "restartFailed": "無法重新開啟終端機。請再試一次。",
     "doneRestart": "標記完成並重新啟動終端機",
     "confirmBody": "將任務標記為完成並重新啟動終端機嗎？目前的 CLI 工作階段和畫面記錄將結束。",
     "confirm": "完成並重新啟動",

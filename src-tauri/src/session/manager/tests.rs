@@ -2067,6 +2067,73 @@
 
     // ---- 재시작 레이스: dispose 직후 create (PowerShell 회귀) ----
 
+    #[tokio::test]
+    async fn reviewed_session_is_replaced_only_after_a_successful_spawn() {
+        #[derive(Default)]
+        struct Factory(MultiFakePtyFactory);
+        impl PtyFactory for Factory {
+            fn spawn(&self, opts: PtySpawnOptions) -> std::io::Result<SpawnedPty> {
+                if opts.cwd == "/missing-root" {
+                    return Err(std::io::Error::other("replacement spawn failed"));
+                }
+                self.0.spawn(opts)
+            }
+        }
+
+        let events = Arc::new(RecordingEvents::default());
+        let reg = registry();
+        let hub = hub_for(reg.clone(), events.clone());
+        let observer = Arc::new(ObserverRuntime::new(hub.clone(), vec![]));
+        let factory = Arc::new(Factory::default());
+        let mgr = Arc::new(SessionManager::new(
+            factory.clone(), observer, reg.clone(), events.clone(), hub, Arc::new(|| None),
+        ));
+        let (channel, captured) = recording_channel();
+        mgr.attach_output("a1", channel);
+        let first = mgr.create(req("a1", Some(false))).unwrap();
+        let old = factory.0.controls()[0].clone();
+        let profile = AgentEventProfile { name: "a1".into(), role: None };
+
+        let mut bad = req("a1", Some(false));
+        bad.cwd = Some("/missing-root".into());
+        let result = mgr.create_or_replace(bad, profile.clone(), Some(&first.session_id));
+        assert_eq!(result.unwrap_err(), "replacement spawn failed");
+        assert_eq!(mgr.session_id_for("a1"), Some(first.session_id.clone()));
+        assert_eq!(old.kill_count(), 0);
+        assert!(!events.states().contains(&SessionState::Disposed));
+        old.push_output(b"original prompt");
+        wait_for(|| captured.lock().contains("original prompt")).await;
+
+        let stale = mgr.create_or_replace(req("a1", Some(false)), profile.clone(), Some("other"));
+        assert_eq!(stale.unwrap_err(), "session-replacement-changed");
+        let next = mgr.create_or_replace(req("a1", Some(false)), profile, Some(&first.session_id)).unwrap();
+        assert_eq!(old.kill_count(), 1);
+        assert_ne!(next.session_id, first.session_id);
+        assert_eq!(next.state, SessionState::Running);
+        assert_eq!(mgr.session_id_for("a1"), Some(next.session_id));
+        assert_eq!(events.states(), vec![
+            SessionState::Starting, SessionState::Running, SessionState::Disposed,
+            SessionState::Starting, SessionState::Running,
+        ]);
+
+        let new = factory.0.controls()[1].clone();
+        use crate::session::output_batcher::FlushSink;
+        let output = mgr.sink_for("a1");
+        output.emit(OutputChunk {
+            session_id: first.session_id.clone(), agent_id: "a1".into(),
+            data: "late output from old PTY".into(), frames: 1, seq: 1, bytes: 24,
+        });
+        old.close_output();
+        new.push_output(b"replacement prompt");
+        wait_for(|| captured.lock().contains("replacement prompt")).await;
+        assert!(captured.lock().contains("\x18\x1bcreplacement prompt"));
+        assert!(!captured.lock().contains("late output from old PTY"));
+        old.fire_exit(0);
+        wait_for(|| reg.resolve_agent(&first.session_id).is_none()).await;
+        new.fire_exit(0);
+        new.close_output();
+    }
+
     /// Windows/PowerShell 재시작 회귀. 증상: 첫 재시작은 세션을 종료만 하고 새
     /// 세션을 못 띄워, 한 번 더 재시작해야 떴다. 원인: dispose가 kill을 요청해도
     /// 프로세스 reap(→ on_exit)이 느린 플랫폼에서는 create의 재사용 가드가 아직

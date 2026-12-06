@@ -441,6 +441,7 @@
             personality_prompt: None,
             agent_name: Some("Compiler".into()),
             agent_role: Some("Platform".into()),
+            replace_session_id: None,
             task_chat: false,
         };
         assert_eq!(

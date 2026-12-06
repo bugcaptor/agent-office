@@ -115,6 +115,7 @@ async fn open_inner(
             task_chat: false,
         },
         crate::session_events::types::AgentEventProfile { name: "Agent Office".into(), role: None },
+        None,
     )
     .await?;
     let session_id = created.session_id;

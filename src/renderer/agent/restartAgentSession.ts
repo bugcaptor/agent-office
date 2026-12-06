@@ -27,6 +27,18 @@ export function sessionStartCwd(agentId: string): string | undefined {
   return s?.cwd && !s.home ? s.cwd : undefined;
 }
 
+/** 사용자가 확인한 업무 세션을 새 PTY로 교체한다. 스폰이 실패하면 기존 PTY가 남는다. */
+export async function replaceReviewedSession(agentId: string, sessionId: string, cwd?: string): Promise<boolean> {
+  const release = reserveSessionReplacement(agentId);
+  if (!release) return false;
+  try {
+    const result = await runGuardedCreateSession(agentId, { cwd }, { replaceSessionId: sessionId });
+    return result?.state === "running" && result.sessionId !== sessionId;
+  } finally {
+    release();
+  }
+}
+
 /** `cwd`는 이번 create에만 쓰는 재시작 위치다(없으면 홈).
  * `strictCwd`는 시작 폴더가 모두 없을 때 홈으로 가지 않고 던진다(runGuardedCreateSession). */
 export async function restartAgentSession(

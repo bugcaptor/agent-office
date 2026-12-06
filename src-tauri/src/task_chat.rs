@@ -473,6 +473,7 @@ pub async fn open(app_state: &crate::state::AppState, request: TaskChatRequest) 
             task_chat: true,
         },
         crate::session_events::types::AgentEventProfile { name: request.context.task.title.clone(), role: None },
+        None,
     )
     .await?;
     let session_id = created.session_id;

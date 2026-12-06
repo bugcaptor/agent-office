@@ -152,13 +152,15 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
  * 그 폴더가 지워졌으면(백엔드 `session-cwd-missing:<경로>`) 사람이 여는 터미널은
  * 홈에서 열고, `strictCwd`(업무 보내기)는 홈에서 CLI를 띄우지 않도록
  * `work-send-cwd-missing:<경로>`를 던진다. 다른 실패는 undefined로 끝난다.
+ * `replaceSessionId`가 있으면 기존 PTY를 유지한 채 스폰하고 실패해도 기존 상태를 보존한다.
  */
 export async function runGuardedCreateSession(
   agentId: string,
   overrides?: { startupCommand?: string; cwd?: string },
-  options?: { strictCwd?: boolean },
+  options?: { strictCwd?: boolean; replaceSessionId?: string },
 ): Promise<import("@shared/types").CreateSessionResult | undefined> {
   const agent = useAppStore.getState().agents[agentId];
+  const replaceSessionId = options?.replaceSessionId;
   // 시작 폴더 후보: 이번 위치 → (사람이 여는 터미널만) 홈.
   const wanted = [sessionOptsFor(agent, overrides)];
   if (!options?.strictCwd && overrides?.cwd) wanted.push(sessionOptsFor(agent, { ...overrides, cwd: undefined }));
@@ -170,20 +172,22 @@ export async function runGuardedCreateSession(
     // ensureSession)에서 실제 시작 cwd로 즉시 맞춘다.
     const state = useAppStore.getState();
     const previousLabel = state.taskLabels[agentId];
-    if (previousLabel) {
-      useAppStore.setState({
-        taskLabels: {
-          ...state.taskLabels,
-          [agentId]: { ...previousLabel, cwd: opts?.cwd },
-        },
-      });
-    }
+    const updateLabelCwd = () => {
+      const { taskLabels } = useAppStore.getState();
+      if (!previousLabel || taskLabels[agentId] !== previousLabel) return;
+      useAppStore.setState({ taskLabels: { ...taskLabels, [agentId]: { ...previousLabel, cwd: opts?.cwd } } });
+    };
+    if (!replaceSessionId) updateLabelCwd();
     try {
+      const size = state.sessions[agentId];
       const res = await withTimeout(
-        tauriApi.createSession(agentId, opts),
+        tauriApi.createSession(agentId, replaceSessionId
+          ? { ...opts, replaceSessionId, cols: size?.cols, rows: size?.rows }
+          : opts),
         CREATE_SESSION_TIMEOUT_MS,
         `createSession(${agentId})`,
       );
+      if (replaceSessionId && res?.state === "running") updateLabelCwd();
       const cur = useAppStore.getState().sessions[agentId]?.status;
       if (cur === "starting" && res?.state) {
         useAppStore.getState().setSessionState({
@@ -198,7 +202,7 @@ export async function runGuardedCreateSession(
         console.warn(`createSession(${agentId}): start folder is gone, trying the next one`, missing);
         continue;
       }
-      useAppStore.getState().setSessionState({ agentId, status: "exited" });
+      if (!replaceSessionId) useAppStore.getState().setSessionState({ agentId, status: "exited" });
       console.warn(`createSession failed for ${agentId}`, err);
       if (missing !== undefined && options?.strictCwd) throw new Error(`work-send-cwd-missing:${missing}`);
       return;

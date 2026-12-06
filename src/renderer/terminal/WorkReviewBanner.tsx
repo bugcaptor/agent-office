@@ -1,7 +1,7 @@
 // src/renderer/terminal/WorkReviewBanner.tsx
 //
 // 업무를 끝내고 검토 대기 중인 세션의 터미널 위 배너. ‘완료하고 터미널 재시작’을 누르면 한 번 더 확인을
-// 받고, 확인하면 업무를 완료로 표시한 뒤 터미널을 이번 세션의 시작 폴더에서 다시 연다.
+// 받고, 확인하면 터미널을 다시 연 뒤 업무를 완료로 표시한다.
 //
 // 질문 답 대기(주황)와 헷갈리지 않게 초록 체크로 그리고, 캐릭터가 질문에 답을 기다리는 동안은 띄우지 않는다.
 // 터미널 보기에서는 xterm 위에 겹쳐(행 수가 바뀌면 pi가 스크롤백을 지운다 — TerminalSummaryBar 주석),
@@ -14,10 +14,11 @@ import { useSessionSummaryStore } from "../workpanels/sessionSummaryStore";
 import { useWorkMonitorStore } from "../workpanels/workMonitor";
 import { workItemTitle } from "../workpanels/workItemDraft";
 import { reviewTaskOf } from "../workpanels/reviewBanner";
-import { restartAgentSession, sessionStartCwd } from "../agent/restartAgentSession";
+import { replaceReviewedSession, sessionStartCwd } from "../agent/restartAgentSession";
 import { outsideWorktree } from "../repoRegistry/workPlace";
-import { sweepWorktreeOf } from "../repoRegistry/worktreeSweep";
 import { confirmLeavingWorktree } from "../repoRegistry/worktreeLeftoverStore";
+import { useChatViewStore } from "../chatView/chatViewStore";
+import { terminalRegistry } from "./TerminalRegistry";
 
 /** 사람이 ✕로 숨긴 배너(업무·세션 쌍). 같은 세션이 다시 검토 대기가 돼도 숨긴 채로 둔다. */
 const hidden = new Set<string>();
@@ -31,6 +32,7 @@ export function WorkReviewBanner({ agentId }: { agentId: string }) {
   const asking = useAppStore((s) => s.timeTracking[agentId]?.phase === "waiting");
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failedKey, setFailedKey] = useState("");
   const [, setHiddenTick] = useState(0);
 
   const found = reviewTaskOf(agentId, items, liveIds, summaries, monitored);
@@ -39,11 +41,13 @@ export function WorkReviewBanner({ agentId }: { agentId: string }) {
   useEffect(() => setArmed(false), [key]);
 
   if (!found || asking || hidden.has(key)) return null;
-  const { item } = found;
+  const { item, sessionId } = found;
   const title = workItemTitle(item);
+  const failed = !armed && failedKey === key;
 
   const confirm = async () => {
     setBusy(true);
+    setFailedKey("");
     try {
       // 업무 워크트리에서 일했으면 저장소 폴더(하위 경로 유지)에서 다시 열어 워크트리를 비우고 정리 방식대로 그 저장소를 본다.
       const cwd = sessionStartCwd(agentId);
@@ -52,14 +56,26 @@ export function WorkReviewBanner({ agentId }: { agentId: string }) {
       // 워크트리에 병합 안 된 작업을 두고 떠나면 먼저 묻는다(취소하면 업무도 그대로 둔다).
       if (!(await confirmLeavingWorktree(agentId, at))) return;
       const store = useWorkItemStore.getState();
-      // 그 사이 사람이 다른 상태로 옮겼으면 덮지 않는다.
-      if (store.items.find((i) => i.id === item.id)?.status !== "review") return;
-      store.edit(item.id, { status: "done" });
-      await store.flush();
-      await restartAgentSession(agentId, at ? { cwd: at } : undefined);
-      if (outside) void sweepWorktreeOf(item.id);
+      const stillInReview = () => {
+        const current = useWorkItemStore.getState().items.find((i) => i.id === item.id);
+        return current?.status === "review" && current.sessionIds[current.sessionIds.length - 1] === sessionId;
+      };
+      if (!stillInReview()) return;
+      if (!(await replaceReviewedSession(agentId, sessionId, at))) {
+        setFailedKey(key);
+        return;
+      }
+      if (useAppStore.getState().activeTerminalAgentId === agentId && !useChatViewStore.getState().on[agentId]) {
+        terminalRegistry.get(agentId)?.term.focus();
+      }
+      // 재시작을 기다리는 동안 바뀐 업무 상태는 덮지 않는다. 완료 구독이 워크트리를 정리한다.
+      if (stillInReview()) {
+        store.edit(item.id, { status: "done" });
+        await store.flush();
+      }
     } catch (err) {
       console.warn("WorkReviewBanner: done+restart failed", err);
+      setFailedKey(key);
     } finally {
       setBusy(false);
       setArmed(false);
@@ -67,14 +83,14 @@ export function WorkReviewBanner({ agentId }: { agentId: string }) {
   };
 
   return (
-    <div className={`work-review-banner${armed ? " armed" : ""}`} role="status" data-work-id={item.id}>
-      <span className="work-review-icon" aria-hidden="true">{armed ? "⚠" : "✔"}</span>
+    <div className={`work-review-banner${armed ? " armed" : ""}${failed ? " failed" : ""}`} role="status" data-work-id={item.id}>
+      <span className="work-review-icon" aria-hidden="true">{armed || failed ? "⚠" : "✔"}</span>
       <span className="work-review-text">
         {armed ? (
           <strong>{t("review.confirmBody")}</strong>
         ) : (
           <>
-            <strong>{t("review.title")}</strong>
+            <strong>{t(failed ? "review.restartFailed" : "review.title")}</strong>
             <span className="work-review-task" title={title}>{title}</span>
           </>
         )}

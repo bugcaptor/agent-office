@@ -81,6 +81,8 @@ export interface CreateSessionOptions {
   agentName?: string;
   /** Historical profile role copied into session_started analytics only. */
   agentRole?: string;
+  /** Spawn a new PTY before closing this exact session. */
+  replaceSessionId?: SessionId;
   /** 태스크 대화 세션. agentId가 `task-chat-` 접두사여야 한다.
    * 관찰 훅·`AGENT_OFFICE_AGENT_ID`·persona·셸 작업중 감시를 빼고 대화용 권한 설정을 붙인다.
    * 부재 = false. */

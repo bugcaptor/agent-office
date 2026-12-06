@@ -261,6 +261,7 @@ impl SessionManager {
             spawned,
             Some(stop_gate),
             Some(initial_output),
+            false,
         );
         Some(AdoptedSessionInfo {
             agent_id: agent_id.to_string(),

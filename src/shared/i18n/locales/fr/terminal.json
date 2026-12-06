@@ -48,6 +48,7 @@
   },
   "review": {
     "title": "Travail terminé · en attente de revue",
+    "restartFailed": "Impossible de rouvrir le terminal. Réessayez.",
     "doneRestart": "Terminer et redémarrer le terminal",
     "confirmBody": "Marquer la tâche comme terminée et redémarrer le terminal ? La session CLI actuelle et l'historique de l'écran prendront fin.",
     "confirm": "Terminer et redémarrer",

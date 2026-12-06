@@ -48,6 +48,7 @@
   },
   "review": {
     "title": "工作结束 · 等待审核",
+    "restartFailed": "无法重新打开终端。请重试。",
     "doneRestart": "标记完成并重启终端",
     "confirmBody": "将任务标记为完成并重启终端吗？当前 CLI 会话和屏幕记录将结束。",
     "confirm": "完成并重启",

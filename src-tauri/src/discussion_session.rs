@@ -656,6 +656,7 @@ pub async fn open_session(app_state: &crate::state::AppState, input: OpenInput) 
             task_chat: false,
         },
         crate::session_events::types::AgentEventProfile { name, role: role_name },
+        None,
     )
     .await?;
     let session_id = created.session_id;

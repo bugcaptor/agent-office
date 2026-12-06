@@ -101,6 +101,7 @@ pub(super) async fn create(
             task_chat: false,
         },
         profile,
+        None,
     )
     .await
     {

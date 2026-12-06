@@ -29,6 +29,7 @@ pub struct SessionOpts {
     pub personality_prompt: Option<String>,
     pub agent_name: Option<String>,
     pub agent_role: Option<String>,
+    pub replace_session_id: Option<String>,
     /// 태스크 대화 세션. 기본 false.
     #[serde(default)]
     pub task_chat: bool,
@@ -60,13 +61,14 @@ pub(crate) async fn create_session_inner(
 ) -> Result<CreateSessionResult, String> {
     let o = opts.unwrap_or_default();
     let profile = event_profile(&agent_id, &o);
-    spawn_session(
+    let replace_session_id = o.replace_session_id.as_deref();
+    let result = spawn_session(
         &app_state.manager,
         &app_state.observer,
         &app_state.observer_server,
         &app_state.settings,
         CreateSessionRequest {
-            agent_id,
+            agent_id: agent_id.clone(),
             cols: o.cols,
             rows: o.rows,
             cwd: o.cwd,
@@ -77,8 +79,14 @@ pub(crate) async fn create_session_inner(
             task_chat: o.task_chat,
         },
         profile,
+        replace_session_id,
     )
-    .await
+    .await?;
+    if replace_session_id.is_some() {
+        app_state.work_send_runtime.stop(&agent_id);
+        app_state.gate.remove_agent(&agent_id);
+    }
+    Ok(result)
 }
 
 /// 세션 스폰의 **단일 본문**. `State<'_, AppState>` 없이 필요한 Arc만 받으므로
@@ -95,6 +103,7 @@ pub(crate) async fn spawn_session(
     settings: &std::sync::Arc<std::sync::RwLock<crate::persistence::settings_store::AppSettings>>,
     req: CreateSessionRequest,
     profile: AgentEventProfile,
+    replace_session_id: Option<&str>,
 ) -> Result<CreateSessionResult, String> {
     let observer_enabled = settings.read().unwrap().observer_enabled;
     if observer_enabled {
@@ -102,7 +111,7 @@ pub(crate) async fn spawn_session(
     }
     let manager = manager.clone();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        manager.create_with_profile(req, profile)
+        manager.create_or_replace(req, profile, replace_session_id)
     }));
     result.map_err(|panic| {
         let msg = panic_message(&panic);

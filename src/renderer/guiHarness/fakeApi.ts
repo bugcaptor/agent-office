@@ -535,11 +535,21 @@ const impl: Partial<AgentOfficeApi> = {
     return { sessionId, humanInputRevision: 0, restartRequired: mismatch, hasUncommitted: false, ...cwd !== undefined ? { cwdMismatch: mismatch } : {} };
   },
   async createSession(agentId, opts) {
+    if (opts?.replaceSessionId) {
+      if (sessions.get(agentId) !== opts.replaceSessionId) throw new Error("session-replacement-changed");
+      emitSessionState(agentId, "disposed");
+      backlog.delete(agentId);
+    }
     const sessionId = `s${sessionSeq++}`;
     sessions.set(agentId, sessionId);
     const cwd = opts?.cwd || FAKE_HOME;
     sessionDirs.set(agentId, cwd);
     createSessionRequests.push({ agentId, cwd: opts?.cwd });
+    if (opts?.replaceSessionId) {
+      emitSessionState(agentId, "running");
+      pushOutput(agentId, `\x18\x1bc${cwd === FAKE_HOME ? "~" : cwd} $ `);
+      return { sessionId, state: "running" };
+    }
     setTimeout(() => {
       emitSessionState(agentId, "running");
       pushOutput(agentId, `\x1b[1;34m${cwd === FAKE_HOME ? "~" : cwd}\x1b[0m \x1b[1;32m$\x1b[0m `);
