@@ -81,6 +81,8 @@ function hydrate(
       repoMemoEnabled: true,
       characterProposalEnabled: true,
       workWorktreeDefault: true,
+      worktreeSweepMode: "ask",
+      worktreeSweepMinutes: 30,
       mascotEnabled: true,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

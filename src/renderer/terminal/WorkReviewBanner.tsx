@@ -49,7 +49,7 @@ export function WorkReviewBanner({ agentId }: { agentId: string }) {
       if (store.items.find((i) => i.id === item.id)?.status !== "review") return;
       store.edit(item.id, { status: "done" });
       await store.flush();
-      // 업무 워크트리에서 일했으면 저장소 폴더(하위 경로 유지)에서 다시 열어 워크트리를 비우고 바로 정리해 본다.
+      // 업무 워크트리에서 일했으면 저장소 폴더(하위 경로 유지)에서 다시 열어 워크트리를 비우고 정리 방식대로 그 저장소를 본다.
       const cwd = sessionStartCwd(agentId);
       const outside = cwd ? outsideWorktree(cwd) : undefined;
       const at = outside ?? cwd;

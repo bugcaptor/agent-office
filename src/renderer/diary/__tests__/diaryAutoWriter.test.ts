@@ -57,6 +57,8 @@ const SETTINGS_ON: AppSettings = {
   repoMemoEnabled: true,
   characterProposalEnabled: true,
   workWorktreeDefault: true,
+  worktreeSweepMode: "ask",
+  worktreeSweepMinutes: 30,
   mascotEnabled: false,
   mascotLightsMode: "off",
   mascotLightsVertical: false,

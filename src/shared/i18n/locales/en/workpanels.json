@@ -951,7 +951,7 @@
     "loadError": "Could not load the details.",
     "refresh": "Refresh",
     "worktrees": {
-      "hint": "Task worktrees (.worktrees/). Ones merged into the default branch, with no changes, no open session and a finished task are removed automatically at app start, every 30 minutes and when a task is done (with the office/ branch the app made).",
+      "hint": "Task worktrees (.worktrees/). Ones merged into the default branch, with no changes, no session using them and a finished task are found by the periodic review and announced or removed as set in Settings → Repositories (along with app-made office/ branches).",
       "sweep": "Clean up now",
       "remove": "Remove",
       "empty": "No worktrees.",
@@ -967,5 +967,18 @@
         "recent": "Merged · just created"
       }
     }
+  },
+  "worktreeReview": {
+    "cardTitle": "Worktree cleanup review",
+    "cardSummary": "{{count}} worktree(s) can be removed · {{repos}} repo(s) (reviewed {{time}})",
+    "review": "Review",
+    "later": "Later",
+    "title": "Worktree cleanup review",
+    "help": "Result of the review at {{time}}. Only what you pick is removed, and each is checked again right before removal — anything that gained changes, a session or commits meanwhile is skipped. The next review replaces this list with the state at that time.",
+    "none": "No worktrees to remove right now.",
+    "clean": "Remove {{count}}",
+    "recheck": "Review again",
+    "close": "Close",
+    "skipped": "Skipped because the state changed: {{ids}}"
   }
 }

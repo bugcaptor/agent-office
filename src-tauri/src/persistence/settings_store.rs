@@ -25,6 +25,10 @@ use super::durable::{self, CorruptBackup};
 fn default_true() -> bool {
     true
 }
+fn default_worktree_sweep_minutes() -> u32 {
+    30
+}
+
 fn default_sound_volume() -> f32 {
     0.5
 }
@@ -74,6 +78,17 @@ pub enum ExternalTerminal {
     #[default]
     Terminal,
     Iterm,
+}
+
+/// 업무 워크트리 주기 정리 방식. 기본 `Ask` — 주기마다 지워도 되는 것을 검토해 알림으로 보이고, 사람이 확인하면 지운다.
+/// `Auto`는 검토 없이 바로 지우고, `Off`는 주기 검토를 하지 않는다(저장소 탭에서 손으로만 정리).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorktreeSweepMode {
+    #[default]
+    Ask,
+    Auto,
+    Off,
 }
 
 /// 마스코트 신호등 대상 선택 모드. 기본은 꺼짐 —
@@ -330,6 +345,12 @@ pub struct AppSettings {
     /// (`repo_registry::worktree_default`).
     #[serde(default = "default_true")]
     pub work_worktree_default: bool,
+    /// 업무 워크트리 주기 정리 방식(확인받고 / 바로 / 끔). 키가 없는 기존 설정 파일은 확인받고 정리.
+    #[serde(default)]
+    pub worktree_sweep_mode: WorktreeSweepMode,
+    /// 워크트리 정리 검토 주기(분). 렌더러가 5~1440으로 묶어 쓴다. 기본 30.
+    #[serde(default = "default_worktree_sweep_minutes")]
+    pub worktree_sweep_minutes: u32,
     /// 데스크톱 마스코트 창(이슈 #72)을 띄울지.
     /// 활동 중인 캐릭터 1명을 앱 창과 별개의 투명·최상단 창으로 보여준다.
     /// 화면을 상시 점유하는 시스템 표면이라 opt-in — 기본 꺼짐.
@@ -429,6 +450,8 @@ impl Default for AppSettings {
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             work_worktree_default: true,
+            worktree_sweep_mode: WorktreeSweepMode::Ask,
+            worktree_sweep_minutes: 30,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -657,6 +680,8 @@ mod tests {
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             work_worktree_default: true,
+            worktree_sweep_mode: WorktreeSweepMode::Ask,
+            worktree_sweep_minutes: 30,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -952,6 +977,8 @@ mod tests {
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             work_worktree_default: true,
+            worktree_sweep_mode: WorktreeSweepMode::Ask,
+            worktree_sweep_minutes: 30,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,

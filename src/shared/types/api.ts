@@ -374,10 +374,11 @@ export interface AgentOfficeApi {
   /** 저장소의 업무 워크트리와 상태. 오류: `repo-not-found`. */
   repoWorktrees(id: string): Promise<RepoWorktree[]>;
   /**
-   * 워크트리 정리: 병합됐고 깨끗하고 쓰는 세션이 없는 것만 지운다(앱이 만든 `office/…` 브랜치도). `only`면 그 하나만.
-   * `byHand`면 업무가 안 끝났거나 막 만든 것도 지운다(저장소 탭에서 사람이 누름). 자동 정리는 `byHand` 없이.
+   * 워크트리 정리: 병합됐고 깨끗하고 쓰는 세션이 없는 것만 지운다(앱이 만든 `office/…` 브랜치도). `only`면 그 하나만,
+   * `ids`면 그 목록만(정리 검토에서 사람이 고른 것 — 지우기 전에 다시 판정해 조건이 바뀐 것은 건너뛴다).
+   * `byHand`면 업무가 안 끝났거나 막 만든 것도 지운다(저장소 탭 줄마다 지우기).
    */
-  repoWorktreesClean(id: string, options?: { only?: string; byHand?: boolean }): Promise<RepoWorktreeCleanResult>;
+  repoWorktreesClean(id: string, options?: { only?: string; ids?: string[]; byHand?: boolean }): Promise<RepoWorktreeCleanResult>;
   /** 이번 기동의 저장소 분리 이주 요약. 한 번만 돌려주고, 없으면 null. */
   repoMigrationNotice(): Promise<RepoMigrationSummary | null>;
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */

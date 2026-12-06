@@ -951,7 +951,7 @@
     "loadError": "Impossible de charger les détails.",
     "refresh": "Actualiser",
     "worktrees": {
-      "hint": "Worktrees de tâche (.worktrees/). Ceux fusionnés dans la branche par défaut, sans modification, sans session ouverte et dont la tâche est terminée sont supprimés automatiquement au démarrage, toutes les 30 minutes et à la fin d’une tâche (avec la branche office/ créée par l’app).",
+      "hint": "Worktrees de tâche (.worktrees/). Ceux fusionnés dans la branche par défaut, sans modification, sans session qui les utilise et dont la tâche est terminée sont repérés par la vérification périodique, puis signalés ou supprimés selon Réglages → Dépôts (avec les branches office/ créées par l’app).",
       "sweep": "Nettoyer maintenant",
       "remove": "Supprimer",
       "empty": "Aucun worktree.",
@@ -967,5 +967,18 @@
         "recent": "Fusionné · tout juste créé"
       }
     }
+  },
+  "worktreeReview": {
+    "cardTitle": "Revue du nettoyage des worktrees",
+    "cardSummary": "{{count}} worktree(s) supprimable(s) · {{repos}} dépôt(s) (revu à {{time}})",
+    "review": "Examiner",
+    "later": "Plus tard",
+    "title": "Revue du nettoyage des worktrees",
+    "help": "Résultat de la vérification de {{time}}. Seuls les éléments choisis sont supprimés, chacun revérifié juste avant — ceux qui ont reçu entre-temps des modifications, une session ou des commits sont ignorés. La prochaine vérification remplace cette liste par l’état du moment.",
+    "none": "Aucun worktree à supprimer pour l’instant.",
+    "clean": "Supprimer {{count}}",
+    "recheck": "Vérifier à nouveau",
+    "close": "Fermer",
+    "skipped": "Ignoré car l’état a changé : {{ids}}"
   }
 }

@@ -301,6 +301,8 @@ describe("bootApp", () => {
       repoMemoEnabled: true,
       characterProposalEnabled: true,
       workWorktreeDefault: true,
+      worktreeSweepMode: "ask",
+      worktreeSweepMinutes: 30,
       mascotEnabled: false,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

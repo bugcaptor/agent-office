@@ -2,8 +2,9 @@
 //
 // 설정 → 저장소 탭: 이 머신 저장소 등록부. 위층부터 보이고(타워 층 순서), 폴더를 골라 맨 위층으로 더하고, 이름을 바꾸고,
 // 빼고(업무가 쓰면 경고), 끌거나 ▲▼로 층 순서를 바꾼다. 원격 주소와 경로를 함께 보인다. 등록부에서 빼도 폴더는 지우지 않는다.
-// 맨 위에서 업무 시작 방식의 기본값(설정 `workWorktreeDefault`: 업무용 워크트리 / 저장소에서 바로)을 정한다.
-import { useState } from "react";
+// 맨 위에서 업무 시작 방식의 기본값(설정 `workWorktreeDefault`: 업무용 워크트리 / 저장소에서 바로)과 워크트리 주기 정리
+// (설정 `worktreeSweepMode`: 확인받고 정리 / 바로 정리 / 끔, `worktreeSweepMinutes`: 검토 주기 분)를 정한다.
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RepoEntry } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
@@ -11,6 +12,7 @@ import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { repoUsage, reorderedIds } from "./repoRegistryTabModel";
 import { useRepoRegistry } from "./repoRegistryStore";
+import { SWEEP_MAX_MINUTES, SWEEP_MIN_MINUTES, sweepIntervalMs } from "./worktreeSweep";
 
 const DRAG_TYPE = "application/x-agent-office-repo";
 
@@ -46,6 +48,7 @@ export function RepoRegistryTab() {
   return <div className="settings-form repo-registry">
     <p className="settings-note">{t("repos.help")}</p>
     <WorktreeDefaultSetting />
+    <WorktreeSweepSetting />
     <div className="repo-registry-actions">
       <button type="button" className="pixel-btn" onClick={() => void add()}>{t("repos.add")}</button>
     </div>
@@ -114,6 +117,42 @@ function WorktreeDefaultSetting() {
       <option value="direct">{t("repos.worktreeDefault.direct")}</option>
     </select>
   </label>;
+}
+
+/** 워크트리 주기 정리 방식과 검토 주기(분). 끄면 주기는 고를 수 없다. */
+function WorktreeSweepSetting() {
+  const { t } = useTranslation("settings");
+  const mode = useAppStore((s) => s.appSettings.worktreeSweepMode);
+  const minutes = useAppStore((s) => s.appSettings.worktreeSweepMinutes);
+  const updateAppSettings = useAppStore((s) => s.updateAppSettings);
+  const [draft, setDraft] = useState(String(minutes));
+  useEffect(() => setDraft(String(minutes)), [minutes]);
+  const commit = () => {
+    const next = sweepIntervalMs(Number(draft)) / 60000;
+    setDraft(String(next));
+    if (next !== minutes) updateAppSettings({ worktreeSweepMinutes: next });
+  };
+  return <>
+    <label className="settings-item">
+      <span>
+        <strong>{t("repos.worktreeSweep.title")}</strong>
+        <small>{t("repos.worktreeSweep.help")}</small>
+      </span>
+      <select value={mode} onChange={(e) => updateAppSettings({ worktreeSweepMode: e.target.value as typeof mode })}>
+        <option value="ask">{t("repos.worktreeSweep.ask")}</option>
+        <option value="auto">{t("repos.worktreeSweep.auto")}</option>
+        <option value="off">{t("repos.worktreeSweep.off")}</option>
+      </select>
+    </label>
+    <label className="settings-item">
+      <span>
+        <strong>{t("repos.worktreeSweep.minutes")}</strong>
+        <small>{t("repos.worktreeSweep.minutesHelp", { min: SWEEP_MIN_MINUTES, max: SWEEP_MAX_MINUTES })}</small>
+      </span>
+      <input type="number" min={SWEEP_MIN_MINUTES} max={SWEEP_MAX_MINUTES} step={5} value={draft} disabled={mode === "off"}
+        onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
+    </label>
+  </>;
 }
 
 function kindText(t: (key: string, options?: Record<string, unknown>) => string, repo: RepoEntry): string {

@@ -24,6 +24,7 @@ import { FileArrivals, FilesDialog } from "./files/FilesDialog";
 import { RepoMemoDialog } from "./repoMemo/RepoMemoDialog";
 import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
 import { CharacterProposalCard } from "./characterProposal/CharacterProposalCard";
+import { WorktreeReviewDialog } from "./repoRegistry/WorktreeReview";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
 import { THEMES } from "./theme/themes";
@@ -145,6 +146,7 @@ function App() {
         <RepoMemoDialog />
         <RepoScriptsDialog />
         <CharacterProposalCard />
+        <WorktreeReviewDialog />
       </div>
     </div>
   );

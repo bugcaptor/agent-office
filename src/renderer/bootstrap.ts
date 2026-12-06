@@ -220,7 +220,7 @@ export async function bootApp(): Promise<() => void> {
   // 저장소 등록부: 목록을 읽고, 이번 기동에 캐릭터·저장소 분리 이주가 돌았으면 요약을 앱 알림으로 한 번.
   const offRepoRegistry = installRepoRegistry();
   void installRepoMigrationNotice();
-  // 업무 워크트리 자동 정리: 시작 1분 뒤·30분마다·업무 완료 때. 병합·깨끗함·쓰는 세션 없음·업무 끝남만 지운다.
+  // 업무 워크트리 정리 검토: 시작 1분 뒤·설정 주기마다·업무 완료 때. 기본은 확인받고 지운다(설정 → 저장소).
   const offWorktreeSweep = installWorktreeSweep();
   const offWorkInbox = installWorkInboxLifecycle();
   const offBridge = installSessionBridge();

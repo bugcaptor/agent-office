@@ -752,7 +752,7 @@ const impl: Partial<AgentOfficeApi> = {
   async repoWorktreesClean(id, options) {
     const entry = repoState.find((r) => r.id === id);
     if (!entry) throw "repo-not-found";
-    const gone = worktreeState.filter((w) => w.path.startsWith(entry.path) && (!options?.only || w.id === options.only)
+    const gone = worktreeState.filter((w) => w.path.startsWith(entry.path) && (!options?.only || w.id === options.only) && (!options?.ids || options.ids.includes(w.id))
       && (options?.byHand ? w.removableByHand : w.state === "removable" || w.state === "missing")).map((w) => w.id);
     worktreeState = worktreeState.filter((w) => !gone.includes(w.id));
     return { removed: gone, failed: [], remaining: worktreeState.filter((w) => w.path.startsWith(entry.path)) };

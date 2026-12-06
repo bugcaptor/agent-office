@@ -79,17 +79,19 @@ pub async fn repo_worktrees(id: String, app_state: State<'_, AppState>) -> Resul
     blocking(move || Ok(repo_registry::worktrees::list(&root, &items, &cwds, crate::types::now_ms()))).await
 }
 
-/// 워크트리 정리: 병합됐고 깨끗하고 쓰는 세션이 없는 것만 지운다. `only`면 그 하나만. `byHand`(저장소 탭의 정리)면 업무가
-/// 안 끝났거나 막 만든 것도 지운다. 자동 정리(앱 시작·주기·업무 완료)는 `byHand` 없이 부른다.
+/// 워크트리 정리: 병합됐고 깨끗하고 쓰는 세션이 없는 것만 지운다. `only`면 그 하나만, `ids`면 그 목록만(정리 검토에서
+/// 사람이 고른 것 — 지금 다시 판정한다). `byHand`(저장소 탭 줄마다 지우기)면 업무가 안 끝났거나 막 만든 것도 지운다.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn repo_worktrees_clean(
     id: String,
     only: Option<String>,
+    ids: Option<Vec<String>>,
     by_hand: Option<bool>,
     app_state: State<'_, AppState>,
 ) -> Result<repo_registry::worktrees::WorktreeCleanResult, String> {
     let (root, items, cwds) = worktree_inputs(&app_state, &id)?;
     let by_hand = by_hand.unwrap_or(false);
+    let only: Option<Vec<String>> = ids.or(only.map(|id| vec![id]));
     blocking(move || Ok(repo_registry::worktrees::clean(&root, &items, &cwds, crate::types::now_ms(), only.as_deref(), by_hand))).await
 }
 

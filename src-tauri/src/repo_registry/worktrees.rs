@@ -227,13 +227,14 @@ fn created_ms(path: &Path) -> Option<u64> {
     Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
 }
 
-/// 워크트리를 지운다. `only`면 그 하나만, 아니면 정리할 수 있는 것 모두. `by_hand`(사람이 누른 정리)면 업무가 안 끝났거나
-/// 막 만든 것도 지운다. 병합·변경·세션 조건은 늘 지킨다.
-pub fn clean(root: &Path, items: &[WorkItem], session_cwds: &[String], now_ms: u64, only: Option<&str>, by_hand: bool) -> WorktreeCleanResult {
+/// 워크트리를 지운다. `only`면 그 목록만(검토 뒤 사람이 고른 것 — 지금 다시 판정해 조건이 바뀐 것은 건너뛴다), 아니면
+/// 정리할 수 있는 것 모두. `by_hand`(사람이 줄마다 누른 지우기)면 업무가 안 끝났거나 막 만든 것도 지운다. 병합·변경·세션
+/// 조건은 늘 지킨다.
+pub fn clean(root: &Path, items: &[WorkItem], session_cwds: &[String], now_ms: u64, only: Option<&[String]>, by_hand: bool) -> WorktreeCleanResult {
     let mut result = WorktreeCleanResult::default();
     let mut pruned = false;
     for w in list(root, items, session_cwds, now_ms) {
-        if only.is_some_and(|id| id != w.id) {
+        if only.is_some_and(|ids| !ids.iter().any(|id| *id == w.id)) {
             continue;
         }
         let ok = if by_hand { w.removable_by_hand } else { matches!(w.state, WorktreeState::Removable | WorktreeState::Missing) };
@@ -358,7 +359,7 @@ mod tests {
         let mut left: Vec<_> = by_hand.remaining.iter().map(|w| w.id.as_str()).collect();
         left.sort();
         assert_eq!(left, vec!["ahead", "busy", "dirty"]);
-        assert!(clean(&root, &items, &sessions, later, Some("dirty"), true).removed.is_empty());
+        assert!(clean(&root, &items, &sessions, later, Some(&["dirty".to_string()]), true).removed.is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

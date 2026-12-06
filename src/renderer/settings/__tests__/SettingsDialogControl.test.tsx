@@ -70,6 +70,8 @@ function hydrate(cliEnabled: boolean, cliAutoRunEnabled = false) {
       repoMemoEnabled: true,
       characterProposalEnabled: true,
       workWorktreeDefault: true,
+      worktreeSweepMode: "ask",
+      worktreeSweepMinutes: 30,
       mascotEnabled: false,
       mascotLightsMode: "off",
       mascotLightsVertical: false,
