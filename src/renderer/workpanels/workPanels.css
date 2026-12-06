@@ -333,3 +333,10 @@
 .repo-detail-list li { display: flex; flex-direction: column; font-size: 12px; overflow-wrap: anywhere; }
 .repo-detail-list li small { color: var(--text-dim); }
 .repo-detail-changes li { display: block; }
+/* 저장소 상세 워크트리 탭: 줄마다 이름·브랜치, 주인 업무, 상태(정리 가능 초록·지울 수 없음 주황), 지우기. */
+.repo-worktrees { display: flex; flex-direction: column; gap: 4px; }
+.repo-worktrees > p { margin: 0; font-size: 12px; }
+.repo-worktree-list li { border-left: 3px solid var(--border-lite); padding-left: 4px; gap: 1px; align-items: flex-start; }
+.repo-worktree-list li.state-removable, .repo-worktree-list li.state-missing { border-left-color: var(--accent); }
+.repo-worktree-list li.state-in-use, .repo-worktree-list li.state-dirty, .repo-worktree-list li.state-unmerged { border-left-color: var(--accent-warn); }
+.repo-worktree-list .pixel-btn { font-size: 11px; padding: 0 6px; }

@@ -43,7 +43,7 @@ import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
 import type { RepoScript, RepoScriptEdit, RepoScriptRun, RepoScriptStarted, RepoScriptsView } from './repoScripts';
-import type { RepoDetailExtra, RepoEntry, RepoMigrationSummary } from './repoRegistry';
+import type { RepoDetailExtra, RepoEntry, RepoMigrationSummary, RepoWorktree, RepoWorktreeCleanResult } from './repoRegistry';
 import type { QueueTriggerChange, QueueTriggerRun, QueueTriggerTest, QueueTriggerView } from './queueTriggers';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
@@ -371,6 +371,13 @@ export interface AgentOfficeApi {
   repoPrepareWork(taskId: string, repo: WorkRepo | null): Promise<string>;
   /** 저장소 상세의 메모 목차·스크립트 수·최근 세션·git(앱 타워 오른쪽 패널). */
   repoDetailExtra(id: string): Promise<RepoDetailExtra>;
+  /** 저장소의 업무 워크트리와 상태. 오류: `repo-not-found`. */
+  repoWorktrees(id: string): Promise<RepoWorktree[]>;
+  /**
+   * 워크트리 정리: 병합됐고 깨끗하고 쓰는 세션이 없는 것만 지운다(앱이 만든 `office/…` 브랜치도). `only`면 그 하나만.
+   * `byHand`면 업무가 안 끝났거나 막 만든 것도 지운다(저장소 탭에서 사람이 누름). 자동 정리는 `byHand` 없이.
+   */
+  repoWorktreesClean(id: string, options?: { only?: string; byHand?: boolean }): Promise<RepoWorktreeCleanResult>;
   /** 이번 기동의 저장소 분리 이주 요약. 한 번만 돌려주고, 없으면 null. */
   repoMigrationNotice(): Promise<RepoMigrationSummary | null>;
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */

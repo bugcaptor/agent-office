@@ -8,7 +8,7 @@
 // - `GET /api/repos/:id?machine=`: 상세 — 일하는 중 세션, 업무 행(보드와 같은 모양), 메모 목차, 스크립트·트리거,
 //   최근 세션, git 상태·최근 커밋. `:id`가 `home`이면 저장소 없음 묶음(업무·일하는 캐릭터만).
 // - `POST /api/repos/:id/start {agentId?, text?, keepAsTask?, restart?}`: 저장소로 시작(앱 `startRepoSession`). agentId가
-//   없으면 앱 추천 규칙. 다른 폴더에 CLI가 떠 있으면 `restart-required`(웹이 확인 후 restart로 다시), 사람 입력이 남았으면 거절.
+//   없으면 앱 추천 규칙. 첫 지시가 있으면 워크트리 기본값을 따른다. 다른 폴더에 CLI가 떠 있으면 `restart-required`(웹이 확인 후 restart로 다시), 사람 입력이 남았으면 거절.
 // - `GET /api/start-options?item=|repo=`: 시작 창 후보·추천·같은 저장소 동시 작업·재시작 여부(앱 시작 창과 같은 규칙).
 // - `GET /api/repos/:id/scripts?rev=`, `POST /api/repos/:id/scripts/{run|stop|explain}`: 저장소 스크립트(캐릭터 화면에서 옮겨 옴).
 use std::collections::HashMap;
@@ -529,13 +529,18 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
     if p.shell_assist == Some(true) || p.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()) {
         return Err("work-send-shell-assist".into());
     }
-    let want = repo_cwd(ctx, Some(&json!({ "key": entry.key })), "");
+    // 첫 지시가 있으면 앱처럼 워크트리 기본값을 따른다: 업무로 남기면 그 업무 id, 아니면 새 이름(`r-…`)의 워크트리. 점검도
+    // 그 자리로 한다(지시 없는 열기는 저장소 폴더 그대로).
+    let worktree = text.is_some() && ctx.ctl.settings.read().unwrap().work_worktree_default;
+    let worktree_id = if worktree { format!("r-{}", &uuid::Uuid::new_v4().simple().to_string()[..10]) } else { String::new() };
+    let want = repo_cwd(ctx, Some(&json!({ "key": entry.key })), &worktree_id);
     let target = ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, &agent, want.as_deref())?;
     // 첫 지시 없이 같은 폴더 세션이면 그대로 둔다(앱도 터미널만 연다). 다른 폴더면 재시작 확인이 필요하다.
     check_start(&target, b.restart)?;
     let v = bridged(
         ctx,
-        json!({ "op": "repo-start", "repoId": id, "agentId": agent, "text": text, "keepAsTask": b.keep_as_task && text.is_some(), "restartConfirmed": b.restart }),
+        json!({ "op": "repo-start", "repoId": id, "agentId": agent, "text": text, "keepAsTask": b.keep_as_task && text.is_some(), "restartConfirmed": b.restart,
+               "worktreeId": (!worktree_id.is_empty()).then_some(&worktree_id) }),
     )
     .await?;
     activity(ctx, "repo-start", Some(&agent), Some(&entry.name));

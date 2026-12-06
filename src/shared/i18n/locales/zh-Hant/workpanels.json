@@ -937,6 +937,7 @@
     "tabMemo": "備忘",
     "tabHistory": "紀錄",
     "tabChanges": "變更",
+    "tabWorktrees": "工作樹",
     "memoOff": "儲存庫備忘已關閉。",
     "memoNone": "這個儲存庫不使用備忘(不是 git)。",
     "memoEmpty": "沒有備忘。",
@@ -948,6 +949,23 @@
     "commits": "最近提交",
     "loading": "載入中…",
     "loadError": "無法載入詳細資料。",
-    "refresh": "重新整理"
+    "refresh": "重新整理",
+    "worktrees": {
+      "hint": "任務工作樹（.worktrees/）。已合併到預設分支、沒有變更、沒有工作階段在用且任務已完成的，會在應用程式啟動時、每 30 分鐘以及任務完成時自動刪除（連同應用程式建立的 office/ 分支）。",
+      "sweep": "立即清理",
+      "remove": "刪除",
+      "empty": "沒有工作樹。",
+      "removed": "已刪除 {{count}} 個工作樹。",
+      "failed": "無法刪除：{{ids}}",
+      "state": {
+        "removable": "可清理",
+        "missing": "資料夾已不存在（僅剩記錄）",
+        "in-use": "使用中（有工作階段在此資料夾）",
+        "dirty": "有未提交的變更",
+        "unmerged": "未合併（{{count}} 個提交）",
+        "task-open": "已合併 · 任務進行中",
+        "recent": "已合併 · 剛建立"
+      }
+    }
   }
 }

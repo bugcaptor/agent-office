@@ -11,6 +11,7 @@
 //
 // 첫 실행 이주(프로필 cwd → 등록부, 업무 repo·담당 정리)는 `migrate`에 있다.
 pub mod migrate;
+pub mod worktrees;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

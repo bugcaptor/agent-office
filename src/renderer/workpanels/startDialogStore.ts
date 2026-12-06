@@ -27,8 +27,10 @@ export interface StartChoice {
   text?: string;
   /** repo: 첫 지시를 진행 중 업무 카드로도 남긴다. */
   keepAsTask?: boolean;
-  /** work: 이번 시작의 워크트리 여부(true 워크트리, false 저장소에서 바로). 업무에는 저장하지 않는다. */
+  /** work·repo(첫 지시가 있을 때): 이번 시작의 워크트리 여부(true 워크트리, false 저장소에서 바로). 업무에는 저장하지 않는다. */
   worktree?: boolean;
+  /** repo: 업무로 남기지 않는 워크트리 시작의 워크트리 이름(창이 미리 본 자리). */
+  worktreeId?: string;
 }
 
 interface StartDialogState {

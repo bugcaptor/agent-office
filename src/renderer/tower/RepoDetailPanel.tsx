@@ -1,7 +1,7 @@
 // src/renderer/tower/RepoDetailPanel.tsx
 //
 // 오른쪽 패널 저장소 탭: 타워 층 간판을 누르면 그 저장소 상세를 보인다. 웹 저장소 탭 상세와 같은 구역이다 — 머리(이름·
-// 경로·브랜치, 저장소로 시작·새 업무·메모), 일하는 중, 업무(할 일·진행 중·검토·최근 완료), 메모·기록·변경 탭.
+// 경로·브랜치, 저장소로 시작·새 업무·메모), 일하는 중, 업무(할 일·진행 중·검토·최근 완료), 메모·기록·변경·워크트리 탭.
 // 고른 저장소가 없으면 등록된 저장소 목록과 "＋ 저장소 추가"를 보인다(저장소를 더하고 빼는 곳을 찾기 쉽게). 상세 머리의
 // "등록부에서 빼기"는 설정 → 저장소의 빼기와 같다(끝나지 않은 업무가 쓰면 경고, 폴더는 그대로).
 // 업무·일하는 캐릭터는 렌더러 스토어로, 메모 목차·스크립트 수·최근 세션·git은 IPC `repo_detail_extra`로 받는다.
@@ -23,11 +23,12 @@ import { AgentFace } from "../workpanels/AgentFace";
 import { useSessionLogStore } from "../sessionlog/sessionLogStore";
 import { HOME_REPO, openRepoDetail, useRightPanel } from "./rightPanelStore";
 import { itemRepoKey } from "./towerSnapshot";
+import { RepoWorktreesTab } from "./RepoWorktreesTab";
 
 const OPEN_STATUSES: WorkStatus[] = ["in_progress", "todo", "review"];
 const DONE_RECENT = 5;
 
-type SubTab = "memo" | "history" | "changes";
+type SubTab = "memo" | "history" | "changes" | "worktrees";
 
 /** 업무 패널에서 그 업무를 고르고 보이게 한다(묶음을 펴고 스크롤). */
 function revealWorkItem(id: string): void {
@@ -175,11 +176,12 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
 
     {entry && <>
       <div className="right-panel-tabs repo-detail-tabs" role="tablist">
-        {(["memo", "history", "changes"] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={sub === tab} className={`pixel-btn${sub === tab ? " active" : ""}`} onClick={() => setSub(tab)}>
-          {t(tab === "memo" ? "repoDetail.tabMemo" : tab === "history" ? "repoDetail.tabHistory" : "repoDetail.tabChanges")}</button>)}
+        {(["memo", "history", "changes", "worktrees"] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={sub === tab} className={`pixel-btn${sub === tab ? " active" : ""}`} onClick={() => setSub(tab)}>
+          {t(tab === "memo" ? "repoDetail.tabMemo" : tab === "history" ? "repoDetail.tabHistory" : tab === "changes" ? "repoDetail.tabChanges" : "repoDetail.tabWorktrees")}</button>)}
       </div>
-      {extra?.error && <p role="alert">{t("repoDetail.loadError")}</p>}
-      {!data && !extra?.error && <p className="work-muted">{t("repoDetail.loading")}</p>}
+      {sub === "worktrees" && <RepoWorktreesTab key={`${entry.id}:${reload}`} repoId={entry.id} onReveal={revealWorkItem} />}
+      {sub !== "worktrees" && extra?.error && <p role="alert">{t("repoDetail.loadError")}</p>}
+      {sub !== "worktrees" && !data && !extra?.error && <p className="work-muted">{t("repoDetail.loading")}</p>}
       {data && sub === "memo" && (!data.memo.enabled ? <p className="work-muted">{t("repoDetail.memoOff")}</p>
         : !data.memo.available ? <p className="work-muted">{t("repoDetail.memoNone")}</p>
           : !data.memo.entries.length ? <p className="work-muted">{t("repoDetail.memoEmpty")}</p>

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { nanoid } from "nanoid";
 import type { AgentProfile, RepoEntry, WorkAgent, WorkItem, WorkRepo, WorkSendTarget } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
@@ -295,13 +296,24 @@ export interface RepoSessionOptions {
   keepAsTask?: boolean;
   /** 첫 지시를 보낼 CLI(시작 창의 CLI 덮어쓰기). 없으면 캐릭터 기본값. */
   agent?: WorkAgent;
+  /** 첫 지시가 있을 때 이번 시작의 워크트리 여부(true 워크트리, false 저장소에서 바로). 없으면 설정 기본값. */
+  worktree?: boolean;
+  /** 업무 카드 없이 워크트리에서 시작할 때 쓸 워크트리 이름(시작 창이 미리 본 자리). 없으면 새로 만든다. */
+  worktreeId?: string;
   restart?: boolean;
   noPrompt?: boolean;
 }
 
+/** 업무 카드 없는 ‘저장소로 시작’의 새 워크트리 이름(`<저장소>/.worktrees/r-…`, 브랜치 `office/r-…`). */
+export function newRepoWorktreeId(): string {
+  return `r-${nanoid(10).replace(/[^A-Za-z0-9]/gu, "x")}`;
+}
+
 /**
  * 저장소로 시작: 그 저장소 폴더에서 세션을 연다(세션이 다른 폴더에 있으면 재시작, 메모 목차는 세션 시작 때 붙는다).
- * 첫 지시가 있으면 보내고, `keepAsTask`면 진행 중 업무 카드를 만든다. 지시가 없으면 같은 폴더의 세션은 그대로 두고 터미널만 연다.
+ * 첫 지시가 있으면 업무 보내기처럼 워크트리 설정(`worktree` 덮어쓰기 → 설정 기본값)을 따라 새 워크트리나 저장소 폴더에서 보내고,
+ * `keepAsTask`면 진행 중 업무 카드를 만든다(워크트리 이름은 그 업무 id). 지시가 없으면 저장소 폴더에서 열고, 같은 폴더의 세션은
+ * 그대로 두고 터미널만 연다.
  */
 export function startRepoSession(repoId: string, options: RepoSessionOptions = {}): Promise<StartWorkResult> {
   const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
@@ -312,7 +324,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
     if (!id) return Promise.resolve({ error: "work-send-save-failed" });
     // 만들기가 고른 카드를 열지 않게 한다(터미널이 열린다).
     useWorkItemStore.getState().select(null);
-    return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt });
+    return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt, worktree: options.worktree });
   }
   const agentId = options.agentId ?? recommendForStart({ repoKey: entry.key })?.agentId;
   const agent = agentId ? useAppStore.getState().agents[agentId] : undefined;
@@ -320,13 +332,17 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
   if (error || !agent) return Promise.resolve({ agentId, error: error ?? "work-send-agent-missing" });
   if (active.has(agent.id)) return Promise.resolve({ agentId, error: "work-send-busy" });
   const key = `repo:${repoId}`;
+  // 첫 지시가 있으면 워크트리 설정을 따른다(지시 없는 열기는 저장소 폴더 그대로).
+  const repo = resolveWorktree({ key: entry.key }, options.worktree, useAppStore.getState().appSettings.workWorktreeDefault);
+  const worktreeId = text && repo?.worktree ? options.worktreeId?.trim() || newRepoWorktreeId() : "";
+  const planned = worktreeId ? plannedCwd(useRepoRegistry.getState().repos, repo, worktreeId) ?? entry.path : entry.path;
   const unchanged = () => { if (!useAppStore.getState().agents[agent.id] || !useRepoRegistry.getState().repos.some((r) => r.id === repoId)) throw new Error("work-send-session-changed"); };
   return runJob(agent.id, key, async () => {
     try {
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       const session = await sessionFor(agent, {
-        itemId: key, title: entry.name, planned: entry.path, place: entry.name, unchanged,
-        prepare: () => Promise.resolve(entry.path),
+        itemId: key, title: entry.name, planned, place: entry.name, unchanged,
+        prepare: () => worktreeId ? preparedCwd(repo, worktreeId, planned) : Promise.resolve(entry.path),
         options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text },
       });
       if (!session) return { agentId: agent.id, cancelled: true };

@@ -80,6 +80,8 @@ export const Commands = {
   repoMigrationNotice: "repo_migration_notice",
   repoPrepareWork: "repo_prepare_work",
   repoDetailExtra: "repo_detail_extra",
+  repoWorktrees: "repo_worktrees",
+  repoWorktreesClean: "repo_worktrees_clean",
   repoScriptsForAgent: "repo_scripts_for_agent",
   repoScriptsAdd: "repo_scripts_add",
   repoScriptsEdit: "repo_scripts_edit",

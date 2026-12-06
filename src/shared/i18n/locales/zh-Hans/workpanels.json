@@ -937,6 +937,7 @@
     "tabMemo": "备忘",
     "tabHistory": "记录",
     "tabChanges": "变更",
+    "tabWorktrees": "工作树",
     "memoOff": "仓库备忘已关闭。",
     "memoNone": "该仓库不使用备忘(不是 git)。",
     "memoEmpty": "没有备忘。",
@@ -948,6 +949,23 @@
     "commits": "最近提交",
     "loading": "加载中…",
     "loadError": "无法加载详情。",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "worktrees": {
+      "hint": "任务工作树（.worktrees/）。已合并到默认分支、没有改动、没有会话在用且任务已完成的，会在应用启动时、每 30 分钟以及任务完成时自动删除（连同应用创建的 office/ 分支）。",
+      "sweep": "立即清理",
+      "remove": "删除",
+      "empty": "没有工作树。",
+      "removed": "已删除 {{count}} 个工作树。",
+      "failed": "无法删除：{{ids}}",
+      "state": {
+        "removable": "可清理",
+        "missing": "文件夹已不存在（仅剩记录）",
+        "in-use": "使用中（有会话在此文件夹）",
+        "dirty": "有未提交的改动",
+        "unmerged": "未合并（{{count}} 个提交）",
+        "task-open": "已合并 · 任务进行中",
+        "recent": "已合并 · 刚创建"
+      }
+    }
   }
 }
