@@ -34,6 +34,7 @@ import { OFFLINE_ALPHA } from "../world/RemoteFloor";
 import { streetOrder, streetSplit, subjectOf, type StreetBuilding } from "./towerStreet";
 import { TowerViewMemory, defaultViewStorage, type ViewStorage } from "./towerViewMemory";
 import { TrophyOverlay } from "../entities/TrophyOverlay";
+import type { CarryArt } from "../entities/CharacterEntity";
 import { resolveAwardeeSeat } from "../awardee";
 import { bindHoverGate, worldToScreen } from "../sceneUtil";
 import {
@@ -208,6 +209,7 @@ export class TowerScene {
   private car?: Sprite;
   private carOpen: boolean | null = null;
   private farDotsMs = 0;
+  private espressoMs = 0;
   // 맵을 다시 지을 때 버리는 표시 객체.
   private floorTiles?: Container;
   private furniture: Container[] = [];
@@ -295,7 +297,7 @@ export class TowerScene {
       this.worldMock = mock;
       bus = { ...mock, emitAgentClicked: this.bus.emitAgentClicked, emitAgentHoverChanged: this.bus.emitAgentHoverChanged };
     }
-    return new OfficeWorld({
+    const world = new OfficeWorld({
       bus,
       characterLayer: this.sortableLayer,
       overlayLayer: this.overlayLayer,
@@ -313,6 +315,8 @@ export class TowerScene {
       // 한 밀도: 캐릭터 칸 64 그림 px(그림 1px = 월드 0.5px), 그림 위치는 그림 px 격자에.
       artDensity: ART_DENSITY,
     });
+    if (this.art) world.setCarryArt(carryArtOf(this.art));
+    return world;
   }
 
   /** 다른 머신 건물: 스냅샷의 CLI·답 대기·끊김을 캐릭터에 넣는다. */
@@ -347,6 +351,7 @@ export class TowerScene {
       return;
     }
     this.art = art;
+    this.world.setCarryArt(carryArtOf(art));
     await this.app.init({
       canvas: this.opts.canvas,
       background: SKY[this.time].top,
@@ -405,6 +410,7 @@ export class TowerScene {
       }
       this.world.update(dt);
       this.updateCar();
+      this.updateEspresso(dt);
       this.blinkMs += dt;
       let farDirty = false;
       if (this.blinkMs >= BLINK_MS) {
@@ -630,6 +636,20 @@ export class TowerScene {
     this.car = s;
     this.carOpen = null;
     this.updateCar();
+  }
+
+  /** 로비 에스프레소 머신 김: 누가 머신 앞에서 커피를 내리는 동안만, 두 장을 번갈아. */
+  private updateEspresso(dt: number): void {
+    const steam = this.paint?.floors.find((f) => f.floor.kind === "lobby")?.steam;
+    if (!steam?.length || steam[0].destroyed || !this.art) return;
+    const on = this.world.anyBrewing();
+    this.espressoMs += dt;
+    const phase = Math.floor(this.espressoMs / ESPRESSO_FRAME_MS);
+    // 두 가닥은 반 박자 어긋나게 번갈아.
+    steam.forEach((s, i) => {
+      s.renderable = on;
+      if (on) s.texture = this.art!.texture((phase + i) % 2 ? "steam_b" : "steam_a");
+    });
   }
 
   private updateCar(): void {
@@ -1273,10 +1293,10 @@ export class TowerScene {
     return { x: x + p.x * scale, y: y + (p.y - 7 * CHARACTER_SCALE) * scale };
   }
 
-  private agentFloorDebug(id: string): { floor: string | null; state: string | null } {
+  private agentFloorDebug(id: string): { floor: string | null; state: string | null; cup: boolean } {
     const p = this.world.positionOf(id);
     const band = p ? bandAtPx(this.layout.map, p.y, S) : -1;
-    return { floor: band >= 0 ? this.layout.floors[band]?.id ?? null : null, state: this.world.behaviorOf(id) };
+    return { floor: band >= 0 ? this.layout.floors[band]?.id ?? null : null, state: this.world.behaviorOf(id), cup: this.world.holdingCupOf(id) };
   }
 
   /** 캐릭터의 층: 앉을 책상의 층 → 지금 서 있는 층 → 로비. */
@@ -1571,4 +1591,12 @@ export class TowerScene {
     this.app.destroy(true, { children: true, texture: true });
     art?.destroy();
   }
+}
+
+/** 머신 김 한 장 시간. */
+const ESPRESSO_FRAME_MS = 300;
+
+/** 캐릭터가 손에 드는 커피 잔·김 그림. */
+function carryArtOf(art: TowerArt): CarryArt {
+  return { mug: art.texture("mug"), steam: [art.texture("steam_a"), art.texture("steam_b")] };
 }

@@ -44,6 +44,11 @@ export interface OfficeMap {
   /** 줄서기 슬롯(0 = 맨 앞). 미지정 시 QUEUE_SLOTS 폴백. */
   queueSlots?: readonly { tx: number; ty: number }[];
   /**
+   * 탕비실 커피 머신 앞 자리(저장소 타워 로비 카운터 왼쪽). 있으면 쉬는 캐릭터가 가끔 거기 가서 커피를 내리고(`facing` 쪽을 보고
+   * 잠시 선다), 잔을 들고 탕비실로 돌아와 홀짝 마신다. 한 번에 한 사람(탕비실 예약을 같이 쓴다). 없으면 커피 동작을 하지 않는다.
+   */
+  coffeeSpot?: { tx: number; ty: number; facing: 'left' | 'right' };
+  /**
    * 토의 회의실. 모든 풍경이 하나씩 둔다(`meetingRoomAt`). 미지정이면(구 테스트 픽스처) 토의 참가자는
    * 제자리에서 말풍선만 띄운다.
    */

@@ -34,7 +34,7 @@ import { getMinimiOverride } from "../gen/minimiOverrides";
 import { createMinimiAssets } from "../gen/minimiFactory";
 import { CharacterEntity } from "../entities/CharacterEntity";
 import { MeetingAvatar } from "../entities/MeetingAvatar";
-import type { CharacterDiscussionRole } from "../entities/CharacterEntity";
+import type { CarryArt, CharacterDiscussionRole } from "../entities/CharacterEntity";
 import { mulberry32, hashStringToSeed } from "../gen/prng";
 import { QueueOverflowOverlay, type QueueMoreFormat } from "../entities/QueueOverflowOverlay";
 import { queueMarkerTile, tileCenterPx } from "./pathing";
@@ -169,6 +169,8 @@ export class OfficeWorld {
   private hidden = false;
   // 캐릭터별 불투명도(끊긴 머신의 캐릭터를 흐리게). 엔티티를 다시 만들어도 남는다.
   private alphas = new Map<string, number>();
+  /** 손에 드는 잔 그림(호스트가 준다). 새로 서는 캐릭터에도 넣는다. */
+  private carryArt: CarryArt | null = null;
   // 줄이 슬롯 수를 넘을 때 맨 뒤에 띄우는 "+N" 표지(맵의 줄 끝 칸에 놓는다).
   private queueMore: QueueOverflowOverlay;
   private liftEnabled: boolean;
@@ -381,6 +383,23 @@ export class OfficeWorld {
     this.entities.get(agentId)?.setRaised(on);
   }
 
+  /** 손에 드는 잔 그림(커피 머신이 있는 맵). null이면 거둔다. */
+  setCarryArt(art: CarryArt | null): void {
+    this.carryArt = art;
+    for (const e of this.entities.values()) e.setCarryArt(art);
+  }
+
+  /** 캐릭터가 커피 잔을 들고 있다(화면 확인용). */
+  holdingCupOf(agentId: string): boolean {
+    return this.entities.get(agentId)?.holdingCup ?? false;
+  }
+
+  /** 누가 커피 머신 앞에서 커피를 내리고 있다(머신 김). */
+  anyBrewing(): boolean {
+    for (const e of this.entities.values()) if (e.brewing) return true;
+    return false;
+  }
+
   /** 캐릭터의 서 있는 앞모습 텍스처(씬 밖 얼굴 그림용). 이 월드에 없으면 null. */
   faceTextureOf(agentId: string): Texture | null {
     return this.entities.get(agentId)?.faceTexture ?? null;
@@ -499,6 +518,7 @@ export class OfficeWorld {
         this.o.characterScale ?? 1,
       );
       entity.setLift(this.elevator);
+      entity.setCarryArt(this.carryArt);
       entity.setSessionActive(this.atWork(p.id));
       entity.setSubagentCount(this.subagentCounts.get(p.id) ?? 0);
       entity.setPending(this.pendingIds.has(p.id));

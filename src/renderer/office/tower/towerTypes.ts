@@ -120,8 +120,8 @@ export interface TowerDebugInfo {
   /** 지금 그리는(보이는) 층 바닥 덩어리 수. */
   drawnFloorChunks: number;
   lift: import("../world/OfficeWorld").LiftCarView | null;
-  /** 캐릭터별 지금 서 있는 층과 행동 상태. */
-  agents: Record<string, { floor: string | null; state: string | null }>;
+  /** 캐릭터별 지금 서 있는 층과 행동 상태, 커피 잔을 들고 있는지. */
+  agents: Record<string, { floor: string | null; state: string | null; cup: boolean }>;
   /** 크게 보는 건물 id. */
   building: string;
   /** 그리기(티커)가 돌고 있다(`setPaused`·문서 숨김이면 false). */

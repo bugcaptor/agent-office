@@ -27,9 +27,12 @@
 // 엘리베이터(층을 쌓은 맵): 다른 층으로 가는 길은 걷기의 한 갈래다 — 문 앞까지 걷고(walking) → 기다리기(liftWait) → 타기
 // (liftRide) → 내리기(liftExit, 문에서 한 걸음 나옴) → 다시 걷기. 이 사이의 전이는 엘리베이터 사건(`stepLift`)이 정하고,
 // `stepBehavior`는 이동 중 상태들처럼 그대로 둔다(목적지 바꾸기는 걷기와 같이 이동 컨트롤러가 받는다).
+//
+// 커피(맵에 커피 머신 자리가 있을 때, `canBrew`): 탕비실에서 쉬다가 가끔 머신 앞으로 가(walking → coffee) 잠시 커피를 내리고,
+// 다 내리면 잔을 들고(`brewed`) 탕비실로 돌아간다. 머신 앞에서도 본업·줄·회의가 먼저다(탕비실과 같은 규칙) — 그때는 잔 없이 떠난다.
 
 export type LiftState = "liftWait" | "liftRide" | "liftExit";
-export type BehaviorState = "sitting" | "walking" | "breakIdle" | "queueing" | "meeting" | LiftState;
+export type BehaviorState = "sitting" | "walking" | "breakIdle" | "coffee" | "queueing" | "meeting" | LiftState;
 
 /** 엘리베이터 갈래 안에 있다. */
 export function inLift(state: BehaviorState): state is LiftState {
@@ -63,6 +66,8 @@ export interface FsmContext {
   shouldQueue: boolean; // 보스 줄에 서야 하는가 — 월드가 계산(hasPending && !휴가 && 슬롯 배정)
   shouldMeet: boolean; // 회의실 의자를 배정받았는가(진행 중인 토의 참가자 + 이 맵에 회의실이 있음)
   hasDesk: boolean; // 월드가 책상을 배정했는가(핫데스킹으로 없을 수 있다)
+  /** 커피를 내리러 갈 수 있는가 — 맵에 머신 자리가 있고, 잔을 들고 있지 않고, 자리가 비었다. 없으면 false. */
+  canBrew?: boolean;
   timerMs: number; // 현재 상태 경과
   rand: number; // [0,1) 이번 틱 난수
 }
@@ -75,11 +80,21 @@ export interface FsmResult {
   requestReturnToDesk?: boolean; // breakIdle -> walking: 자기 자리로 복귀(책상이 있을 때만 온다)
   requestQueueSlot?: boolean; // walking 진입: 보스 책상 줄 슬롯으로 이동
   requestMeetingSeat?: boolean; // walking 진입: 회의실 의자로 이동
+  requestCoffee?: boolean; // breakIdle -> walking: 커피 머신 앞으로
+  brewed?: boolean; // coffee -> walking: 커피를 다 내렸다(잔을 들고 탕비실로)
 }
 
 // 세션이 끝난 뒤 곧장 일어서지 않도록 두는 짧은 여유 시간.
 const SIT_LINGER_MS = 2000;
 const BREAK_WANDER_CHANCE_PER_SEC = 0.06;
+const COFFEE_CHANCE_PER_SEC = 0.025;
+/** 머신 앞에서 커피를 내리는 시간. */
+export const BREW_MS = 5000;
+
+/** 초당 확률 → 이번 틱(dtMs) 확률. */
+function tickChance(perSec: number, dtMs: number): number {
+  return 1 - Math.pow(1 - perSec, dtMs / 1000);
+}
 
 export function stepBehavior(state: BehaviorState, c: FsmContext, dtMs: number): FsmResult {
   switch (state) {
@@ -115,10 +130,18 @@ export function stepBehavior(state: BehaviorState, c: FsmContext, dtMs: number):
         return { next: "walking", requestReturnToDesk: true };
       }
       if (c.shouldMeet) return { next: "walking", requestMeetingSeat: true };
-      // 초당 확률 -> 이번 틱 확률로 변환해 탕비실 내 산책 여부를 결정.
-      const p = 1 - Math.pow(1 - BREAK_WANDER_CHANCE_PER_SEC, dtMs / 1000);
+      // 초당 확률 -> 이번 틱 확률로 변환해 탕비실 내 산책·커피 여부를 결정(난수 하나를 두 구간으로 나눈다).
+      const p = tickChance(BREAK_WANDER_CHANCE_PER_SEC, dtMs);
       if (c.rand < p) return { next: "walking", requestBreakWander: true };
+      if (c.canBrew && c.rand < p + tickChance(COFFEE_CHANCE_PER_SEC, dtMs)) return { next: "walking", requestCoffee: true };
       return { next: "breakIdle" };
+    }
+    case "coffee": {
+      if (c.shouldQueue) return { next: "walking", requestQueueSlot: true };
+      if (c.hasDesk && (c.sessionActive || c.hasPending)) return { next: "walking", requestReturnToDesk: true };
+      if (c.shouldMeet) return { next: "walking", requestMeetingSeat: true };
+      if (c.timerMs >= BREW_MS) return { next: "walking", requestBreakTarget: true, brewed: true };
+      return { next: "coffee" };
     }
     case "meeting": {
       if (c.shouldQueue) return { next: "walking", requestQueueSlot: true };
