@@ -236,6 +236,7 @@ export class TowerScene {
   private trophy?: TrophyOverlay;
   private awardee: OfficeAwardee | null = null;
   private vacationOn = false;
+  private discussionActive = false;
   private dropMark = new Graphics();
   private dropLabel: Text;
   private drag: DragState | null = null;
@@ -376,6 +377,11 @@ export class TowerScene {
     return this.sub.here;
   }
 
+  /** 토의 연출은 이 머신 건물에만 있다. */
+  private get meetingLit(): boolean {
+    return this.here && this.sub.online && this.discussionActive;
+  }
+
   /** 크게 볼 건물의 캐릭터 세계. 다른 머신 건물이면 상태를 스냅샷에서 넣는 가짜 버스를 쓴다(클릭·hover는 호스트로). */
   private makeWorld(): OfficeWorld {
     let bus = this.bus;
@@ -469,6 +475,15 @@ export class TowerScene {
     this.overlayLayer.addChild(this.dropMark, this.dropLabel);
     this.dropMark.visible = false;
     this.dropLabel.visible = false;
+    // 첫 그림에도 현재 토의 상태를 반영한다. 발언자만 바뀌면 조명은 그대로 둔다.
+    this.unsub.push(this.bus.onDiscussionStageChanged((stage) => {
+      const wasLit = this.meetingLit;
+      this.discussionActive = stage !== null;
+      if (!this.started || wasLit === this.meetingLit) return;
+      this.updateRooms();
+      this.updateLights();
+      if (this.camera.far) this.drawFar();
+    }));
     this.build();
     this.bindInput();
     this.started = true;
@@ -705,19 +720,10 @@ export class TowerScene {
     }
     for (const fp of paint.floors) {
       const f = fp.floor;
-      let lit = true;
-      let working = true;
-      if (f.kind === "repo") {
-        const r = repos.get(f.id);
-        const light = r && this.sub.online ? towerLight(r.state, r.workers) : "dark";
-        lit = light !== "dark";
-        working = light === "lit" || light === "alert";
-      } else if (f.kind === "server") working = false;
-      // 끊긴 머신 건물은 불을 끈다.
-      if (!this.sub.online) {
-        lit = f.kind === "lobby";
-        working = false;
-      }
+      const light = this.floorLight(f, repos);
+      // 끊긴 머신도 로비 안은 어둡게 만들지 않는다.
+      const lit = light !== "dark" || f.kind === "lobby";
+      const working = light === "lit" || light === "alert";
       let changed = setRoomLit(art, fp, this.time, lit, working);
       for (const d of f.desks) {
         const before = fp.laptops.get(d.index)?.texture;
@@ -934,17 +940,22 @@ export class TowerScene {
     this.dropLabel.scale.set(1 / scale);
   }
 
-  /** 간판 상태 등: 저장소 층은 상태대로(답 대기는 깜박임, 안 읽음은 흰 점), 로비·회의실은 늘 켜짐, 서버실은 흐림. */
+  /** 천장등·간판·멀리 보기가 같은 층 상태를 쓴다. */
+  private floorLight(floor: Pick<TowerFloor, "id" | "kind">, repos: ReadonlyMap<string, TowerRepo>): TowerLight {
+    if (!this.sub.online) return "dark";
+    if (floor.kind === "meeting") return this.meetingLit ? "lit" : "dark";
+    if (floor.kind === "server") return "dim";
+    if (floor.kind === "lobby") return "lit";
+    const repo = repos.get(floor.id);
+    return repo ? towerLight(repo.state, repo.workers) : "dark";
+  }
+
+  /** 간판 상태 등: 답 대기는 깜박이고, 안 읽음은 흰 점을 찍는다. */
   private updateLights(): void {
     if (!this.started) return;
     const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     for (const s of this.signs) {
-      let light: TowerLight;
-      if (!this.sub.online) light = "dark";
-      else if (s.floor.kind === "repo") {
-        const r = repos.get(s.floor.id);
-        light = r ? towerLight(r.state, r.workers) : "dark";
-      } else light = s.floor.kind === "server" ? "dim" : "lit";
+      const light = this.floorLight(s.floor, repos);
       const color = light === "alert" && !this.blinkOn ? LIGHT_COLORS.dim : LIGHT_COLORS[light];
       const g = s.lights.clear();
       g.rect(0, 0, 5, SIGN_H - 6).fill(color);
@@ -1576,10 +1587,10 @@ export class TowerScene {
     return floor ? this.signName(floor) : id;
   }
 
-  /** 띠 바탕·이름(층 모양·이름·폭·테마가 바뀔 때만) + 불빛·사람 점. */
+  /** 띠 바탕·이름(바탕에 쓰는 상태가 바뀔 때만) + 불빛·사람 점. */
   private drawFar(): void {
     const w = this.camera.width;
-    const key = `${this.subjectId}|${this.sub.online}|${w}|${this.layout.shapeKey}|${this.far.bands.map((b) => this.farName(b.id)).join("\u0001")}|${this.theme.id}`;
+    const key = `${this.subjectId}|${this.sub.online}|${this.meetingLit}|${w}|${this.layout.shapeKey}|${this.far.bands.map((b) => this.farName(b.id)).join("\u0001")}|${this.theme.id}`;
     if (key !== this.farKey) {
       this.farKey = key;
       this.buildFarStatic(w);
@@ -1602,11 +1613,7 @@ export class TowerScene {
     g.rect(0, this.far.height, w, 3).fill(mulColor(fc.base, sky.shade));
     this.far.bands.forEach((b) => {
       const floor = this.layout.floors.find((f) => f.id === b.id);
-      let lit = true;
-      if (floor?.kind === "repo") {
-        const r = repos.get(b.id);
-        lit = !!r && this.sub.online && towerLight(r.state, r.workers) !== "dark";
-      } else if (!this.sub.online) lit = floor?.kind === "lobby";
+      const lit = this.floorLight(b, repos) !== "dark" || b.kind === "lobby";
       const wall = floor ? sceneWallTint(this.sceneDef, floor) : this.sceneDef.walls.meeting;
       g.rect(0, b.y, w, b.h).fill(brick);
       g.rect(4, b.y + 2, w - 20, b.h - 2).fill(mulColor(wall, roomShade(time, lit)));
@@ -1638,12 +1645,7 @@ export class TowerScene {
     const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     const lightX = w - 16 - 3 * 14;
     for (const b of this.far.bands) {
-      let light: TowerLight;
-      if (!this.sub.online) light = "dark";
-      else if (b.kind === "repo") {
-        const r = repos.get(b.id);
-        light = r ? towerLight(r.state, r.workers) : "dark";
-      } else light = b.kind === "server" ? "dim" : "lit";
+      const light = this.floorLight(b, repos);
       const color = light === "alert" && !this.blinkOn ? LIGHT_COLORS.dim : LIGHT_COLORS[light];
       for (let i = 0; i < 3; i++) g.rect(lightX + i * 14, b.y + 3, 10, Math.max(3, b.h - 7)).fill(color);
     }

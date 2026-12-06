@@ -1,11 +1,12 @@
-// Meeting room: start the ready discussion (simultaneous first round), let resting participants walk to the meeting
-// room while the working one (Bo) stays at the desk and a translucent clone takes Bo's chair, then shoot it in the three
+// Meeting room: capture the unlit room, then start the ready discussion (simultaneous first round). Resting participants
+// walk to the room while Bo stays at the desk and a translucent clone takes Bo's chair. Capture the lit room in three
 // themes. The minutes board sits right of the room. A later state with utterances fills the board (meeting-minutes),
 // a scene without a meeting room docks it in the corner (meeting-docked), and ending the discussion sends everyone back
 // (last shot).
 //   npm run gui:shot -- --scenario meeting --script scripts/gui-steps/discussion-office.mjs
 export default async ({ page, shot }) => {
   await page.waitForTimeout(1500);
+  await shot("meeting-ready");
   const blocked = await page.evaluate(async () => {
     const { startDiscussion } = await window.__guiHarness.discussionRun();
     return startDiscussion("disc-meeting") ?? null;
