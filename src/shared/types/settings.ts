@@ -49,6 +49,9 @@ export type FileIndexBackend = "walker" | "everything";
  * Rust `MascotLightsMode` 미러. 기본 off. */
 export type MascotLightsMode = "off" | "agents" | "projects";
 
+/** 업무 워크트리 주기 정리 방식 — Rust WorktreeSweepMode 미러. ask: 검토해 알리고 확인받아 지움(기본), auto: 바로 지움, off: 주기 검토 안 함. */
+export type WorktreeSweepMode = "ask" | "auto" | "off";
+
 /** 신호등 칸 얼굴 원판에 무엇을 띄울지 — Rust MascotLightsFace 미러. 기본 sprite. */
 export type MascotLightsFace = "sprite" | "portrait";
 
@@ -162,6 +165,10 @@ export interface AppSettings {
   /** 업무를 저장소에서 시작할 때 업무용 git 워크트리(`<저장소>/.worktrees/<업무>`)를 만들지의 기본값. 업무 저장소의
    * `worktree`가 비어 있으면(옛 업무 포함) 이 값을 따른다. false면 저장소 클론에서 바로 일한다. 기본 true. */
   workWorktreeDefault: boolean;
+  /** 업무 워크트리 주기 정리 방식. 기본 "ask"(지워도 되는 것을 알리고 확인받아 지움). */
+  worktreeSweepMode: WorktreeSweepMode;
+  /** 워크트리 정리 검토 주기(분, 5~1440). 기본 30. */
+  worktreeSweepMinutes: number;
   /** 데스크톱 마스코트 창(이슈 #72) — 활동 중인 캐릭터 1명을 앱 창과 별개의
    * 투명·최상단 창으로 띄운다. 화면을 상시 점유하므로 기본 false. */
   mascotEnabled: boolean;

@@ -1,0 +1,29 @@
+/* 워크트리 정리 검토: 알림 열 카드와 확인 창. */
+.wt-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+  padding: calc(var(--unit) * 2);
+  margin-bottom: calc(var(--unit) * 2);
+  font-family: "DungGeunMo", monospace;
+  color: var(--text);
+  pointer-events: auto;
+  animation: tickerIn 180ms ease-out;
+}
+.wt-review-card-title { font-weight: bold; }
+.wt-review-card-summary { font-size: 0.9em; opacity: 0.85; }
+.wt-review-card-actions { display: flex; gap: calc(var(--unit) * 2); }
+.wt-review-mini { padding: 2px 8px; font-size: 0.85em; }
+
+.wt-review-dialog {
+  width: min(640px, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.wt-review-repo h3 { margin: 0 0 4px; font-size: 1em; }
+.wt-review-repo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wt-review-repo label { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; cursor: pointer; }
+.wt-review-state { opacity: 0.75; }

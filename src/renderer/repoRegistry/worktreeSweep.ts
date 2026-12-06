@@ -1,20 +1,43 @@
 // src/renderer/repoRegistry/worktreeSweep.ts
 //
-// 업무 워크트리 자동 정리. 지우는 판정은 네이티브(`repo_registry::worktrees`)가 한다 — 기본 브랜치에 병합됐고, 커밋하지
-// 않은 변경이 없고, 그 폴더에서 연 세션이 없고, 주인 업무가 끝났고(없거나 완료), 만든 지 10분이 지난 것만.
-// - 앱 시작 1분 뒤(세션 되찾기가 끝난 뒤)와 30분마다 등록부의 모든 저장소를 훑는다.
-// - 업무가 완료로 바뀌면 그 업무의 워크트리(`worktreeOwner`)를 바로 본다. 세션이 아직 그 폴더에 있으면 남고 다음 훑기에서 지운다.
-// 저장소 탭의 워크트리 목록(`RepoWorktreesTab`)에서 사람이 지우는 것은 `byHand`로 따로 부른다.
-import type { RepoWorktreeCleanResult } from "@shared/types";
+// 업무 워크트리 주기 정리. 설정 → 저장소의 `worktreeSweepMode`·`worktreeSweepMinutes`를 따른다.
+// - ask(기본): 지우지 않고 검토만 한다 — 지워도 되는 것(정리 가능·폴더 없음)을 `worktreeReviewStore`에 두면 알림 열 카드가
+//   뜨고, 사람이 확인 창에서 고른 것만 지운다(지우기 직전 네이티브가 다시 판정한다).
+// - auto: 검토 없이 바로 지운다.
+// - off: 주기 검토를 하지 않는다(저장소 탭에서 손으로만 정리).
+// 판정은 네이티브(`repo_registry::worktrees`)가 한다 — 기본 브랜치에 병합됐고, 커밋하지 않은 변경이 없고, 그 폴더에서 연
+// 세션이 없고, 주인 업무가 끝났고(없거나 완료), 만든 지 10분이 지난 것.
+// 앱 시작 1분 뒤(세션 되찾기가 끝난 뒤)와 설정한 주기마다 등록부의 모든 저장소를 보고, 업무가 완료로 바뀌면 그 저장소를
+// 바로 본다. 저장소 탭의 워크트리 목록(`RepoWorktreesTab`)에서 사람이 줄마다 지우는 것은 `byHand`로 따로 부른다.
+import type { RepoWorktree, RepoWorktreeCleanResult, WorktreeSweepMode } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
+import { useAppStore } from "../store/appStore";
 import { useRepoRegistry } from "./repoRegistryStore";
+import { useWorktreeReviewStore, type WorktreeReviewRepo } from "./worktreeReviewStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { inheritedRepo, repoKeyOf, worktreeOwner } from "../workpanels/workStart";
 
 const START_DELAY_MS = 60 * 1000;
-const SWEEP_INTERVAL_MS = 30 * 60 * 1000;
+export const SWEEP_MIN_MINUTES = 5;
+export const SWEEP_MAX_MINUTES = 24 * 60;
+const SWEEP_DEFAULT_MINUTES = 30;
 
-/** 저장소 하나 자동 정리(`only`면 그 워크트리만). 실패는 기록만 한다. */
+/** 설정 분 → 주기(ms). 5분~하루로 묶고, 숫자가 아니면 30분. 순수. */
+export function sweepIntervalMs(minutes: number | undefined): number {
+  const m = typeof minutes === "number" && Number.isFinite(minutes) ? Math.round(minutes) : SWEEP_DEFAULT_MINUTES;
+  return Math.min(SWEEP_MAX_MINUTES, Math.max(SWEEP_MIN_MINUTES, m)) * 60 * 1000;
+}
+
+function sweepMode(): WorktreeSweepMode {
+  return useAppStore.getState().appSettings.worktreeSweepMode ?? "ask";
+}
+
+/** 자동 정리 대상(지워도 되는 것). 순수. */
+export function isCandidate(w: RepoWorktree): boolean {
+  return w.state === "removable" || w.state === "missing";
+}
+
+/** 저장소 하나 바로 정리(`only`면 그 워크트리만). 실패는 기록만 한다. */
 export async function sweepRepoWorktrees(repoId: string, only?: string): Promise<RepoWorktreeCleanResult | undefined> {
   try {
     const result = await tauriApi.repoWorktreesClean(repoId, only ? { only } : undefined);
@@ -27,16 +50,43 @@ export async function sweepRepoWorktrees(repoId: string, only?: string): Promise
   }
 }
 
-/** 등록부의 git 저장소를 모두 훑는다(하나씩 — git을 한꺼번에 많이 띄우지 않는다). */
-export async function sweepAllWorktrees(): Promise<void> {
-  for (const entry of useRepoRegistry.getState().repos) {
-    if (entry.kind === "folder") continue;
-    await sweepRepoWorktrees(entry.id);
+/** 저장소 하나 검토(지우지 않는다). 읽지 못하면 undefined. */
+export async function reviewRepoWorktrees(repoId: string): Promise<WorktreeReviewRepo | undefined> {
+  const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
+  if (!entry) return undefined;
+  try {
+    const list = await tauriApi.repoWorktrees(repoId);
+    return { repoId, name: entry.name, candidates: list.filter(isCandidate) };
+  } catch (err) {
+    console.warn("worktree-sweep: review failed", repoId, err);
+    return undefined;
   }
 }
 
-/** 끝난 업무의 워크트리를 본다(플랜 단계·큐 요청·예약 회차는 주인 업무의 워크트리라 주인이 끝나야 지워진다). */
+function gitRepos() {
+  return useRepoRegistry.getState().repos.filter((r) => r.kind !== "folder");
+}
+
+/** 등록부의 git 저장소를 모두 본다(하나씩 — git을 한꺼번에 많이 띄우지 않는다). 방식은 설정을 따른다. */
+export async function sweepAllWorktrees(): Promise<void> {
+  const mode = sweepMode();
+  if (mode === "off") return;
+  if (mode === "auto") {
+    for (const entry of gitRepos()) await sweepRepoWorktrees(entry.id);
+    return;
+  }
+  const found: WorktreeReviewRepo[] = [];
+  for (const entry of gitRepos()) {
+    const one = await reviewRepoWorktrees(entry.id);
+    if (one) found.push(one);
+  }
+  useWorktreeReviewStore.getState().replaceAll(found, Date.now());
+}
+
+/** 끝난 업무의 저장소를 본다(플랜 단계·큐 요청·예약 회차는 주인 업무의 워크트리라 주인이 끝나야 대상이 된다). */
 export async function sweepWorktreeOf(itemId: string): Promise<void> {
+  const mode = sweepMode();
+  if (mode === "off") return;
   // 네이티브는 저장된 업무 목록으로 업무가 끝났는지 본다.
   await useWorkItemStore.getState().flush();
   const items = useWorkItemStore.getState().items;
@@ -45,7 +95,36 @@ export async function sweepWorktreeOf(itemId: string): Promise<void> {
   const repos = useRepoRegistry.getState().repos;
   const key = repoKeyOf(repos, inheritedRepo(item, items));
   const entry = key ? repos.find((r) => r.key === key) : undefined;
-  if (entry) await sweepRepoWorktrees(entry.id, worktreeOwner(item, items));
+  if (!entry || entry.kind === "folder") return;
+  if (mode === "auto") {
+    await sweepRepoWorktrees(entry.id, worktreeOwner(item, items));
+    return;
+  }
+  const one = await reviewRepoWorktrees(entry.id);
+  if (one) useWorktreeReviewStore.getState().replaceRepo(one, Date.now());
+}
+
+/** 확인 창에서 고른 워크트리를 지운다(저장소별로, 네이티브가 지우기 직전 다시 판정). 지운 뒤 그 저장소를 다시 검토한다. */
+export async function cleanReviewed(picked: { repoId: string; ids: string[] }[]): Promise<{ removed: number; skipped: string[]; failed: string[] }> {
+  let removed = 0;
+  const skipped: string[] = [];
+  const failed: string[] = [];
+  for (const { repoId, ids } of picked) {
+    if (!ids.length) continue;
+    try {
+      const result = await tauriApi.repoWorktreesClean(repoId, { ids });
+      removed += result.removed.length;
+      failed.push(...result.failed.map((f) => f.id));
+      skipped.push(...ids.filter((id) => !result.removed.includes(id) && !result.failed.some((f) => f.id === id)));
+      if (result.removed.length) console.info("worktree-sweep: removed after review", repoId, result.removed);
+    } catch (err) {
+      console.warn("worktree-sweep: reviewed clean failed", repoId, err);
+      failed.push(...ids);
+    }
+    const one = await reviewRepoWorktrees(repoId);
+    if (one) useWorktreeReviewStore.getState().replaceRepo(one, Date.now());
+  }
+  return { removed, skipped, failed };
 }
 
 /** 완료로 바뀐 업무 id(읽어 들이기 전·새로 생긴 업무는 빼고). 순수. */
@@ -54,13 +133,31 @@ export function newlyDone(before: readonly { id: string; status: string }[], aft
   return after.filter((i) => i.status === "done" && prev.has(i.id) && prev.get(i.id) !== "done").map((i) => i.id);
 }
 
-/** 메인 창 bootstrap에서 건다. */
+/** 메인 창 bootstrap에서 건다. 방식·주기를 바꾸면 주기 타이머를 다시 건다(끄면 검토 결과도 비운다). */
 export function installWorktreeSweep(): () => void {
   const first = setTimeout(() => void sweepAllWorktrees(), START_DELAY_MS);
-  const every = setInterval(() => void sweepAllWorktrees(), SWEEP_INTERVAL_MS);
+  let every: ReturnType<typeof setInterval> | undefined;
+  let armed = "";
+  const arm = () => {
+    const { worktreeSweepMode: mode, worktreeSweepMinutes: minutes } = useAppStore.getState().appSettings;
+    const ms = sweepIntervalMs(minutes);
+    const next = `${mode}:${ms}`;
+    if (next === armed) return;
+    const modeChanged = armed !== "" && armed.split(":")[0] !== mode;
+    armed = next;
+    if (every) clearInterval(every);
+    every = mode === "off" ? undefined : setInterval(() => void sweepAllWorktrees(), ms);
+    if (mode !== "ask") useWorktreeReviewStore.getState().clear();
+    // 확인받기로 바꾸면 바로 한 번 검토해 보인다.
+    if (modeChanged && mode === "ask") void sweepAllWorktrees();
+  };
+  arm();
+  const offSettings = useAppStore.subscribe((state, before) => {
+    if (state.appSettings !== before.appSettings) arm();
+  });
   const off = useWorkItemStore.subscribe((state, before) => {
     if (!state.loaded || !before.loaded || state.items === before.items) return;
     for (const id of newlyDone(before.items, state.items)) void sweepWorktreeOf(id);
   });
-  return () => { clearTimeout(first); clearInterval(every); off(); };
+  return () => { clearTimeout(first); if (every) clearInterval(every); offSettings(); off(); };
 }

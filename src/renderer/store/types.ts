@@ -77,6 +77,8 @@ export type ModalState =
   | { kind: "about" }
   /** 앱 업데이트 팝업(상태는 `update/updateStore.ts`). */
   | { kind: "update" }
+  /** 워크트리 정리 검토(주기 검토가 찾은 지워도 되는 워크트리를 확인받아 지운다). */
+  | { kind: "worktree-review" }
   | { kind: "awards" }
   /** 머신 간 파일 보내기(기록·보내기). `target`이 있으면 그 머신·캐릭터를 골라 둔다. */
   | { kind: "files"; target?: { machineId?: string; agentId?: string; remoteId?: string }; fromAgent?: string }

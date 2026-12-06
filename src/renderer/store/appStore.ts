@@ -108,6 +108,8 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   repoMemoEnabled: true,
   characterProposalEnabled: true,
   workWorktreeDefault: true,
+  worktreeSweepMode: "ask",
+  worktreeSweepMinutes: 30,
   mascotEnabled: false,
   mascotLightsMode: "off",
   mascotLightsVertical: false,
@@ -435,6 +437,8 @@ interface AppState {
         | "repoMemoEnabled"
         | "characterProposalEnabled"
         | "workWorktreeDefault"
+        | "worktreeSweepMode"
+        | "worktreeSweepMinutes"
         | "mascotEnabled"
         | "mascotLightsMode"
         | "mascotLightsVertical"

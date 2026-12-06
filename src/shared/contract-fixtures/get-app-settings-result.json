@@ -70,7 +70,9 @@
     "skippedUpdateVersion": "0.8.1",
     "repoMemoEnabled": true,
     "characterProposalEnabled": true,
-    "workWorktreeDefault": true
+    "workWorktreeDefault": true,
+    "worktreeSweepMode": "ask",
+    "worktreeSweepMinutes": 30
   },
   "firstRun": true
 }

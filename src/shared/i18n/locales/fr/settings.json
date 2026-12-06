@@ -419,6 +419,15 @@
       "help": "Quand une tâche démarre dans un dépôt : créer un worktree git pour la tâche (dépôt/.worktrees/<tâche>) ou travailler directement dans le dépôt (en passant sur la branche de la tâche si elle est définie). Les tâches réglées sur « Par défaut » utilisent ce choix. La fenêtre de démarrage peut le changer pour un seul démarrage.",
       "worktree": "Worktree de la tâche",
       "direct": "Dépôt directement"
+    },
+    "worktreeSweep": {
+      "title": "Nettoyage périodique des worktrees",
+      "help": "Recherche périodiquement les worktrees de tâche (.worktrees/) fusionnés, sans modification, sans session qui les utilise et dont la tâche est terminée. « Demander d’abord » affiche une carte et ne supprime que ce que vous choisissez ; chaque vérification remplace le résultat précédent par l’état actuel.",
+      "ask": "Demander d’abord",
+      "auto": "Supprimer tout de suite",
+      "off": "Désactivé (onglet dépôt seulement)",
+      "minutes": "Intervalle de vérification (minutes)",
+      "minutesHelp": "Vérifié 1 minute après le lancement, à cet intervalle et à la fin d’une tâche. {{min}}–{{max}} minutes."
     }
   }
 }

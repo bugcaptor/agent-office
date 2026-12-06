@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   repoWorktreesClean: vi.fn(),
+  repoWorktrees: vi.fn(),
   loadWorkItems: vi.fn(),
   saveWorkItems: vi.fn(),
 }));
@@ -9,7 +10,10 @@ vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 
 import { useRepoRegistry } from "../repoRegistryStore";
 import { useWorkItemStore } from "../../workpanels/workItemStore";
-import { installWorktreeSweep, newlyDone, sweepAllWorktrees } from "../worktreeSweep";
+import { useAppStore } from "../../store/appStore";
+import { cleanReviewed, installWorktreeSweep, newlyDone, sweepAllWorktrees, sweepIntervalMs } from "../worktreeSweep";
+import { hasUnseen, useWorktreeReviewStore } from "../worktreeReviewStore";
+import type { RepoWorktree } from "@shared/types";
 import { outsideWorktree } from "../workPlace";
 
 const initialWork = useWorkItemStore.getState();
@@ -17,6 +21,9 @@ const initialWork = useWorkItemStore.getState();
 beforeEach(() => {
   vi.clearAllMocks();
   api.repoWorktreesClean.mockResolvedValue({ removed: [], failed: [], remaining: [] });
+  api.repoWorktrees.mockResolvedValue([]);
+  useWorktreeReviewStore.getState().clear();
+  setMode("auto");
   api.saveWorkItems.mockResolvedValue(undefined);
   useRepoRegistry.setState({ repos: [
     { id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 },
@@ -26,7 +33,75 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
-describe("워크트리 자동 정리", () => {
+function setMode(mode: "ask" | "auto" | "off", minutes = 30) {
+  useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, worktreeSweepMode: mode, worktreeSweepMinutes: minutes } }));
+}
+
+const wt = (id: string, state: RepoWorktree["state"]): RepoWorktree => ({ id, path: `/repo/app/.worktrees/${id}`, state, ahead: 0, removableByHand: true });
+
+describe("워크트리 정리 검토(확인받고 정리)", () => {
+  beforeEach(() => setMode("ask"));
+
+  it("주기는 5분~하루로 묶는다", () => {
+    expect(sweepIntervalMs(30)).toBe(30 * 60 * 1000);
+    expect(sweepIntervalMs(1)).toBe(5 * 60 * 1000);
+    expect(sweepIntervalMs(99999)).toBe(24 * 60 * 60 * 1000);
+    expect(sweepIntervalMs(Number.NaN)).toBe(30 * 60 * 1000);
+  });
+
+  it("검토는 지우지 않고 후보만 모으며, 다음 검토가 결과를 통째로 바꾼다", async () => {
+    api.repoWorktrees.mockResolvedValueOnce([wt("a", "removable"), wt("b", "dirty"), wt("c", "missing")]);
+    await sweepAllWorktrees();
+    expect(api.repoWorktreesClean).not.toHaveBeenCalled();
+    expect(useWorktreeReviewStore.getState().repos).toEqual([{ repoId: "r-1", name: "app", candidates: [wt("a", "removable"), wt("c", "missing")] }]);
+    // 못 보고 지나간 결과는 다음 검토 때 지금 상태로 바뀐다.
+    api.repoWorktrees.mockResolvedValueOnce([wt("a", "in-use"), wt("d", "removable")]);
+    await sweepAllWorktrees();
+    expect(useWorktreeReviewStore.getState().repos[0].candidates.map((w) => w.id)).toEqual(["d"]);
+  });
+
+  it("나중에는 지금 후보만 넘기고, 새 후보가 생기면 다시 알린다", async () => {
+    api.repoWorktrees.mockResolvedValue([wt("a", "removable")]);
+    await sweepAllWorktrees();
+    const store = useWorktreeReviewStore.getState;
+    expect(hasUnseen(store().repos, store().dismissed)).toBe(true);
+    store().dismiss();
+    await sweepAllWorktrees();
+    expect(hasUnseen(store().repos, store().dismissed)).toBe(false);
+    api.repoWorktrees.mockResolvedValue([wt("a", "removable"), wt("b", "removable")]);
+    await sweepAllWorktrees();
+    expect(hasUnseen(store().repos, store().dismissed)).toBe(true);
+  });
+
+  it("확인 창에서 고른 것만 지우고, 그사이 상태가 바뀐 것은 건너뜀으로 알린다", async () => {
+    api.repoWorktreesClean.mockResolvedValueOnce({ removed: ["a"], failed: [], remaining: [] });
+    api.repoWorktrees.mockResolvedValueOnce([]);
+    const result = await cleanReviewed([{ repoId: "r-1", ids: ["a", "b"] }]);
+    expect(api.repoWorktreesClean).toHaveBeenCalledWith("r-1", { ids: ["a", "b"] });
+    expect(result).toEqual({ removed: 1, skipped: ["b"], failed: [] });
+  });
+
+  it("끔이면 검토도 정리도 하지 않는다", async () => {
+    setMode("off");
+    await sweepAllWorktrees();
+    expect(api.repoWorktrees).not.toHaveBeenCalled();
+    expect(api.repoWorktreesClean).not.toHaveBeenCalled();
+  });
+
+  it("설정한 주기로 검토한다", async () => {
+    vi.useFakeTimers();
+    setMode("ask", 10);
+    const off = installWorktreeSweep();
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+    expect(api.repoWorktrees).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(api.repoWorktrees).toHaveBeenCalledTimes(2);
+    expect(api.repoWorktreesClean).not.toHaveBeenCalled();
+    off();
+  });
+});
+
+describe("워크트리 자동 정리(바로 정리)", () => {
   it("완료로 바뀐 업무만 고른다(새로 생긴 업무·이미 완료는 빼고)", () => {
     expect(newlyDone(
       [{ id: "a", status: "review" }, { id: "b", status: "done" }, { id: "c", status: "todo" }],

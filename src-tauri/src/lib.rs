@@ -1389,6 +1389,8 @@ mod tests {
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             work_worktree_default: true,
+            worktree_sweep_mode: crate::persistence::settings_store::WorktreeSweepMode::Ask,
+            worktree_sweep_minutes: 30,
             mascot_enabled: false,
             mascot_lights_mode: Default::default(),
             mascot_lights_vertical: false,

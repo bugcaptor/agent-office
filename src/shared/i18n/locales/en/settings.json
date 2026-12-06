@@ -419,6 +419,15 @@
       "help": "When a task starts in a repository, either create a git worktree for the task (repo/.worktrees/<task>) or work in the repository directly (switching to the task's branch if set). Tasks set to “Default” use this. The start dialog can override it for one start.",
       "worktree": "Task worktree",
       "direct": "Repository directly"
+    },
+    "worktreeSweep": {
+      "title": "Periodic worktree cleanup",
+      "help": "Periodically finds task worktrees (.worktrees/) that are merged, have no changes, no session using them and a finished task. Ask first shows a notice card and removes only what you pick; each review replaces the previous result with the current state.",
+      "ask": "Ask first",
+      "auto": "Remove right away",
+      "off": "Off (repository tab only)",
+      "minutes": "Review interval (minutes)",
+      "minutesHelp": "Checked 1 minute after launch, at this interval, and when a task finishes. {{min}}–{{max}} minutes."
     }
   }
 }
