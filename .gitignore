@@ -49,3 +49,6 @@ src-tauri/web/gen/
 
 # worktree
 .worktrees/
+
+# TypeScript 증분 빌드 정보(tsconfig.node.json composite — tsc -p·-b가 만든다)
+*.tsbuildinfo
