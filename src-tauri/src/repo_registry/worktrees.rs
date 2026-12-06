@@ -164,7 +164,7 @@ fn bases(root: &Path) -> Vec<String> {
 }
 
 fn task_of<'a>(items: &'a [WorkItem], id: &str) -> Option<&'a WorkItem> {
-    items.iter().find(|i| repos::safe_component(&i.id) == id)
+    items.iter().find(|i| repos::worktree_name_matches(id, &i.id))
 }
 
 fn task_title(item: &WorkItem) -> String {
@@ -234,7 +234,8 @@ pub fn clean(root: &Path, items: &[WorkItem], session_cwds: &[String], now_ms: u
     let mut result = WorktreeCleanResult::default();
     let mut pruned = false;
     for w in list(root, items, session_cwds, now_ms) {
-        if only.is_some_and(|ids| !ids.iter().any(|id| *id == w.id)) {
+        // 폴더 이름 그대로, 또는 워크트리 이름(업무 id — 폴더는 `<슬러그>-<id>`일 수 있다).
+        if only.is_some_and(|ids| !ids.iter().any(|id| *id == w.id || repos::worktree_name_matches(&w.id, id))) {
             continue;
         }
         let ok = if by_hand { w.removable_by_hand } else { matches!(w.state, WorktreeState::Removable | WorktreeState::Missing) };

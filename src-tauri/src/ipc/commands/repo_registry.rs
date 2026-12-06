@@ -51,11 +51,21 @@ pub async fn repo_reorder(ids: Vec<String>, app_state: State<'_, AppState>) -> R
 }
 
 /// 업무 작업 폴더를 준비하고 그 경로를 돌려준다(브랜치 바꾸기·워크트리 만들기·하위 경로). `repo`가 없거나
-/// `{none:true}`면 홈, 등록부에 없는 저장소면 `work-repo-missing`, git 준비 실패는 `link-*` 이유 코드.
+/// `{none:true}`면 홈, 등록부에 없는 저장소면 `work-repo-missing`, git 준비 실패는 `link-*` 이유 코드. `label`은 워크트리를
+/// 새로 만들 때 이름(슬러그)을 지을 글(주인 업무 제목, 업무 없이 시작이면 첫 지시) — 요약기가 켜져 있으면 영문 이름을 묻는다.
 #[tauri::command(rename_all = "camelCase")]
-pub async fn repo_prepare_work(task_id: String, repo: Option<serde_json::Value>, app_state: State<'_, AppState>) -> Result<String, String> {
+pub async fn repo_prepare_work(
+    task_id: String,
+    repo: Option<serde_json::Value>,
+    label: Option<String>,
+    app_state: State<'_, AppState>,
+) -> Result<String, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::prepare_work_dir(&data, repo.as_ref(), &task_id, &crate::session::manager::home_dir())).await
+    let namer = {
+        let settings = app_state.settings.read().unwrap();
+        repo_registry::worktree_name::WorktreeNamer::new(label.as_deref().unwrap_or(""), &settings, &app_state.key_store)
+    };
+    blocking(move || repo_registry::prepare_work_dir(&data, repo.as_ref(), &task_id, &crate::session::manager::home_dir(), &namer)).await
 }
 
 /// 이번 기동의 저장소 분리 이주 요약(한 번만 돌려준다).

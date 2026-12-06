@@ -121,7 +121,7 @@ describe("업무 보내기", () => {
   it("워크트리: 업무에 없으면 설정 기본값, 시작 창 덮어쓰기가 이기고, 플랜 단계는 루트 워크트리를 쓴다", async () => {
     useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
     useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: true } }));
-    const prepare = vi.fn(async (id: string) => `/repo/app/.worktrees/${id}`);
+    const prepare = vi.fn(async (id: string, _repo?: unknown, _label?: string) => `/repo/app/.worktrees/${id}`);
     (api as Record<string, unknown>).repoPrepareWork = prepare;
     const old = { ...shell, restartRequired: true };
     const send = async (id: string, options: { worktree?: boolean } = {}) => {
@@ -133,7 +133,7 @@ describe("업무 보내기", () => {
     };
     const lone = item();
     useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app" } });
-    expect(await send(lone)).toEqual({ planned: `/repo/app/.worktrees/${lone}`, prepared: [lone, { key: "github.com/acme/app", worktree: true }], cwd: `/repo/app/.worktrees/${lone}` });
+    expect(await send(lone)).toEqual({ planned: `/repo/app/.worktrees/${lone}`, prepared: [lone, { key: "github.com/acme/app", worktree: true }, "Task"], cwd: `/repo/app/.worktrees/${lone}` });
     // 이번 시작만 저장소에서 바로: 업무 값은 그대로다.
     expect(await send(lone, { worktree: false })).toEqual({ planned: "/repo/app", prepared: undefined, cwd: "/repo/app" });
     expect(useWorkItemStore.getState().items.find((i) => i.id === lone)?.repo).toEqual({ key: "github.com/acme/app" });
@@ -143,7 +143,9 @@ describe("업무 보내기", () => {
     // 플랜 단계: 루트 id의 워크트리를 이어 쓴다.
     const step = item();
     const root = useWorkItemStore.getState().add({ title: "plan", body: "", status: "todo", plan: true, dependsOn: [step], repo: { key: "github.com/acme/app" } })!;
-    expect((await send(step)).prepared?.[0]).toBe(root);
+    // 새 워크트리 이름은 워크트리 주인(플랜 루트)의 제목으로 짓는다.
+    const stepPrepared = (await send(step)).prepared;
+    expect([stepPrepared?.[0], stepPrepared?.[2]]).toEqual([root, "plan"]);
     delete (api as Record<string, unknown>).repoPrepareWork;
     api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
     api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
@@ -151,7 +153,7 @@ describe("업무 보내기", () => {
   it("저장소로 시작: 첫 지시가 있으면 워크트리 설정(덮어쓰기 → 기본값)을 따르고, 지시 없는 열기는 저장소 폴더 그대로", async () => {
     useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
     useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: true } }));
-    const prepare = vi.fn(async (id: string) => `/repo/app/.worktrees/${id}`);
+    const prepare = vi.fn(async (id: string, _repo?: unknown, _label?: string) => `/repo/app/.worktrees/${id}`);
     (api as Record<string, unknown>).repoPrepareWork = prepare;
     const old = { ...shell, restartRequired: true, cwdMismatch: true };
     const start = async (options: Parameters<typeof startRepoSession>[1]) => {
@@ -162,7 +164,7 @@ describe("업무 보내기", () => {
       return { error: result.error, planned: api.inspectWorkSendTarget.mock.calls[0]?.[1], prepared: prepare.mock.calls[0], cwd: restart.mock.calls[0]?.[1]?.cwd };
     };
     // 업무 없이 지시: 시작 창이 정한 이름의 새 워크트리.
-    expect(await start({ text: "go", worktreeId: "r-abc" })).toEqual({ error: undefined, planned: "/repo/app/.worktrees/r-abc", prepared: ["r-abc", { key: "github.com/acme/app", worktree: true }], cwd: "/repo/app/.worktrees/r-abc" });
+    expect(await start({ text: "go", worktreeId: "r-abc" })).toEqual({ error: undefined, planned: "/repo/app/.worktrees/r-abc", prepared: ["r-abc", { key: "github.com/acme/app", worktree: true }, "go"], cwd: "/repo/app/.worktrees/r-abc" });
     // 이름이 없으면 새로 만든다.
     expect((await start({ text: "go" })).prepared?.[0]).toMatch(/^r-[A-Za-z0-9]{10}$/u);
     // 이번만 저장소에서 바로.
@@ -174,7 +176,7 @@ describe("업무 보내기", () => {
     // 업무로 남기기: 그 업무 id의 워크트리(업무 저장소 값은 그대로).
     const kept = await start({ text: "go", keepAsTask: true, worktreeId: "r-abc" });
     const task = useWorkItemStore.getState().items[useWorkItemStore.getState().items.length - 1];
-    expect(kept.prepared).toEqual([task.id, { key: "github.com/acme/app", worktree: true }]);
+    expect(kept.prepared).toEqual([task.id, { key: "github.com/acme/app", worktree: true }, "go"]);
     expect(task.repo).toEqual({ key: "github.com/acme/app" });
     // 지시 없는 열기: 저장소 폴더.
     expect((await start({})).planned).toBe("/repo/app");
