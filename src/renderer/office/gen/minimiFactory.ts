@@ -15,7 +15,7 @@ import { Texture } from "pixi.js";
 
 import { defaultCanvasFactory, CELL, type CanvasFactory } from "./compositor";
 import { downscaledFrameTexture } from "./characterFactory";
-import { MINIMI_CELL, detailCellOf, type SpriteDetail } from "./spriteResample";
+import { MINIMI_CELL, minimiDetailCellSize } from "./spriteResample";
 import { getMinimiOverride } from "./minimiOverrides";
 
 export interface MinimiAssets {
@@ -39,11 +39,11 @@ export interface MinimiAssets {
  */
 export function assetsFromMinimiFrame(
   frame: CanvasImageSource,
-  renderScale?: SpriteDetail,
+  renderScale?: number,
   factory: CanvasFactory = defaultCanvasFactory,
 ): MinimiAssets {
   const n = (frame as { height?: number }).height ?? CELL;
-  const d = renderScale == null ? n : detailCellOf(n, renderScale, MINIMI_CELL);
+  const d = renderScale == null ? n : minimiDetailCellSize(n, renderScale);
 
   if (d >= n) {
     const texture = Texture.from(frame as any);
@@ -52,7 +52,7 @@ export function assetsFromMinimiFrame(
   }
 
   // 단일 프레임이므로 아틀라스 인덱스는 항상 0.
-  const texture = downscaledFrameTexture(frame, 0, n, d, factory, typeof renderScale === "object");
+  const texture = downscaledFrameTexture(frame, 0, n, d, factory);
   return {
     texture,
     scale: MINIMI_CELL / d,
@@ -65,7 +65,7 @@ export function assetsFromMinimiFrame(
  * 이 에이전트의 미니미 오버라이드가 있으면 텍스처화해 반환, 없으면 null
  * (호출부는 null일 때 현행대로 부모 idle0 축소판을 쓴다).
  */
-export function createMinimiAssets(agentId: string, renderScale?: SpriteDetail): MinimiAssets | null {
+export function createMinimiAssets(agentId: string, renderScale?: number): MinimiAssets | null {
   const override = getMinimiOverride(agentId);
   if (!override) return null;
   return assetsFromMinimiFrame(override, renderScale);

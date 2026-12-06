@@ -35,29 +35,6 @@ export function minimiDetailCellSize(n: number, renderScale: number): number {
   return detailCellSize(n, renderScale, MINIMI_CELL);
 }
 
-/**
- * 고정 밀도 정책(저장소 타워): 화면 배율과 상관없이 셀을 목표 칸 `target`(예: 64)에 가장 가까운 **정수 비율**로 줄인다.
- * 256 → 64(4:1), 128 → 64(2:1), 64 이하는 그대로. 칸이 정확히 나눠지지 않으면 round(n/k)(k = round(n/target)).
- */
-export function fixedDetailCellSize(n: number, target: number): number {
-  if (n <= target) return n;
-  const k = Math.max(1, Math.round(n / target));
-  return Math.round(n / k);
-}
-
-/** 프리필터 정책: 숫자 = 렌더 스케일 S(사무실·마스코트, D = min(N, 겉보기·S)), `{ cell }` = 고정 칸(타워, 반투명 문턱 포함). */
-export type SpriteDetail = number | { cell: number };
-
-/** 정책 → 목표 해상도 D. */
-export function detailCellOf(n: number, detail: SpriteDetail, apparentPx: number = CELL): number {
-  return typeof detail === "number" ? detailCellSize(n, detail, apparentPx) : fixedDetailCellSize(n, detail.cell);
-}
-
-/** 반투명 문턱: 알파가 `cut` 이상이면 불투명, 아니면 투명(픽셀아트 가장자리를 또렷하게). 제자리 수정. */
-export function alphaThreshold(data: Uint8ClampedArray, cut = 128): void {
-  for (let i = 3; i < data.length; i += 4) data[i] = data[i] >= cut ? 255 : 0;
-}
-
 export interface Rgba {
   data: Uint8ClampedArray;
   width: number;

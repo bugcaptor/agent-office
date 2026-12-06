@@ -496,17 +496,15 @@ describe("OfficeWorld.setRenderScale (이슈 #47)", () => {
     expect(hoisted.createCharacterAssetsSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), 12);
   });
 
-  it("고정 밀도(타워)면 칸 16 × 몸 배율 × 밀도로 한 번만 줄이고 배율이 바뀌어도 다시 줄이지 않는다", () => {
+  it("그림 밀도(타워)여도 화면 크기에 맞춰 원본에서 다시 줄인다", () => {
     const { world } = makeWorld(makeMap(), 2, 2);
     setSpriteOverride("a", { height: 256 } as unknown as CanvasImageSource);
     world.syncAgents([profile("a")]);
-    expect(hoisted.createCharacterAssetsSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: "a" }), { cell: 64 });
     hoisted.createCharacterAssetsSpy.mockClear();
 
-    world.setRenderScale(4, 2);
-    world.setRenderScale(2, 1);
+    world.setRenderScale(4, 2); // S=4 × 몸 2 × dpr 2 = 16 → 칸 256(원본)
 
-    expect(hoisted.createCharacterAssetsSpy).not.toHaveBeenCalled();
+    expect(hoisted.createCharacterAssetsSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), 16);
   });
 });
 
