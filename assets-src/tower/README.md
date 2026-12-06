@@ -68,8 +68,15 @@ oyyyyyyyyyyyy…
 - **배치·값**: 그림이 아닌 풍경별 값(하늘 보정, 땅·외벽·옥상 부품, 먼 풍경 띠, 바깥 물건과 해 진 뒤 불빛, 방마다 창·소품·천장등 자리,
   벽지 색 규칙, 멀리 보기 색)은 `src/renderer/office/tower/art/towerScenes.ts`의 풍경 정의 한 곳에 쓴다(사무실 = `OFFICE`).
   소품은 층 배치를 바꾸지 않는 자리(벽 장식·바깥·옥상·로비 빈 곳·회의실 벽)에 둔다.
+- **창 밖 풍경 띠**: 창 유리는 투명으로 두고, 바다·산처럼 유리 아래쪽에 보일 것은 풍경 정의 `windowView`(창 종류마다 수평선 높이 +
+  위에서 아래로 띠 색·높이)로 엔진이 깐다 — 바깥 그늘을 곱해 시간대를 따른다(그림에 구우면 밤에도 낮 색으로 남는다).
+- **풍경 기준(해변, 12-06)**: 덮어쓴 부품 13(외벽 `brick`·난간 `parapet`·먼 띠 `skyline`·땅 `grass`·`sidewalk`·`soil`·벽지 `wallpaper`·
+  바닥 단면 `floor_planks`·창 `window`·`window_arch`·천장등 `lamp_on`·`lamp_off`·차양 `awning`), 전용 소품 13(바깥·옥상 6, 방 7),
+  추가 색 11, 바깥 = 먼 띠 + 땅 3단 + 양옆 물건 7~9개(해 지면 켜지는 불빛 포함), 옥상 물건 4~5개, 방 소품은 층마다 사무실 자리를
+  바꿔 끼우는 정도(저장소 층 1 + 넉넉한 층 5~6, 회의실 4~5, 로비 8~9). 서버실은 사무실 그대로. 캡처 `tower-scene.mjs` 14장 +
+  웹 타워(`DASH_SCENE=<풍경> node scripts/dash-tower-shot.mjs`).
 - **크기**: 웹 타워 번들(IIFE 한 파일)은 모든 아틀라스를 data URL로 품는다. `build`가 `report.txt`에 번들 크기를 적는다
-  (12-06 기준 사무실만 약 676KB) — 크게 늘면 풍경별 지연 로드를 검토한다.
+  (12-06 기준 사무실+해변 약 674KB — 해변 세트 PNG 7.3KB) — 크게 늘면 풍경별 지연 로드를 검토한다.
 
 ## 도구(`scripts/tower-pixel.mjs`)
 
@@ -91,5 +98,5 @@ node scripts/tower-pixel.mjs check --scene beach   # 풍경 세트(check·previe
 - `npm run gui:shot -- --scenario tower --script scripts/gui-steps/<단계>.mjs --dpr 2 --size 1920x1200`
   - `tower.mjs` 낮·밤·노을·핍보이·가까이, `tower-rooms.mjs` 회의실·로비, `tower-structure.mjs` 서버실·엘리베이터,
     `tower-outside.mjs` 옥상·바깥 시간대 4종, `tower-lift.mjs` 엘리베이터 동작.
-- 웹 상태판: `npm run build:web-tower && node scripts/dash-tower-shot.mjs [출력 폴더]`.
+- 웹 상태판: `npm run build:web-tower && node scripts/dash-tower-shot.mjs [출력 폴더]` — 풍경은 `DASH_SCENE=<풍경>`.
 - 화면을 확대해 그림 1px이 고른 정수 기기 px인지 본다(배율이 단위에 안 맞는 좁은 화면 — 배율 1 — 은 예외).

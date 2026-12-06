@@ -2,8 +2,11 @@
 // 풍경 세트 목록: 풍경 id → 그 풍경이 덮어쓰는 부품·전용 소품 아틀라스(같은 이름이면 공용 부품 대신 쓴다). 세트가 없는 풍경은 공용
 // 아틀라스(`towerPixelAtlas.generated.ts`)만 쓴다.
 import type { SceneAtlas } from "./towerArtTypes";
+import { ATLAS as beach, type OwnArtName as beachOwn } from "./towerPixelAtlas.beach.generated";
 
-export const TOWER_SCENE_ATLASES: Readonly<Record<string, SceneAtlas>> = {};
+export const TOWER_SCENE_ATLASES: Readonly<Record<string, SceneAtlas>> = {
+  "beach": beach,
+};
 
 /** 풍경 세트에만 있는 부품 이름(세트마다 합친 것). */
-export type TowerSceneArtName = never;
+export type TowerSceneArtName = beachOwn;

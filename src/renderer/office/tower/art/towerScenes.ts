@@ -73,10 +73,20 @@ export interface RoofProp {
   glow?: PropGlow;
 }
 
+/** 창 밖 풍경 띠: 유리 아래쪽에 하늘 대신 까는 가로 띠(바다·산 등). 색은 바깥 그늘(`SkyColors.shade`)을 곱해 시간대를 따른다. */
+export interface WindowView {
+  /** 띠가 시작하는 높이(창 그림 위 끝에서 그림 px) — 창 종류마다. */
+  horizon: Record<RoomWindow["name"], number>;
+  /** 위에서 아래로 띠(색·높이 그림 px). 마지막 띠는 유리 끝까지. */
+  bands: readonly { color: number; h: number }[];
+}
+
 export interface TowerSceneDef {
   id: SceneId;
   /** 시간대별 하늘 보정(바꿀 값만). */
   sky?: Partial<Record<TimeOfDay, Partial<SkyColors>>>;
+  /** 창 밖 풍경 띠(없으면 하늘만). */
+  windowView?: WindowView;
   /** 땅: 길(땅 위 끝에 까는 띠)·흙(그 아래)·땅 위 풀숲 띠·맨 아래 바탕 색. */
   ground: {
     surface: TowerArtName;
@@ -255,15 +265,154 @@ export const OFFICE: TowerSceneDef = {
   farColors: { wall: 0xa4503a, wallTop: 0xd88a64, base: 0x4a4c56, wood: 0xb4783e, stone: 0x9aa0aa },
 };
 
-/** 풍경 정의(그린 풍경만). 없는 풍경은 사무실 정의로 그린다. */
-const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = {
-  office: OFFICE,
+/** 티키 횃불 불꽃(그림 x 2..9, y 1..11): 불꽃 줄마다 바깥(어두운 칸) 위에 속(밝은 칸). */
+const TIKI_GLOW: PropGlow = {
+  cx: 6,
+  cy: 7,
+  r: 9,
+  rIn: 5,
+  glass: [
+    { x: 5, y: 1, w: 1, h: 1, tone: 1 },
+    { x: 5, y: 2, w: 2, h: 1, tone: 1 },
+    { x: 4, y: 3, w: 3, h: 1, tone: 1 },
+    { x: 4, y: 4, w: 4, h: 1, tone: 1 },
+    { x: 3, y: 5, w: 5, h: 1, tone: 1 },
+    { x: 3, y: 6, w: 6, h: 1, tone: 1 },
+    { x: 2, y: 7, w: 7, h: 1, tone: 1 },
+    { x: 2, y: 8, w: 8, h: 3, tone: 1 },
+    { x: 3, y: 11, w: 6, h: 1, tone: 1 },
+    { x: 5, y: 5, w: 1, h: 1, tone: 0 },
+    { x: 5, y: 6, w: 2, h: 2, tone: 0 },
+    { x: 4, y: 8, w: 3, h: 1, tone: 0 },
+    { x: 4, y: 9, w: 4, h: 1, tone: 0 },
+    { x: 5, y: 10, w: 2, h: 1, tone: 0 },
+  ],
+  color: "lamp",
+  alpha: { dusk: 0.07, night: 0.12, duskIn: 0.09, nightIn: 0.16 },
 };
 
-/** 테스트·임시 확인용으로 풍경 정의를 바꿔 끼운다(되돌리려면 undefined). */
+/**
+ * 해변: 민트 판자벽·흰 나무 난간의 바닷가 집, 모래사장과 부서지는 파도 뒤로 수평선·섬·요트. 바깥은 야자수·파라솔·선베드·
+ * 라이프가드 타워·티키 횃불(해 지면 불), 옥상은 파라솔·선베드·화분 야자. 실내는 흰 판자 벽지·볕에 바랜 데크·민트 창틀(창밖에
+ * 바다 띠)·라탄 갓 등, 소품은 구명튜브·서핑보드·수건·조개 선반·비치볼·티키 바 짚 차양.
+ */
+export const BEACH: TowerSceneDef = {
+  id: "beach",
+  sky: { day: { top: 0x48b4f0, bottom: 0xd4f4fc } },
+  windowView: {
+    horizon: { window: 19, window_arch: 31 },
+    bands: [
+      { color: 0xc0e8dc, h: 1 },
+      { color: 0x78cac6, h: 2 },
+      { color: 0x3fa2b8, h: 3 },
+      { color: 0x26759a, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd0c0b0, deep: 0x5a3e28 },
+  far: { name: "skyline", dayTint: 0xf4f8fc, tint: 0xd8e0ea },
+  outside: [
+    { name: "tiki_torch", side: "L", d: 18, glow: TIKI_GLOW },
+    { name: "dune_grass", side: "L", d: 42 },
+    { name: "palm", side: "L", d: 72 },
+    { name: "lifeguard", side: "L", d: 124 },
+    { name: "parasol", side: "L", d: 178 },
+    { name: "sunbed", side: "L", d: 170 },
+    { name: "palm", side: "L", d: 232 },
+    { name: "dune_grass", side: "L", d: 272 },
+    { name: "tiki_torch", side: "L", d: 300, glow: TIKI_GLOW },
+    { name: "tiki_torch", side: "R", d: 18, glow: TIKI_GLOW },
+    { name: "palm", side: "R", d: 62 },
+    { name: "dune_grass", side: "R", d: 104 },
+    { name: "beach_ball", side: "R", d: 128 },
+    { name: "parasol", side: "R", d: 164 },
+    { name: "sunbed", side: "R", d: 172 },
+    { name: "palm", side: "R", d: 218 },
+    { name: "tiki_torch", side: "R", d: 256, glow: TIKI_GLOW },
+  ],
+  exterior: {
+    wall: "brick",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "surfboard", d: 28 },
+    underTint: 0xa8a4a0,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x6e6a74,
+  },
+  roof: [
+    { name: "parasol", x: 58 },
+    { name: "sunbed", x: 76 },
+    { name: "palm_pot", x: 140 },
+    { name: "condenser", x: 200 },
+    { name: "antenna", x: 270, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "lifebuoy", x: 160, at: "top", y: 11 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "surfboard", x: 38, at: "floor" },
+        { name: "towel", x: 60, at: "top", y: 16 },
+        { name: "beach_ball", x: 60, at: "floor" },
+        { name: "palm_pot", x: 256, at: "floor" },
+        { name: "cooler", x: 275, at: "floor" },
+        { name: "shell_shelf", x: 256, at: "top", y: 11 },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "lifebuoy", x: 188, at: "top", y: 10 },
+        { name: "surfboard", x: 274, at: "floor" },
+        { name: "palm_pot", x: 204, at: "floor" },
+        { name: "beach_ball", x: 28, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 티키 바 로비: 카운터(보스 자리) 위 천장에 짚 차양, 라운지 소파 위 조개 선반, 옷걸이 자리에 서핑보드.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "tiki_roof", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 6 },
+        { name: "shell_shelf", x: LOUNGE_X, at: "top", y: 20 },
+        { name: "doormat", x: 26, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "surfboard", x: LOUNGE.x * S + 90, at: "floor" },
+        { name: "palm_pot", x: 226, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  walls: { repo: repoWallTint, lobby: 0xf8ead0, meeting: 0xd8eeea, server: WALL_TINT.server },
+  farColors: { wall: 0x78cac6, wallTop: 0xe4d9c2, base: 0x4a4c56, wood: 0xddb97e, stone: 0x9aa0aa },
+};
+
+/** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
+export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
+  office: OFFICE,
+  beach: BEACH,
+};
+const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
+
+/** 테스트·임시 확인용으로 풍경 정의를 바꿔 끼운다(undefined면 원래 정의로 — 그리지 않은 풍경은 사무실). */
 export function overrideTowerScene(id: SceneId, def: TowerSceneDef | undefined): void {
   if (def) SCENE_DEFS[id] = def;
-  else if (id !== "office") delete SCENE_DEFS[id];
+  else if (TOWER_SCENE_DEFS[id]) SCENE_DEFS[id] = TOWER_SCENE_DEFS[id];
+  else delete SCENE_DEFS[id];
 }
 
 /** 풍경 id(모르는 값·없음은 사무실) → 그릴 정의. */

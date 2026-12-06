@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { OFFICE, overrideTowerScene, sceneSky, sceneWallTint, towerScene } from "../art/towerScenes";
+import { BEACH, OFFICE, TOWER_SCENE_DEFS, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -25,29 +25,48 @@ describe("풍경 정의", () => {
     expect(sceneSky(def, "night")).toBe(SKY.night);
   });
 
-  it("바꿔 끼우기·되돌리기(임시 확인용)", () => {
+  it("바꿔 끼우기·되돌리기(임시 확인용) — 되돌리면 원래 정의", () => {
     const def = { ...OFFICE, id: "beach" as const };
     overrideTowerScene("beach", def);
     expect(towerScene("beach")).toBe(def);
     overrideTowerScene("beach", undefined);
-    expect(towerScene("beach")).toBe(OFFICE);
+    expect(towerScene("beach")).toBe(BEACH);
+    overrideTowerScene("valley", { ...OFFICE, id: "valley" });
+    overrideTowerScene("valley", undefined);
+    expect(towerScene("valley")).toBe(TOWER_SCENE_DEFS.valley ?? OFFICE);
   });
 
-  it("사무실 정의가 쓰는 부품은 모두 공용 아틀라스에 있다", () => {
-    const names = new Set(Object.keys(TOWER_ATLAS_FRAMES));
-    const r = OFFICE.rooms;
-    const used = [
-      ...Object.values(OFFICE.ground).filter((v) => typeof v === "string"),
-      OFFICE.far.name,
-      ...OFFICE.outside.map((p) => p.name),
-      ...OFFICE.roof.map((p) => p.name),
-      ...Object.values(OFFICE.exterior).flatMap((v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? [v.name] : [])),
+  const usedParts = (def: TowerSceneDef) => {
+    const r = def.rooms;
+    return [
+      ...Object.values(def.ground).filter((v) => typeof v === "string"),
+      def.far.name,
+      ...def.outside.map((p) => p.name),
+      ...def.roof.map((p) => p.name),
+      ...Object.values(def.exterior).flatMap((v) => (typeof v === "string" ? [v] : v && typeof v === "object" ? [v.name] : [])),
       r.wallpaper,
       r.baseboard,
       ...[r.repo, r.meeting, r.lobby, r.server].flatMap((d) => [...d.props.map((p) => p.name), ...d.windows.map((w) => w.name)]),
       ...r.repoRoomy.props.map((p) => p.name),
     ];
-    for (const n of used) expect(names.has(n), n).toBe(true);
+  };
+
+  it("풍경 정의가 쓰는 부품은 모두 그 풍경 세트나 공용 아틀라스에 있다", () => {
+    for (const [id, def] of Object.entries(TOWER_SCENE_DEFS)) {
+      expect(def!.id).toBe(id);
+      const names = new Set([...Object.keys(TOWER_ATLAS_FRAMES), ...Object.keys(TOWER_SCENE_ATLASES[id]?.frames ?? {})]);
+      for (const n of usedParts(def!)) expect(names.has(n), `${id}: ${n}`).toBe(true);
+    }
+  });
+
+  it("해변: 자기 그림 세트, 창 밖 바다 띠, 사무실과 다른 바깥", () => {
+    expect(towerScene("beach")).toBe(BEACH);
+    expect(artSetOf("beach")).toBe("beach");
+    expect(BEACH.windowView?.bands.length).toBeGreaterThan(0);
+    expect(OFFICE.windowView).toBeUndefined();
+    expect(BEACH.outside.map((p) => p.name)).toContain("lifeguard");
+    // 풍경 세트에만 있는 소품은 공용 아틀라스에 없다(사무실에 새지 않는다).
+    for (const n of ["palm", "parasol", "tiki_torch", "lifeguard"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

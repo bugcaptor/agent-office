@@ -3,6 +3,7 @@
 // 웹 상태판 저장소 탭의 타워(앱과 같은 `office/tower` 모듈, Vite `web-tower` 번들 → `/tower.js`)를 가짜 API로 띄워 넓은 화면·폰 폭으로
 // 찍고 조작을 확인한다. 먼저 번들을 만든다: `npm run build:web-tower`.
 //   node scripts/dash-tower-shot.mjs [출력 폴더(기본 /tmp/dash-tower-shot)]
+//   DASH_SCENE=<풍경> — 접속 머신 풍경(`/api/state.scene`, 웹 타워가 따라 그린다). 기본은 값 없음(사무실).
 // 확인하는 것:
 // - 페이지는 실제 상태판과 같은 CSP(`script-src 'self'`, eval 없음)로 서빙하고, `/tower.js`는 저장소 탭을 열 때만 한 번 받는다.
 // - 넓은 화면: 왼쪽 타워(기본) + 오른쪽 상세, 간판 누르기 → 그 저장소 상세(#repo-<id>), 로비 캐릭터를 층으로 끌기 → 시작 창(그 캐릭터 미리
@@ -123,7 +124,7 @@ const server = createServer(async (req, res) => {
     req.on("close", () => clearInterval(t));
     return;
   }
-  if (url.pathname === "/api/state") return send(res, { app: "0.0.0", host: "Studio", rev: "r1", characters, officeAgent: { session: null }, machines, folders: [], home: "/Users/me", outputAt: {}, now: Date.now(), access: { device: "폰", level: "full", features: { shell: false, files: false, asks: true } } });
+  if (url.pathname === "/api/state") return send(res, { app: "0.0.0", host: "Studio", rev: "r1", characters, officeAgent: { session: null }, machines, ...(process.env.DASH_SCENE ? { scene: process.env.DASH_SCENE } : {}), folders: [], home: "/Users/me", outputAt: {}, now: Date.now(), access: { device: "폰", level: "full", features: { shell: false, files: false, asks: true } } });
   if (url.pathname === "/api/usage") return send(res, {});
   if (url.pathname === "/api/memos") return send(res, { enabled: true, client: false, online: true, repos: [] });
   if (url.pathname === "/api/tasks") return send(res, { rev: "t1", open: [], done: [], doneTotal: 0, allDone: false });

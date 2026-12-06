@@ -279,6 +279,19 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
       }
       glass.rect(x + 2, top + ARCH_R / D, w - 4, h - 2 - ARCH_R / D).fill(skyAt(scene, time, t));
     } else glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(scene, time, t));
+    // 창 밖 풍경 띠(바다 등): 수평선부터 유리 끝까지, 바깥 그늘을 곱해 시간대를 따른다(틀이 가장자리를 덮는다).
+    const view = scene.windowView;
+    if (view) {
+      const shade = sceneSky(scene, time).shade;
+      const bottom = top + h - 2;
+      let y = top + view.horizon[name] / ART_DENSITY;
+      for (const b of view.bands) {
+        const bh = Math.min(b.h / ART_DENSITY, bottom - y);
+        if (bh <= 0) break;
+        glass.rect(x + 2, y, w - 4, bh).fill(mulColor(b.color, shade));
+        y += bh;
+      }
+    }
     glass.rect(x + 4, top + 4, 2, h - 9).fill({ color: 0xffffff, alpha: time === "day" ? 0.35 : 0.12 });
     room(name, cx, top + h);
   };
