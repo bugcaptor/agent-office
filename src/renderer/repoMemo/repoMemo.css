@@ -1,4 +1,4 @@
-/* src/renderer/repoMemo/repoMemo.css — 저장소 공유 메모 창. */
+/* src/renderer/repoMemo/repoMemo.css — 저장소 공유 메모 창·편집판(창과 오른쪽 패널 메모 탭). */
 .repo-memo-dialog {
   width: min(760px, calc(100vw - 32px));
   height: min(760px, calc(100vh - 64px));
@@ -20,13 +20,50 @@
   min-width: 0;
 }
 .repo-memo-dialog select,
-.repo-memo-dialog input,
-.repo-memo-dialog textarea {
+.repo-memo-board input,
+.repo-memo-board textarea {
   font: inherit;
   color: var(--text);
   background: var(--bg-panel-hi);
   border: 2px solid var(--border-dark);
   padding: var(--unit) calc(var(--unit) * 2);
+}
+.repo-memo-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+/* 오른쪽 패널: 패널이 스크롤하므로 안쪽 스크롤을 없애고 좁게. */
+.repo-memo-board.compact {
+  flex: none;
+  gap: var(--unit);
+  font-size: 12px;
+}
+.repo-memo-board.compact .repo-memo-scroll {
+  overflow: visible;
+  padding-right: 0;
+  gap: calc(var(--unit) * 2);
+}
+.repo-memo-board.compact .repo-memo-sec {
+  padding: var(--unit);
+}
+.repo-memo-board.compact .repo-memo-sec-head h3 {
+  font-size: 12px;
+}
+.repo-memo-board.compact .repo-memo-md {
+  font-size: 12px;
+  padding: var(--unit) calc(var(--unit) * 2);
+}
+.repo-memo-board.compact .repo-memo-item-body {
+  padding-left: calc(var(--unit) * 2);
+}
+.repo-memo-board.compact .repo-memo-edit textarea {
+  min-height: 100px;
+}
+.repo-memo-board.compact .repo-memo-edit .repo-memo-ctx-text {
+  min-height: 140px;
 }
 .repo-memo-key {
   color: var(--text-dim);
