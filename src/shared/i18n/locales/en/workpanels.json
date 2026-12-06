@@ -151,7 +151,9 @@
     "agent": "Agent CLI",
     "worktree": "own worktree",
     "maxFollowUps": "up to {{n}} follow-ups",
-    "permissionWait": "waits {{minutes}} min for approvals"
+    "permissionWait": "waits {{minutes}} min for approvals",
+    "direct": "in the repository",
+    "worktreeDefault": "{{mode}} (default)"
   },
   "discardDraft": "Discard draft",
   "saveAndSend": "Save and send",
@@ -425,7 +427,6 @@
     "title": "Repository",
     "subpath": "Subfolder",
     "branch": "Branch",
-    "worktree": "Create a worktree for this task and work in it",
     "pick": "Repository",
     "choose": "Choose a repository…",
     "required": "A task needs a repository. Pick a registered repository or “No repository”.",
@@ -434,7 +435,11 @@
     "notRegistered": "{{name}} (not registered on this machine)",
     "notRegisteredHint": "This repository is not registered on this machine, so this machine’s characters cannot start it. Switch to a registered repository or add it in Settings → Repositories.",
     "inherits": "Same as root ({{name}})",
-    "unset": "Not set (starts in the desk folder)"
+    "unset": "Not set (starts in the desk folder)",
+    "worktreeMode": "Start in",
+    "worktreeFollow": "Default ({{mode}})",
+    "worktreeOn": "A task worktree",
+    "worktreeOff": "The repository directly"
   },
   "received": {
     "chip": "From {{host}}",
@@ -879,6 +884,12 @@
       "schedule": "Turn on",
       "queue": "Turn on",
       "repo": "Start"
+    },
+    "worktree": {
+      "label": "Start in",
+      "on": "A new task worktree (repo/.worktrees)",
+      "off": "The repository directly (current branch)",
+      "branch": "The repository directly (switch to {{branch}})"
     }
   },
   "working": {

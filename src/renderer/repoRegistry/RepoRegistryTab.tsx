@@ -2,10 +2,12 @@
 //
 // 설정 → 저장소 탭: 이 머신 저장소 등록부. 위층부터 보이고(타워 층 순서), 폴더를 골라 맨 위층으로 더하고, 이름을 바꾸고,
 // 빼고(업무가 쓰면 경고), 끌거나 ▲▼로 층 순서를 바꾼다. 원격 주소와 경로를 함께 보인다. 등록부에서 빼도 폴더는 지우지 않는다.
+// 맨 위에서 업무 시작 방식의 기본값(설정 `workWorktreeDefault`: 업무용 워크트리 / 저장소에서 바로)을 정한다.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RepoEntry } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
+import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { repoUsage, reorderedIds } from "./repoRegistryTabModel";
 import { useRepoRegistry } from "./repoRegistryStore";
@@ -43,6 +45,7 @@ export function RepoRegistryTab() {
 
   return <div className="settings-form repo-registry">
     <p className="settings-note">{t("repos.help")}</p>
+    <WorktreeDefaultSetting />
     <div className="repo-registry-actions">
       <button type="button" className="pixel-btn" onClick={() => void add()}>{t("repos.add")}</button>
     </div>
@@ -94,6 +97,23 @@ export function RepoRegistryTab() {
       })}
     </ol>
   </div>;
+}
+
+/** 업무 시작 방식 기본값. 업무의 워크트리 칸이 ‘기본값 따름’이면(옛 업무 포함) 이 값을 쓴다. */
+function WorktreeDefaultSetting() {
+  const { t } = useTranslation("settings");
+  const value = useAppStore((s) => s.appSettings.workWorktreeDefault);
+  const updateAppSettings = useAppStore((s) => s.updateAppSettings);
+  return <label className="settings-item">
+    <span>
+      <strong>{t("repos.worktreeDefault.title")}</strong>
+      <small>{t("repos.worktreeDefault.help")}</small>
+    </span>
+    <select value={value ? "worktree" : "direct"} onChange={(e) => updateAppSettings({ workWorktreeDefault: e.target.value === "worktree" })}>
+      <option value="worktree">{t("repos.worktreeDefault.worktree")}</option>
+      <option value="direct">{t("repos.worktreeDefault.direct")}</option>
+    </select>
+  </label>;
 }
 
 function kindText(t: (key: string, options?: Record<string, unknown>) => string, repo: RepoEntry): string {

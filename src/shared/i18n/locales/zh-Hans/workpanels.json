@@ -151,7 +151,9 @@
     "agent": "执行 CLI",
     "worktree": "专用工作树",
     "maxFollowUps": "最多跟进 {{n}} 次",
-    "permissionWait": "等待批准·提问 {{minutes}} 分钟"
+    "permissionWait": "等待批准·提问 {{minutes}} 分钟",
+    "direct": "直接在仓库中",
+    "worktreeDefault": "{{mode}}(默认)"
   },
   "discardDraft": "丢弃草稿",
   "saveAndSend": "保存并发送",
@@ -425,7 +427,6 @@
     "title": "仓库",
     "subpath": "子文件夹",
     "branch": "分支",
-    "worktree": "为此任务创建工作树并在其中工作",
     "pick": "仓库",
     "choose": "选择仓库…",
     "required": "任务需要仓库。请选择已登记的仓库或“无仓库”。",
@@ -434,7 +435,11 @@
     "notRegistered": "{{name}}（本机未登记）",
     "notRegisteredHint": "此仓库未在本机登记，本机角色无法启动它。请改为已登记的仓库，或在 设置 → 仓库 中添加。",
     "inherits": "跟随根任务（{{name}}）",
-    "unset": "未设置（在工位文件夹启动）"
+    "unset": "未设置（在工位文件夹启动）",
+    "worktreeMode": "开始方式",
+    "worktreeFollow": "跟随默认({{mode}})",
+    "worktreeOn": "创建任务专用工作树",
+    "worktreeOff": "直接在仓库中"
   },
   "received": {
     "chip": "来自 {{host}}",
@@ -879,6 +884,12 @@
       "schedule": "开启",
       "queue": "开启",
       "repo": "开始"
+    },
+    "worktree": {
+      "label": "开始方式",
+      "on": "创建任务专用工作树并在其中工作(仓库/.worktrees)",
+      "off": "直接在仓库中(当前分支)",
+      "branch": "直接在仓库中(切换到 {{branch}} 分支)"
     }
   },
   "working": {

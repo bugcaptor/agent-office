@@ -159,6 +159,9 @@ export interface AppSettings {
   repoMemoEnabled: boolean;
   /** 캐릭터 설정 변경·채용 제안(`office-character`, 세션 안내문 한 줄). 끄면 안내문에서 빠지고 CLI가 거절한다. 기본 true. */
   characterProposalEnabled: boolean;
+  /** 업무를 저장소에서 시작할 때 업무용 git 워크트리(`<저장소>/.worktrees/<업무>`)를 만들지의 기본값. 업무 저장소의
+   * `worktree`가 비어 있으면(옛 업무 포함) 이 값을 따른다. false면 저장소 클론에서 바로 일한다. 기본 true. */
+  workWorktreeDefault: boolean;
   /** 데스크톱 마스코트 창(이슈 #72) — 활동 중인 캐릭터 1명을 앱 창과 별개의
    * 투명·최상단 창으로 띄운다. 화면을 상시 점유하므로 기본 false. */
   mascotEnabled: boolean;

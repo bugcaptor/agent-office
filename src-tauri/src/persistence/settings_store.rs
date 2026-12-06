@@ -324,6 +324,12 @@ pub struct AppSettings {
     /// 끄면 안내문에서 빠지고 CLI가 거절한다. 기본 켜짐 — 키가 없는 기존 설정 파일도 켜짐이다.
     #[serde(default = "default_true")]
     pub character_proposal_enabled: bool,
+    /// 업무를 저장소에서 시작할 때 업무용 git 워크트리(`<저장소>/.worktrees/<업무>`)를 만들지의 기본값. 업무 저장소의
+    /// `worktree`가 비어 있을 때(옛 업무 포함) 이 값을 따른다. `false`면 저장소 클론에서 바로(브랜치를 정했으면 그
+    /// 브랜치로 바꿔) 일한다. 기본 켜짐 — 키가 없는 기존 설정 파일도 켜짐이다. 네이티브는 `settings.json`에서 직접 읽는다
+    /// (`repo_registry::worktree_default`).
+    #[serde(default = "default_true")]
+    pub work_worktree_default: bool,
     /// 데스크톱 마스코트 창(이슈 #72)을 띄울지.
     /// 활동 중인 캐릭터 1명을 앱 창과 별개의 투명·최상단 창으로 보여준다.
     /// 화면을 상시 점유하는 시스템 표면이라 opt-in — 기본 꺼짐.
@@ -422,6 +428,7 @@ impl Default for AppSettings {
             run_recipes_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
+            work_worktree_default: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -649,6 +656,7 @@ mod tests {
             run_recipes_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
+            work_worktree_default: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -943,6 +951,7 @@ mod tests {
             run_recipes_enabled: false,
             repo_memo_enabled: true,
             character_proposal_enabled: true,
+            work_worktree_default: true,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,

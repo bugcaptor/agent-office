@@ -13,7 +13,7 @@ export async function sendWorkWithPicker(itemId: string): Promise<StartWorkResul
   const pick = await pickStart({ mode: "work", itemId });
   if (!pick) return undefined;
   if (pick.agentChanged) useWorkItemStore.getState().edit(itemId, { agent: pick.agent });
-  return startWork(itemId, { agentId: pick.agentId });
+  return startWork(itemId, { agentId: pick.agentId, worktree: pick.worktree });
 }
 
 /** 플랜 ▶: 진행자 한 명을 골라 자동 진행을 시작한다(끝난 실행이 남아 있으면 지우고). 막힘 코드나 undefined. */

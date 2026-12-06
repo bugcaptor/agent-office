@@ -8,7 +8,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "./workItemStore";
 import { concurrentWorkers, startWork, workSendDisabledReason } from "./workSendStore";
-import { inheritedRepo, repoKeyOf, sessionStep } from "./workStart";
+import { inheritedRepo, repoKeyOf, sessionStep, worktreeOwner } from "./workStart";
 import { endAutoRun, startAutoRun } from "./autoRun";
 import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
@@ -109,7 +109,7 @@ export async function handleWorkStart(request: WebDashControlRequest): Promise<W
     if (!isRemoteAgentId(agentId)) {
       const blocked = workSendDisabledReason(app.agents[agentId]);
       if (blocked) return { error: blocked };
-      const place = plannedWorkDir(repos, repo, item.id);
+      const place = plannedWorkDir(repos, repo, worktreeOwner(item, all), app.appSettings.workWorktreeDefault);
       const planned = place.kind === "dir" ? place.path : place.kind === "home" ? "~" : undefined;
       if (!planned) return { error: "work-repo-missing" };
       const target = await tauriApi.inspectWorkSendTarget(agentId, planned);

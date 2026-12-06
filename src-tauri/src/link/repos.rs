@@ -253,11 +253,42 @@ fn git_arg_path(path: &Path) -> String {
     }
 }
 
-/// 업무 워크트리 자리(순수): 저장소 옆 `<이름>.worktrees/<업무 id>`. TS `repoRegistry/workPlace.ts`와 같은 규칙이다.
+/// 업무 워크트리를 두는 저장소 안 폴더 이름. git이 보지 않게 저장소의 `info/exclude`에 넣는다.
+pub const WORKTREES_DIR: &str = ".worktrees";
+
+/// 업무 워크트리 자리(순수): 저장소 안 `<저장소>/.worktrees/<업무 id>`. TS `repoRegistry/workPlace.ts`와 같은 규칙이다.
+/// 저장소 안에 두어 CLI가 저장소에 준 신뢰·권한을 그대로 받는다(저장소 밖 폴더면 처음 열 때 신뢰를 다시 물어 자동 진행이 멈춘다).
 pub fn worktree_path(root: &Path, task_id: &str) -> PathBuf {
-    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
-    let parent = root.parent().unwrap_or(root);
-    parent.join(format!("{name}.worktrees")).join(safe_component(task_id))
+    root.join(WORKTREES_DIR).join(safe_component(task_id))
+}
+
+/// 예전 워크트리 자리(저장소 옆 `<이름>.worktrees/<업무 id>`). 있으면 새 자리로 옮긴다.
+fn legacy_worktree_path(root: &Path, task_id: &str) -> Option<PathBuf> {
+    let name = root.file_name()?.to_string_lossy().into_owned();
+    Some(root.parent()?.join(format!("{name}.worktrees")).join(safe_component(task_id)))
+}
+
+/// 폴더가 그 자체로 git 작업 트리의 최상위인지(저장소 안 하위 폴더가 아니라).
+fn is_worktree_root(dir: &Path) -> bool {
+    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    toplevel(dir).is_some_and(|top| canon(&top) == canon(dir))
+}
+
+/// 저장소의 `info/exclude`에 워크트리 폴더를 넣는다(이미 있으면 그대로). 사람 변경으로 보이지 않게 하고
+/// 직접 모드의 깨끗함 검사(`status --porcelain`)에 걸리지 않게 한다. 실패해도 워크트리는 만든다.
+fn exclude_worktrees(root: &Path) {
+    let Some(rel) = git(root, &["rev-parse", "--git-path", "info/exclude"]).filter(|s| !s.is_empty()) else { return };
+    let path = if Path::new(&rel).is_absolute() { PathBuf::from(rel) } else { root.join(rel) };
+    let line = format!("/{WORKTREES_DIR}/");
+    let current = std::fs::read_to_string(&path).unwrap_or_default();
+    if current.lines().any(|l| l.trim() == line) {
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
+    let _ = std::fs::write(&path, format!("{current}{sep}# Agent Office task worktrees\n{line}\n"));
 }
 
 /// 업무 하나의 작업 폴더를 정한다(필요하면 브랜치를 바꾸거나 워크트리를 만든다).
@@ -271,10 +302,16 @@ pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option
     }
     let base = if worktree {
         let path = worktree_path(root, task_id);
-        if toplevel(&path).is_none() {
-            let parent = root.parent().unwrap_or(root);
-            std::fs::create_dir_all(path.parent().unwrap_or(parent)).map_err(|e| format!("link-worktree-failed: {e}"))?;
+        exclude_worktrees(root);
+        if !is_worktree_root(&path) {
+            std::fs::create_dir_all(path.parent().unwrap_or(root)).map_err(|e| format!("link-worktree-failed: {e}"))?;
             let target = git_arg_path(&path);
+            // 예전 자리(저장소 옆)에 이 업무의 워크트리가 있으면 새 자리로 옮긴다(브랜치가 거기 체크아웃돼 있어 새로 만들 수 없다).
+            if let Some(old) = legacy_worktree_path(root, task_id).filter(|old| is_worktree_root(old)) {
+                if git(root, &["worktree", "move", &git_arg_path(&old), &target]).is_some() {
+                    return finish(path, subpath);
+                }
+            }
             let default_branch = format!("office/{}", safe_component(task_id));
             let b = branch.unwrap_or(&default_branch);
             let args: Vec<&str> = if branch_exists(root, b) {
@@ -304,9 +341,13 @@ pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option
         }
         root.to_path_buf()
     };
+    finish(base, subpath)
+}
+
+/// 준비한 작업 트리에 하위 경로를 붙인다(저장소 밖으로 나가는 하위 경로·없는 폴더는 `link-subpath-missing`).
+fn finish(base: PathBuf, subpath: Option<&str>) -> Result<PathBuf, String> {
     let cwd = match subpath.map(|s| s.trim().trim_matches('/')).filter(|s| !s.is_empty()) {
         Some(sub) => {
-            // 저장소 밖으로 나가는 하위 경로는 받지 않는다.
             if Path::new(sub).components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
                 return Err("link-subpath-missing".into());
             }
@@ -361,6 +402,7 @@ mod tests {
         assert_eq!(git_arg_path(Path::new(r"\\?\C:\dev\app.worktrees\t-2")), r"C:\dev\app.worktrees\t-2");
         assert_eq!(git_arg_path(Path::new(r"\\?\UNC\srv\share\a")), r"\\?\UNC\srv\share\a");
         assert_eq!(git_arg_path(Path::new("/tmp/app.worktrees/t-2")), "/tmp/app.worktrees/t-2");
+        assert_eq!(worktree_path(Path::new("/w/app"), "t-1/x"), PathBuf::from("/w/app/.worktrees/t-1-x"));
     }
 
     fn git_ok(dir: &Path, args: &[&str]) {
@@ -413,10 +455,20 @@ mod tests {
         assert_eq!(prepare(&app, "t-1", None, Some("bad..name"), false).unwrap_err(), "link-branch-invalid");
         // 워크트리: 업무마다 따로, 두 번째는 그대로 쓴다. 사람이 하던 변경과 섞이지 않는다.
         let wt = prepare(&app, "t-2", Some("web"), None, true).unwrap();
-        assert!(wt.ends_with("app.worktrees/t-2/web"), "{wt:?}");
+        assert!(wt.ends_with(".worktrees/t-2/web"), "{wt:?}");
+        assert!(std::fs::canonicalize(&wt).unwrap().starts_with(std::fs::canonicalize(&app).unwrap()), "저장소 안에 만든다: {wt:?}");
+        // 워크트리 폴더는 사람 변경으로 보이지 않는다(info/exclude).
+        assert_eq!(git(&app, &["status", "--porcelain", "--", ".worktrees"]).as_deref(), Some(""));
         assert_eq!(std::fs::read_to_string(wt.join("a.txt")).unwrap(), "a");
         assert_eq!(prepare(&app, "t-2", Some("web"), None, true).unwrap(), wt);
         assert_eq!(git(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).as_deref(), Some("office/t-2"));
+        // 예전 자리(저장소 옆)의 워크트리는 새 자리로 옮겨 쓴다.
+        let legacy = app.parent().unwrap().join("app.worktrees").join("t-3");
+        git(&app, &["worktree", "add", "-b", "office/t-3", &git_arg_path(&legacy)]).expect("예전 자리 워크트리");
+        let moved = prepare(&app, "t-3", None, None, true).unwrap();
+        assert!(moved.ends_with(".worktrees/t-3"), "{moved:?}");
+        assert!(!legacy.exists());
+        assert_eq!(git(&moved, &["rev-parse", "--abbrev-ref", "HEAD"]).as_deref(), Some("office/t-3"));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -14,7 +14,7 @@ import { scheduleTemplateOf } from "./workSchedule";
 import { plannedWorkDir } from "../repoRegistry/workPlace";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { isRemoteAgentId, sendRemoteWork } from "../link/remoteWork";
-import { inheritedRepo, localRepoIssue, recommendStartAgent, repoActivityOf, repoKeyOf, sameRepoWorkers, sessionStep, type StartPick } from "./workStart";
+import { inheritedRepo, localRepoIssue, recommendStartAgent, resolveWorktree, worktreeOwner, repoActivityOf, repoKeyOf, sameRepoWorkers, sessionStep, type StartPick } from "./workStart";
 
 /** 재시작 확인창. `place`는 폴더가 달라 옮겨 여는 곳(저장소 이름, 홈이면 `~`). */
 interface Confirmation { itemId: string; title: string; agentName: string; target: WorkSendTarget; place?: string }
@@ -117,24 +117,32 @@ export interface StartWorkOptions {
   repo?: WorkRepo;
   /** 호스트에서 받은 업무: 이 폴더에서 새 세션을 열어 보낸다(세션이 있으면 재시작한다). */
   cwd?: string;
+  /** 이번 시작에만 워크트리 여부를 덮어쓴다(시작 창). 업무에는 저장하지 않는다. 없으면 업무 값 → 설정 기본값. */
+  worktree?: boolean;
 }
 /** 시작 결과. `sessionId`가 있으면 보냈고, `error`는 업무 `lastError`와 같은 코드다. */
 export interface StartWorkResult { agentId?: string; sessionId?: string; error?: string; cancelled?: boolean }
 
-/** 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. 시작 창의 재시작 표시도 쓴다. */
-export function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefined, taskId: string): string | undefined {
-  const place = plannedWorkDir(repos, repo, taskId);
+/**
+ * 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. 시작 창의 재시작 표시도 쓴다.
+ * `worktreeId`는 워크트리 이름(`worktreeOwner`), 저장소에 `worktree`가 없으면 설정 기본값을 따른다.
+ */
+export function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefined, worktreeId: string): string | undefined {
+  const place = plannedWorkDir(repos, repo, worktreeId, useAppStore.getState().appSettings.workWorktreeDefault);
   return place.kind === "dir" ? place.path : place.kind === "home" ? "~" : undefined;
 }
 /** 확인창에 적을 옮겨 갈 곳. */
 function placeName(repos: readonly RepoEntry[], repo: WorkRepo | undefined, cwd: string | undefined): string {
-  const place = plannedWorkDir(repos, repo, "");
+  const place = plannedWorkDir(repos, repo, "", false);
   if (place.kind === "dir") return place.repo.name;
   return cwd && cwd !== "~" ? cwd : "~";
 }
-/** 새 세션을 열 폴더를 준비한다. 브랜치·워크트리가 있으면 네이티브가 git으로 맞추고, 아니면 등록부 경로(+하위 경로). 홈이면 undefined. */
-async function preparedCwd(repo: WorkRepo | undefined, taskId: string, planned: string): Promise<string | undefined> {
-  if (repo && !repo.none && (repo.branch?.trim() || repo.worktree)) return tauriApi.repoPrepareWork(taskId, repo);
+/**
+ * 새 세션을 열 폴더를 준비한다. 브랜치·워크트리가 있으면 네이티브가 git으로 맞추고, 아니면 등록부 경로(+하위 경로). 홈이면
+ * undefined. `repo.worktree`는 `resolveWorktree`로 정해 둔 값이다.
+ */
+async function preparedCwd(repo: WorkRepo | undefined, worktreeId: string, planned: string): Promise<string | undefined> {
+  if (repo && !repo.none && (repo.branch?.trim() || repo.worktree)) return tauriApi.repoPrepareWork(worktreeId, repo);
   return planned === "~" ? undefined : planned;
 }
 
@@ -220,11 +228,13 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
   if (blocked) return fail(blocked);
   const agentId = options.agentId ?? recommendForStart({ item })?.agentId;
   if (!agentId) return fail("work-send-agent-missing");
-  const repo = options.repo ?? inheritedRepo(item, all);
+  // 워크트리 여부는 여기서 정해 저장소 값에 박는다(시작 창 덮어쓰기 → 업무 값 → 설정 기본값). 받는 머신도 이 값을 따른다.
+  const repo = resolveWorktree(options.repo ?? inheritedRepo(item, all), options.worktree, useAppStore.getState().appSettings.workWorktreeDefault);
+  const worktreeId = worktreeOwner(item, all);
   // 다른 머신 캐릭터에게는 그 머신에 넘긴다(작업 폴더는 그 머신이 등록부·클론에서 정한다).
   if (isRemoteAgentId(agentId)) {
     store.assignForStart(itemId, agentId);
-    return sendRemoteWork(useWorkItemStore.getState().items.find((i) => i.id === itemId)!, { agentId, repo, auto: options.auto, appendBody: options.appendBody })
+    return sendRemoteWork(useWorkItemStore.getState().items.find((i) => i.id === itemId)!, { agentId, repo, worktreeId, auto: options.auto, appendBody: options.appendBody })
       .then(() => { const sent = useWorkItemStore.getState().items.find((i) => i.id === itemId); return { agentId, sessionId: sent?.lastError ? undefined : sent?.sessionIds[sent.sessionIds.length - 1], error: sent?.lastError }; });
   }
   const agent = useAppStore.getState().agents[agentId];
@@ -247,11 +257,11 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       unchanged();
       const repos = useRepoRegistry.getState().repos;
-      const planned = options.cwd ?? plannedCwd(repos, repo, itemId);
+      const planned = options.cwd ?? plannedCwd(repos, repo, worktreeId);
       if (!planned) throw new Error("work-repo-missing");
       const session = await sessionFor(agent, {
         itemId, title: workItemTitle(assigned), planned, place: placeName(repos, repo, planned), unchanged,
-        prepare: () => options.cwd ? Promise.resolve(options.cwd) : preparedCwd(repo, itemId, planned),
+        prepare: () => options.cwd ? Promise.resolve(options.cwd) : preparedCwd(repo, worktreeId, planned),
         options: { ...options, fresh: !!options.cwd },
       });
       if (!session) return { agentId: agent.id, cancelled: true };

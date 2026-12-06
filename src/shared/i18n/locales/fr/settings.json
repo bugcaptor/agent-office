@@ -413,6 +413,12 @@
       "repo-not-found": "Ce dépôt n’est plus enregistré. Rouvrez la liste.",
       "repo-reorder-mismatch": "La liste a changé ailleurs. Réessayez.",
       "other": "Impossible de modifier le registre des dépôts : {{error}}"
+    },
+    "worktreeDefault": {
+      "title": "Façon de démarrer les tâches par défaut",
+      "help": "Quand une tâche démarre dans un dépôt : créer un worktree git pour la tâche (dépôt/.worktrees/<tâche>) ou travailler directement dans le dépôt (en passant sur la branche de la tâche si elle est définie). Les tâches réglées sur « Par défaut » utilisent ce choix. La fenêtre de démarrage peut le changer pour un seul démarrage.",
+      "worktree": "Worktree de la tâche",
+      "direct": "Dépôt directement"
     }
   }
 }

@@ -151,7 +151,9 @@
     "agent": "CLI d’exécution",
     "worktree": "worktree dédié",
     "maxFollowUps": "jusqu’à {{n}} relances",
-    "permissionWait": "attente d’approbation {{minutes}} min"
+    "permissionWait": "attente d’approbation {{minutes}} min",
+    "direct": "dans le dépôt",
+    "worktreeDefault": "{{mode}} (par défaut)"
   },
   "discardDraft": "Supprimer le brouillon",
   "saveAndSend": "Enregistrer et envoyer",
@@ -425,7 +427,6 @@
     "title": "Dépôt",
     "subpath": "Sous-dossier",
     "branch": "Branche",
-    "worktree": "Créer un worktree pour cette tâche et y travailler",
     "pick": "Dépôt",
     "choose": "Choisir un dépôt…",
     "required": "Une tâche a besoin d’un dépôt. Choisissez un dépôt enregistré ou « Sans dépôt ».",
@@ -434,7 +435,11 @@
     "notRegistered": "{{name}} (non enregistré sur cette machine)",
     "notRegisteredHint": "Ce dépôt n’est pas enregistré sur cette machine : ses personnages ne peuvent pas le démarrer. Choisissez un dépôt enregistré ou ajoutez-le dans Réglages → Dépôts.",
     "inherits": "Comme la racine ({{name}})",
-    "unset": "Non défini (démarre dans le dossier de bureau)"
+    "unset": "Non défini (démarre dans le dossier de bureau)",
+    "worktreeMode": "Démarrer dans",
+    "worktreeFollow": "Par défaut ({{mode}})",
+    "worktreeOn": "Un worktree pour la tâche",
+    "worktreeOff": "Le dépôt directement"
   },
   "received": {
     "chip": "De {{host}}",
@@ -879,6 +884,12 @@
       "schedule": "Activer",
       "queue": "Activer",
       "repo": "Démarrer"
+    },
+    "worktree": {
+      "label": "Démarrer dans",
+      "on": "Un nouveau worktree pour la tâche (dépôt/.worktrees)",
+      "off": "Le dépôt directement (branche actuelle)",
+      "branch": "Le dépôt directement (passer sur {{branch}})"
     }
   },
   "working": {
