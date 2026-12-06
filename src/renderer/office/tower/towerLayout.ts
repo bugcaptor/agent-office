@@ -125,6 +125,8 @@ export function lobbySeatXs(demand: number): number[] {
 export const LOUNGE = { x: 1, w: 6 } as const;
 /** 로비 안내 데스크(보스) 칸. 바닥 줄 바로 위 뒷벽에 두어 걷기를 막지 않는다. */
 export const RECEPTION = { x: 15, w: 2 } as const;
+/** 커피 머신 앞 칸(카운터 바로 왼쪽). */
+export const COFFEE_TX = RECEPTION.x - 1;
 /** 회의실 의자 칸(0번 = 사회자). */
 export const MEETING_SEATS_X = [6, 7, 8, 9, 10] as const;
 /** 서버 랙 칸. */
@@ -180,6 +182,8 @@ export function buildTower(input: TowerShapeInput): TowerLayout {
     breakRoom,
     bossDesk,
     queueSlots,
+    // 카운터(안내 데스크) 왼쪽 끝 앞 — 상판 위 에스프레소 머신을 보고 선다. 타워는 줄을 세우지 않아 줄 칸과 겹치지 않는다.
+    coffeeSpot: { tx: COFFEE_TX, ty: lobbyWalk, facing: "right" },
     meetingRoom,
     floorBands: floors.map((f) => ({ y: f.y, h: f.h })),
     elevator: { tx: ELEVATOR_TX, doorRows: floors.map((f) => f.y + f.h - 1), home: floors.findIndex((f) => f.id === LOBBY_ID) },

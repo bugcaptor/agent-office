@@ -106,6 +106,15 @@
   border-color: var(--border-dark);
 }
 
+/* 응답 대기·완료(확인 안 한 알림) 캐릭터 탭: 이름 옆 빨간 점. */
+.agent-tab-notice {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--accent-error);
+  border: 1px solid var(--border-dark);
+}
+
 /* 태스크 대화 탭: 캐릭터 탭 뒤에 간격을 두고 묶는다.
  * 탭 자체는 div이고 안에 열기 버튼과 닫기(×) 버튼을 둔다(버튼 중첩 금지). */
 .agent-tab-chat {
@@ -324,6 +333,20 @@
   color: var(--text-dim);
 }
 
+/* 기본 브랜치(main) 대비 병합 안 된 커밋. 병합 전이면 경고색으로 늘 보인다. */
+.terminal-summary-base {
+  margin-left: auto;
+  flex: none;
+  padding-left: 10px;
+  color: var(--text-dim);
+}
+
+.terminal-summary-base.unmerged {
+  color: var(--accent-warn);
+}
+
+.terminal-summary-base + .terminal-summary-sync,
+.terminal-summary-base + .terminal-summary-usage,
 .terminal-summary-sync + .terminal-summary-usage {
   margin-left: 0;
 }

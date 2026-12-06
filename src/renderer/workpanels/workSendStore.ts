@@ -142,8 +142,8 @@ function placeName(repos: readonly RepoEntry[], repo: WorkRepo | undefined, cwd:
  * 새 세션을 열 폴더를 준비한다. 브랜치·워크트리가 있으면 네이티브가 git으로 맞추고, 아니면 등록부 경로(+하위 경로). 홈이면
  * undefined. `repo.worktree`는 `resolveWorktree`로 정해 둔 값이다.
  */
-async function preparedCwd(repo: WorkRepo | undefined, worktreeId: string, planned: string): Promise<string | undefined> {
-  if (repo && !repo.none && (repo.branch?.trim() || repo.worktree)) return tauriApi.repoPrepareWork(worktreeId, repo);
+async function preparedCwd(repo: WorkRepo | undefined, worktreeId: string, planned: string, label: string): Promise<string | undefined> {
+  if (repo && !repo.none && (repo.branch?.trim() || repo.worktree)) return tauriApi.repoPrepareWork(worktreeId, repo, label);
   return planned === "~" ? undefined : planned;
 }
 
@@ -183,6 +183,11 @@ async function sessionFor(agent: AgentProfile, job: {
     target = await tauriApi.inspectWorkSendTarget(agent.id);
     if (target.sessionId !== result.sessionId) throw new Error("work-send-session-changed");
     return { target, freshSession: true };
+  }
+  // 사람이 누른 시작이면, 세션이 일하던 워크트리에 병합 안 된 작업을 두고 다른 폴더로 옮기기 전에 한 번 더 묻는다.
+  if (!options.auto) {
+    const { confirmLeavingWorktree } = await import("../repoRegistry/worktreeLeftoverStore");
+    if (!(await confirmLeavingWorktree(agent.id, job.planned === "~" ? undefined : job.planned))) return undefined;
   }
   const confirmed = target;
   const current = await tauriApi.inspectWorkSendTarget(agent.id);
@@ -232,10 +237,12 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
   // 워크트리 여부는 여기서 정해 저장소 값에 박는다(시작 창 덮어쓰기 → 업무 값 → 설정 기본값). 받는 머신도 이 값을 따른다.
   const repo = resolveWorktree(options.repo ?? inheritedRepo(item, all), options.worktree, useAppStore.getState().appSettings.workWorktreeDefault);
   const worktreeId = worktreeOwner(item, all);
+  // 새 워크트리 이름(`<슬러그>-<id>`)을 지을 글: 워크트리 주인(플랜·큐 루트, 반복 템플릿) 업무의 제목.
+  const worktreeLabel = workItemTitle(all.find((i) => i.id === worktreeId) ?? item);
   // 다른 머신 캐릭터에게는 그 머신에 넘긴다(작업 폴더는 그 머신이 등록부·클론에서 정한다).
   if (isRemoteAgentId(agentId)) {
     store.assignForStart(itemId, agentId);
-    return sendRemoteWork(useWorkItemStore.getState().items.find((i) => i.id === itemId)!, { agentId, repo, worktreeId, auto: options.auto, appendBody: options.appendBody })
+    return sendRemoteWork(useWorkItemStore.getState().items.find((i) => i.id === itemId)!, { agentId, repo, worktreeId, worktreeLabel, auto: options.auto, appendBody: options.appendBody })
       .then(() => { const sent = useWorkItemStore.getState().items.find((i) => i.id === itemId); return { agentId, sessionId: sent?.lastError ? undefined : sent?.sessionIds[sent.sessionIds.length - 1], error: sent?.lastError }; });
   }
   const agent = useAppStore.getState().agents[agentId];
@@ -262,7 +269,7 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
       if (!planned) throw new Error("work-repo-missing");
       const session = await sessionFor(agent, {
         itemId, title: workItemTitle(assigned), planned, place: placeName(repos, repo, planned), unchanged,
-        prepare: () => options.cwd ? Promise.resolve(options.cwd) : preparedCwd(repo, worktreeId, planned),
+        prepare: () => options.cwd ? Promise.resolve(options.cwd) : preparedCwd(repo, worktreeId, planned, worktreeLabel),
         options: { ...options, fresh: !!options.cwd },
       });
       if (!session) return { agentId: agent.id, cancelled: true };
@@ -342,7 +349,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       const session = await sessionFor(agent, {
         itemId: key, title: entry.name, planned, place: entry.name, unchanged,
-        prepare: () => worktreeId ? preparedCwd(repo, worktreeId, planned) : Promise.resolve(entry.path),
+        prepare: () => worktreeId ? preparedCwd(repo, worktreeId, planned, text ?? "") : Promise.resolve(entry.path),
         options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text },
       });
       if (!session) return { agentId: agent.id, cancelled: true };

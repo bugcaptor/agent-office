@@ -188,7 +188,16 @@ fn inspect_candidate(raw_path: &str, last_worked_at: u64) -> Option<RepositoryAu
     if !dir.is_dir() {
         return None;
     }
-    let root_run = git(&dir, &["rev-parse", "--show-toplevel"]);
+    let root_run = git(
+        &dir,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--git-dir",
+            "--git-common-dir",
+        ],
+    );
     if matches!(
         root_run.outcome,
         ProcOutcome::TimedOut | ProcOutcome::Overflowed
@@ -200,7 +209,7 @@ fn inspect_candidate(raw_path: &str, last_worked_at: u64) -> Option<RepositoryAu
         // 작업 기록에 남아 있더라도 저장소가 아니므로 목록에 노출하지 않는다.
         return None;
     }
-    let root = PathBuf::from(String::from_utf8_lossy(&root_run.stdout).trim());
+    let root = main_worktree_root(&String::from_utf8_lossy(&root_run.stdout))?;
     let root = match fs::canonicalize(root) {
         Ok(root) => root,
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
@@ -209,6 +218,28 @@ fn inspect_candidate(raw_path: &str, last_worked_at: u64) -> Option<RepositoryAu
         Err(_) => return Some(unavailable_entry(&dir.to_string_lossy(), last_worked_at)),
     };
     Some(inspect_repo_root(&root, last_worked_at))
+}
+
+/// `rev-parse --show-toplevel --git-dir --git-common-dir` 출력에서 점검할 최상위를 고른다.
+/// 연결된 워크트리(.worktrees 등)는 점검 화면에 따로 나오지 않게 본 저장소 작업
+/// 폴더로 합친다. 본 작업 폴더가 없는 bare 저장소의 워크트리는 목록에서 뺀다.
+fn main_worktree_root(rev_parse: &str) -> Option<PathBuf> {
+    let mut lines = rev_parse.lines().map(str::trim);
+    let top = PathBuf::from(lines.next().filter(|l| !l.is_empty())?);
+    let (Some(git_dir), Some(common_dir)) = (lines.next(), lines.next()) else {
+        return Some(top);
+    };
+    let same = |a: &str, b: &str| {
+        a == b || matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+    };
+    if same(git_dir, common_dir) {
+        return Some(top);
+    }
+    let common = Path::new(common_dir);
+    if common.file_name().and_then(|n| n.to_str()) != Some(".git") {
+        return None;
+    }
+    common.parent().map(Path::to_path_buf)
 }
 
 fn inspect_repo_root(root: &Path, last_worked_at: u64) -> RepositoryAuditEntry {
@@ -474,6 +505,44 @@ mod tests {
         let found = event_cwds(&root);
         assert_eq!(found.get("/work/a"), Some(&20));
         assert_eq!(found.get("/work/b"), Some(&15));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn linked_worktree_folds_into_main_repository() {
+        let root = std::env::temp_dir().join(format!(
+            "agent-office-audit-worktree-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let main = root.join("main");
+        fs::create_dir_all(&main).unwrap();
+        let run = |cwd: &Path, args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args(args)
+                .current_dir(cwd)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        run(&main, &["init", "-q"]);
+        run(
+            &main,
+            &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"],
+        );
+        run(&main, &["worktree", "add", "-q", "-b", "side", ".worktrees/side"]);
+
+        let entries = audit_repositories(
+            &root.join("no-events"),
+            vec![(main.join(".worktrees/side").to_string_lossy().into_owned(), 30)],
+        );
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            entries[0].path,
+            fs::canonicalize(&main).unwrap().to_string_lossy()
+        );
+        assert_eq!(entries[0].last_worked_at, 30);
         let _ = fs::remove_dir_all(root);
     }
 

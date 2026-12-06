@@ -1,6 +1,7 @@
 // src/renderer/layout/BottomBar.tsx
 //
-// Bottom bar (좌→우): "＋ New Agent"(ProfileDialog 생성 모드) · 가운데
+// Bottom bar (좌→우): "＋ New Agent"(ProfileDialog 생성 모드) · "⇅"(캐릭터 묶음
+// 내보내기·가져오기, CharacterBatchDialog) · 가운데
 // 가동/대기 상태 요약 텍스트 · `UsageWidget` · "📊 기록"(분석/우수사원을 묶은
 // ContextMenu — 세션 활동 분석(AnalyticsDialog), 이 달의 우수사원
 // (AwardsDialog)) · "⚙"(SettingsDialog, 선택적 에이전트 연동 2종) ·
@@ -45,6 +46,15 @@ export function BottomBar() {
         onClick={() => openModal({ kind: "profile-create" })}
       >
         {t("bottomBar.newAgent")}
+      </button>
+      <button
+        type="button"
+        className="pixel-btn character-batch-btn"
+        aria-label={t("bottomBar.characterBatchTitle")}
+        title={t("bottomBar.characterBatchTitle")}
+        onClick={() => openModal({ kind: "character-batch" })}
+      >
+        ⇅
       </button>
       <span className="bottom-bar-status">
         {t("bottomBar.status", { running: runningCount, pending: pendingCount })}

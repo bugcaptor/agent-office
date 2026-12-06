@@ -6,6 +6,7 @@ import { usePanelLayoutStore, panelExtent } from "./workpanels/panelLayoutStore"
 import { officeBus } from "./ipc/sessionBridge";
 import { AgentHoverCard } from "./portrait/AgentHoverCard";
 import { ProfileDialog } from "./profile/ProfileDialog";
+import { CharacterBatchDialog } from "./profile/CharacterBatchDialog";
 import {
   ConfirmDeleteDialog,
   ConfirmRestartDialog,
@@ -25,6 +26,7 @@ import { RepoMemoDialog } from "./repoMemo/RepoMemoDialog";
 import { RepoScriptsDialog } from "./repoScripts/RepoScriptsDialog";
 import { CharacterProposalCard } from "./characterProposal/CharacterProposalCard";
 import { WorktreeReviewDialog } from "./repoRegistry/WorktreeReview";
+import { WorktreeLeaveDialog, WorktreeLeftoverDialog } from "./repoRegistry/WorktreeLeftover";
 import { RolesDialog } from "./discussion/RolesDialog";
 import { useAppStore } from "./store/appStore";
 import { THEMES } from "./theme/themes";
@@ -148,6 +150,9 @@ function App() {
         <RepoScriptsDialog />
         <CharacterProposalCard />
         <WorktreeReviewDialog />
+        <WorktreeLeftoverDialog />
+        <WorktreeLeaveDialog />
+        <CharacterBatchDialog />
       </div>
     </div>
   );

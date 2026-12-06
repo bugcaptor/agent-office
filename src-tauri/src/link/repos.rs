@@ -262,6 +262,47 @@ pub fn worktree_path(root: &Path, task_id: &str) -> PathBuf {
     root.join(WORKTREES_DIR).join(safe_component(task_id))
 }
 
+/// 워크트리 폴더 이름 `name`이 워크트리 이름(업무 id) `id`의 것인가: 옛 이름 `<id>` 그대로이거나 사람이 읽을 이름
+/// `<슬러그>-<id>`. TS `labels/worktreeTitle.ts`와 같은 규칙.
+pub fn worktree_name_matches(name: &str, id: &str) -> bool {
+    let id = safe_component(id);
+    !id.is_empty() && (name == id || name.strip_suffix(id.as_str()).is_some_and(|head| head.len() > 1 && head.ends_with('-')))
+}
+
+/// 워크트리 이름(업무 id)의 실제 폴더. `worktree_path`(`<id>`, 옛 이름)가 워크트리면 그것, 아니면 `.worktrees/` 안에서
+/// `<슬러그>-<id>`인 워크트리(이름 순 첫째). 아직 없으면 None.
+pub fn find_worktree(root: &Path, task_id: &str) -> Option<PathBuf> {
+    let exact = worktree_path(root, task_id);
+    if is_worktree_root(&exact) {
+        return Some(exact);
+    }
+    let mut found: Vec<PathBuf> = std::fs::read_dir(root.join(WORKTREES_DIR))
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_str().is_some_and(|n| worktree_name_matches(n, task_id)))
+        .map(|e| e.path())
+        .filter(|p| is_worktree_root(p))
+        .collect();
+    found.sort();
+    found.into_iter().next()
+}
+
+/// 계획한 작업 폴더(`worktree_path` 기준, 하위 경로가 붙었을 수 있음)를 실제 워크트리 폴더로 바꾼다. 워크트리는 사람이
+/// 읽을 이름(`<슬러그>-<id>`)으로 만들어지므로, 이름을 모르는 계획 경로(`.worktrees/<id>`)와 세션 폴더를 맞대 볼 때 쓴다.
+/// 워크트리 안이 아니거나 아직 없으면 그대로.
+pub fn resolve_planned(path: &str) -> String {
+    let p = Path::new(path);
+    let comps: Vec<_> = p.components().collect();
+    let Some(at) = comps.iter().position(|c| c.as_os_str() == WORKTREES_DIR) else { return path.to_string() };
+    let Some(id) = comps.get(at + 1).and_then(|c| c.as_os_str().to_str()) else { return path.to_string() };
+    let root: PathBuf = comps[..at].iter().collect();
+    let Some(real) = find_worktree(&root, id) else { return path.to_string() };
+    if real == root.join(WORKTREES_DIR).join(id) {
+        return path.to_string();
+    }
+    comps[at + 2..].iter().fold(real, |acc, c| acc.join(c)).to_string_lossy().into_owned()
+}
+
 /// 예전 워크트리 자리(저장소 옆 `<이름>.worktrees/<업무 id>`). 있으면 새 자리로 옮긴다.
 fn legacy_worktree_path(root: &Path, task_id: &str) -> Option<PathBuf> {
     let name = root.file_name()?.to_string_lossy().into_owned();
@@ -291,9 +332,23 @@ fn exclude_worktrees(root: &Path) {
     let _ = std::fs::write(&path, format!("{current}{sep}# Agent Office task worktrees\n{line}\n"));
 }
 
-/// 업무 하나의 작업 폴더를 정한다(필요하면 브랜치를 바꾸거나 워크트리를 만든다).
+/// 업무 하나의 작업 폴더를 정한다(필요하면 브랜치를 바꾸거나 워크트리를 만든다). 새 워크트리 이름은 id만(`prepare_named`).
 /// 오류는 이유 코드(`link-repo-dirty`·`link-branch-invalid`·`link-worktree-failed:…`·`link-subpath-missing`).
 pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option<&str>, worktree: bool) -> Result<PathBuf, String> {
+    prepare_named(root, task_id, subpath, branch, worktree, &|| None)
+}
+
+/// `prepare`에 새 워크트리의 사람 읽기용 이름을 더한다: 워크트리를 **새로 만들 때만** `slug()`를 불러(요약기를 부를 수 있어
+/// 느리다) `.worktrees/<슬러그>-<id>`, 브랜치 `office/<슬러그>-<id>`로 만든다. 슬러그가 없으면 `<id>`. 이미 있는 워크트리
+/// (`<id>`·`<…>-<id>`)는 그대로 이어 쓴다.
+pub fn prepare_named(
+    root: &Path,
+    task_id: &str,
+    subpath: Option<&str>,
+    branch: Option<&str>,
+    worktree: bool,
+    slug: &dyn Fn() -> Option<String>,
+) -> Result<PathBuf, String> {
     let branch = branch.map(str::trim).filter(|b| !b.is_empty());
     if let Some(b) = branch {
         if !valid_branch(root, b) {
@@ -301,29 +356,36 @@ pub fn prepare(root: &Path, task_id: &str, subpath: Option<&str>, branch: Option
         }
     }
     let base = if worktree {
-        let path = worktree_path(root, task_id);
         exclude_worktrees(root);
-        if !is_worktree_root(&path) {
-            std::fs::create_dir_all(path.parent().unwrap_or(root)).map_err(|e| format!("link-worktree-failed: {e}"))?;
-            let target = git_arg_path(&path);
-            // 예전 자리(저장소 옆)에 이 업무의 워크트리가 있으면 새 자리로 옮긴다(브랜치가 거기 체크아웃돼 있어 새로 만들 수 없다).
-            if let Some(old) = legacy_worktree_path(root, task_id).filter(|old| is_worktree_root(old)) {
-                if git(root, &["worktree", "move", &git_arg_path(&old), &target]).is_some() {
-                    return finish(path, subpath);
+        match find_worktree(root, task_id) {
+            Some(path) => path,
+            None => {
+                let id = safe_component(task_id);
+                let name = slug().map(|s| safe_component(&s)).filter(|s| !s.is_empty()).map_or_else(|| id.clone(), |s| format!("{s}-{id}"));
+                let path = root.join(WORKTREES_DIR).join(&name);
+                std::fs::create_dir_all(path.parent().unwrap_or(root)).map_err(|e| format!("link-worktree-failed: {e}"))?;
+                let target = git_arg_path(&path);
+                // 예전 자리(저장소 옆)에 이 업무의 워크트리가 있으면 새 자리로 옮긴다(브랜치가 거기 체크아웃돼 있어 새로 만들 수 없다).
+                if let Some(old) = legacy_worktree_path(root, task_id).filter(|old| is_worktree_root(old)) {
+                    if git(root, &["worktree", "move", &git_arg_path(&old), &target]).is_some() {
+                        return finish(path, subpath);
+                    }
                 }
-            }
-            let default_branch = format!("office/{}", safe_component(task_id));
-            let b = branch.unwrap_or(&default_branch);
-            let args: Vec<&str> = if branch_exists(root, b) {
-                vec!["worktree", "add", &target, b]
-            } else {
-                vec!["worktree", "add", "-b", b, &target]
-            };
-            if git(root, &args).is_none() {
-                return Err(format!("link-worktree-failed: {b}"));
+                // 옛 이름의 브랜치(`office/<id>`)가 남아 있으면 그 작업을 이어 쓴다.
+                let legacy_branch = format!("office/{id}");
+                let default_branch = if branch_exists(root, &legacy_branch) { legacy_branch } else { format!("office/{name}") };
+                let b = branch.unwrap_or(&default_branch);
+                let args: Vec<&str> = if branch_exists(root, b) {
+                    vec!["worktree", "add", &target, b]
+                } else {
+                    vec!["worktree", "add", "-b", b, &target]
+                };
+                if git(root, &args).is_none() {
+                    return Err(format!("link-worktree-failed: {b}"));
+                }
+                path
             }
         }
-        path
     } else {
         if let Some(b) = branch {
             let current = git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
@@ -419,6 +481,48 @@ mod tests {
         git_ok(dir, &["add", "."]);
         git_ok(dir, &["commit", "-q", "-m", "init"]);
         git_ok(dir, &["remote", "add", "origin", remote]);
+    }
+
+    #[test]
+    fn worktree_names_match_by_id_suffix() {
+        assert!(worktree_name_matches("t-1", "t-1"));
+        assert!(worktree_name_matches("taep-pyosi-t-1", "t-1"));
+        assert!(!worktree_name_matches("-t-1", "t-1"));
+        assert!(!worktree_name_matches("xt-1", "t-1"));
+        assert!(!worktree_name_matches("t-12", "t-1"));
+        assert!(!worktree_name_matches("t-1", ""));
+    }
+
+    #[test]
+    fn named_worktrees_are_created_once_and_found_by_id() {
+        if std::process::Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("link-named-{}", uuid::Uuid::new_v4()));
+        let app = base.join("app");
+        repo(&app, "git@github.com:acme/app.git");
+        let app = PathBuf::from(toplevel(&app).unwrap());
+        let calls = std::cell::Cell::new(0);
+        let slug = || { calls.set(calls.get() + 1); Some("tab-label".to_string()) };
+        let wt = prepare_named(&app, "t-9", Some("web"), None, true, &slug).unwrap();
+        assert_eq!(wt, app.join(".worktrees/tab-label-t-9/web"));
+        assert_eq!(git(&app.join(".worktrees/tab-label-t-9"), &["rev-parse", "--abbrev-ref", "HEAD"]).as_deref(), Some("office/tab-label-t-9"));
+        // 이어 쓰면 이름을 다시 짓지 않는다.
+        assert_eq!(prepare_named(&app, "t-9", Some("web"), None, true, &slug).unwrap(), wt);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(find_worktree(&app, "t-9"), Some(app.join(".worktrees/tab-label-t-9")));
+        // 계획 경로(id 자리)를 실제 폴더로 바꾼다. 없는 워크트리·워크트리 밖은 그대로.
+        let planned = app.join(".worktrees/t-9/web").to_string_lossy().into_owned();
+        assert_eq!(resolve_planned(&planned), wt.to_string_lossy());
+        let none = app.join(".worktrees/t-8").to_string_lossy().into_owned();
+        assert_eq!(resolve_planned(&none), none);
+        assert_eq!(resolve_planned(&app.to_string_lossy()), app.to_string_lossy());
+        // 옛 이름(`<id>`) 워크트리는 그대로 이어 쓴다.
+        let old = prepare(&app, "t-7", None, None, true).unwrap();
+        assert_eq!(old, app.join(".worktrees/t-7"));
+        assert_eq!(prepare_named(&app, "t-7", None, None, true, &slug).unwrap(), old);
+        assert_eq!(calls.get(), 1);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

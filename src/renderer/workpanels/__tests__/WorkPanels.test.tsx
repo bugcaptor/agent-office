@@ -145,6 +145,9 @@ it("새 태스크는 추가할 때까지 저장하지 않고 초안을 버리거
   expect(useWorkItemStore.getState().items).toHaveLength(0);
   expect(api.saveWorkItems).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  // 수정값이 있으면 닫기 전에 묻는다. 남기고 닫으면 이어 쓸 수 있다.
+  expect(within(screen.getByRole("alertdialog")).getByText(/남겨 두고 닫으면/)).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   expect(screen.queryByLabelText("본문")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "새 태스크 작성 계속" }));
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("새 태스크의 본문\n둘째 줄");
@@ -186,6 +189,7 @@ it("편집 초안은 닫기와 카드 전환에 보존되며 되돌리기는 팝
   expect(api.saveWorkItems).not.toHaveBeenCalled();
   expect(useWorkItemStore.getState().items.find((item) => item.id === id)).toMatchObject({ title: "Original", body: "", status: "todo" });
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   fireEvent.click(screen.getByText("Other", { selector: "strong" }));
   fireEvent.click(screen.getByText("Original", { selector: "strong" }));
   expect((screen.getByLabelText("제목") as HTMLInputElement).value).toBe("Draft");
@@ -297,6 +301,54 @@ it("플랜 안에서도 아직 못 하는 업무만 대기 줄을 보이고, 접
   expect(document.getElementById(`work-item-${first}`)).toBeNull();
 });
 
+it("플랜 하위 작업 중 연속된 완료 작업끼리 따로 접고 펼쳐서 볼 수 있다", () => {
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
+  useWorkGroupStore.setState({ collapsed: [] });
+  useWorkItemStore.setState({ loaded: true });
+  const store = useWorkItemStore.getState();
+  const d1 = store.add("Step 1")!;
+  const d2 = store.add("Step 2")!;
+  const open1 = store.add("Step 3")!;
+  const d3 = store.add("Step 4")!;
+  const d4 = store.add("Step 5")!;
+  const open2 = store.add("Step 6")!;
+  const root = store.add("Plan Root")!;
+  store.edit(d1, { status: "done" });
+  store.edit(d2, { status: "done", dependsOn: [d1] });
+  store.edit(open1, { status: "todo", dependsOn: [d2] });
+  store.edit(d3, { status: "done", dependsOn: [open1] });
+  store.edit(d4, { status: "done", dependsOn: [d3] });
+  store.edit(open2, { status: "in_progress", dependsOn: [d4] });
+  store.edit(root, { plan: true, dependsOn: [d1, d2, open1, d3, d4, open2] });
+  store.select(null);
+  render(<UIChrome />);
+  const members = document.querySelector(".work-plan-members")!;
+  // 순서 보존: [완료(2)] → Step 3 → [완료(2)] → Step 6
+  const children = [...members.children];
+  expect(children.map((el) => el.tagName === "DETAILS" ? el.querySelector("summary")!.textContent : el.id)).toEqual([
+    "완료 (2)", `work-item-${open1}`, "완료 (2)", `work-item-${open2}`,
+  ]);
+  const [firstDone, secondDone] = [children[0] as HTMLDetailsElement, children[2] as HTMLDetailsElement];
+  expect(firstDone.open).toBe(false);
+  expect(secondDone.open).toBe(false);
+  expect([...firstDone.querySelectorAll(".work-card")].map((el) => el.id)).toEqual([`work-item-${d1}`, `work-item-${d2}`]);
+  expect([...secondDone.querySelectorAll(".work-card")].map((el) => el.id)).toEqual([`work-item-${d3}`, `work-item-${d4}`]);
+  // 첫 번째 묶음만 펼쳐도 두 번째 묶음은 접힌 채로 유지된다.
+  firstDone.open = true; fireEvent(firstDone, new Event("toggle"));
+  expect(firstDone.open).toBe(true);
+  expect(secondDone.open).toBe(false);
+  // 다른 리렌더링이 일어나도 펼쳐 둔 묶음은 유지된다.
+  act(() => store.edit(open2, { title: "Step 6 updated" }));
+  expect((document.querySelectorAll(".work-plan-done-group")[0] as HTMLDetailsElement).open).toBe(true);
+  expect((document.querySelectorAll(".work-plan-done-group")[1] as HTMLDetailsElement).open).toBe(false);
+  // 접혀 있던 두 번째 묶음 안의 카드를 선택하면 자동으로 펼쳐지고, 닫으면 다시 접힌다.
+  act(() => store.select(d3));
+  expect((document.querySelectorAll(".work-plan-done-group")[1] as HTMLDetailsElement).open).toBe(true);
+  act(() => store.select(null));
+  expect((document.querySelectorAll(".work-plan-done-group")[0] as HTMLDetailsElement).open).toBe(true);
+  expect((document.querySelectorAll(".work-plan-done-group")[1] as HTMLDetailsElement).open).toBe(false);
+});
+
 it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, 플랜 루트는 보내지 않는다", async () => {
   useAppStore.setState({ appSettings: { ...initial.appSettings }, agents: {
     a: { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 },
@@ -320,6 +372,37 @@ it("기다리는 태스크가 있으면 플랜 루트로 표시할 수 있고, �
   expect(screen.getByRole("button", { name: "보내기" }).hasAttribute("disabled")).toBe(true);
 });
 
+it("수정값이 있는 팝업을 닫으면 확인을 받고, 계속 편집·버리고 닫기를 고를 수 있다", async () => {
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
+  useWorkItemStore.setState({ loaded: true });
+  const id = useWorkItemStore.getState().add("Guarded")!; useWorkItemStore.getState().select(id);
+  render(<UIChrome />);
+  // 수정을 눌렀어도 고친 값이 없으면 묻지 않고 닫는다.
+  editMode();
+  fireEvent.keyDown(screen.getByLabelText("본문"), { key: "Escape" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByText("Guarded", { selector: "strong" }));
+  editMode();
+  fireEvent.change(screen.getByLabelText("본문"), { target: { value: "half done" } });
+  // Esc → 확인, 확인 창의 Esc·계속 편집은 편집기로 돌아간다.
+  fireEvent.keyDown(screen.getByLabelText("본문"), { key: "Escape" });
+  fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("half done");
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "계속 편집" }));
+  expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("half done");
+  // 버리고 닫기: 초안이 사라져 다시 열면 읽기 보기다.
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "버리고 닫기" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText("저장하지 않은 변경")).toBeNull();
+  fireEvent.click(screen.getByText("Guarded", { selector: "strong" }));
+  expect(screen.queryByLabelText("본문")).toBeNull();
+  expect(screen.getByText("본문이 없습니다.")).toBeTruthy();
+});
+
 it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴다", async () => {
   useAppStore.setState({ appSettings: { ...initial.appSettings } });
   useWorkItemStore.setState({ loaded: true });
@@ -338,6 +421,7 @@ it("완료로 표시는 상태만 즉시 저장하고 나머지 초안은 남긴
   expect((screen.getByLabelText("상태") as HTMLSelectElement).value).toBe("done");
   expect(screen.queryByRole("button", { name: "완료로 표시" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -475,6 +559,7 @@ it("저장소 묶음의 ＋는 그 저장소를 채운 새 태스크를 열고, 
   expect((within(dialog).getByLabelText("저장소") as HTMLSelectElement).value).toBe("local:m:/dev/web");
   fireEvent.change(within(dialog).getByLabelText("본문"), { target: { value: "keep me" } });
   fireEvent.keyDown(within(dialog).getByLabelText("본문"), { key: "Escape" });
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   // 쓰던 초안은 살리고 저장소만 바꾼다.
   fireEvent.click(screen.getByRole("button", { name: "app에 새 태스크" }));
   expect((screen.getByLabelText("저장소") as HTMLSelectElement).value).toBe("github.com/acme/app");
@@ -716,4 +801,26 @@ it("외부에서 추가한 플랜 단계가 재마운트 없이 보이고 편집
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("New external memo");
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   expect(useWorkItemStore.getState().items[0]).toMatchObject({ title: "Unsaved local title", body: "New external memo", dependsOn: [step.id] });
+});
+
+it("업무 목록은 같은 상태 안에서 최신 업무가 위로 오고 완료 목록도 최근 완료가 위로 온다", async () => {
+  useAppStore.setState({ appSettings: { ...initial.appSettings } });
+  useWorkGroupStore.setState({ collapsed: [] });
+  useWorkItemStore.setState({ loaded: true });
+  const store = useWorkItemStore.getState();
+  const first = store.add("First todo")!;
+  const second = store.add("Second todo")!;
+  const doneOld = store.add("Old done")!;
+  const doneNew = store.add("New done")!;
+  store.edit(doneOld, { status: "done" });
+  store.edit(doneNew, { status: "done" });
+  store.select(null);
+  render(<UIChrome />);
+  const openTitles = [...document.querySelectorAll(".work-repo-group > .work-card strong")].map((el) => el.textContent);
+  expect(openTitles).toEqual(["Second todo", "First todo"]);
+  const doneTitles = [...document.querySelectorAll(".work-done-group .work-card strong")].map((el) => el.textContent);
+  expect(doneTitles).toEqual(["New done", "Old done"]);
+  // 드래그 순서 변경도 화면 기준(위쪽이 앞)으로 반영된다.
+  act(() => store.reorder(first, second, false));
+  expect([...document.querySelectorAll(".work-repo-group > .work-card strong")].map((el) => el.textContent)).toEqual(["First todo", "Second todo"]);
 });

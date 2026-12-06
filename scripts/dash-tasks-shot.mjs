@@ -8,7 +8,7 @@
 // 저장소 없음은 맨 끝·묶음 머리 `📝 메모 n`), 캐릭터 화면 업무 배지 → 그 머신 보드의 그 업무(없으면 이 머신 보드),
 // 다른 머신 캐릭터 화면의 업무 보내기(그 머신 보드)·보낸 업무, 진행 중 업무 미리보기(원격 캐릭터 로그), 마크다운 플랜(템플릿·검사·
 // 줄 번호 문제·적용·플랜 루트의 마크다운으로 고치기), 폰·다크.
-// 이 머신 보드(저장소 분리): 저장소별 묶음만(등록부 위층부터·빈 저장소 포함 → 이 머신에 없는 저장소 → 저장소 없음(홈)), 묶음 머리
+// 이 머신 보드(저장소 분리): 저장소별 묶음만(등록부 위층부터·빈 저장소 포함 → 이 머신에 없는 저장소 → 저장소 없음), 묶음 머리
 // ▶ 저장소로 시작·＋ 새 업무, ‘지금 일하는 중’ 띠, 편집기 저장소 칸(새 업무는 저장소 필수), 지금/지난 담당, 보내기·만들고 보내기·
 // 플랜 ▶는 시작 창(`/api/start-options`)으로 맡길 캐릭터를 고른다.
 import assert from "node:assert/strict";
@@ -122,6 +122,12 @@ function apply(b, device, path, body) {
     Object.assign(it, patch, { updatedAt: Date.now() });
   } else if (m[2] === "send") { it.status = "in_progress"; if (body.agentId) it.assigneeAgentId = local(device, body.agentId); }
   else if (m[2] === "done") { b.open = b.open.filter((t) => t !== it); it.status = "done"; b.done.unshift(it); }
+  else if (m[2] === "autorun") {
+    if (body.action === "start") it.autoRun = { state: "running", currentId: it.dependsOn[0], runner: body.runner, log: [] };
+    if (body.action === "pause") it.autoRun = { ...it.autoRun, state: "paused", pauseReason: "user" };
+    if (body.action === "resume") it.autoRun = { ...it.autoRun, state: "running", pauseReason: undefined };
+    if (body.action === "end") delete it.autoRun;
+  }
   else if (m[2] === "delete") { b.open = b.open.filter((t) => t !== it); b.done = b.done.filter((t) => t !== it); }
   return { ok: true };
 }
@@ -206,13 +212,13 @@ assert.deepEqual((await seg.locator("button").allTextContents()).map((t) => t.tr
 assert.equal(await pressed(), "🏠 맥미니");
 await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor();
 await p.locator(".tb-repo-link", { hasText: "acme/docs" }).waitFor();
-assert.deepEqual(await groupNames(), ["acme/docs", "acme/app", "acme/gone", "저장소 없음(홈)"], "등록부 위층부터(빈 저장소 포함) → 이 머신에 없는 저장소 → 저장소 없음(홈)");
+assert.deepEqual(await groupNames(), ["acme/docs", "acme/app", "acme/gone", "저장소 없음"], "등록부 위층부터(빈 저장소 포함) → 이 머신에 없는 저장소 → 저장소 없음");
 assert.equal(await p.locator(".tb-boardbar .seg:not(.tb-board-seg)").count(), 0, "이 머신 보드는 묶기 토글이 없다");
 assert.equal(await p.locator(".tb-group", { hasText: "acme/gone" }).locator(".tb-missing").textContent(), "이 머신에 없음");
 const appG = p.locator(".tb-group.by-repo", { has: p.locator(".tb-repo-link", { hasText: "acme/app" }) });
 assert.deepEqual(await appG.locator(".tb-card-title").allTextContents(), ["호스트가 맡긴 업무", "로그인 화면 고치기", "결제 플랜", "결제 API 붙이기"], "진행 중 먼저, 플랜 단계(저장소 없음)는 루트 밑");
 assert.deepEqual(await appG.locator("summary .tb-gbtn").allTextContents(), ["▶ 저장소로 시작", "＋ 새 업무"]);
-assert.equal(await p.locator(".tb-group", { hasText: "저장소 없음(홈)" }).locator("summary .tb-gbtn").allTextContents().then((t) => t.join("|")), "＋ 새 업무");
+assert.equal(await p.locator(".tb-group", { hasText: "저장소 없음" }).locator("summary .tb-gbtn").allTextContents().then((t) => t.join("|")), "＋ 새 업무");
 const strip = p.locator(".tb-working");
 await strip.waitFor();
 assert.equal(await strip.locator(".tb-working-row").count(), 1, "이 머신 캐릭터 가운데 일하는 캐릭터만");
@@ -227,14 +233,14 @@ assert.deepEqual((await metaRows()).slice(0, 3), [["저장소", "acme/app"], [""
 await p.screenshot({ path: `${outDir}/task-view.png` });
 await p.locator(".tb-card", { hasText: "결제 API 붙이기" }).locator(".tb-card-btn").click();
 await p.locator("#tb-detail h2", { hasText: "결제 API 붙이기" }).waitFor();
-assert.deepEqual((await metaRows()).slice(0, 3), [["저장소", "저장소 없음(홈)"], ["지금 담당", "보리"], ["지난 담당", "에이다"]]);
+assert.deepEqual((await metaRows()).slice(0, 3), [["저장소", "저장소 없음"], ["지금 담당", "보리"], ["지난 담당", "에이다"]]);
 await p.locator(".tb-card", { hasText: "호스트가 맡긴 업무" }).locator(".tb-card-btn").click();
 await p.locator("#tb-detail h2", { hasText: "호스트가 맡긴 업무" }).waitFor();
 await p.locator("#tb-edit-btn").click();
 const repoSel = p.locator("#tb-repo-sel");
 await repoSel.waitFor();
 assert.equal(await repoSel.inputValue(), APP.key);
-assert.deepEqual(await repoSel.locator("option").allTextContents(), ["acme/docs", "acme/app", "저장소 없음(홈)"]);
+assert.deepEqual(await repoSel.locator("option").allTextContents(), ["acme/docs", "acme/app", "저장소 없음"]);
 assert.match(await p.locator("#tb-detail .tb-form .tb-hint", { hasText: "하위 경로" }).textContent(), /⎇ feat\/pay/);
 // 저장소를 바꾸면 저장소 객체 통째로(다른 저장소면 브랜치는 지운다).
 await repoSel.selectOption(DOCS.key);
@@ -454,6 +460,24 @@ await pm.getByRole("button", { name: "검사" }).click();
 await pm.locator(".tb-plan-md-summary").waitFor();
 await p.screenshot({ path: `${outDir}/plan-md-edit.png` });
 await pm.getByRole("button", { name: "닫기" }).click();
+
+// 플랜 상세 제어: 시작 창으로 연결되고, 실행 중/일시정지 상태에서 같은 줄로 조작한다.
+await p.locator(".tb-card", { hasText: "결제 플랜" }).locator(".tb-card-btn").first().click();
+const controls = p.locator("#tb-autorun").getByRole("group", { name: "자동 진행", exact: true });
+const start = controls.getByRole("button", { name: "자동 진행 시작", exact: true });
+await start.click();
+if (hasStart) await p.locator(".st-dialog #st-go").click();
+const pause = controls.getByRole("button", { name: "일시정지", exact: true });
+await pause.click();
+const resume = controls.getByRole("button", { name: "계속", exact: true });
+await resume.waitFor();
+await controls.screenshot({ path: `${outDir}/plan-controls-paused.png` });
+await resume.click();
+await pause.click();
+await controls.getByRole("button", { name: "끝내기", exact: true }).click();
+await start.waitFor();
+assert.deepEqual(posts.filter(({ path }) => path === "/api/tasks/h-2/autorun").map(({ body }) => body.action), ["start", "pause", "resume", "pause", "end"]);
+await p.locator("#tb-detail").getByRole("button", { name: "×", exact: true }).click();
 
 // 11. 폰·다크: 고르기는 가로로 밀린다.
 await p.setViewportSize({ width: 390, height: 844 });

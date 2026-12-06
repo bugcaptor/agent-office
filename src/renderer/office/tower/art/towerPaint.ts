@@ -82,6 +82,8 @@ export interface FloorPaint {
   front: Sprite[];
   /** 책상 인덱스 → 노트북(빈 책상은 닫힌 노트북). */
   laptops: Map<number, Sprite>;
+  /** 로비 에스프레소 머신 위 김 두 가닥(누가 커피를 내릴 때만 그린다 — `renderable`, 화면 밖 숨기기는 `visible`을 쓴다). */
+  steam: Sprite[];
   shaded: Shaded[];
   lamps: Sprite[];
   cones: Graphics;
@@ -250,7 +252,7 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   const back = new Container();
   const y0 = f.y * S;
   const yB = (f.y + f.h) * S;
-  const fp: FloorPaint = { floor: f, back, front: [], laptops: new Map(), shaded: [], lamps: [], cones: new Graphics(), lit: null, working: null };
+  const fp: FloorPaint = { floor: f, back, front: [], laptops: new Map(), steam: [], shaded: [], lamps: [], cones: new Graphics(), lit: null, working: null };
   const exterior = sceneSky(scene, time).shade;
   const ext = scene.exterior;
   const rooms = scene.rooms;
@@ -315,11 +317,14 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   const counter = art.size("reception");
   const counterLeft = RECEPTION.x * S + (RECEPTION.w * S) / 2 - counter.w / 2;
   const roomLit: [Sprite, PropGlow][] = [];
+  // 카운터 위 에스프레소 머신 윗판(누가 커피를 내리면 김을 피운다).
+  let espressoTop: { cx: number; top: number } | null = null;
   const place = (p: RoomProp) => {
     let s: Sprite;
     if (p.at === "top") s = roomTop(p.name, p.x, y0 + (p.y ?? 0));
     else if (p.at === "counter") s = room(p.name, counterLeft + p.x, yB - counter.h + RECEPTION_PROPS_PX + 1, p.tint);
     else s = room(p.name, p.x, yB, p.tint);
+    if (p.name === "espresso") espressoTop = { cx: s.x + art.size("espresso").w / 2, top: s.y };
     if (p.glow) roomLit.push([s, p.glow]);
   };
   const def: RoomDef = f.kind === "repo" ? rooms.repo : f.kind === "meeting" ? rooms.meeting : f.kind === "lobby" ? rooms.lobby : rooms.server;
@@ -398,6 +403,15 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     front("meeting_table", (MEETING_SEATS_X[0] + MEETING_SEATS_X.length / 2) * S, yB, yB - 1);
   }
   if (f.kind === "lobby") front("reception", RECEPTION.x * S + (RECEPTION.w * S) / 2, yB, yB - 1);
+  if (espressoTop) {
+    // 머신 위 김: 캐릭터보다 뒤(머신 앞에 선 사람이 가린다), 그림은 머신 윗판 위로 피어오른다.
+    for (const dx of [-4, 4]) {
+      const steam = front("steam_a", espressoTop.cx + dx, espressoTop.top + 1, yB - 12);
+      steam.alpha = 0.9;
+      steam.renderable = false;
+      fp.steam.push(steam);
+    }
+  }
   return fp;
 }
 

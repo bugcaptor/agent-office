@@ -17,7 +17,7 @@
 // (hash-based, order-independent, 직전 배정과 논리 시각만 더 받는다); each entity's movement `rand` stream is
 // seeded from `profile.id` via `hashStringToSeed`/`mulberry32` — no
 // `Math.random` anywhere in this file.
-import type { Container, Texture } from "pixi.js";
+import { Sprite, type Container, type Texture } from "pixi.js";
 
 import type { LabelAnchor, OfficeBus, OfficeDiscussionStage } from "../bus";
 import type { AgentProfile } from "../types";
@@ -32,9 +32,10 @@ import { CELL } from "../gen/compositor";
 import { getSpriteOverride } from "../gen/spriteOverrides";
 import { getMinimiOverride } from "../gen/minimiOverrides";
 import { createMinimiAssets } from "../gen/minimiFactory";
+import { createDollAssets, type DollAssets } from "../gen/dollFactory";
 import { CharacterEntity } from "../entities/CharacterEntity";
 import { MeetingAvatar } from "../entities/MeetingAvatar";
-import type { CharacterDiscussionRole } from "../entities/CharacterEntity";
+import type { CarryArt, CharacterDiscussionRole } from "../entities/CharacterEntity";
 import { mulberry32, hashStringToSeed } from "../gen/prng";
 import { QueueOverflowOverlay, type QueueMoreFormat } from "../entities/QueueOverflowOverlay";
 import { queueMarkerTile, tileCenterPx } from "./pathing";
@@ -78,6 +79,23 @@ export interface OfficeWorldOptions {
    * 가까이 보면 원본 해상도까지 보인다(12-06 결정: 생성 그림은 격자가 없어 고정 칸으로 줄이면 흐리다).
    */
   artDensity?: number;
+  /** 책상 위 미니미 인형 자리 계산(책상 슬롯·캐릭터 id → 배치, null이면 놓지 않는다). 미지정이면 인형을 그리지 않는다. */
+  placeDeskDoll?: (desk: DeskSlot, agentId: string) => DeskDollPlacement | null;
+}
+
+/** 책상 위 미니미 인형을 놓을 자리(씬이 책상 모양·불빛·트로피 겹침에 맞춰 계산한다). */
+export interface DeskDollPlacement {
+  /** 인형 바닥 중심 x(월드 px). */
+  x: number;
+  /** 인형 바닥 y(월드 px). */
+  y: number;
+  zIndex: number;
+  /** 인형 한 변의 월드 크기(px). */
+  size: number;
+  /** 방 불빛·시간대 색조(없으면 0xffffff). */
+  tint?: number;
+  /** 화면 밖 층 컬링 등으로 숨길 때 false(기본 true). */
+  visible?: boolean;
 }
 
 /** 엘리베이터 칸의 지금 모습(그리기용). */
@@ -164,11 +182,16 @@ export class OfficeWorld {
   private avatars = new Map<string, MeetingAvatar>();
   // 분신을 다시 만들어야 하는지 가르는 키(외형 + 의자). 같으면 역할(말풍선·의사봉)만 고친다.
   private avatarKeys = new Map<string, string>();
+  // 책상 위 미니미 봉제인형(agentId → 텍스처 + 스프라이트). 일하러 와서 서브에이전트가 없을 때 지연 생성해
+  // 책상 위에 올려두고, 외형 변경·퇴장·파괴 시 함께 해제한다.
+  private dolls = new Map<string, { assets: DollAssets; sprite: Sprite }>();
   private unsub: Array<() => void> = [];
   // 다른 층(머신)을 보는 동안 이 월드의 캐릭터를 통째로 숨긴다. 움직임은 계속 돈다.
   private hidden = false;
   // 캐릭터별 불투명도(끊긴 머신의 캐릭터를 흐리게). 엔티티를 다시 만들어도 남는다.
   private alphas = new Map<string, number>();
+  /** 손에 드는 잔 그림(호스트가 준다). 새로 서는 캐릭터에도 넣는다. */
+  private carryArt: CarryArt | null = null;
   // 줄이 슬롯 수를 넘을 때 맨 뒤에 띄우는 "+N" 표지(맵의 줄 끝 칸에 놓는다).
   private queueMore: QueueOverflowOverlay;
   private liftEnabled: boolean;
@@ -190,6 +213,7 @@ export class OfficeWorld {
         else this.pendingIds.delete(id);
         this.reassignDesks(); // 답 대기는 책상 등급을 바꾼다
         this.recomputeQueue();
+        this.syncDeskDolls();
       }),
     );
     this.unsub.push(
@@ -199,12 +223,14 @@ export class OfficeWorld {
         this.cliRunning.set(agentId, running);
         this.entities.get(agentId)?.setSessionActive(this.atWork(agentId));
         if (changed) this.reassignDesks();
+        this.syncDeskDolls();
       }),
     );
     this.unsub.push(
       o.bus.onSubagentCountChanged((agentId, count) => {
         this.subagentCounts.set(agentId, count);
         this.entities.get(agentId)?.setSubagentCount(count);
+        this.syncDeskDolls();
       }),
     );
     this.unsub.push(
@@ -346,6 +372,7 @@ export class OfficeWorld {
     for (const e of this.entities.values()) e.root.visible = !hidden;
     this.queueMore.setHidden(hidden);
     this.refreshAvatarVisibility();
+    this.syncDeskDolls();
   }
 
   /** 캐릭터 하나의 불투명도(1 = 그대로). */
@@ -354,6 +381,8 @@ export class OfficeWorld {
     else this.alphas.set(agentId, alpha);
     const e = this.entities.get(agentId);
     if (e) e.root.alpha = alpha;
+    const d = this.dolls.get(agentId);
+    if (d) d.sprite.alpha = alpha;
   }
 
   /** 지금 책상 배정(agentId → 책상). 책상 없는 캐릭터는 없다. */
@@ -381,6 +410,23 @@ export class OfficeWorld {
     this.entities.get(agentId)?.setRaised(on);
   }
 
+  /** 손에 드는 잔 그림(커피 머신이 있는 맵). null이면 거둔다. */
+  setCarryArt(art: CarryArt | null): void {
+    this.carryArt = art;
+    for (const e of this.entities.values()) e.setCarryArt(art);
+  }
+
+  /** 캐릭터가 커피 잔을 들고 있다(화면 확인용). */
+  holdingCupOf(agentId: string): boolean {
+    return this.entities.get(agentId)?.holdingCup ?? false;
+  }
+
+  /** 누가 커피 머신 앞에서 커피를 내리고 있다(머신 김). */
+  anyBrewing(): boolean {
+    for (const e of this.entities.values()) if (e.brewing) return true;
+    return false;
+  }
+
   /** 캐릭터의 서 있는 앞모습 텍스처(씬 밖 얼굴 그림용). 이 월드에 없으면 null. */
   faceTextureOf(agentId: string): Texture | null {
     return this.entities.get(agentId)?.faceTexture ?? null;
@@ -395,6 +441,16 @@ export class OfficeWorld {
   /** 캐릭터 행동 상태(테스트·화면 확인용). 이 월드에 없으면 null. */
   behaviorOf(agentId: string): string | null {
     return this.entities.get(agentId)?.behaviorState ?? null;
+  }
+
+  /** 지금 책상 위에 미니미 인형이 보이고 있다(테스트·화면 확인용). */
+  hasVisibleDeskDoll(agentId: string): boolean {
+    return this.dolls.get(agentId)?.sprite.visible === true;
+  }
+
+  /** 책상 위 미니미 인형 배치·가시성·색조를 즉시 다시 맞춘다(트로피·테마·컬링 변화 시). */
+  refreshDeskDolls(): void {
+    this.syncDeskDolls();
   }
 
   /** 책상 배정 입력(배정 함수가 읽는 바깥 상태)이 바뀌었다 — 다시 배정한다. */
@@ -460,6 +516,7 @@ export class OfficeWorld {
     for (const [id, entity] of this.entities) {
       if (next.has(id)) continue;
       entity.destroy();
+      this.disposeDoll(id);
       this.entities.delete(id);
       this.appearanceKeys.delete(id);
     }
@@ -470,6 +527,7 @@ export class OfficeWorld {
       if (!entity) continue;
       if (this.appearanceKeys.get(p.id) === appearanceKey(p)) continue;
       entity.destroy();
+      this.disposeDoll(p.id);
       this.entities.delete(p.id);
     }
 
@@ -499,6 +557,7 @@ export class OfficeWorld {
         this.o.characterScale ?? 1,
       );
       entity.setLift(this.elevator);
+      entity.setCarryArt(this.carryArt);
       entity.setSessionActive(this.atWork(p.id));
       entity.setSubagentCount(this.subagentCounts.get(p.id) ?? 0);
       entity.setPending(this.pendingIds.has(p.id));
@@ -517,6 +576,7 @@ export class OfficeWorld {
     this.recomputeQueue();
     // 분신도 외형·프로필 목록 변화를 따른다(키가 같으면 그대로 둔다).
     this.syncMeetingAvatars();
+    this.syncDeskDolls();
   }
 
   /**
@@ -541,6 +601,7 @@ export class OfficeWorld {
     this.breakReservations.clear();
     this.desks = new Map();
     this.destroyAvatars(); // 의자 좌표가 바뀌었다 — syncAgents 끝에서 새 맵의 회의실로 다시 만든다
+    this.destroyDolls();
     this.o.map = map;
     this.elevator = this.makeElevator(); // 문 자리가 바뀌었다(엔티티는 아래 syncAgents가 새로 만들며 새 칸을 받는다)
     this.placeQueueMore();
@@ -606,6 +667,56 @@ export class OfficeWorld {
     this.avatarKeys.clear();
   }
 
+  private disposeDoll(id: string): void {
+    const d = this.dolls.get(id);
+    if (!d) return;
+    d.sprite.parent?.removeChild(d.sprite);
+    d.sprite.destroy({ texture: false });
+    d.assets.dispose();
+    this.dolls.delete(id);
+  }
+
+  private destroyDolls(): void {
+    for (const id of [...this.dolls.keys()]) this.disposeDoll(id);
+  }
+
+  /** 일하러 와서 책상에 앉아 있고 서브에이전트가 없는 캐릭터의 미니미 봉제인형을 책상에 올린다. */
+  private syncDeskDolls(): void {
+    const place = this.o.placeDeskDoll;
+    if (!place) return;
+    const dens = this.o.artDensity;
+    const snap = (v: number) => (dens ? Math.round(v * dens) / dens : v);
+    for (const [id, entity] of this.entities) {
+      const desk = this.desks.get(id) ?? null;
+      const p = !this.hidden && desk && entity.showDeskDoll ? place(desk, id) : null;
+      if (!p) {
+        const existing = this.dolls.get(id);
+        if (existing) existing.sprite.visible = false;
+        continue;
+      }
+      let entry = this.dolls.get(id);
+      if (!entry) {
+        const profile = this.profiles.get(id);
+        if (!profile) continue;
+        const assets = createDollAssets(profile);
+        if (!assets) continue;
+        const sprite = new Sprite(assets.texture);
+        sprite.anchor.set(0.5, 1);
+        sprite.eventMode = "none";
+        this.o.characterLayer.addChild(sprite);
+        entry = { assets, sprite };
+        this.dolls.set(id, entry);
+      }
+      const s = entry.sprite;
+      s.scale.set(p.size / entry.assets.size);
+      s.position.set(snap(p.x), snap(p.y));
+      s.zIndex = p.zIndex;
+      s.tint = p.tint ?? 0xffffff;
+      s.alpha = this.alphas.get(id) ?? 1;
+      s.visible = p.visible !== false;
+    }
+  }
+
   /** 라벨 앵커(머리 위, 월드좌표)를 out에 채운다. out은 호출자가 재사용(per-frame 할당 최소화). */
   collectLabelAnchors(out: Map<string, LabelAnchor>): void {
     out.clear();
@@ -626,6 +737,7 @@ export class OfficeWorld {
     if (dens) for (const entity of this.entities.values()) entity.snapToGrid(1 / dens);
     this.refreshAvatarVisibility();
     for (const avatar of this.avatars.values()) avatar.update(dt);
+    this.syncDeskDolls();
   }
 
   destroy(): void {
@@ -634,6 +746,7 @@ export class OfficeWorld {
     for (const entity of this.entities.values()) entity.destroy();
     this.entities.clear();
     this.destroyAvatars();
+    this.destroyDolls();
     this.queueMore.destroy();
     this.appearanceKeys.clear();
     this.cliRunning.clear();

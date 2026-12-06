@@ -26,7 +26,7 @@
 // the instant the BottomBar mute toggle flips, instead of waiting for the
 // next notification event.
 import { isSideSessionId } from "@shared/types";
-import type { LabelAnchor, OfficeAwardee, OfficeBus, OfficeDiscussionStage, ScreenRect } from "../office/bus";
+import type { HoverSide, LabelAnchor, OfficeAwardee, OfficeBus, OfficeDiscussionStage, ScreenRect } from "../office/bus";
 import { awardeeEquals, latestAwardee } from "../office/awardee";
 import { useAppStore } from "../store/appStore";
 import { useAwardsStore } from "../awards/awardsStore";
@@ -48,7 +48,7 @@ const OS_NOTIFY_BODY_MAX = 120;
 
 type NotifCb = (agentId: string, hasPending: boolean) => void;
 type AgentCliCb = (agentId: string, cli: string | null) => void;
-type HoverCb = (agentId: string | null, screenX: number, screenY: number) => void;
+type HoverCb = (agentId: string | null, screenX: number, screenY: number, side?: HoverSide) => void;
 type LabelAnchorCb = (anchors: ReadonlyMap<string, LabelAnchor>) => void;
 type VacationModeCb = (on: boolean) => void;
 type AwardeeCb = (awardee: OfficeAwardee | null) => void;
@@ -255,8 +255,8 @@ export const officeBus: OfficeBus = {
     hoverCbs.add(cb);
     return () => hoverCbs.delete(cb);
   },
-  emitAgentHoverChanged(agentId, screenX, screenY) {
-    hoverCbs.forEach((cb) => cb(agentId, screenX, screenY));
+  emitAgentHoverChanged(agentId, screenX, screenY, side) {
+    hoverCbs.forEach((cb) => cb(agentId, screenX, screenY, side));
   },
   emitLabelAnchorsChanged(anchors) {
     labelAnchorCbs.forEach((cb) => cb(anchors));

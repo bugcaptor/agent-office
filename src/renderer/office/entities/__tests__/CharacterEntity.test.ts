@@ -667,6 +667,26 @@ describe("CharacterEntity: setSubagentCount / mini overlay", () => {
     expect(miniVisible(e)).toBe(0);
     e.destroy(); // 미니까지 정리, 예외 없음
   });
+
+  it("showDeskDoll은 일하러 와서 책상에 앉아 있고 서브에이전트가 0일 때만 true다", () => {
+    const e = new CharacterEntity("agent-1", makeTestCharacterAssets(), SEAT, makeMap(), () => 0.5);
+    // 세션 비활성이면 앉아 있더라도 인형을 올리지 않는다
+    expect(e.showDeskDoll).toBe(false);
+
+    e.setSessionActive(true);
+    expect(e.showDeskDoll).toBe(true);
+
+    // 서브에이전트가 생기면 인형을 숨기고, 다시 0이 되면 올린다
+    e.setSubagentCount(1);
+    expect(e.showDeskDoll).toBe(false);
+    e.setSubagentCount(0);
+    expect(e.showDeskDoll).toBe(true);
+
+    // 책상을 잃고 떠나면 인형을 숨긴다
+    e.setSeat(null);
+    expect(e.showDeskDoll).toBe(false);
+    e.destroy();
+  });
 });
 
 describe("CharacterEntity: 커스텀 미니미", () => {

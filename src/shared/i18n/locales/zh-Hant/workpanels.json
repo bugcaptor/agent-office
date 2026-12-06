@@ -137,6 +137,14 @@
   "add": "新增",
   "save": "儲存",
   "collapseWork": "關閉",
+  "closeConfirm": {
+    "title": "未儲存的變更",
+    "body": "有未儲存的變更。保留後關閉，下次開啟時可以繼續編輯。",
+    "bodyNoKeep": "有未儲存的變更。關閉後變更將遺失。",
+    "keepEditing": "繼續編輯",
+    "keepDraft": "保留並關閉",
+    "discard": "捨棄並關閉"
+  },
   "copyId": "複製任務 ID",
   "idCopied": "已複製",
   "idCopyFailed": "無法複製",
@@ -898,6 +906,7 @@
       "working": "工作中",
       "waiting": "等待回覆",
       "starting": "正在開啟工作階段",
+      "done": "已完成",
       "assigned": "任務進行中"
     }
   },
@@ -938,9 +947,7 @@
     "tabHistory": "紀錄",
     "tabChanges": "變更",
     "tabWorktrees": "工作樹",
-    "memoOff": "儲存庫備忘已關閉。",
     "memoNone": "這個儲存庫不使用備忘(不是 git)。",
-    "memoEmpty": "沒有備忘。",
     "scripts": "腳本 {{enabled}}/{{total}} 已啟用",
     "noSessions": "沒有在這個儲存庫開啟的工作階段。",
     "noGit": "不是 git 儲存庫。",
@@ -980,5 +987,27 @@
     "recheck": "重新檢查",
     "close": "關閉",
     "skipped": "狀態已變更而略過：{{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "工作樹中有未完成的工作",
+    "leaveBody": "{{name}} 的工作階段所在的工作樹中還有尚未合併到預設分支的工作。繼續的話工作樹會保留,但新工作階段不會知道這些工作。可在提醒卡片和儲存庫詳情的工作樹分頁中再次查看。",
+    "unmerged_one": "{{count}} 個未合併的提交",
+    "unmerged_other": "{{count}} 個未合併的提交",
+    "dirty": "有未提交的變更",
+    "cancel": "取消",
+    "proceed": "仍然繼續",
+    "cardTitle": "有未完成工作的工作樹",
+    "cardSummary": "{{count}} 個工作樹有未合併的工作 · {{repos}} 個儲存庫",
+    "view": "查看",
+    "later": "稍後",
+    "title": "有未完成工作的工作樹",
+    "help": "沒有工作階段在使用,但有未合併到預設分支的提交或未提交變更的工作樹({{time}} 檢查)。選擇一個角色在該工作樹中開啟終端機,把工作收尾。",
+    "none": "沒有留有未完成工作的工作樹。",
+    "openFolder": "開啟資料夾",
+    "pickAgent": "要開啟的角色",
+    "busyAgent": "{{name}}(工作中)",
+    "openHere": "在此開啟",
+    "recheck": "重新檢查",
+    "close": "關閉"
   }
 }

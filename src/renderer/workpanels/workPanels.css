@@ -159,6 +159,18 @@
 .work-auto-run { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--text-dim); }
 .work-auto-run h3 { margin: 0 0 6px; font-size: inherit; }
 .work-auto-run p { margin: 4px 0; }
+.work-auto-run-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--border-dark);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--bg-base);
+}
+.work-auto-run .work-send-hint { text-align: start; }
 .work-auto-run-paused { color: var(--accent-warn); }
 .work-auto-run-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .work-auto-run-usage label { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
@@ -225,6 +237,10 @@
 .work-plan-root .work-status-chip.work-plan-chip { color: var(--accent); }
 .work-plan-members { margin-left: 1.2em; padding-left: 6px; border-left: 1px dashed var(--border-dark); }
 .work-plan-members > .work-card { margin: 4px 0; }
+.work-plan-done-group { margin: 4px 0; }
+.work-plan-done-group > summary { cursor: pointer; padding: 2px 0; color: var(--text-dim); }
+.work-plan-done-group .work-status-chip { display: none; }
+.work-plan-done-group > .work-card { margin: 4px 0; }
 /* 머리 줄: 보드 고르기(머신 연동 호스트). */
 .work-board-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .work-panel .work-board-pick { flex: 1 1 8em; min-width: 0; margin: 0; }
@@ -280,6 +296,7 @@
 .work-working-row.waiting .work-working-text > small:first-of-type { color: var(--accent-warn); animation: work-working-blink 1.2s steps(2, start) infinite; }
 @keyframes work-working-blink { to { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .work-working-row.waiting .work-working-text > small:first-of-type { animation: none; } }
+.work-working-row.done .work-working-text > small:first-of-type { color: var(--accent); }
 
 /* 업무 편집기 저장소 칸. */
 .work-repo-select select[aria-invalid="true"] { border-color: var(--accent-error); }

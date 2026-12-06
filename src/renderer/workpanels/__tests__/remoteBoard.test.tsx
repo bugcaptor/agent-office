@@ -34,11 +34,11 @@ afterEach(() => cleanup());
 describe("remote board model", () => {
   it("maps board rows to work items without null fields", () => {
     const board = fixture();
-    const item = boardTaskToWorkItem(board.open[0]);
+    const item = boardTaskToWorkItem(board.open[4]);
     expect(item).toMatchObject({ id: "t-r1", assigneeAgentId: "agent-a", status: "in_progress", repo: { url: "github.com/acme/app", subpath: "server" }, sessionIds: ["s-9"] });
     expect("lastError" in item || "autoRun" in item || "dependsOn" in item || "plan" in item).toBe(false);
     expect(boardTaskToWorkItem(board.open[2])).toMatchObject({ plan: true, dependsOn: ["t-r2"] });
-    expect(boardItems(board).map((i) => i.id)).toEqual(["t-r1", "t-r2", "t-r3", "t-r4", "t-r5", "t-r6"]);
+    expect(boardItems(board).map((i) => i.id)).toEqual(["t-r5", "t-r4", "t-r3", "t-r2", "t-r1", "t-r6"]);
   });
 
   it("builds edit patches with only route fields and nulls for cleared values", () => {
@@ -144,5 +144,39 @@ describe("RemoteBoardView", () => {
     expect(band.className).toContain("ro");
     expect((document.querySelector(".work-new-btn") as HTMLButtonElement).disabled).toBe(true);
     expect(document.querySelector(".work-group-add")).toBeNull();
+  });
+
+  it("collapses consecutive done plan members separately on a remote board", async () => {
+    const base = fixture();
+    const row = (id: string, title: string, status: "todo" | "done", order: number, extra: Record<string, unknown> = {}) => ({
+      id, title, body: "", status, order, assigneeAgentId: "agent-a", sessionIds: [], createdAt: 1, updatedAt: 1, ...extra,
+    });
+    const board = {
+      ...base,
+      open: [
+        row("p-root", "Remote Plan", "todo", 0, { plan: true, dependsOn: ["p-1", "p-2", "p-3", "p-4"] }),
+        row("p-3", "Open Middle", "todo", 3, { dependsOn: ["p-2"] }),
+      ],
+      done: [
+        row("p-1", "Done 1", "done", 1),
+        row("p-2", "Done 2", "done", 2, { dependsOn: ["p-1"] }),
+        row("p-4", "Done 4", "done", 4, { dependsOn: ["p-3"] }),
+      ],
+      doneTotal: 3,
+    };
+    api.linkBoardList.mockResolvedValue(board);
+    render(<RemoteBoardView deviceId={STUDIO} />);
+    await screen.findByText("Remote Plan");
+    const members = document.querySelector(".work-plan-members")!;
+    const children = [...members.children];
+    expect(children.map((el) => el.tagName === "DETAILS" ? el.querySelector("summary")!.textContent : el.id)).toEqual([
+      "완료 (2)", "remote-work-p-3", "완료 (1)",
+    ]);
+    const [firstDone, secondDone] = [children[0] as HTMLDetailsElement, children[2] as HTMLDetailsElement];
+    expect(firstDone.open).toBe(false);
+    expect(secondDone.open).toBe(false);
+    firstDone.open = true; fireEvent(firstDone, new Event("toggle"));
+    expect(firstDone.open).toBe(true);
+    expect(secondDone.open).toBe(false);
   });
 });

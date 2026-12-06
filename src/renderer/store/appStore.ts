@@ -49,6 +49,7 @@ import type {
   ActivityEvent,
   AppSettings,
   GitUpstream,
+  GitBase,
   SessionState,
   UsageSnapshot,
 } from "@shared/types";
@@ -236,15 +237,6 @@ interface AppState {
    * 반영함. 런타임 전용(비영속).
    */
   sessionUsageFirstAt: number | null;
-  /**
-   * "오늘 일한 시간" 헤드라인 베이스: 부팅 시 JSONL에서 산출한 오늘자 합
-   * (자정 리셋 시 0). `memoryWorkedBaselineMs`와 함께 이후 Σ메모리 workedMs
-   * 델타를 더해 오늘 총량을 구한다(계산은 selectors.useTodayWorkedMs).
-   * 런타임 전용 — persist.ts는 agents만 저장하므로 대상 아님.
-   */
-  todayWorkedBaseMs: number;
-  /** 위 베이스가 세팅된 시점의 Σ메모리 workedMs(이중 집계 방지 기준선). */
-  memoryWorkedBaselineMs: number;
   /** 머리 위 작업 라벨 소스 상태. 비영속. */
   taskLabels: Record<string, AgentTaskLabel>;
   /**
@@ -260,6 +252,8 @@ interface AppState {
    * 함께 채운다. 추적 브랜치가 있을 때만 키가 있다(비영속).
    */
   gitUpstreams: Record<string, GitUpstream>;
+  /** cwd → 기본 브랜치(보통 `main`) 대비 병합 안 된 커밋(gitBranchWatcher가 채운다). 기본 브랜치 자신·모름이면 키가 없다. */
+  gitBases: Record<string, GitBase>;
   /**
    * 터미널 재시작 에폭(agentId -> 정수, 기본 0). TerminalMount의 key에
    * 반영되어, 증가하면 강제 리마운트 -> attach()가 새 xterm을 만든다.
@@ -375,11 +369,6 @@ interface AppState {
     at: number;
     bySession: Record<string, SessionUsageTotals>;
   }): void;
-  /**
-   * "오늘" 헤드라인 베이스+기준선을 함께 세팅. 부팅 시 `(base, 0)`,
-   * 로컬 자정 리셋 시 `(0, 현재 Σ메모리 workedMs)`.
-   */
-  setTodayWorkedBase(baseMs: number, baselineMs: number): void;
 
   // ---- overhead task label ----
   setTaskLabelSummary(
@@ -391,6 +380,7 @@ interface AppState {
   setGitBranches(next: Record<string, string>): void;
   /** cwd→앞섬·뒤처짐 맵을 통째로 교체한다(gitBranchWatcher의 폴링 1회분 결과). */
   setGitUpstreams(next: Record<string, GitUpstream>): void;
+  setGitBases(next: Record<string, GitBase>): void;
 
   // ---- persistence hydration ----
   hydrate(state: PersistedState): void;
@@ -492,11 +482,10 @@ export const useAppStore = create<AppState>()(
     sessionUsage: {},
     sessionUsageSeed: null,
     sessionUsageFirstAt: null,
-    todayWorkedBaseMs: 0,
-    memoryWorkedBaselineMs: 0,
     taskLabels: {},
     gitBranches: {},
     gitUpstreams: {},
+    gitBases: {},
     terminalEpochs: {},
     appSettings: DEFAULT_APP_SETTINGS,
     settingsFirstRun: false,
@@ -868,6 +857,7 @@ export const useAppStore = create<AppState>()(
 
     setGitBranches: (next) => set({ gitBranches: next }),
     setGitUpstreams: (next) => set({ gitUpstreams: next }),
+    setGitBases: (next) => set({ gitBases: next }),
 
     applyNotificationTiming: (e) =>
       set((s) => {
@@ -948,8 +938,6 @@ export const useAppStore = create<AppState>()(
     setSessionUsageSeed: (seed) =>
       set((s) => (s.sessionUsageSeed ? s : { sessionUsageSeed: seed })),
 
-    setTodayWorkedBase: (baseMs, baselineMs) =>
-      set({ todayWorkedBaseMs: baseMs, memoryWorkedBaselineMs: baselineMs }),
 
     hydrate: (state) =>
       set(() => {

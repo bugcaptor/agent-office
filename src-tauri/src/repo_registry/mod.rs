@@ -11,6 +11,7 @@
 //
 // 첫 실행 이주(프로필 cwd → 등록부, 업무 repo·담당 정리)는 `migrate`에 있다.
 pub mod migrate;
+pub mod worktree_name;
 pub mod worktrees;
 
 use std::path::{Path, PathBuf};
@@ -332,7 +333,12 @@ pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, w
         Ok(None) => WorkPlace::Unknown,
         Ok(Some(entry)) => {
             let root = PathBuf::from(&entry.path);
-            let base = if !worktree_id.is_empty() && uses_worktree(repo, default_worktree) { repos::worktree_path(&root, worktree_id) } else { root };
+            // 워크트리가 이미 있으면 그 실제 폴더(사람 읽기용 이름 `<슬러그>-<id>`), 없으면 id 자리.
+            let base = if !worktree_id.is_empty() && uses_worktree(repo, default_worktree) {
+                repos::find_worktree(&root, worktree_id).unwrap_or_else(|| repos::worktree_path(&root, worktree_id))
+            } else {
+                root
+            };
             WorkPlace::Dir(with_subpath(base, repo))
         }
     }
@@ -340,8 +346,14 @@ pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, w
 
 /// 업무 작업 폴더를 준비한다(블로킹): 등록부 경로에서 브랜치·워크트리·하위 경로를 `link::repos::prepare`로 맞춘다
 /// (머신 연동의 받는 쪽과 같은 규칙). `worktree`가 없으면 이 머신 기본값을 따른다. 저장소 없음·`repo` 없음이면 홈,
-/// 등록부에 없는 저장소면 `work-repo-missing`.
-pub fn prepare_work_dir(app_data: &Path, repo: Option<&serde_json::Value>, worktree_id: &str, home: &str) -> Result<String, String> {
+/// 등록부에 없는 저장소면 `work-repo-missing`. 워크트리를 새로 만들면 `namer`로 사람 읽기용 이름을 붙인다.
+pub fn prepare_work_dir(
+    app_data: &Path,
+    repo: Option<&serde_json::Value>,
+    worktree_id: &str,
+    home: &str,
+    namer: &worktree_name::WorktreeNamer,
+) -> Result<String, String> {
     let Some(repo) = repo else { return Ok(home.to_string()) };
     let list = RepoStore::new(app_data).list()?;
     let entry = match entry_of_repo(&list, repo) {
@@ -351,7 +363,8 @@ pub fn prepare_work_dir(app_data: &Path, repo: Option<&serde_json::Value>, workt
     };
     let text = |k: &str| repo.get(k).and_then(|v| v.as_str());
     let worktree = !worktree_id.is_empty() && uses_worktree(repo, worktree_default(app_data));
-    repos::prepare(Path::new(&entry.path), worktree_id, text("subpath"), text("branch"), worktree).map(|p| p.to_string_lossy().into_owned())
+    repos::prepare_named(Path::new(&entry.path), worktree_id, text("subpath"), text("branch"), worktree, &|| namer.slug())
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// 업무가 일할 저장소 값(순수): 자기 `repo`, 없으면 큐 요청은 큐 루트의 것, 플랜 단계는 그 단계를 품은 플랜 루트의 것.
@@ -714,17 +727,17 @@ mod tests {
         git(&app, &["init", "-q"]);
         let e = add(data.path(), app.to_str().unwrap(), "m1").unwrap();
         let home = work.path().to_str().unwrap();
-        let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web", "worktree": false })), "t-1", home).unwrap();
+        let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web", "worktree": false })), "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap();
         assert!(same_dir(&got, app.join("web").to_str().unwrap()), "{got}");
         // `worktree`가 없으면 이 머신 기본값(`settings.json`, 없으면 켜짐)을 따른다.
         assert!(worktree_default(data.path()));
         std::fs::write(data.path().join("settings.json"), r#"{"workWorktreeDefault":false}"#).unwrap();
         assert!(!worktree_default(data.path()));
-        let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web" })), "t-1", home).unwrap();
+        let got = prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": e.key, "subpath": "web" })), "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap();
         assert!(same_dir(&got, app.join("web").to_str().unwrap()), "{got}");
-        assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "none": true })), "t-1", home).unwrap(), home);
-        assert_eq!(prepare_work_dir(data.path(), None, "t-1", home).unwrap(), home);
-        assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": "local:m9:/nope" })), "t-1", home).unwrap_err(), "work-repo-missing");
+        assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "none": true })), "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap(), home);
+        assert_eq!(prepare_work_dir(data.path(), None, "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap(), home);
+        assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": "local:m9:/nope" })), "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap_err(), "work-repo-missing");
         assert!(same_dir(&format!("{}/", app.display()), app.to_str().unwrap()));
         assert!(!same_dir(app.to_str().unwrap(), app.join("web").to_str().unwrap()));
     }

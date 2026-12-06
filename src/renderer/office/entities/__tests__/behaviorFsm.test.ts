@@ -21,7 +21,7 @@
 //   sends the character on a break-room stroll (requestBreakWander).
 
 import { describe, expect, it } from "vitest";
-import { inLift, isTraveling, stepBehavior, stepLift, type BehaviorState, type FsmContext } from "../behaviorFsm";
+import { BREW_MS, inLift, isTraveling, stepBehavior, stepLift, type BehaviorState, type FsmContext } from "../behaviorFsm";
 
 const ctx = (overrides: Partial<FsmContext> = {}): FsmContext => ({
   hasPending: false,
@@ -237,5 +237,29 @@ describe("엘리베이터 갈래(stepLift)", () => {
     for (const st of ["liftWait", "liftRide", "liftExit"] as const) {
       expect(stepBehavior(st, ctx({ shouldQueue: true, hasPending: true }), 16)).toEqual({ next: st });
     }
+  });
+});
+
+describe("stepBehavior: 커피", () => {
+  it("breakIdle: 머신 자리가 있으면 산책 구간 다음 난수 구간에서 커피를 내리러 간다", () => {
+    expect(stepBehavior("breakIdle", ctx({ canBrew: true, rand: 0.0012 }), 16)).toEqual({ next: "walking", requestCoffee: true });
+    // 머신이 없거나 자리가 잡혔으면 그대로 쉰다.
+    expect(stepBehavior("breakIdle", ctx({ canBrew: false, rand: 0.0012 }), 16)).toEqual({ next: "breakIdle" });
+    // 산책 구간이 먼저다.
+    expect(stepBehavior("breakIdle", ctx({ canBrew: true, rand: 0 }), 16)).toEqual({ next: "walking", requestBreakWander: true });
+  });
+
+  it("coffee: 다 내릴 때까지 머신 앞에 있다가 잔을 들고 탕비실로", () => {
+    expect(stepBehavior("coffee", ctx({ timerMs: BREW_MS - 1 }), 16)).toEqual({ next: "coffee" });
+    expect(stepBehavior("coffee", ctx({ timerMs: BREW_MS }), 16)).toEqual({ next: "walking", requestBreakTarget: true, brewed: true });
+  });
+
+  it("coffee: 본업·줄·회의가 먼저다(잔 없이 떠난다)", () => {
+    expect(stepBehavior("coffee", ctx({ sessionActive: true }), 16)).toEqual({ next: "walking", requestReturnToDesk: true });
+    expect(stepBehavior("coffee", ctx({ hasPending: true }), 16)).toEqual({ next: "walking", requestReturnToDesk: true });
+    expect(stepBehavior("coffee", ctx({ shouldQueue: true }), 16)).toEqual({ next: "walking", requestQueueSlot: true });
+    expect(stepBehavior("coffee", ctx({ shouldMeet: true }), 16)).toEqual({ next: "walking", requestMeetingSeat: true });
+    // 책상이 없으면 활성이어도 머신 앞에서 마저 내린다.
+    expect(stepBehavior("coffee", ctx({ hasDesk: false, sessionActive: true }), 16)).toEqual({ next: "coffee" });
   });
 });

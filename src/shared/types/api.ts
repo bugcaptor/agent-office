@@ -38,12 +38,13 @@ import type {
   WebDashStatus,
 } from './settings';
 import type { ApiKeyStatus } from './apiKeys';
+import type { CharacterZipRead, ZipTextEntry } from './characterBundle';
 import type { UpdateInfo, UpdateDownloadProgress } from './appUpdate';
 import type { ShellAssistConfig, ShellAssistEndpoint, ShellSuggestion } from './shellAssist';
 import type { FileSendRequest, FilesConfig, FilesStatus, FileTarget, FileTransfer, PeerConfig } from './files';
 import type { RepoMemo, RepoMemoOverview, RepoMemoWrite, RepoMemoWritten, RepoRef } from './repoMemo';
 import type { RepoScript, RepoScriptEdit, RepoScriptRun, RepoScriptStarted, RepoScriptsView } from './repoScripts';
-import type { RepoDetailExtra, RepoEntry, RepoMigrationSummary, RepoWorktree, RepoWorktreeCleanResult } from './repoRegistry';
+import type { RepoDetailExtra, RepoEntry, RepoMigrationSummary, RepoWorktree, RepoWorktreeCleanResult, WorktreeWork } from './repoRegistry';
 import type { QueueTriggerChange, QueueTriggerRun, QueueTriggerTest, QueueTriggerView } from './queueTriggers';
 import type { LinkConfig, LinkDiscussionSessionEvent, LinkStatus, LinkTaskEvent, LinkTaskReport, LinkWorkKind, RemoteBoard, RemoteBoardOp, RemoteOffice } from './link';
 import type { AwardRecord, AwardSpeech, AwardsFile } from './awards';
@@ -370,7 +371,8 @@ export interface AgentOfficeApi {
    * 업무 작업 폴더를 준비하고 경로를 돌려준다(등록부 경로 + 브랜치·워크트리·하위 경로, `link::repos::prepare`).
    * repo가 없거나 `{none:true}`면 홈. 오류: `work-repo-missing`(등록부에 없음)·`link-*`(git 준비 실패).
    */
-  repoPrepareWork(taskId: string, repo: WorkRepo | null): Promise<string>;
+  /** `label`: 워크트리를 새로 만들 때 이름(`<슬러그>-<id>`)을 지을 글 — 주인 업무 제목, 업무 없이 시작이면 첫 지시. */
+  repoPrepareWork(taskId: string, repo: WorkRepo | null, label?: string): Promise<string>;
   /** 저장소 상세의 메모 목차·스크립트 수·최근 세션·git(앱 타워 오른쪽 패널). */
   repoDetailExtra(id: string): Promise<RepoDetailExtra>;
   /** 저장소의 업무 워크트리와 상태. 오류: `repo-not-found`. */
@@ -381,6 +383,8 @@ export interface AgentOfficeApi {
    * `byHand`면 업무가 안 끝났거나 막 만든 것도 지운다(저장소 탭 줄마다 지우기).
    */
   repoWorktreesClean(id: string, options?: { only?: string; ids?: string[]; byHand?: boolean }): Promise<RepoWorktreeCleanResult>;
+  /** 세션이 떠나려는 워크트리의 남은 작업. `paths`는 세션 시작·지금 폴더, `target`은 새로 열 폴더(그 워크트리 안이면 뺀다). */
+  worktreeLeavingWork(paths: string[], target?: string): Promise<WorktreeWork[]>;
   /** 이번 기동의 저장소 분리 이주 요약. 한 번만 돌려주고, 없으면 null. */
   repoMigrationNotice(): Promise<RepoMigrationSummary | null>;
   /** 저장소 스크립트: 캐릭터 작업 폴더 저장소의 스크립트와 이 클론의 실행들. */
@@ -446,6 +450,12 @@ export interface AgentOfficeApi {
   /** 캐릭터 번들(#77) 가져오기 — 열기 다이얼로그로 고른 파일 텍스트를 반환.
    * 취소 시 null. 파싱/검증은 호출부가 수행한다. */
   importCharacterFile(): Promise<string | null>;
+  /** 캐릭터 묶음 내보내기 — 저장 다이얼로그(zip)로 고른 곳에 번들 텍스트들을 zip으로 쓴다.
+   * `name`은 zip 안 파일 이름(같은 이름은 번호를 붙인다). 저장한 절대 경로, 취소 시 null. */
+  exportCharactersZip(defaultName: string, filterName: string, entries: ZipTextEntry[]): Promise<string | null>;
+  /** 캐릭터 묶음 가져오기 — 열기 다이얼로그(zip)로 고른 zip 안의 `.json`들을 텍스트로 읽는다.
+   * 너무 크거나 UTF-8이 아닌 `.json`은 `skipped`에 zip 안 경로로. 취소 시 null. */
+  importCharactersZip(filterName: string): Promise<CharacterZipRead | null>;
   /** 캐릭터 일기(#65) 내보내기 — 저장 다이얼로그로 위치를 고르게 하고, 고른
    * 확장자가 `.json`이면 `json`을, 아니면 `markdown`을 쓴다(둘 다 미리 만들어
    * 넘긴다). 저장한 절대 경로, 취소 시 null. */
@@ -605,7 +615,7 @@ export interface AgentOfficeApi {
    * 폴더 부재·git 부재·비저장소·타임아웃(2초)은 전부 reject가 아니라
    * `isRepo=false`로 답한다 — 30초 주기 폴링이라 실패는 조용히 넘긴다.
    * `withUpstream`이면 추적 브랜치 대비 앞섬·뒤처짐(`upstream`)도 채운다. */
-  workdirGitBranch(root: string, withUpstream?: boolean): Promise<GitBranchResult>;
+  workdirGitBranch(root: string, withUpstream?: boolean, withBase?: boolean): Promise<GitBranchResult>;
   /** `root` 기준 `relPath`의 diff를 `mode` 관점으로 조회(이슈 #11 후속).
    * 미추적 파일은 `mode="untracked"`. 타임아웃/취소는 `timedOut`/`canceled`로 표현. */
   workdirDiffFile(

@@ -83,6 +83,7 @@ export const Commands = {
   repoDetailExtra: "repo_detail_extra",
   repoWorktrees: "repo_worktrees",
   repoWorktreesClean: "repo_worktrees_clean",
+  worktreeLeavingWork: "worktree_leaving_work",
   repoScriptsForAgent: "repo_scripts_for_agent",
   repoScriptsAdd: "repo_scripts_add",
   repoScriptsEdit: "repo_scripts_edit",
@@ -198,6 +199,9 @@ export const Commands = {
   // 캐릭터 내보내기/가져오기(이슈 #77) — 저장/열기 다이얼로그 경유 텍스트 파일 rw.
   exportCharacterFile: "export_character_file",
   importCharacterFile: "import_character_file",
+  // 캐릭터 묶음 — 번들 여러 개를 zip 하나로 쓰고 읽는다.
+  exportCharactersZip: "export_characters_zip",
+  importCharactersZip: "import_characters_zip",
   // 캐릭터 일기 내보내기(이슈 #65) — 저장 다이얼로그 경유 md/json 쓰기.
   exportDiaryFile: "export_diary_file",
   // 업무 목록 내보내기/가져오기 — 저장/열기 다이얼로그 경유 JSON 텍스트 rw.

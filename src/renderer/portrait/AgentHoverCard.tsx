@@ -8,38 +8,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./portrait.css";
 import { officeBus } from "../ipc/sessionBridge";
+import type { HoverSide } from "../office/bus";
 import { useAppStore } from "../store/appStore";
 import { generateSpritePreview } from "../office/gen/characterFactory";
 import { resolveArchetype } from "../office/gen/archetypes";
+import { CARD_MARGIN, CARD_OFFSET, clampCardPosition, placeCardPosition } from "./hoverCardPosition";
+
+export { clampCardPosition, placeCardPosition };
 
 const SHOW_DELAY_MS = 150;
-const CARD_MARGIN = 8;
 
 interface HoverState {
   agentId: string;
   x: number;
   y: number;
-}
-
-/**
- * 카드 위치를 뷰포트 안으로 clamp한다(순수 함수, DOM 비의존).
- * 우/하단으로 넘치면 카드가 뷰포트 안에 들어오도록 당기고, 그래도(카드가
- * 뷰포트보다 큰 경우) margin 아래로는 내려가지 않도록 바닥을 둔다.
- */
-export function clampCardPosition(
-  rawX: number,
-  rawY: number,
-  cardW: number,
-  cardH: number,
-  viewportW: number,
-  viewportH: number,
-  margin: number
-): { x: number; y: number } {
-  const maxX = viewportW - cardW - margin;
-  const maxY = viewportH - cardH - margin;
-  const x = Math.max(margin, Math.min(rawX, maxX));
-  const y = Math.max(margin, Math.min(rawY, maxY));
-  return { x, y };
+  side: HoverSide;
 }
 
 export function AgentHoverCard() {
@@ -67,20 +50,22 @@ export function AgentHoverCard() {
     if (!el) return;
     const rect = el.getBoundingClientRect();
     setPos(
-      clampCardPosition(
-        hover.x + 12,
-        hover.y + 12,
+      placeCardPosition(
+        hover.x,
+        hover.y,
         rect.width,
         rect.height,
         window.innerWidth,
         window.innerHeight,
+        hover.side,
+        CARD_OFFSET,
         CARD_MARGIN
       )
     );
   }, [hover]);
 
   useEffect(() => {
-    const off = officeBus.onAgentHoverChanged((agentId, x, y) => {
+    const off = officeBus.onAgentHoverChanged((agentId, x, y, side = "right") => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -90,7 +75,7 @@ export function AgentHoverCard() {
         return;
       }
       timerRef.current = setTimeout(() => {
-        setHover({ agentId, x, y });
+        setHover({ agentId, x, y, side });
         timerRef.current = null;
       }, SHOW_DELAY_MS);
     });
@@ -116,8 +101,8 @@ export function AgentHoverCard() {
     );
   // pos가 아직 측정 전(useLayoutEffect 실행 전)이면 원위치로 렌더하되 숨겨서,
   // clamp 적용 전 위치가 잠깐 보이는 점프를 방지한다.
-  const left = pos ? pos.x : hover.x + 12;
-  const top = pos ? pos.y : hover.y + 12;
+  const left = pos ? pos.x : hover.x + CARD_OFFSET;
+  const top = pos ? pos.y : hover.y + CARD_OFFSET;
 
   return (
     <div

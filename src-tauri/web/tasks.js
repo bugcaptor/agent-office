@@ -506,11 +506,14 @@ function assigneeKey(item, cmap) {
   if (!item.assigneeAgentId) return "";
   return cmap.has(item.assigneeAgentId) ? item.assigneeAgentId : MISSING_ASSIGNEE;
 }
+function compareWorkOrder(a, b) {
+  return (b.order || 0) - (a.order || 0) || (a.status === "done" ? (b.updatedAt || 0) - (a.updatedAt || 0) : (b.createdAt || 0) - (a.createdAt || 0));
+}
 // 담당자별: 루트와 같은 담당(또는 미배정) 단계만 루트 밑에 둔다. 저장소별: 단계는 모두 루트 밑(묶음이 갈라지지 않게).
 function planLayout(items, cmap) {
   const waitedOn = new Set(items.flatMap((i) => i.dependsOn || []));
   const roots = items.filter((i) => i.status !== "done" && i.dependsOn && i.dependsOn.length && !waitedOn.has(i.id))
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
+    .sort(compareWorkOrder);
   const members = new Map();
   const claimed = new Set();
   const all = byRepo();
@@ -523,6 +526,20 @@ function planLayout(items, cmap) {
     members.set(root.id, moved);
   }
   return { members, claimed };
+}
+// 플랜 하위 작업 중 연속된 완료(done) 작업끼리 따로 묶어 접는다.
+function planMemberRuns(members) {
+  const runs = [];
+  for (const item of members) {
+    if (item.status === "done") {
+      const prev = runs[runs.length - 1];
+      if (prev && prev.kind === "done") prev.items.push(item);
+      else runs.push({ kind: "done", items: [item] });
+    } else {
+      runs.push({ kind: "item", item });
+    }
+  }
+  return runs;
 }
 function isRecurring(item) { return !!(item.schedule && item.schedule.rule && item.schedule.rule.kind !== "once"); }
 // ── 작업 큐(앱 workQueueView.ts와 같은 규칙). 웹은 보기만 한다: 켜기·끄기·거절 확인은 앱에서만. ──
@@ -1030,15 +1047,32 @@ function renderBoardList() {
     const pkey = `plan:${root.id}`;
     const expanded = !collapsed.has(pkey) || members.some((m) => m.id === view.task);
     const toggle = members.length ? () => { setGroupCollapsed(pkey, expanded); refreshListOnly(); } : null;
+    const memberCard = (m) => renderCard(m, { member: { unassigned: !repoMode && assigneeKey(m, cmap) !== groupKey } });
     return el("div", { class: "tb-plan" },
       renderCard(root, { plan: { done: steps.filter((s) => s.status === "done").length, total: steps.length, expanded, toggle } }),
       expanded && members.length > 0 && el("div", { class: "tb-plan-members" },
-        ...members.map((m) => renderCard(m, { member: { unassigned: !repoMode && assigneeKey(m, cmap) !== groupKey } }))));
+        ...planMemberRuns(members).map((run) => {
+          if (run.kind === "item") return memberCard(run.item);
+          const runKey = `plan-done:${root.id}:${run.items[0].id}`;
+          const forceOpen = run.items.some((i) => i.id === view.task || (i.autoRun && i.autoRun.state !== "finished"));
+          const doneOpen = doneGroupOpen.has(runKey) || forceOpen;
+          return el("details", {
+            class: "tb-plan-done",
+            open: doneOpen,
+            ontoggle: (e) => {
+              const open = e.currentTarget.open;
+              if (open && forceOpen) return;
+              if (open) doneGroupOpen.add(runKey); else doneGroupOpen.delete(runKey);
+            },
+          },
+          el("summary", { text: `${T.status.done} (${run.items.length})` }),
+          ...run.items.map(memberCard));
+        })));
   };
 
   for (const g of groups) {
     const open = WORK_STATUS_ORDER.filter((st) => st !== "done").flatMap((st) =>
-      g.items.filter((i) => i.status === st).sort((a, b) => (a.order || 0) - (b.order || 0)));
+      g.items.filter((i) => i.status === st).sort(compareWorkOrder));
     const done = g.items.filter((i) => i.status === "done").sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const remaining = open.length + open.reduce((sum, it) => sum + ((plans.members.get(it.id) || []).filter((m) => m.status !== "done").length), 0);
     const proj = g.char ? leaf(cwdOf(g.char)) : "";
@@ -1389,19 +1423,10 @@ function renderAutoRunSection(root) {
   if (run && td.sessionCostEnabled && run.costUsd > 0) progParts.push(T.arCost(`$${run.costUsd.toFixed(2)}`));
   box.append(el("div", { class: "tb-hint", text: progParts.join(" · ") }));
 
-  // 사용량 대기 체크박스
-  box.append(el("label", { class: "inline", style: "font-size:13px" },
-    el("input", { type: "checkbox", checked: guardVal, disabled: isBusy, onchange: async (e) => {
-      const on = e.target.checked;
-      usageGuardPicks.set(root.id, on);
-      if (run && run.state !== "finished") {
-        try { await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action: "usage-guard", usageGuard: on } })); } catch (_) {}
-      }
-    } }),
-    T.arUsageGuard));
-
-  // 버튼 줄
-  const btns = el("div", { class: "btns" });
+  // 실행 제어는 상태 바로 아래에 두고 사용량 옵션·다른 업무 조작과 분리한다.
+  const btns = el("div", { class: "btns tb-ar-controls", role: "group", "aria-label": T.arTitle });
+  const control = (icon, label, onclick, { style = "", disabled = isBusy } = {}) =>
+    el("button", { class: `b ${style}`, type: "button", disabled, onclick }, el("span", { "aria-hidden": "true", text: icon }), " ", label);
   const arPost = (action, extra) => async () => {
     try {
       await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action, ...(extra || {}) } }), S.done);
@@ -1410,18 +1435,18 @@ function renderAutoRunSection(root) {
       if (fresh) { const cur = document.getElementById("tb-autorun"); if (cur) cur.replaceWith(renderAutoRunSection(fresh)); }
     } catch (_) {}
   };
-  if (run && run.state !== "running") {
-    btns.append(el("button", { class: "b", type: "button", disabled: isBusy, text: run.state === "finished" ? T.arClear : T.arEnd, onclick: arPost("end") }));
-  }
-  btns.append(el("span", { class: "tb-spacer" }));
-  if (run && (run.state === "running" || usageWaiting)) {
-    btns.append(el("button", { class: "b", type: "button", disabled: isBusy, text: T.arPause, onclick: arPost("pause") }));
+  const finished = run && run.state === "finished";
+  if (!run || finished) {
+    btns.append(control("▶️", T.arStart, () => startPlan(root, guardVal), { style: "primary", disabled: !!blocked || isBusy }));
   }
   if (run && run.state === "paused") {
-    btns.append(el("button", { class: "b primary", type: "button", disabled: isBusy, text: usageWaiting ? T.arSkipWait : T.arResume, onclick: arPost("resume") }));
+    btns.append(control(usageWaiting ? "⏩" : "▶️", usageWaiting ? T.arSkipWait : T.arResume, arPost("resume"), { style: "primary" }));
   }
-  if (!run || run.state === "finished") {
-    btns.append(el("button", { class: "b primary", type: "button", disabled: !!blocked || isBusy, text: T.arStart, onclick: () => startPlan(root, guardVal) }));
+  if (run && (run.state === "running" || usageWaiting)) {
+    btns.append(control("⏸️", T.arPause, arPost("pause")));
+  }
+  if (run && run.state !== "running") {
+    btns.append(control(finished ? "🧹" : "⏹️", finished ? T.arClear : T.arEnd, arPost("end"), { style: finished ? "" : "danger" }));
   }
   box.append(btns);
 
@@ -1433,6 +1458,17 @@ function renderAutoRunSection(root) {
     box.append(h);
   }
   if (run && run.state !== "running") box.append(el("div", { class: "tb-hint", text: T.arEndHint }));
+
+  // 사용량 대기 체크박스
+  box.append(el("label", { class: "inline", style: "font-size:13px" },
+    el("input", { type: "checkbox", checked: guardVal, disabled: isBusy, onchange: async (e) => {
+      const on = e.target.checked;
+      usageGuardPicks.set(root.id, on);
+      if (run && run.state !== "finished") {
+        try { await runTaskApi("ar:" + root.id, () => api(bq(`/tasks/${encodeURIComponent(root.id)}/autorun`), { method: "POST", body: { action: "usage-guard", usageGuard: on } })); } catch (_) {}
+      }
+    } }),
+    T.arUsageGuard));
 
   if (run && run.log && run.log.length) {
     const ol = el("ol", { class: "tb-log" });
@@ -1676,7 +1712,7 @@ function siblingsForReorder(item) {
   const cmap = charsMap();
   const gk = groupKeyOf(item, cmap);
   return items.filter((i) => i.status === item.status && groupKeyOf(i, cmap) === gk)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
+    .sort(compareWorkOrder);
 }
 
 function renderSendActions(item) {

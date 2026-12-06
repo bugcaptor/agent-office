@@ -79,6 +79,9 @@ export type ModalState =
   | { kind: "update" }
   /** 워크트리 정리 검토(주기 검토가 찾은 지워도 되는 워크트리를 확인받아 지운다). */
   | { kind: "worktree-review" }
+  | { kind: "worktree-leftover" }
+  /** 캐릭터 묶음 내보내기·가져오기(zip). */
+  | { kind: "character-batch" }
   | { kind: "awards" }
   /** 머신 간 파일 보내기(기록·보내기). `target`이 있으면 그 머신·캐릭터를 골라 둔다. */
   | { kind: "files"; target?: { machineId?: string; agentId?: string; remoteId?: string }; fromAgent?: string }

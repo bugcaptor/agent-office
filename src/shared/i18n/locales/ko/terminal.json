@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "응답 대기", "done": "완료 — 아직 확인하지 않음" },
     "scrollPrev": "이전 캐릭터 탭 보기",
     "scrollNext": "다음 캐릭터 탭 보기",
     "toolsAria": "터미널 도구",
@@ -78,6 +79,13 @@
       "behind_one": "{{count}}커밋 뒤처짐",
       "behind_other": "{{count}}커밋 뒤처짐",
       "even": "같음"
+    },
+    "base": {
+      "unmerged": "{{base}} 미병합 {{count}}",
+      "merged": "{{base}} ✓",
+      "unmergedTitle_one": "{{branch}}의 커밋 {{count}}개가 아직 {{base}}에 병합되지 않았습니다(이 컴퓨터의 {{base}} 기준).",
+      "unmergedTitle_other": "{{branch}}의 커밋 {{count}}개가 아직 {{base}}에 병합되지 않았습니다(이 컴퓨터의 {{base}} 기준).",
+      "mergedTitle": "{{branch}}의 커밋이 모두 {{base}}에 들어 있습니다."
     }
   },
   "officeAgent": {

@@ -1,10 +1,12 @@
 // src/renderer/workpanels/WorkingStrip.tsx
 //
-// 업무 패널 맨 위 ‘지금 일하는 중’ 띠: 지금 CLI를 돌리거나 답을 기다리는 이 머신 캐릭터마다 얼굴·이름·맡은 업무·저장소를
-// 한 줄로 보인다. 누르면 그 캐릭터 터미널을 연다(사무실도 그 층으로). 일하는 캐릭터가 없으면 띠를 그리지 않는다.
+// 업무 패널 맨 위 ‘지금 일하는 중’ 띠: 지금 CLI를 돌리거나 답을 기다리거나, 일을 마치고 아직 확인하지 않은(완료 알림)
+// 이 머신 캐릭터마다 얼굴·이름·맡은 업무·저장소를 한 줄로 보인다. 누르면 그 캐릭터 터미널을 연다(사무실도 그 층으로 —
+// 알림도 지워져 완료 줄은 빠진다). 보일 캐릭터가 없으면 띠를 그리지 않는다.
 import { useTranslation } from "react-i18next";
 import type { WorkItem } from "@shared/types";
 import { useAppStore } from "../store/appStore";
+import { agentNotice } from "../store/selectors";
 import { officeBus } from "../ipc/sessionBridge";
 import { showAgentFloor } from "../link/localFloors";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
@@ -20,12 +22,14 @@ export function WorkingStrip() {
   const agentOrder = useAppStore((s) => s.agentOrder);
   const sessions = useAppStore((s) => s.sessions);
   const timeTracking = useAppStore((s) => s.timeTracking);
+  const notifications = useAppStore((s) => s.notifications);
   const items = useWorkItemStore((s) => s.items);
   const registry = useRepoRegistry((s) => s.repos);
   const rows = workingRows({
     agents: agentOrder.filter((id) => agents[id]).map((id) => {
       const session = sessions[id];
-      return { id, status: session?.status, phase: timeTracking[id]?.phase, repoKey: session?.repoKey, home: session?.home, cwd: session?.cwd };
+      const phase = timeTracking[id]?.phase;
+      return { id, status: session?.status, phase, notice: agentNotice(id, notifications, phase), repoKey: session?.repoKey, home: session?.home, cwd: session?.cwd };
     }),
     items,
   });

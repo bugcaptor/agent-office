@@ -16,6 +16,8 @@
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { deriveTaskLabelLines, effectiveCwd } from "../labels/labelText";
+import { worktreeTitleResolver } from "../labels/worktreeTitle";
+import { useWorkItemStore } from "../workpanels/workItemStore";
 import { formatTokens } from "../analytics/pricing";
 import {
   currentSessionTotals,
@@ -27,7 +29,7 @@ import {
 } from "../usage/sessionCost";
 import { useSessionUsageSeed } from "../usage/useSessionUsageSeed";
 import type { Translate } from "../shared/textKey";
-import type { GitUpstream } from "@shared/types";
+import type { GitBase, GitUpstream } from "@shared/types";
 import "./terminal.css";
 
 const SUMMARY_GOAL_MAX = 60; // 요약 바는 폭이 넉넉하다 — 머리 위 라벨보다 크게.
@@ -80,6 +82,16 @@ function syncTooltip(u: GitUpstream, t: Translate): string {
   return t("summary.sync.title", { upstream: u.name, state });
 }
 
+/** 기본 브랜치 대비 표기: 병합 안 된 커밋이 있으면 `⑂ main 미병합 N`, 모두 들어갔으면 `⑂ main ✓`. */
+export function baseText(b: GitBase, t: Translate): string {
+  return b.ahead > 0 ? t("summary.base.unmerged", { base: b.name, count: b.ahead }) : t("summary.base.merged", { base: b.name });
+}
+
+export function baseTooltip(b: GitBase, branch: string | undefined, t: Translate): string {
+  const values = { base: b.name, branch: branch ?? "HEAD", count: b.ahead };
+  return b.ahead > 0 ? t("summary.base.unmergedTitle", values) : t("summary.base.mergedTitle", values);
+}
+
 export function TerminalSummaryBar() {
   const { t } = useTranslation("terminal");
   const activeId = useAppStore((s) => s.activeTerminalAgentId);
@@ -89,9 +101,12 @@ export function TerminalSummaryBar() {
   // 머리 위 라벨과 같은 cwd→브랜치 맵(gitBranchWatcher가 채운다).
   const gitBranches = useAppStore((s) => s.gitBranches);
   const gitUpstreams = useAppStore((s) => s.gitUpstreams);
+  // 기본 브랜치(main) 대비 병합 안 된 커밋 — 워크트리·작업 브랜치가 아직 병합 전인지 늘 보이게.
+  const gitBases = useAppStore((s) => s.gitBases);
   const sessionCostEnabled = useAppStore((s) => s.appSettings.sessionCostEnabled);
   const sessionUsage = useAppStore((s) => s.sessionUsage);
   const sessionUsageSeed = useAppStore((s) => s.sessionUsageSeed);
+  const workItems = useWorkItemStore((s) => s.items);
   useSessionUsageSeed(); // 앱 수명당 1회, 설정 꺼짐이면 내부에서 no-op.
 
   if (!activeId) return null;
@@ -103,6 +118,7 @@ export function TerminalSummaryBar() {
     goalMax: SUMMARY_GOAL_MAX,
     currentMax: SUMMARY_CURRENT_MAX,
     branch: cwd && !dir?.home ? gitBranches[cwd] : undefined,
+    worktreeTitle: worktreeTitleResolver(workItems),
   });
   // 세션이 starting/running이 아니면 실황(line2)은 stale이다 — 목표(line1)만
   // 흐리게 남긴다(완료 세션 탭도 스트립에 남아있다).
@@ -111,6 +127,7 @@ export function TerminalSummaryBar() {
   const phase = timeTracking[activeId]?.phase ?? "idle";
   const shownLine2 = live ? line2 : undefined;
   const upstream = cwd ? gitUpstreams[cwd] : undefined;
+  const base = cwd && !dir?.home ? gitBases[cwd] : undefined;
   const syncCls = upstream
     ? upstream.behind > 0 ? " behind" : upstream.ahead > 0 ? " ahead" : " even"
     : "";
@@ -127,7 +144,7 @@ export function TerminalSummaryBar() {
   // 지우고 다시 그리므로(pi v0.84.2 PTY 실측), 하필 pi가 막 일을 시작한
   // 시점에 터미널 히스토리가 통째로 날아간다. 자리를 항상 잡아 두면 그
   // resize 자체가 사라진다.
-  if (!line1 && !line2 && !hasUsage && !upstream) {
+  if (!line1 && !line2 && !hasUsage && !upstream && !base) {
     return <div className="terminal-summary-bar terminal-summary-hidden" aria-hidden="true" />;
   }
 
@@ -138,6 +155,14 @@ export function TerminalSummaryBar() {
       {line1 && <span className="terminal-summary-line1">{line1}</span>}
       {line1 && shownLine2 && <span className="terminal-summary-sep"> — </span>}
       {shownLine2 && <span className="terminal-summary-line2">{shownLine2}</span>}
+      {base && (
+        <span
+          className={`terminal-summary-base${base.ahead > 0 ? " unmerged" : " merged"}`}
+          title={baseTooltip(base, cwd ? gitBranches[cwd] : undefined, t)}
+        >
+          {baseText(base, t)}
+        </span>
+      )}
       {upstream && (
         <span className={`terminal-summary-sync${syncCls}`} title={syncTooltip(upstream, t)}>
           {syncText(upstream)}

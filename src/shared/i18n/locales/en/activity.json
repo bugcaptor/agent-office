@@ -143,25 +143,6 @@
       "unexpected": "{{name}} fetch failed: the response format changed ({{detail}}). Showing the last fetched values"
     }
   },
-  "timeline": {
-    "showOnFloor": "Show {{name}} in the office",
-    "title": "Session time",
-    "expand": "Expand",
-    "collapse": "Collapse",
-    "todayTotal": "Today {{total}}",
-    "statsToggle": "Stats",
-    "statsExpand": "Expand stats",
-    "statsCollapse": "Collapse stats",
-    "statsError": "Could not load stats",
-    "retry": "Retry",
-    "loading": "Loading…",
-    "noRecords": "No records",
-    "statVals": "today {{today}} · total {{total}}",
-    "rowCum": "run {{worked}} · total {{total}} · {{turns}}",
-    "turns_one": "{{count}} turn",
-    "turns_other": "{{count}} turns",
-    "departed": "{{short}}… (left)"
-  },
   "analytics": {
     "title": "Session analytics",
     "periodAria": "Pick period",

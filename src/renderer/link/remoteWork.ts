@@ -130,7 +130,7 @@ function errorCode(error: unknown): string { return error instanceof Error ? err
  * 원격 캐릭터에게 업무를 보낸다. 그 머신이 받아 보내기를 시작하면 결과(열린 세션 또는 실패)가 진행 상태로
  * 올라올 때까지 기다린다. 결과는 이 머신 보내기와 같이 업무에 남긴다(`recordSend`).
  */
-export async function sendRemoteWork(item: WorkItem, options: { agentId?: string; repo?: WorkRepo; worktreeId?: string; auto?: boolean; appendBody?: string } = {}): Promise<void> {
+export async function sendRemoteWork(item: WorkItem, options: { agentId?: string; repo?: WorkRepo; worktreeId?: string; worktreeLabel?: string; auto?: boolean; appendBody?: string } = {}): Promise<void> {
   const store = useWorkItemStore.getState();
   const agentId = options.agentId ?? item.assigneeAgentId;
   const repo = repoForLink(options.repo ?? item.repo);
@@ -152,6 +152,8 @@ export async function sendRemoteWork(item: WorkItem, options: { agentId?: string
       ...(item.agent ? { agent: item.agent } : {}), ...(repo ? { repo } : {}),
       // 한 흐름(플랜·큐·반복 예약)이 이어 쓰는 워크트리 이름. 받는 쪽이 없으면 업무 id를 쓴다.
       ...(options.worktreeId && options.worktreeId !== item.id ? { worktreeId: options.worktreeId } : {}),
+      // 받는 쪽이 새 워크트리 이름(`<슬러그>-<id>`)을 지을 글(워크트리 주인 업무 제목). 없으면 이 업무 제목·본문.
+      ...(options.worktreeLabel?.trim() ? { worktreeLabel: options.worktreeLabel } : {}),
     });
   } catch (error) {
     clearTimeout(timer); waiters.delete(item.id);

@@ -51,11 +51,21 @@ pub async fn repo_reorder(ids: Vec<String>, app_state: State<'_, AppState>) -> R
 }
 
 /// 업무 작업 폴더를 준비하고 그 경로를 돌려준다(브랜치 바꾸기·워크트리 만들기·하위 경로). `repo`가 없거나
-/// `{none:true}`면 홈, 등록부에 없는 저장소면 `work-repo-missing`, git 준비 실패는 `link-*` 이유 코드.
+/// `{none:true}`면 홈, 등록부에 없는 저장소면 `work-repo-missing`, git 준비 실패는 `link-*` 이유 코드. `label`은 워크트리를
+/// 새로 만들 때 이름(슬러그)을 지을 글(주인 업무 제목, 업무 없이 시작이면 첫 지시) — 요약기가 켜져 있으면 영문 이름을 묻는다.
 #[tauri::command(rename_all = "camelCase")]
-pub async fn repo_prepare_work(task_id: String, repo: Option<serde_json::Value>, app_state: State<'_, AppState>) -> Result<String, String> {
+pub async fn repo_prepare_work(
+    task_id: String,
+    repo: Option<serde_json::Value>,
+    label: Option<String>,
+    app_state: State<'_, AppState>,
+) -> Result<String, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::prepare_work_dir(&data, repo.as_ref(), &task_id, &crate::session::manager::home_dir())).await
+    let namer = {
+        let settings = app_state.settings.read().unwrap();
+        repo_registry::worktree_name::WorktreeNamer::new(label.as_deref().unwrap_or(""), &settings, &app_state.key_store)
+    };
+    blocking(move || repo_registry::prepare_work_dir(&data, repo.as_ref(), &task_id, &crate::session::manager::home_dir(), &namer)).await
 }
 
 /// 이번 기동의 저장소 분리 이주 요약(한 번만 돌려준다).
@@ -93,6 +103,13 @@ pub async fn repo_worktrees_clean(
     let by_hand = by_hand.unwrap_or(false);
     let only: Option<Vec<String>> = ids.or(only.map(|id| vec![id]));
     blocking(move || Ok(repo_registry::worktrees::clean(&root, &items, &cwds, crate::types::now_ms(), only.as_deref(), by_hand))).await
+}
+
+/// 세션이 떠나려는 워크트리의 남은 작업(병합 안 된 커밋·커밋 안 한 변경). `paths`는 세션 시작 폴더·지금 폴더, `target`은
+/// 새로 열 폴더(그 워크트리 안이면 떠나는 게 아니다). 재시작·종료 전 확인 창이 쓴다.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn worktree_leaving_work(paths: Vec<String>, target: Option<String>) -> Result<Vec<repo_registry::worktrees::WorktreeWork>, String> {
+    blocking(move || Ok(repo_registry::worktrees::leaving_work(&paths, target.as_deref()))).await
 }
 
 /// 등록부 항목의 폴더, 지금 업무 목록, 살아 있는 세션의 시작 폴더.

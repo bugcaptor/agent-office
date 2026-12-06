@@ -13,6 +13,7 @@
   },
   "bottomBar": {
     "newAgent": "＋ New Agent",
+    "characterBatchTitle": "キャラクターをまとめてエクスポート・インポート (zip)",
     "status": "{{running}} running · {{pending}} needs input",
     "records": "📊 記録",
     "recordsAria": "記録",

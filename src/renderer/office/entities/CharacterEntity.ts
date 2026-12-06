@@ -29,8 +29,12 @@
 // 책상 없음(핫데스킹): 월드가 책상을 주지 않으면 `seat`이 null이다. 그런 캐릭터는 탕비실에서 시작하고,
 // 활성이 돼도 탕비실에 남으며(줄·회의실은 평소대로), `setSeat`으로 책상을 받으면 그때 자리로 걸어간다.
 // 탕비실 타일은 예약해 겹쳐 서지 않고, 꽉 차면 그 곁의 다른 바닥으로 흩어진다(pathing.overflowTiles).
+//
+// 커피(맵 `coffeeSpot`, 저장소 타워 로비): 쉬다가 가끔 머신 앞에 가서 커피를 내리고(`coffee` 상태, 자리는 탕비실 예약을 같이
+// 써서 한 사람씩), 잔을 손에 들고 돌아와 몇 번 홀짝인다(처음 두 모금은 김이 난다). 다 마시면 잔이 없어지고, 일하러 가면 자리에
+// 내려놓는다(도착하면 잔이 사라진다). 잔·김 그림은 호스트가 준다(`setCarryArt`) — 없으면 동작만 하고 잔은 보이지 않는다.
 
-import { Container, Point, Rectangle, Sprite, type Texture } from "pixi.js";
+import { Container, Point, Rectangle, Sprite, Texture } from "pixi.js";
 
 import type { CharacterAssets } from "../gen/characterFactory";
 import type { MinimiAssets } from "../gen/minimiFactory";
@@ -76,7 +80,38 @@ const THINK_HIDDEN_MAX_MS = 7000;
 const THINK_VISIBLE_MIN_MS = 2000;
 const THINK_VISIBLE_MAX_MS = 2500;
 
-type TargetKind = "seat" | "break" | "queue" | "meeting";
+type TargetKind = "seat" | "break" | "coffee" | "queue" | "meeting";
+
+/** 손에 드는 잔 그림(월드 크기 텍스처): 잔(손잡이 오른쪽) + 김 두 장(번갈아). */
+export interface CarryArt {
+  mug: Texture;
+  steam: readonly Texture[];
+}
+
+/** 손에 든 커피. */
+interface HeldCup {
+  sipsLeft: number;
+  /** 마신 모금 수(처음 `CUP_HOT_SIPS` 모금까지 뜨겁다). */
+  taken: number;
+  /** 다음 모금까지(쉬는 동안만 줄어든다). */
+  untilSipMs: number;
+  /** 모금 중 남은 시간(0 = 손에 들고 있음). */
+  sipMs: number;
+}
+
+const CUP_SIPS_MIN = 3;
+const CUP_SIPS_MAX = 5;
+/** 처음 이만큼 마실 때까지 뜨겁다(김이 난다). */
+const CUP_HOT_SIPS = 2;
+const SIP_MS = 1200;
+/** 모금 처음·끝에 잔이 손과 입 사이에 머무는 시간(두 단 들기). */
+const SIP_LIFT_MS = 150;
+const SIP_GAP_MIN_MS = 2500;
+const SIP_GAP_MAX_MS = 5500;
+const STEAM_FRAME_MS = 360;
+/** 잔 자리(몸 16px 기준 px — 몸 배율을 곱한다, 발이 0). 손: 몸 옆 허리 높이, 입: 얼굴 아래쪽 가운데 가까이. */
+const CUP_HAND = { x: 3.5, y: -4.5 };
+const CUP_MOUTH = { x: 2, y: -7.5 };
 
 /** 책상 좌석(`DeskSlot.seat`): 타일 + 착석 발 내림(px, 없으면 SEAT_SINK_PX). */
 type SeatPos = GridPos & { sinkPx?: number };
@@ -107,6 +142,7 @@ export class CharacterEntity {
   private targetKind: TargetKind | null = null;
   private hasPending = false;
   private sessionActive = false;
+  private subagentCount = 0;
   private spriteScale = 1; // 16 / cellSize, 좌우 반전과 결합할 배율 크기.
   // 이 캐릭터가 breakReservations에 넣어 둔 탕비실 타일 키(예약 중이면 non-null).
   private reservedBreakKey: string | null = null;
@@ -125,6 +161,13 @@ export class CharacterEntity {
   private liftJitter = 0;
   // 마우스를 올렸거나 씬 밖 목록에서 가리켰다 — 같은 줄에 선 다른 캐릭터보다 앞에 그린다(가구 앞뒤 순서는 그대로).
   private raised = false;
+  // 손에 든 커피(null = 빈손)와 그 그림.
+  private cup: HeldCup | null = null;
+  private carryArt: CarryArt | null = null;
+  private cupLayer = new Container();
+  private mugSprite: Sprite | null = null;
+  private steamSprite: Sprite | null = null;
+  private steamMs = 0;
 
   // "..." 말풍선 점멸 사이클 상태 (dt 누적 기반, Date.now 사용 안 함).
   private thinkHidden = true;
@@ -175,6 +218,9 @@ export class CharacterEntity {
     this.moderatorBadge = new ModeratorBadge();
     this.moderatorBadge.root.position.set(MODERATOR_BADGE_POS.x, MODERATOR_BADGE_POS.y - lift);
     this.root.addChild(this.moderatorBadge.root);
+    // 손에 든 잔(몸 앞). 머리 위 표시와 겹치지 않아 맨 뒤에 붙인다(자식 순서는 기존 표시들 그대로).
+    this.cupLayer.visible = false;
+    this.root.addChild(this.cupLayer);
 
     if (seat) {
       // Seated placement (feet sunk toward the desk so it overlaps the legs).
@@ -222,6 +268,11 @@ export class CharacterEntity {
     return this.state;
   }
 
+  /** 일하러 와서 책상에 앉아 있고 활성 서브에이전트가 없다 → 책상 위에 미니미 인형을 올려둔다. */
+  get showDeskDoll(): boolean {
+    return this.state === "sitting" && (this.sessionActive || this.hasPending) && this.subagentCount === 0 && this.seat !== null;
+  }
+
   /**
    * 엘리베이터를 준다(null = 끈다). 끄면 갈래 안에 있던 캐릭터는 부름을 지우고 걷기로 돌아가, 다음 틱에 목적 층으로
    * 순간이동한다.
@@ -248,6 +299,35 @@ export class CharacterEntity {
   snapToGrid(step: number): void {
     const snap = (v: number) => Math.round(v / step) * step - v;
     this.sprite.position.set(snap(this.root.x), snap(this.root.y));
+    this.cupLayer.position.copyFrom(this.sprite.position);
+  }
+
+  /** 손에 드는 잔 그림을 준다(null = 거둔다 — 잔을 들고 있어도 보이지 않는다). */
+  setCarryArt(art: CarryArt | null): void {
+    if (art === this.carryArt) return;
+    this.carryArt = art;
+    this.mugSprite?.destroy();
+    this.steamSprite?.destroy();
+    this.mugSprite = null;
+    this.steamSprite = null;
+    if (!art) return;
+    this.mugSprite = new Sprite(art.mug);
+    this.mugSprite.anchor.set(0.5, 1);
+    this.steamSprite = new Sprite(art.steam[0] ?? Texture.EMPTY);
+    this.steamSprite.anchor.set(0.5, 1);
+    this.steamSprite.alpha = 0.85;
+    this.cupLayer.addChild(this.steamSprite, this.mugSprite);
+    this.layoutCup();
+  }
+
+  /** 커피 머신 앞에서 커피를 내리는 중이다(머신 김을 띄운다). */
+  get brewing(): boolean {
+    return this.state === "coffee";
+  }
+
+  /** 커피 잔을 들고 있다(테스트·진단용). */
+  get holdingCup(): boolean {
+    return this.cup !== null;
   }
 
   get cellSize(): number {
@@ -361,6 +441,7 @@ export class CharacterEntity {
 
   /** 활성 서브에이전트 수 반영(0~3 미니 표시). */
   setSubagentCount(n: number): void {
+    this.subagentCount = Math.max(0, Math.floor(n));
     this.miniOverlay.setCount(n);
   }
 
@@ -412,7 +493,10 @@ export class CharacterEntity {
       this.startWalk();
       return;
     }
-    const resting = this.state === "breakIdle" || (isTraveling(this.state) && this.targetKind === "break");
+    const resting =
+      this.state === "breakIdle" ||
+      this.state === "coffee" ||
+      (isTraveling(this.state) && (this.targetKind === "break" || this.targetKind === "coffee"));
     if (toMeeting || (resting && !this.sessionActive && !this.hasPending && this.queueSlot === null)) {
       this.setMeetingTarget();
       this.startWalk();
@@ -442,6 +526,7 @@ export class CharacterEntity {
         shouldQueue: this.queueSlot !== null,
         shouldMeet: this.meetingSeat !== null,
         hasDesk: this.seat !== null,
+        canBrew: this.canBrew(),
         timerMs: this.stateTimer,
         rand: r,
       },
@@ -458,10 +543,13 @@ export class CharacterEntity {
         this.setQueueTarget(this.queueSlot!); // shouldQueue=true일 때만 오므로 non-null
       } else if (res.requestMeetingSeat) {
         this.setMeetingTarget(); // shouldMeet=true일 때만 오므로 의자가 있다
+      } else if (res.requestCoffee) {
+        accepted = this.setCoffeeTarget();
       }
       if (accepted) {
         this.state = res.next;
         this.stateTimer = 0;
+        if (res.brewed) this.takeCup();
       }
       // else: no reachable break-room tile (e.g. a misconfigured/tiny map)
       // — stay in the current state and let a future tick retry.
@@ -473,7 +561,7 @@ export class CharacterEntity {
     // than finishing the walk. 책상이 없으면 줄로 갈 때만 리타깃한다(탕비실·회의실에 남는다).
     if (
       isTraveling(this.state) &&
-      (this.targetKind === "break" || this.targetKind === "meeting") &&
+      (this.targetKind === "break" || this.targetKind === "coffee" || this.targetKind === "meeting") &&
       (this.sessionActive || this.hasPending)
     ) {
       if (this.queueSlot !== null) this.setQueueTarget(this.queueSlot);
@@ -483,6 +571,7 @@ export class CharacterEntity {
     if (this.targetPx) this.moveToward(dt);
     this.syncDiscussionMarks(); // 회의실 도착·이탈에 따라 말풍선·의사봉이 분신과 자리를 바꾼다
     this.animate(dt);
+    this.updateCup(dt);
     this.updateThinkingOverlay(dt);
     this.root.zIndex = this.root.y + (this.raised ? RAISED_Z : 0); // y-sort refresh
     this.overlay.update(dt);
@@ -500,6 +589,7 @@ export class CharacterEntity {
 
   destroy(): void {
     this.lift?.cancel(this.agentId);
+    this.setCarryArt(null);
     this.releaseBreakTile();
     this.overlay.destroy();
     this.thinkOverlay.destroy();
@@ -589,6 +679,85 @@ export class CharacterEntity {
     this.releaseBreakTile();
     this.targetPx = meetingSeatFeetPx(this.meetingSeat!);
     this.targetKind = "meeting";
+  }
+
+  /** 커피를 내리러 갈 수 있다: 맵에 머신 자리가 있고, 빈손이고, 그 자리를 다른 사람이 잡지 않았다. */
+  private canBrew(): boolean {
+    const spot = this.map.coffeeSpot;
+    if (!spot || this.cup) return false;
+    const key = tileKey(spot.tx, spot.ty);
+    return key === this.reservedBreakKey || !this.breakReservations?.has(key);
+  }
+
+  /** 커피 머신 앞으로(자리를 예약한다). 다른 사람이 잡았으면 false. */
+  private setCoffeeTarget(): boolean {
+    const spot = this.map.coffeeSpot;
+    if (!spot || !this.canBrew()) return false;
+    this.releaseBreakTile();
+    this.reservedBreakKey = tileKey(spot.tx, spot.ty);
+    this.breakReservations?.add(this.reservedBreakKey);
+    const p = tileCenterPx(spot);
+    this.targetPx = { x: p.x, y: p.y + TILE_SIZE / 2 };
+    this.targetKind = "coffee";
+    return true;
+  }
+
+  /** 커피를 다 내렸다 — 잔을 손에 든다. */
+  private takeCup(): void {
+    const sips = CUP_SIPS_MIN + Math.floor(this.rand() * (CUP_SIPS_MAX - CUP_SIPS_MIN + 1));
+    this.cup = { sipsLeft: sips, taken: 0, untilSipMs: this.randRange(SIP_GAP_MIN_MS, SIP_GAP_MAX_MS) * 0.5, sipMs: 0 };
+    this.steamMs = 0;
+  }
+
+  /**
+   * 손에 든 커피: 쉬는 동안 가끔 입으로 가져간다(모금). 다 마시면 잔이 없어진다. 일하러 자리·회의실·줄에 닿으면 내려놓는다.
+   */
+  private updateCup(dt: number): void {
+    const cup = this.cup;
+    if (cup && (this.state === "sitting" || this.state === "meeting" || this.state === "queueing")) this.cup = null;
+    else if (cup) {
+      if (cup.sipMs > 0) {
+        cup.sipMs -= dt;
+        if (cup.sipMs <= 0) {
+          cup.sipMs = 0;
+          cup.sipsLeft--;
+          cup.taken++;
+          cup.untilSipMs = this.randRange(SIP_GAP_MIN_MS, SIP_GAP_MAX_MS);
+          if (cup.sipsLeft <= 0) this.cup = null;
+        }
+      } else if (this.state === "breakIdle") {
+        cup.untilSipMs -= dt;
+        if (cup.untilSipMs <= 0) cup.sipMs = SIP_MS;
+      }
+    }
+    this.steamMs += dt;
+    this.layoutCup();
+  }
+
+  /** 잔·김 그림 자리(바라보는 쪽 손 또는 입, 뒤집기 포함). */
+  private layoutCup(): void {
+    const cup = this.cup;
+    const mug = this.mugSprite;
+    const steam = this.steamSprite;
+    this.cupLayer.visible = !!cup && !!mug;
+    if (!cup || !mug || !steam || !this.carryArt) return;
+    const dir = this.sprite.scale.x < 0 ? -1 : 1;
+    // 모금: 처음·끝 SIP_LIFT_MS 동안은 손과 입 가운데(두 단 들기), 그 사이는 입.
+    const t = cup.sipMs <= 0 ? 0 : cup.sipMs > SIP_MS - SIP_LIFT_MS || cup.sipMs < SIP_LIFT_MS ? 0.5 : 1;
+    const k = this.bodyScale;
+    const half = (v: number) => Math.round(v * 2) / 2;
+    const x = half((CUP_HAND.x + (CUP_MOUTH.x - CUP_HAND.x) * t) * k) * dir;
+    const y = half((CUP_HAND.y + (CUP_MOUTH.y - CUP_HAND.y) * t) * k);
+    mug.position.set(x, y);
+    mug.scale.x = dir;
+    // 김: 잔 몸통(손잡이 반대쪽) 위. 마시는 동안은 쉰다.
+    const hot = cup.taken < CUP_HOT_SIPS && cup.sipMs <= 0;
+    steam.visible = hot;
+    if (hot) {
+      const frames = this.carryArt.steam;
+      steam.texture = frames[Math.floor(this.steamMs / STEAM_FRAME_MS) % frames.length] ?? Texture.EMPTY;
+      steam.position.set(x - dir, y - mug.height);
+    }
   }
 
   private releaseBreakTile(): void {
@@ -723,7 +892,13 @@ export class CharacterEntity {
             ? "queueing"
             : this.targetKind === "meeting"
               ? "meeting"
-              : "breakIdle";
+              : this.targetKind === "coffee"
+                ? "coffee"
+                : "breakIdle";
+      // 커피 머신 앞에서는 머신 쪽을 본다.
+      if (this.state === "coffee" && this.map.coffeeSpot) {
+        this.sprite.scale.x = this.map.coffeeSpot.facing === "left" ? -this.spriteScale : this.spriteScale;
+      }
       // 회의실에서는 테이블 쪽을 본다(걸어온 방향 그대로 두면 사회자가 벽을 보고 앉기도 한다).
       if (this.state === "meeting" && this.meetingSeat) {
         this.sprite.scale.x = this.meetingSeat.facing === "left" ? -this.spriteScale : this.spriteScale;

@@ -21,7 +21,7 @@ vi.mock("../../office/gen/characterFactory", () => ({
   generateSpritePreview: (...args: unknown[]) => generateSpritePreview(...args),
 }));
 
-type HoverCb = (agentId: string | null, x: number, y: number) => void;
+type HoverCb = (agentId: string | null, x: number, y: number, side?: "right" | "left") => void;
 const hoverCbs = new Set<HoverCb>();
 vi.mock("../../ipc/sessionBridge", () => ({
   officeBus: {
@@ -61,9 +61,9 @@ afterEach(() => {
 });
 
 /** 호버 이벤트 방출 후 SHOW_DELAY_MS(150ms)를 넘겨 카드를 띄운다. */
-function hoverAgent(agentId: string) {
+function hoverAgent(agentId: string, x = 40, y = 40, side?: "right" | "left") {
   act(() => {
-    hoverCbs.forEach((cb) => cb(agentId, 40, 40));
+    hoverCbs.forEach((cb) => cb(agentId, x, y, side));
   });
   act(() => {
     vi.advanceTimersByTime(200);
@@ -106,5 +106,42 @@ describe("폴백 프리뷰의 archetype 반영", () => {
       "human",
       undefined, // colors(오버라이드 없음)
     );
+  });
+});
+
+describe("호버 카드 배치 방향", () => {
+  it("side='left'면 기준점(목록 왼쪽)에서 카드 너비+여백만큼 왼쪽에 배치한다", () => {
+    useAppStore.getState().addAgent(mkProfile("a1"));
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 200,
+      bottom: 172,
+      width: 200,
+      height: 172,
+      toJSON: () => ({}),
+    });
+    const origW = window.innerWidth;
+    const origH = window.innerHeight;
+    Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 700, configurable: true });
+    try {
+      const { container } = render(<AgentHoverCard />);
+      hoverAgent("a1", 860, 400, "left");
+
+      const card = container.querySelector(".agent-hover-card") as HTMLElement;
+      expect(card).toBeTruthy();
+      // 860 - 200 - 12 = 648 -> 카드 오른쪽 끝(848)이 목록 왼쪽(860)보다 12px 왼쪽
+      expect(card.style.left).toBe("648px");
+      // 400 - 172 / 2 = 314
+      expect(card.style.top).toBe("314px");
+      expect(card.style.visibility).toBe("visible");
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
+    }
   });
 });

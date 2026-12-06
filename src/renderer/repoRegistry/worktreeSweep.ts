@@ -16,6 +16,7 @@ import { useRepoRegistry } from "./repoRegistryStore";
 import { useWorktreeReviewStore, type WorktreeReviewRepo } from "./worktreeReviewStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { inheritedRepo, repoKeyOf, worktreeOwner } from "../workpanels/workStart";
+import { scanLeftoverWorktrees } from "./worktreeLeftoverStore";
 
 const START_DELAY_MS = 60 * 1000;
 export const SWEEP_MIN_MINUTES = 5;
@@ -135,12 +136,20 @@ export function newlyDone(before: readonly { id: string; status: string }[], aft
 
 /** 메인 창 bootstrap에서 건다. 방식·주기를 바꾸면 주기 타이머를 다시 건다(끄면 검토 결과도 비운다). */
 export function installWorktreeSweep(): () => void {
-  const first = setTimeout(() => void sweepAllWorktrees(), START_DELAY_MS);
+  // 남은 작업 워크트리 검토는 정리 방식(끔 포함)과 상관없이 같은 시각·주기에 돈다(앱이 갑자기 꺼졌다 켜져도 다시 찾는다).
+  const first = setTimeout(() => { void sweepAllWorktrees().finally(() => void scanLeftoverWorktrees()); }, START_DELAY_MS);
   let every: ReturnType<typeof setInterval> | undefined;
+  let leftoverEvery: ReturnType<typeof setInterval> | undefined;
+  let leftoverMs = 0;
   let armed = "";
   const arm = () => {
     const { worktreeSweepMode: mode, worktreeSweepMinutes: minutes } = useAppStore.getState().appSettings;
     const ms = sweepIntervalMs(minutes);
+    if (ms !== leftoverMs) {
+      leftoverMs = ms;
+      if (leftoverEvery) clearInterval(leftoverEvery);
+      leftoverEvery = setInterval(() => void scanLeftoverWorktrees(), ms);
+    }
     const next = `${mode}:${ms}`;
     if (next === armed) return;
     const modeChanged = armed !== "" && armed.split(":")[0] !== mode;
@@ -159,5 +168,5 @@ export function installWorktreeSweep(): () => void {
     if (!state.loaded || !before.loaded || state.items === before.items) return;
     for (const id of newlyDone(before.items, state.items)) void sweepWorktreeOf(id);
   });
-  return () => { clearTimeout(first); if (every) clearInterval(every); offSettings(); off(); };
+  return () => { clearTimeout(first); if (every) clearInterval(every); if (leftoverEvery) clearInterval(leftoverEvery); offSettings(); off(); };
 }

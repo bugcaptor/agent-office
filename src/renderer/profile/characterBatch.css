@@ -1,0 +1,32 @@
+/* 캐릭터 묶음 내보내기·가져오기 창. */
+.char-batch-dialog {
+  width: min(640px, 92vw);
+  max-height: 84vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--unit) * 2);
+}
+.char-batch-section h3 { margin: 0 0 6px; font-size: 1em; }
+.char-batch-section .dialog-actions { margin-top: 6px; }
+.char-batch-muted { color: var(--text-dim); }
+.char-batch-section > p { margin: 4px 0; font-size: 0.9em; }
+.char-batch-all { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; cursor: pointer; }
+.char-batch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 32vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.char-batch-list label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; cursor: pointer; }
+.char-batch-list .work-agent-face { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
+.char-batch-name { font-weight: bold; }
+.char-batch-warn { color: var(--accent-warn); }
+.char-batch-bad { opacity: 0.75; cursor: default; }
+.char-batch-file { color: var(--text-dim); font-size: 0.8em; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.char-batch-note { margin: 0; overflow-wrap: anywhere; }
+.char-batch-note.error { color: var(--accent-error); }

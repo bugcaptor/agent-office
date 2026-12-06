@@ -87,7 +87,8 @@ impl WorkSendRuntime {
     pub fn inspect_at(&self, gate: &InjectGate, agent_id: &str, want: Option<&str>) -> Result<WorkSendTarget, String> {
         let mut target = self.inspect(gate, agent_id)?;
         if let (Some(_), Some(have), Some(want)) = (target.session_id.as_ref(), gate.sink().cwd_of(agent_id), want) {
-            let want = crate::session::manager::expand_tilde(want.to_string());
+            // 계획 폴더는 워크트리를 id 자리(`.worktrees/<id>`)로 적으므로 실제 폴더(`<슬러그>-<id>`)로 바꿔 맞댄다.
+            let want = crate::link::repos::resolve_planned(&crate::session::manager::expand_tilde(want.to_string()));
             // 홈(`~`)을 원하면 저장소 없이 연 세션(책상 폴더)이면 된다 — 세션은 홈 대신 책상에서 뜬다.
             let no_repo = crate::session::manager::is_home(&want) && crate::session::manager::is_no_repo_dir(&have);
             if !no_repo && !crate::repo_registry::same_dir(&have, &want) {

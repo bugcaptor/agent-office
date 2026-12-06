@@ -114,8 +114,8 @@ export function createWebTowerHost(controls: WebTowerControls, initial: WebTower
   const host: TowerHost = {
     bus: {
       ...bus,
-      emitAgentHoverChanged(id, x, y) {
-        bus.emitAgentHoverChanged(id, x, y);
+      emitAgentHoverChanged(id, x, y, side) {
+        bus.emitAgentHoverChanged(id, x, y, side);
         controls.hover?.(id);
       },
     },

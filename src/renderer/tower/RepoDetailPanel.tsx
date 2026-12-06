@@ -2,19 +2,20 @@
 //
 // 오른쪽 패널 저장소 탭: 타워 층 간판을 누르면 그 저장소 상세를 보인다. 웹 저장소 탭 상세와 같은 구역이다 — 머리(이름·
 // 경로·브랜치, 저장소로 시작·새 업무·메모), 일하는 중, 업무(할 일·진행 중·검토·최근 완료), 메모·기록·변경·워크트리 탭.
+// 메모 탭은 메모 창과 같은 편집판(`RepoMemoBoard`)이라 여기서 바로 컨텍스트·항목을 더하고 고치고 지운다.
 // 고른 저장소가 없으면 등록된 저장소 목록과 "＋ 저장소 추가"를 보인다(저장소를 더하고 빼는 곳을 찾기 쉽게). 상세 머리의
 // "등록부에서 빼기"는 설정 → 저장소의 빼기와 같다(끝나지 않은 업무가 쓰면 경고, 폴더는 그대로).
 // 업무·일하는 캐릭터는 렌더러 스토어로, 메모 목차·스크립트 수·최근 세션·git은 IPC `repo_detail_extra`로 받는다.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { RepoDetailExtra, WorkItem, WorkStatus } from "@shared/types";
+import type { RepoDetailExtra, RepoRef, WorkItem, WorkStatus } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { officeBus } from "../ipc/sessionBridge";
 import { useAppStore } from "../store/appStore";
 import { pendingAgentIds } from "../store/selectors";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { repoUsage } from "../repoRegistry/repoRegistryTabModel";
-import { useWorkItemStore } from "../workpanels/workItemStore";
+import { compareWorkOrder, useWorkItemStore } from "../workpanels/workItemStore";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
 import { startRepoWithPicker } from "../workpanels/startActions";
 import { requestNewWork } from "../workpanels/newWorkRequest";
@@ -24,9 +25,12 @@ import { useSessionLogStore } from "../sessionlog/sessionLogStore";
 import { HOME_REPO, openRepoDetail, useRightPanel } from "./rightPanelStore";
 import { itemRepoKey } from "./towerSnapshot";
 import { RepoWorktreesTab } from "./RepoWorktreesTab";
+import { RepoMemoBoard } from "../repoMemo/RepoMemoBoard";
 
 const OPEN_STATUSES: WorkStatus[] = ["in_progress", "todo", "review"];
 const DONE_RECENT = 5;
+/** 메모 탭이 보이는 동안 새로 받는 간격(창보다 느슨하게). */
+const MEMO_POLL_MS = 5000;
 
 type SubTab = "memo" | "history" | "changes" | "worktrees";
 
@@ -109,7 +113,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
     return home ? s.home === true || !s.repoKey : !s.home && s.repoKey === key;
   });
   const mine = items.filter((item) => itemRepoKey(item, items, registry) === key);
-  const byStatus = (status: WorkStatus) => mine.filter((i) => i.status === status && !i.scheduledFrom).sort((a, b) => a.order - b.order);
+  const byStatus = (status: WorkStatus) => mine.filter((i) => i.status === status && !i.scheduledFrom).sort(compareWorkOrder);
   const done = mine.filter((i) => i.status === "done").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DONE_RECENT);
   const name = entry?.name ?? t("group.noRepo");
   const data = extra?.id === entry?.id ? extra?.data : null;
@@ -119,6 +123,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
     <button type="button" className="repo-detail-task" onClick={() => revealWorkItem(item.id)}>{workItemTitle(item)}</button>
   </li>)}</ul>;
 
+  const memoRepo: RepoRef | null = entry && entry.kind !== "folder" ? { key: entry.key, name: entry.name, kind: entry.kind === "remote" ? "remote" : "local" } : null;
   const usage = entry ? repoUsage(entry, registry, items) : null;
   const remove = async () => {
     if (!entry) return;
@@ -137,8 +142,8 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
       <div className="repo-detail-actions">
         {entry && <button type="button" className="pixel-btn" onClick={() => void startRepoWithPicker(entry.id)}>▶ {t("repoDetail.start")}</button>}
         <button type="button" className="pixel-btn" onClick={() => requestNewWork(entry ? { key: entry.key } : { none: true })}>＋ {t("repoDetail.newWork")}</button>
-        {entry && entry.kind !== "folder" && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}
-          onClick={() => useAppStore.getState().openModal({ kind: "repo-memo", repo: { key: entry.key, name: entry.name, kind: entry.kind === "remote" ? "remote" : "local" } })}>📝</button>}
+        {memoRepo && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}
+          onClick={() => useAppStore.getState().openModal({ kind: "repo-memo", repo: memoRepo })}>📝</button>}
         {entry && <button type="button" className="pixel-btn" aria-label={t("repoDetail.refresh")} title={t("repoDetail.refresh")} onClick={() => setReload((n) => n + 1)}>↻</button>}
         {entry && <button type="button" className="pixel-btn danger repo-remove-btn" aria-expanded={removing} onClick={() => setRemoving(!removing)}>{t("repoDetail.remove")}</button>}
       </div>
@@ -180,12 +185,10 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
           {t(tab === "memo" ? "repoDetail.tabMemo" : tab === "history" ? "repoDetail.tabHistory" : tab === "changes" ? "repoDetail.tabChanges" : "repoDetail.tabWorktrees")}</button>)}
       </div>
       {sub === "worktrees" && <RepoWorktreesTab key={`${entry.id}:${reload}`} repoId={entry.id} onReveal={revealWorkItem} />}
-      {sub !== "worktrees" && extra?.error && <p role="alert">{t("repoDetail.loadError")}</p>}
-      {sub !== "worktrees" && !data && !extra?.error && <p className="work-muted">{t("repoDetail.loading")}</p>}
-      {data && sub === "memo" && (!data.memo.enabled ? <p className="work-muted">{t("repoDetail.memoOff")}</p>
-        : !data.memo.available ? <p className="work-muted">{t("repoDetail.memoNone")}</p>
-          : !data.memo.entries.length ? <p className="work-muted">{t("repoDetail.memoEmpty")}</p>
-            : <ul className="repo-detail-list">{data.memo.entries.map((m) => <li key={m.id}><strong>{m.title}</strong>{m.summary && <small>{m.summary}</small>}</li>)}</ul>)}
+      {sub === "memo" && (memoRepo ? <RepoMemoBoard key={memoRepo.key} repo={memoRepo} pollMs={MEMO_POLL_MS} compact />
+        : <p className="work-muted">{t("repoDetail.memoNone")}</p>)}
+      {sub !== "worktrees" && sub !== "memo" && extra?.error && <p role="alert">{t("repoDetail.loadError")}</p>}
+      {sub !== "worktrees" && sub !== "memo" && !data && !extra?.error && <p className="work-muted">{t("repoDetail.loading")}</p>}
       {data && sub === "history" && (!data.sessions.length ? <p className="work-muted">{t("repoDetail.noSessions")}</p>
         : <ul className="repo-detail-list">{data.sessions.map((s) => <li key={`${s.agentId}-${s.sessionId}`}>
           <button type="button" className="repo-detail-task" onClick={() => useSessionLogStore.getState().open(s.agentId, s.name)}>

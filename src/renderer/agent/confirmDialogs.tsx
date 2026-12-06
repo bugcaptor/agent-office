@@ -19,6 +19,12 @@ import { useAppStore } from "../store/appStore";
 import { cwdSameOrUnder } from "../labels/labelText";
 import { deleteAgent } from "./deleteAgent";
 import { restartAgentSession } from "./restartAgentSession";
+import { confirmLeavingWorktree } from "../repoRegistry/worktreeLeftoverStore";
+
+/** 워크트리에 남은 작업을 두고 떠나면 한 번 더 묻고(같은 워크트리로 다시 열면 묻지 않는다) 진행한다. */
+async function afterLeaveCheck(agentId: string, target: string | undefined, go: () => unknown): Promise<void> {
+  if (await confirmLeavingWorktree(agentId, target)) await go();
+}
 import { resumeAgentSession } from "./resumeAgentSession";
 
 interface ConfirmDialogProps {
@@ -156,8 +162,8 @@ export function ConfirmRestartDialog() {
   if (needsCwdChoice) {
     const restart = (cwd: string) => {
       if (!agentId) return;
-      void restartAgentSession(agentId, { cwd });
       closeModal();
+      void afterLeaveCheck(agentId, cwd, () => restartAgentSession(agentId, { cwd }));
     };
 
     return (
@@ -211,7 +217,7 @@ export function ConfirmRestartDialog() {
       confirmLabel={t("confirm.restart.confirm")}
       onConfirm={() => {
         // 이번 세션의 시작 폴더에서 다시 연다(홈 세션이면 홈).
-        if (agentId) void restartAgentSession(agentId, startCwd ? { cwd: startCwd } : undefined);
+        if (agentId) void afterLeaveCheck(agentId, startCwd, () => restartAgentSession(agentId, startCwd ? { cwd: startCwd } : undefined));
       }}
       warning={running && t("confirm.restart.warning")}
     >
@@ -244,7 +250,7 @@ export function ConfirmResumeDialog() {
       title={t("confirm.resume.title")}
       confirmLabel={t("confirm.resume.confirm")}
       onConfirm={() => {
-        if (agentId && sessionId) void resumeAgentSession(agentId, sessionId, resumeCwd);
+        if (agentId && sessionId) void afterLeaveCheck(agentId, resumeCwd, () => resumeAgentSession(agentId, sessionId, resumeCwd));
       }}
       warning={running && t("confirm.resume.warning")}
     >

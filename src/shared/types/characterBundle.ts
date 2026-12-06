@@ -215,3 +215,17 @@ export function parseCharacterBundle(text: string): ParseBundleResult {
     },
   };
 }
+
+/** 캐릭터 묶음 zip 안 텍스트 파일 하나 — Rust `character_zip::ZipTextEntry` 미러.
+ *  `name`은 zip 안 경로(내보낼 때는 파일 이름). */
+export interface ZipTextEntry {
+  name: string;
+  content: string;
+}
+
+/** 캐릭터 묶음 zip 읽기 결과 — Rust `character_zip::CharacterZipRead` 미러.
+ *  `skipped`는 너무 크거나 UTF-8이 아니어서 읽지 못한 `.json`의 zip 안 경로. */
+export interface CharacterZipRead {
+  entries: ZipTextEntry[];
+  skipped: string[];
+}

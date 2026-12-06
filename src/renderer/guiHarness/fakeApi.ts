@@ -114,7 +114,7 @@ function applyBoardOp(op: RemoteBoardOp): unknown {
     case "edit": Object.assign(find(op.id), op.patch, { updatedAt: now }); break;
     case "delete": liveBoard.open = liveBoard.open.filter((r) => r.id !== op.id); liveBoard.done = liveBoard.done.filter((r) => r.id !== op.id); break;
     case "done": Object.assign(find(op.id), { status: "done", updatedAt: now }); break;
-    case "reorder": { const target = find(op.targetId); find(op.id).order = target.order + (op.after ? 0.5 : -0.5); break; }
+    case "reorder": { const target = find(op.targetId); find(op.id).order = target.order + (op.after ? -0.5 : 0.5); break; }
     case "send": {
       const t = find(op.id);
       if (t.assigneeAgentId === "agent-a" && !op.restart) throw new Error("restart-required");
@@ -340,7 +340,7 @@ let repoState: RepoEntry[] = structuredClone(scenario.repos) ?? [{ id: "r-1", ke
 let worktreeState: import("@shared/types").RepoWorktree[] = [];
 function seedWorktrees(root: string): void {
   const w = (id: string, state: import("@shared/types").RepoWorktreeState, extra: Partial<import("@shared/types").RepoWorktree> = {}) =>
-    ({ id, path: `${root}/.worktrees/${id}`, branch: `office/${id}`, state, ahead: 0, removableByHand: ["removable", "missing", "task-open", "recent"].includes(state), ...extra });
+    ({ id, path: `${root}/.worktrees/${id}`, branch: `office/${id}`, state, ahead: 0, dirty: state === "dirty", removableByHand: ["removable", "missing", "task-open", "recent"].includes(state), ...extra });
   worktreeState = [
     w("t-merged", "removable", { task: { id: "t-merged", title: "Fix tower stairs", status: "done" } }),
     w("t-review", "task-open", { task: { id: "t-review", title: "Cafe lobby", status: "review" } }),
@@ -359,6 +359,13 @@ const scriptRuns: RepoScriptRun[] = [
   { id: "r1", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-1", label: "Pull", script: "git pull --ff-only", origin: "web", startedAt: Date.now() - 300_000, endedAt: Date.now() - 297_000, exit: 0, status: "ok", output: "Updating 1a2b3c4..5d6e7f8\nFast-forward\n src/main.ts | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n## main...origin/main", lines: 5, dropped: 0, timeoutSec: 600 },
   { id: "r2", agentId: "a1", agentName: "Ada", repoKey: "", root: "/Users/me/dev/app", scriptId: "s-2", label: "Push main", script: "git push origin main", origin: "web", startedAt: Date.now() - 120_000, endedAt: Date.now() - 118_000, exit: 1, status: "failed", output: "To github.com:acme/app.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'github.com:acme/app.git'", lines: 3, dropped: 0, timeoutSec: 600, repoState: ["ahead:2", "behind:1", "index-lock"] },
 ];
+
+// 캐릭터 묶음 zip: gui 스텝은 `window.__guiCharacterZip.exported`로 내보낸 파일 이름을 본다.
+// 가져오기 zip에는 이미 있는 이름(Bo)·새 캐릭터 둘·잘못된 파일·읽지 못한 파일이 들어 있다.
+const characterZipExports: { defaultName: string; names: string[] }[] = [];
+(window as unknown as { __guiCharacterZip: unknown }).__guiCharacterZip = { exported: characterZipExports };
+const fakeBundle = (name: string, role: string, seed: string, archetype?: string) =>
+  JSON.stringify({ kind: "agent-office.character", schemaVersion: 1, profile: { name, role, seed, ...(archetype ? { archetype } : {}) } });
 
 const impl: Partial<AgentOfficeApi> = {
   // ── 부팅 ──
@@ -468,7 +475,25 @@ const impl: Partial<AgentOfficeApi> = {
   // 마스코트 창 리사이즈 — 헤드리스 페이지는 창이 아니라 뷰포트라 할 일이 없다.
   async setMascotLayout() {},
   async mascotActivate() {},
-  async workdirGitBranch() { return { isRepo: true, branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 } }; },
+  // 워크트리(`…/.worktrees/<이름>`) 안이면 브랜치 `office/<이름>`, main에 병합 안 된 커밋 2개.
+  async workdirGitBranch(root) {
+    const wt = /\/\.worktrees\/([^/]+)/u.exec(root ?? "")?.[1];
+    return wt
+      ? { isRepo: true, branch: `office/${wt}`, base: { name: "main", ahead: 2 } }
+      : { isRepo: true, branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 }, base: null };
+  },
+  // 워크트리 안 폴더를 떠나면(새 폴더가 그 워크트리 밖) 병합 안 된 커밋 2개·변경 있음.
+  async worktreeLeavingWork(paths, target) {
+    const out: import("@shared/types").WorktreeWork[] = [];
+    for (const p of paths) {
+      const m = /^(.*)\/\.worktrees\/([^/]+)/u.exec(p);
+      if (!m) continue;
+      const path = `${m[1]}/.worktrees/${m[2]}`;
+      if ((target && (target === path || target.startsWith(`${path}/`))) || out.some((w) => w.path === path)) continue;
+      out.push({ root: m[1], path, id: m[2], branch: `office/${m[2]}`, ahead: 2, dirty: true });
+    }
+    return out;
+  },
   async markdownListFiles() { return { files: [{ relPath: "docs/plan.md", name: "plan.md" }], truncated: false }; },
   async markdownReadFile() { return { content: markdownSample, version: "v1" }; },
   async markdownWriteFile() { return { version: "v2" }; },
@@ -484,6 +509,21 @@ const impl: Partial<AgentOfficeApi> = {
   async deletePortrait() {},
   async deleteSprite() {},
   async deleteMinimi() {},
+  async exportCharactersZip(defaultName, _filterName, entries) {
+    characterZipExports.push({ defaultName, names: entries.map((e) => e.name) });
+    return `/Users/me/Downloads/${defaultName}`;
+  },
+  async importCharactersZip() {
+    return {
+      entries: [
+        { name: "team/Bo.aoc.json", content: fakeBundle("Bo", "Reviewer", "zz9") },
+        { name: "team/Mina.aoc.json", content: fakeBundle("Mina", "Designer", "mina42", "cat") },
+        { name: "team/Rex.aoc.json", content: fakeBundle("Rex", "Ops", "rex77", "robot") },
+        { name: "team/notes.json", content: "{\"hello\": 1}" },
+      ],
+      skipped: ["team/huge.aoc.json"],
+    };
+  },
 
   // ── 세션 ──
   // 업무 보내기 대상: 세션이 있으면 그 폴더가 다르면 재시작이 필요하다(CLI 실행 여부는 보지 않는다).

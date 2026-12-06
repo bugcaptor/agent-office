@@ -59,6 +59,9 @@ export interface OfficeDiscussionStage {
   members: readonly OfficeDiscussionMember[];
 }
 
+/** 호버 카드 배치 방향: "right"(기본, 포인터 오른쪽 아래) 또는 "left"(기준점 왼쪽, 세로 중앙). */
+export type HoverSide = "right" | "left";
+
 export interface OfficeBus {
   // B subscribes (A -> B, relayed through C). 구독 즉시 현재 상태를 1회
   // replay한다(기본값 상태 false/idle은 생략) — 재마운트된 씬도 상태를 받는다.
@@ -67,11 +70,12 @@ export interface OfficeBus {
   onAgentCliChanged(cb: (agentId: string, cli: string | null) => void): () => void;
   // B emits (B -> C/A).
   emitAgentClicked(agentId: string): void;
-  /** B가 캐릭터 hover in/out을 알림(호버 카드용). agentId=null 이면 hover 해제. */
-  emitAgentHoverChanged(agentId: string | null, screenX: number, screenY: number): void;
+  /** B가 캐릭터 hover in/out을 알림(호버 카드용). agentId=null 이면 hover 해제.
+   *  side="left"이면 (screenX, screenY) 왼쪽에 세로 중앙을 맞춰 띄운다(우하단 캐릭터 목록 등). */
+  emitAgentHoverChanged(agentId: string | null, screenX: number, screenY: number, side?: HoverSide): void;
   /** C가 hover 변화를 구독. */
   onAgentHoverChanged(
-    cb: (agentId: string | null, screenX: number, screenY: number) => void
+    cb: (agentId: string | null, screenX: number, screenY: number, side?: HoverSide) => void
   ): () => void;
   /** B가 매 프레임 캐릭터 머리 위 화면좌표를 발행(라벨 레이어용). Map은 재사용될 수 있으므로 보관하려면 복사할 것. */
   emitLabelAnchorsChanged(anchors: ReadonlyMap<string, LabelAnchor>): void;
@@ -126,7 +130,7 @@ export function createMockOfficeBus(): MockOfficeBus {
   const notificationListeners = new Set<NotificationListener>();
   const agentCliListeners = new Set<AgentCliListener>();
   const hoverListeners = new Set<
-    (agentId: string | null, x: number, y: number) => void
+    (agentId: string | null, x: number, y: number, side?: HoverSide) => void
   >();
   const labelAnchorListeners = new Set<(a: ReadonlyMap<string, LabelAnchor>) => void>();
   const subagentCountListeners = new Set<(agentId: string, count: number) => void>();
@@ -159,8 +163,8 @@ export function createMockOfficeBus(): MockOfficeBus {
     emitAgentClicked(agentId) {
       clickedAgentIds.push(agentId);
     },
-    emitAgentHoverChanged(agentId, screenX, screenY) {
-      for (const cb of hoverListeners) cb(agentId, screenX, screenY);
+    emitAgentHoverChanged(agentId, screenX, screenY, side) {
+      for (const cb of hoverListeners) cb(agentId, screenX, screenY, side);
     },
     onAgentHoverChanged(cb) {
       hoverListeners.add(cb);

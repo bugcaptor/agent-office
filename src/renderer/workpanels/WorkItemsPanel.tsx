@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkItem } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { useNewWorkRequest } from "./newWorkRequest";
-import { useWorkItemStore, WORK_STATUS_ORDER } from "./workItemStore";
+import { compareWorkOrder, useWorkItemStore, WORK_STATUS_ORDER } from "./workItemStore";
 import { WorkPanelFrame } from "./WorkPanelFrame";
 import { validWorkLimits } from "./autoRunLimits";
 import { WorkEditor } from "./WorkEditor";
@@ -25,7 +25,7 @@ import { WorkTransferDialog } from "./WorkTransferDialog";
 import { PlanMarkdownDialog } from "./PlanMarkdownDialog";
 import { AutoRunSection, blockedText } from "./AutoRunSection";
 import { planStartBlockedReason, runSteps } from "./autoRun";
-import { planLayout } from "./workPlans";
+import { planLayout, planMemberRuns } from "./workPlans";
 import { useWorkGroupStore } from "./panelLayoutStore";
 import { WorkScheduleSection } from "./WorkScheduleSection";
 import { queueUsageUntil, queueUsageWaitText, requestResultText, WorkQueueSection } from "./WorkQueueSection";
@@ -85,6 +85,7 @@ export function WorkItemsPanel() {
   const [deleting, setDeleting] = useState<WorkItem | null>(null);
   const [transferring, setTransferring] = useState(false);
   const [planImporting, setPlanImporting] = useState(false);
+  const [openDoneRuns, setOpenDoneRuns] = useState<Record<string, boolean>>({});
   // 대화가 열리면 그 태스크 팝업을 닫는다(초안은 edits에 남는다).
   const closeIfOpen = (id: string) => { if (useWorkItemStore.getState().selectedId === id) select(null); };
   const chat = useTaskChatButton(selectedId ?? undefined, closeIfOpen);
@@ -133,7 +134,7 @@ export function WorkItemsPanel() {
       setEdits((current) => { const { status: _status, ...rest } = current[item.id] ?? {}; return { ...current, [item.id]: rest }; });
       void useWorkItemStore.getState().flush(); select(null);
     };
-    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => select(null)}>
+    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => select(null)} dirty={dirty} onDiscard={() => { clearEdit(item.id); setEditingId(null); }}>
       {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} onOpen={openTerminalOf} />}
       <WorkEditor itemId={item.id} value={value} busy={sending} dirty={dirty} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
@@ -257,15 +258,31 @@ export function WorkItemsPanel() {
     </div>;
   };
   // 플랜 루트와 그 아래 들인 업무. 접힘은 저장소 묶음과 같은 곳에 `plan:<id>`로 둔다.
+  // 하위 작업 중 연속된 완료 작업들은 순서대로 따로 접어 두고, 눌러서 펼쳐 볼 수 있다.
   const planBlock = (root: WorkItem) => {
     const members = plans.members.get(root.id) ?? [];
     const all = runSteps(root, items);
     const key = `plan:${root.id}`;
     const expanded = !collapsedGroups.includes(key) || members.some((item) => item.id === selectedId);
+    const runs = planMemberRuns(members);
     return <div className="work-plan" key={root.id}>
       {card(root, { plan: { done: all.filter((item) => item.status === "done").length, total: all.length, expanded, toggle: members.length ? () => setGroupCollapsed(key, expanded) : undefined } })}
       {expanded && members.length > 0 && <div className="work-plan-members">
-        {members.map((item) => card(item, { member: true }))}
+        {runs.map((run) => {
+          if (run.kind === "item") return card(run.item, { member: true });
+          const runKey = `${root.id}:${run.items[0].id}`;
+          const forceOpen = run.items.some((item) => item.id === selectedId || (item.autoRun && item.autoRun.state !== "finished"));
+          const isOpen = !!openDoneRuns[runKey] || forceOpen;
+          return <details className="work-plan-done-group" key={runKey} open={isOpen}
+            onToggle={(e) => {
+              const open = e.currentTarget.open;
+              if (open && forceOpen) return;
+              setOpenDoneRuns((current) => (!!current[runKey] === open ? current : { ...current, [runKey]: open }));
+            }}>
+            <summary>{t("status.done")} ({run.items.length})</summary>
+            {run.items.map((item) => card(item, { member: true }))}
+          </details>;
+        })}
       </div>}
     </div>;
   };
@@ -310,8 +327,8 @@ export function WorkItemsPanel() {
     </div>}
     {groups.map(({ key, fold, name, items: owned, repo, entry }) => {
       // 상태는 소제목 대신 카드의 칩·색 띠로 보여 주고, 완료만 맨 아래에 접어 둔다.
-      const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort((a, b) => a.order - b.order));
-      const done = owned.filter((i) => i.status === "done").sort((a, b) => a.order - b.order);
+      const open = WORK_STATUS_ORDER.filter((status) => status !== "done").flatMap((status) => owned.filter((i) => i.status === status).sort(compareWorkOrder));
+      const done = owned.filter((i) => i.status === "done").sort(compareWorkOrder);
       const remaining = open.length + open.reduce((sum, item) => sum + (plans.members.get(item.id)?.filter((member) => member.status !== "done").length ?? 0)
         + (item.queue ? items.filter((member) => member.queueRoot === item.id && queueClaimed.has(member.id)).length : 0), 0);
       return <details className={`work-group work-agent-group work-repo-group${owned.length ? "" : " empty"}`} key={fold} open={!collapsedGroups.includes(fold)}
@@ -337,7 +354,8 @@ export function WorkItemsPanel() {
     </>}
   </WorkPanelFrame>
     {!remoteBoard && <>
-    {creating && draft && <WorkDialog title={t("newWorkTitle")} onClose={() => setCreating(false)}>
+    {/* ＋가 채운 저장소만으로는 묻지 않는다. */}
+    {creating && draft && <WorkDialog title={t("newWorkTitle")} onClose={() => setCreating(false)} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, { ...draft, repo: undefined })} onDiscard={() => setDraft(null)}>
       <WorkEditor creating value={draft} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, draft)} onChange={(patch) => setDraft({ ...draft, ...patch })}
         onSave={() => { if (add(draft)) { setDraft(null); setCreating(false); select(null); void useWorkItemStore.getState().flush(); } }}
         onDiscard={() => { setDraft(null); setCreating(false); }} />

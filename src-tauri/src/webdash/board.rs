@@ -300,7 +300,7 @@ pub(super) fn trigger_summary(v: &crate::queue_trigger::TriggerView) -> Value {
     })
 }
 
-/// 업무 목록 → 보드 모양(열린 것은 순서대로, 끝난 것은 최근 고친 순으로 `DONE_TASKS`개까지).
+/// 업무 목록 → 보드 모양(열린 것은 최신(큰 order) 순, 끝난 것은 최근 고친 순으로 `DONE_TASKS`개까지).
 /// `triggers`: 큐 루트 id → 트리거 요약(`trigger_summary`). 있으면 루트 행에 `queueTrigger`로 싣는다.
 pub(crate) fn board_view(
     items: &[WorkItem],
@@ -312,7 +312,12 @@ pub(crate) fn board_view(
 ) -> Value {
     let shown = |i: &&WorkItem| !own_only || i.received.is_none();
     let mut open: Vec<_> = items.iter().filter(shown).filter(|i| !is_done(i)).collect();
-    open.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal));
+    open.sort_by(|a, b| {
+        b.order
+            .partial_cmp(&a.order)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.created_at.cmp(&a.created_at))
+    });
     let mut done: Vec<_> = items.iter().filter(shown).filter(|i| is_done(i)).collect();
     done.sort_by_key(|i| std::cmp::Reverse(i.updated_at));
     let done_total = done.len();
@@ -967,13 +972,13 @@ mod tests {
         let names = |id: &str| (id == "a1").then(|| "Ada".to_string());
         let all = board_view(&items, &names, &HashMap::new(), &[], false, false);
         let ids = |v: &Value, k: &str| v[k].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-        assert_eq!(ids(&all, "open"), ["t-r", "t-a", "t-b"]);
+        assert_eq!(ids(&all, "open"), ["t-b", "t-a", "t-r"]);
         assert_eq!(all["open"][0]["assigneeName"], json!("Ada"));
         assert_eq!(all["done"].as_array().unwrap().len(), DONE_TASKS);
         assert_eq!(all["done"][0]["id"], json!(format!("t-d{}", DONE_TASKS + 2)), "최근 고친 것부터");
         assert_eq!(all["doneTotal"], json!(DONE_TASKS + 3));
         let own = board_view(&items, &names, &HashMap::new(), &[], true, true);
-        assert_eq!(ids(&own, "open"), ["t-a", "t-b"], "호스트에서 받은 업무는 뺀다");
+        assert_eq!(ids(&own, "open"), ["t-b", "t-a"], "호스트에서 받은 업무는 뺀다");
         assert_eq!(own["done"].as_array().unwrap().len(), DONE_TASKS + 3);
         assert_eq!(own["allDone"], json!(true));
         assert_eq!(all["open"][0]["repoRef"]["kind"], json!("none"), "저장소를 정하지 않은 업무도 repoRef(홈)");

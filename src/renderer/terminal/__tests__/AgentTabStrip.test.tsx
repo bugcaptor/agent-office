@@ -165,6 +165,21 @@ describe("tab rendering", () => {
     expect(actions.contains(getByRole("button", { name: /close/i }))).toBe(true);
     expect(viewport.contains(actions)).toBe(false);
   });
+
+  it("응답 대기·완료 알림이 남은 캐릭터 탭에 빨간 점, 보고 있는 탭과 알림 없는 탭에는 없다", () => {
+    seedThreeTabs(); // active = a1
+    const s = useAppStore.getState();
+    s.setWindowFocused(true);
+    s.pushNotification({ id: "n1", sessionId: "x", agentId: "a2", source: "stop", message: "끝", dedupKey: "d1", at: 1 });
+    s.pushNotification({ id: "n2", sessionId: "x", agentId: "a1", source: "hook", message: "?", dedupKey: "d2", at: 2 });
+    const { getAllByRole } = render(<AgentTabStrip />);
+    const tabs = getAllByRole("tab");
+    expect(tabs[0].querySelector(".agent-tab-notice")).toBeNull();
+    expect(tabs[1].querySelector(".agent-tab-notice-done")).not.toBeNull();
+    expect(tabs[2].querySelector(".agent-tab-notice")).toBeNull();
+    act(() => useAppStore.getState().openTerminal("a2"));
+    expect(getAllByRole("tab").some((tab) => tab.querySelector(".agent-tab-notice"))).toBe(false);
+  });
 });
 
 describe("캐릭터 탭 overflow 스크롤", () => {

@@ -1,18 +1,15 @@
 {
   "open": [
     {
-      "id": "t-r1",
-      "title": "Search API: index builder",
+      "id": "t-r5",
+      "title": "Triage crash reports",
       "body": "",
-      "status": "in_progress",
-      "order": 1.0,
-      "assigneeAgentId": "agent-a",
-      "assigneeName": "Ada",
-      "agent": {
-        "cli": "claude",
-        "model": "opus"
-      },
-      "cli": "claude",
+      "status": "review",
+      "order": 5.0,
+      "assigneeAgentId": null,
+      "assigneeName": null,
+      "agent": null,
+      "cli": null,
       "plan": false,
       "dependsOn": [],
       "maxFollowUps": null,
@@ -21,43 +18,6 @@
       "schedule": null,
       "scheduled": false,
       "scheduledFrom": null,
-      "repo": {
-        "url": "github.com/acme/app",
-        "subpath": "server"
-      },
-      "repoRef": {
-        "name": "acme/app",
-        "key": "github.com/acme/app",
-        "kind": "remote",
-        "missing": true
-      },
-      "sessionIds": [
-        "s-9"
-      ],
-      "lastError": null,
-      "createdAt": 1700000001000,
-      "updatedAt": 1700000101000
-    },
-    {
-      "id": "t-r2",
-      "title": "Search API: query endpoint",
-      "body": "GET /search?q= with paging.",
-      "status": "todo",
-      "order": 2.0,
-      "assigneeAgentId": "agent-a",
-      "assigneeName": "Ada",
-      "agent": null,
-      "cli": null,
-      "plan": false,
-      "dependsOn": [
-        "t-r1"
-      ],
-      "maxFollowUps": null,
-      "permissionWaitMinutes": null,
-      "autoRun": null,
-      "schedule": null,
-      "scheduled": false,
-      "scheduledFrom": null,
       "repo": null,
       "repoRef": {
         "name": "",
@@ -65,40 +25,9 @@
         "kind": "none"
       },
       "sessionIds": [],
-      "lastError": null,
-      "createdAt": 1700000002000,
-      "updatedAt": 1700000102000
-    },
-    {
-      "id": "t-r3",
-      "title": "Ship search on studio-pc",
-      "body": "Plan memo: index first, then the endpoint.",
-      "status": "todo",
-      "order": 3.0,
-      "assigneeAgentId": "agent-b",
-      "assigneeName": "Bo",
-      "agent": null,
-      "cli": null,
-      "plan": true,
-      "dependsOn": [
-        "t-r2"
-      ],
-      "maxFollowUps": null,
-      "permissionWaitMinutes": null,
-      "autoRun": null,
-      "schedule": null,
-      "scheduled": false,
-      "scheduledFrom": null,
-      "repo": null,
-      "repoRef": {
-        "name": "",
-        "key": "",
-        "kind": "none"
-      },
-      "sessionIds": [],
-      "lastError": null,
-      "createdAt": 1700000003000,
-      "updatedAt": 1700000103000
+      "lastError": "work-send-agent-missing",
+      "createdAt": 1700000005000,
+      "updatedAt": 1700000105000
     },
     {
       "id": "t-r4",
@@ -137,17 +66,19 @@
       "updatedAt": 1700000104000
     },
     {
-      "id": "t-r5",
-      "title": "Triage crash reports",
-      "body": "",
-      "status": "review",
-      "order": 5.0,
-      "assigneeAgentId": null,
-      "assigneeName": null,
+      "id": "t-r3",
+      "title": "Ship search on studio-pc",
+      "body": "Plan memo: index first, then the endpoint.",
+      "status": "todo",
+      "order": 3.0,
+      "assigneeAgentId": "agent-b",
+      "assigneeName": "Bo",
       "agent": null,
       "cli": null,
-      "plan": false,
-      "dependsOn": [],
+      "plan": true,
+      "dependsOn": [
+        "t-r2"
+      ],
       "maxFollowUps": null,
       "permissionWaitMinutes": null,
       "autoRun": null,
@@ -161,9 +92,78 @@
         "kind": "none"
       },
       "sessionIds": [],
-      "lastError": "work-send-agent-missing",
-      "createdAt": 1700000005000,
-      "updatedAt": 1700000105000
+      "lastError": null,
+      "createdAt": 1700000003000,
+      "updatedAt": 1700000103000
+    },
+    {
+      "id": "t-r2",
+      "title": "Search API: query endpoint",
+      "body": "GET /search?q= with paging.",
+      "status": "todo",
+      "order": 2.0,
+      "assigneeAgentId": "agent-a",
+      "assigneeName": "Ada",
+      "agent": null,
+      "cli": null,
+      "plan": false,
+      "dependsOn": [
+        "t-r1"
+      ],
+      "maxFollowUps": null,
+      "permissionWaitMinutes": null,
+      "autoRun": null,
+      "schedule": null,
+      "scheduled": false,
+      "scheduledFrom": null,
+      "repo": null,
+      "repoRef": {
+        "name": "",
+        "key": "",
+        "kind": "none"
+      },
+      "sessionIds": [],
+      "lastError": null,
+      "createdAt": 1700000002000,
+      "updatedAt": 1700000102000
+    },
+    {
+      "id": "t-r1",
+      "title": "Search API: index builder",
+      "body": "",
+      "status": "in_progress",
+      "order": 1.0,
+      "assigneeAgentId": "agent-a",
+      "assigneeName": "Ada",
+      "agent": {
+        "cli": "claude",
+        "model": "opus"
+      },
+      "cli": "claude",
+      "plan": false,
+      "dependsOn": [],
+      "maxFollowUps": null,
+      "permissionWaitMinutes": null,
+      "autoRun": null,
+      "schedule": null,
+      "scheduled": false,
+      "scheduledFrom": null,
+      "repo": {
+        "url": "github.com/acme/app",
+        "subpath": "server"
+      },
+      "repoRef": {
+        "name": "acme/app",
+        "key": "github.com/acme/app",
+        "kind": "remote",
+        "missing": true
+      },
+      "sessionIds": [
+        "s-9"
+      ],
+      "lastError": null,
+      "createdAt": 1700000001000,
+      "updatedAt": 1700000101000
     }
   ],
   "done": [

@@ -137,6 +137,14 @@
   "add": "Add",
   "save": "Save",
   "collapseWork": "Close",
+  "closeConfirm": {
+    "title": "Unsaved changes",
+    "body": "You have unsaved changes. Keep them to continue editing next time you open this.",
+    "bodyNoKeep": "You have unsaved changes. Closing will discard them.",
+    "keepEditing": "Keep editing",
+    "keepDraft": "Keep and close",
+    "discard": "Discard and close"
+  },
   "copyId": "Copy task ID",
   "idCopied": "Copied",
   "idCopyFailed": "Couldn't copy",
@@ -898,6 +906,7 @@
       "working": "Working",
       "waiting": "Waiting for you",
       "starting": "Opening session",
+      "done": "Done",
       "assigned": "Task in progress"
     }
   },
@@ -938,9 +947,7 @@
     "tabHistory": "History",
     "tabChanges": "Changes",
     "tabWorktrees": "Worktrees",
-    "memoOff": "Repository memos are turned off.",
     "memoNone": "This repository has no memo (not git).",
-    "memoEmpty": "No memo entries.",
     "scripts": "Scripts {{enabled}}/{{total}} on",
     "noSessions": "No sessions were opened in this repository.",
     "noGit": "Not a git repository.",
@@ -980,5 +987,27 @@
     "recheck": "Review again",
     "close": "Close",
     "skipped": "Skipped because the state changed: {{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "Unfinished work in a worktree",
+    "leaveBody": "The worktree {{name}}'s session was working in still has work that is not merged into the default branch. If you continue, the worktree stays, but the new session will not know about this work. You can find it again in the notice card and the repository's Worktrees tab.",
+    "unmerged_one": "{{count}} unmerged commit",
+    "unmerged_other": "{{count}} unmerged commits",
+    "dirty": "uncommitted changes",
+    "cancel": "Cancel",
+    "proceed": "Continue anyway",
+    "cardTitle": "Worktrees with unfinished work",
+    "cardSummary": "{{count}} worktrees with unmerged work · {{repos}} repositories",
+    "view": "View",
+    "later": "Later",
+    "title": "Worktrees with unfinished work",
+    "help": "Worktrees that no session is using but that have commits not merged into the default branch or uncommitted changes (checked {{time}}). Pick a character to open a terminal in the worktree and finish the work.",
+    "none": "No worktree has unfinished work.",
+    "openFolder": "Open folder",
+    "pickAgent": "Character to open",
+    "busyAgent": "{{name}} (working)",
+    "openHere": "Open here",
+    "recheck": "Check again",
+    "close": "Close"
   }
 }

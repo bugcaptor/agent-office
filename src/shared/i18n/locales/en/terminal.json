@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "Waiting for you", "done": "Done — not checked yet" },
     "scrollPrev": "Scroll tabs left",
     "scrollNext": "Scroll tabs right",
     "toolsAria": "Terminal tools",
@@ -78,6 +79,13 @@
       "behind_one": "{{count}} commit behind",
       "behind_other": "{{count}} commits behind",
       "even": "up to date"
+    },
+    "base": {
+      "unmerged": "{{count}} not in {{base}}",
+      "merged": "{{base}} ✓",
+      "unmergedTitle_one": "{{count}} commit on {{branch}} is not merged into {{base}} yet (local {{base}}).",
+      "unmergedTitle_other": "{{count}} commits on {{branch}} are not merged into {{base}} yet (local {{base}}).",
+      "mergedTitle": "All commits on {{branch}} are in {{base}}."
     }
   },
   "officeAgent": {

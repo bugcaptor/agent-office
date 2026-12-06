@@ -1524,7 +1524,12 @@ fn list(env: &TaskEnv, all: bool, out: &mut dyn Write, err: &mut dyn Write) -> i
     let status_of: std::collections::HashMap<String, String> = items.iter().map(|item| (field(item, "id"), field(item, "status"))).collect();
     let mut shown: Vec<&serde_json::Value> = items.iter().filter(|item| all || field(item, "status") != "done").collect();
     let rank = |item: &serde_json::Value| LIST_STATUS_ORDER.iter().position(|s| *s == field(item, "status")).unwrap_or(LIST_STATUS_ORDER.len());
-    shown.sort_by(|a, b| rank(a).cmp(&rank(b)).then(a.get("order").and_then(|v| v.as_f64()).unwrap_or(0.0).total_cmp(&b.get("order").and_then(|v| v.as_f64()).unwrap_or(0.0))));
+    shown.sort_by(|a, b| {
+        rank(a)
+            .cmp(&rank(b))
+            .then(b.get("order").and_then(|v| v.as_f64()).unwrap_or(0.0).total_cmp(&a.get("order").and_then(|v| v.as_f64()).unwrap_or(0.0)))
+            .then(b.get("createdAt").and_then(|v| v.as_i64()).unwrap_or(0).cmp(&a.get("createdAt").and_then(|v| v.as_i64()).unwrap_or(0)))
+    });
     for item in &shown {
         let title = list_title(item);
         let who = assignee_note(Some(field(item, "assigneeAgentId").as_str()), Some(field(item, "lastAssigneeAgentId").as_str()), &names);
@@ -2123,7 +2128,7 @@ mod tests {
         assert_eq!(call(&["add", "Pending"], &env, "").0, 0);
         let (code, out, _) = call(&["list"], &env, "");
         assert_eq!(code, 0);
-        assert_eq!(out, "w3  [review]  [no repo]  Ship  (plan root)  after: w0\nw1  [todo]  [app]  @하나  Design\nw2  [todo]  [x/other]  last @하나  Build the thing  after: w1 (blocked)\n(1 inbox request(s) are not applied to the board yet)\n");
+        assert_eq!(out, "w3  [review]  [no repo]  Ship  (plan root)  after: w0\nw2  [todo]  [x/other]  last @하나  Build the thing  after: w1 (blocked)\nw1  [todo]  [app]  @하나  Design\n(1 inbox request(s) are not applied to the board yet)\n");
         assert!(call(&["list", "--all"], &env, "").1.contains("w0  [done]"));
         assert_eq!(call(&["list", "x"], &env, "").0, 2);
         let empty = tempfile::tempdir().unwrap();

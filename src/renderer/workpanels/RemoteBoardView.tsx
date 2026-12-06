@@ -11,15 +11,15 @@ import { formatRelativeTime } from "../shared/relativeTime";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { BOARD_POLL_MS, boardItems, defaultRemotePick, editPatch, refreshRemoteBoard, remoteBoardOp, remotePickState, setAllDone, useRemoteBoard } from "../link/remoteBoard";
-import { WORK_STATUS_ORDER } from "./workItemStore";
+import { compareWorkOrder, WORK_STATUS_ORDER } from "./workItemStore";
 import { WorkDialog } from "./WorkDialog";
 import { WorkEditor, type WorkEditorBoard } from "./WorkEditor";
 import { EMPTY_WORK_DRAFT, hasWorkContent, hasWorkDraftChanges, workItemTitle, type WorkItemDraft } from "./workItemDraft";
 import { validWorkLimits } from "./autoRunLimits";
 import { dependentCount, pendingPrerequisites } from "./workDependencies";
-import { planLayout } from "./workPlans";
+import { planLayout, planMemberRuns } from "./workPlans";
 import { runSteps, planItems } from "./autoRun";
-import { pauseText } from "./AutoRunSection";
+import { AutoRunControls, pauseText } from "./AutoRunSection";
 import { WorkScheduleSection } from "./WorkScheduleSection";
 import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { codeText } from "./sendErrorText";
@@ -79,8 +79,9 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [opError, setOpError] = useState<{ id: string; text: string } | null>(null);
   const [guard, setGuard] = useState(true);
+  const [openDoneRuns, setOpenDoneRuns] = useState<Record<string, boolean>>({});
   // 보드를 바꾸면 열린 팝업·초안을 닫는다(다른 머신 업무다).
-  useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); setPicks({}); }, [deviceId]);
+  useEffect(() => { setSelectedId(null); setCreating(null); setEdits({}); setOpError(null); setPicks({}); setOpenDoneRuns({}); }, [deviceId]);
   const clearEdit = (id: string) => setEdits((current) => { const next = { ...current }; delete next[id]; return next; });
   // 기존 업무는 읽기 전용으로 열고, 수정을 누른 업무만 편집기로 연다(다시 열면 읽기 보기). 저장 안 한 초안이 있으면 바로 편집기다.
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -170,9 +171,26 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     const all = runSteps(root, items);
     const key = `plan:${deviceId}:${root.id}`;
     const expanded = !collapsed.includes(key) || members.some((item) => item.id === selectedId);
+    const runs = planMemberRuns(members);
     return <div className="work-plan" key={root.id}>
       {card(root, { plan: { done: all.filter((i) => i.status === "done").length, total: all.length, expanded, toggle: members.length ? () => setCollapsed(key, expanded) : undefined } })}
-      {expanded && members.length > 0 && <div className="work-plan-members">{members.map((item) => card(item, { member: true }))}</div>}
+      {expanded && members.length > 0 && <div className="work-plan-members">
+        {runs.map((run) => {
+          if (run.kind === "item") return card(run.item, { member: true });
+          const runKey = `${deviceId}:${root.id}:${run.items[0].id}`;
+          const forceOpen = run.items.some((item) => item.id === selectedId || (item.autoRun && item.autoRun.state !== "finished"));
+          const isOpen = !!openDoneRuns[runKey] || forceOpen;
+          return <details className="work-plan-done-group" key={runKey} open={isOpen}
+            onToggle={(e) => {
+              const open = e.currentTarget.open;
+              if (open && forceOpen) return;
+              setOpenDoneRuns((current) => (!!current[runKey] === open ? current : { ...current, [runKey]: open }));
+            }}>
+            <summary>{t("status.done")} ({run.items.length})</summary>
+            {run.items.map((item) => card(item, { member: true }))}
+          </details>;
+        })}
+      </div>}
     </div>;
   };
   const visible = items.filter((item) => !plans.claimed.has(item.id));
@@ -197,7 +215,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     const save = () => run({ op: "edit", id: item.id, patch: editPatch(patch) }, () => { clearEdit(item.id); setEditingId(null); });
     const row = taskRow(item.id);
     const error = opError?.id === item.id ? opError.text : undefined;
-    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => setSelectedId(null)}>
+    return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => setSelectedId(null)} dirty={dirty} onDiscard={() => { clearEdit(item.id); setEditingId(null); }}>
       <p className="work-muted work-board-where">{t("board.where", { machine: name })}</p>
       <WorkEditor itemId={item.id} value={value} busy={working} dirty={dirty} board={editorBoard} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
@@ -234,7 +252,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     </div>}
     {board && !items.length && <p className="work-muted">{t("board.empty")}</p>}
     {board && groups.map((g) => {
-      const open = WORK_STATUS_ORDER.filter((s: WorkStatus) => s !== "done").flatMap((s) => g.items.filter((i) => i.status === s).sort((a, b) => a.order - b.order));
+      const open = WORK_STATUS_ORDER.filter((s: WorkStatus) => s !== "done").flatMap((s) => g.items.filter((i) => i.status === s).sort(compareWorkOrder));
       const done = g.items.filter((i) => i.status === "done").sort((a, b) => b.updatedAt - a.updatedAt);
       const remaining = open.length + open.reduce((sum, i) => sum + (plans.members.get(i.id)?.filter((m) => m.status !== "done").length ?? 0), 0);
       return <details className={`work-group work-agent-group work-remote-group${g.items.length ? "" : " empty"}`} key={g.fold} open={!collapsed.includes(g.fold)} onToggle={(e) => setCollapsed(g.fold, !e.currentTarget.open)}>
@@ -253,7 +271,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
     })}
     {board && doneTotal > shownDone && <button type="button" className="pixel-btn work-board-more" onClick={() => setAllDone(deviceId, true)}>{t("board.showAllDone", { shown: shownDone, total: doneTotal })}</button>}
     {board && allDone && <button type="button" className="pixel-btn work-board-more" onClick={() => setAllDone(deviceId, false)}>{t("board.showRecentDone")}</button>}
-    {creating && <WorkDialog title={t("board.newTitle", { machine: name })} onClose={() => setCreating(null)}>
+    {creating && <WorkDialog title={t("board.newTitle", { machine: name })} onClose={() => setCreating(null)} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, creating)}>
       <WorkEditor creating value={creating} busy={!!busy.create} board={editorBoard} dirty={hasWorkDraftChanges(EMPTY_WORK_DRAFT, creating)} onChange={(p) => setCreating({ ...creating, ...p })}
         onSave={() => void run({
           op: "create", title: creating.title, body: creating.body, assigneeAgentId: creating.assigneeAgentId ?? null, status: creating.status,
@@ -307,8 +325,6 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run, runner }: {
   const done = steps.filter((i) => i.status === "done").length;
   const current = ar?.currentId ? items.find((i) => i.id === ar.currentId) : undefined;
   const paused = ar?.state === "paused" ? pauseText(t, ar) : undefined;
-  const usageWaiting = ar?.state === "paused" && ar.pauseReason === "usage-wait";
-  const jobWaiting = ar?.state === "paused" && ar.pauseReason === "job-wait";
   const act = (action: "start" | "pause" | "resume" | "end") => run({ op: "autorun", id: root.id, action, ...(action === "start" ? { usageGuard: guard, ...(runner ? { runner } : {}) } : {}) });
   // 끝난 실행을 지우고 다시 시작한다 — 차례를 지키게 앞 조작이 끝난 뒤 보낸다.
   const restartRun = async () => { if (ar && !(await act("end"))) return; await act("start"); };
@@ -319,13 +335,8 @@ function RemoteAutoRun({ root, items, disabled, guard, onGuard, run, runner }: {
     {paused && <div role="status" className="work-auto-run-paused"><p>{paused.reason}</p>{paused.detail && <p className="work-auto-run-text">{paused.detail}</p>}</div>}
     {ar?.state === "finished" && <p>{t(ar.log[ar.log.length - 1]?.kind === "root-done" ? "autoRun.finishedByRoot" : root.plan ? "autoRun.finished" : "autoRun.finishedWithRoot")}</p>}
     <p className="work-muted">{t("autoRun.progress", { done, total: steps.length })}</p>
+    <AutoRunControls run={ar} disabled={disabled} onStart={() => void restartRun()}
+      onPause={() => void act("pause")} onResume={() => void act("resume")} onEnd={() => void act("end")} />
     {(!ar || ar.state === "finished") && <label className="work-plan-root-toggle"><input type="checkbox" checked={guard} disabled={disabled} onChange={(e) => onGuard(e.target.checked)} />{t("board.usageGuard")}</label>}
-    <fieldset className="work-dialog-actions work-plain-fieldset" disabled={disabled}>
-      {ar && ar.state !== "running" && <button className="pixel-btn" onClick={() => void act("end")}>{t(ar.state === "finished" ? "autoRun.clear" : "autoRun.end")}</button>}
-      <span className="work-dialog-spacer" />
-      {(ar?.state === "running" || usageWaiting || jobWaiting) && <button className="pixel-btn" onClick={() => void act("pause")}>{t("autoRun.pause")}</button>}
-      {ar?.state === "paused" && <button className="pixel-btn primary" onClick={() => void act("resume")}>{t(usageWaiting ? "autoRun.usage.skip" : jobWaiting ? "autoRun.checkNow" : "autoRun.resume")}</button>}
-      {(!ar || ar.state === "finished") && <button className="pixel-btn primary" onClick={() => void restartRun()}>{t("autoRun.start")}</button>}
-    </fieldset>
   </section>;
 }

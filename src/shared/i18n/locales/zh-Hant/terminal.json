@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "等待回覆", "done": "已完成 — 尚未查看" },
     "scrollPrev": "上一個角色分頁",
     "scrollNext": "下一個角色分頁",
     "toolsAria": "終端機工具",
@@ -78,6 +79,13 @@
       "behind_one": "落後 {{count}} 個提交",
       "behind_other": "落後 {{count}} 個提交",
       "even": "一致"
+    },
+    "base": {
+      "unmerged": "{{base}} 未合併 {{count}}",
+      "merged": "{{base}} ✓",
+      "unmergedTitle_one": "{{branch}} 有 {{count}} 個提交尚未合併到 {{base}}(以本機 {{base}} 為準)。",
+      "unmergedTitle_other": "{{branch}} 有 {{count}} 個提交尚未合併到 {{base}}(以本機 {{base}} 為準)。",
+      "mergedTitle": "{{branch}} 的提交都已在 {{base}} 中。"
     }
   },
   "officeAgent": {

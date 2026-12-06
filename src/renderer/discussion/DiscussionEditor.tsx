@@ -2,7 +2,7 @@
 //
 // 토의 열기·고치기 대화상자. 주제·맥락·작업 폴더, 사회자 1 + 토론자 최대 4명의
 // 팀원·역할·CLI/모델, 상한을 고른다. 저장만 하고 실행하지 않는다(준비 상태).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DISCUSSION_LIMIT_RANGES, DISCUSSION_MAX_DEBATERS, discussionProblem, type Discussion, type DiscussionLimits } from "@shared/types";
@@ -29,6 +29,11 @@ export function DiscussionEditor({ base, onClose }: { base?: Discussion; onClose
   const [draft, setDraft] = useState<DiscussionDraft | null>(() => (base ? draftFromDiscussion(base) : null));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+
+  // 처음 초안과 다르면 닫기 전에 확인을 받는다.
+  const initial = useRef<string | null>(null);
+  if (draft && initial.current === null) initial.current = JSON.stringify(draft);
+  const dirty = !!draft && initial.current !== JSON.stringify(draft);
 
   useEffect(() => { void useRoleStore.getState().ensureLoaded(); }, []);
   // 새 토의는 역할 목록을 읽은 뒤(실패해도) 한 번 초안을 만든다 — 역할 기본값이 필요해서다.
@@ -114,7 +119,7 @@ export function DiscussionEditor({ base, onClose }: { base?: Discussion; onClose
 
   const { maxRounds, maxMinutes, maxCostUsd } = DISCUSSION_LIMIT_RANGES;
   // 불러오는 중 화면과 key를 나눠 폼이 새로 마운트되게 한다(첫 입력란 포커스·Esc 닫기).
-  return <WorkDialog key="form" title={t(base ? "editor.editTitle" : "editor.newTitle")} onClose={onClose} className="discussion-editor">
+  return <WorkDialog key="form" title={t(base ? "editor.editTitle" : "editor.newTitle")} onClose={onClose} dirty={dirty} className="discussion-editor">
     <label><span className="form-label-text">{t("editor.topic")}</span>
       <input value={draft.topic} placeholder={t("editor.topicPlaceholder")} onChange={(e) => update({ topic: e.target.value })} /></label>
     <label><span className="form-label-text">{t("editor.context")}</span>

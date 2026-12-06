@@ -31,6 +31,7 @@ import { MEETING_AVATAR_ALPHA } from "../../entities/MeetingAvatar";
 const hoisted = vi.hoisted(() => ({
   createCharacterAssetsSpy: vi.fn(),
   createMinimiAssetsSpy: vi.fn(),
+  createDollAssetsSpy: vi.fn(),
 }));
 
 vi.mock("../../gen/characterFactory", () => ({
@@ -41,6 +42,10 @@ vi.mock("../../gen/characterFactory", () => ({
 // 기본은 null = "커스텀 미니미 없음"(현행 부모 idle0 축소판 경로).
 vi.mock("../../gen/minimiFactory", () => ({
   createMinimiAssets: hoisted.createMinimiAssetsSpy,
+}));
+
+vi.mock("../../gen/dollFactory", () => ({
+  createDollAssets: hoisted.createDollAssetsSpy,
 }));
 
 const { OfficeWorld, appearanceKey, LABEL_ANCHOR_OFFSET_Y, LABEL_BADGE_CLEARANCE } = await import("../OfficeWorld");
@@ -132,6 +137,8 @@ beforeEach(() => {
   hoisted.createCharacterAssetsSpy.mockImplementation(() => makeFakeAssets());
   hoisted.createMinimiAssetsSpy.mockReset();
   hoisted.createMinimiAssetsSpy.mockImplementation(() => null);
+  hoisted.createDollAssetsSpy.mockReset();
+  hoisted.createDollAssetsSpy.mockImplementation(() => null);
 });
 
 afterEach(() => {
@@ -1114,5 +1121,84 @@ describe("OfficeWorld: 층 나누기(onFloor·upperFloor)", () => {
       layer.children.filter((c) => (c.children[0] as { alpha?: number } | undefined)?.alpha === MEETING_AVATAR_ALPHA && c.visible);
     expect(avatars(upperLayer)).toHaveLength(0);
     expect(avatars(groundLayer)).toHaveLength(1); // 1층 회의실의 "up" 분신(사회자 m은 본체가 앉았다)
+  });
+});
+
+describe("OfficeWorld: 책상 위 미니미 인형(placeDeskDoll)", () => {
+  it("일하러 와서 책상에 앉고 서브에이전트가 0이면 인형을 올리고, 서브에이전트가 생기면 숨긴다", () => {
+    const disposeSpy = vi.fn();
+    hoisted.createDollAssetsSpy.mockImplementation(() => ({
+      texture: solidTexture("doll"),
+      size: 24,
+      dispose: disposeSpy,
+    }));
+    const bus = createMockOfficeBus();
+    const characterLayer = new Container();
+    const world = new OfficeWorld({
+      bus,
+      characterLayer,
+      overlayLayer: new Container(),
+      map: makeMap(2),
+      placeDeskDoll: (desk) => ({
+        x: desk.seat.tx * TILE_SIZE + 4,
+        y: (desk.seat.ty + 1) * TILE_SIZE,
+        zIndex: (desk.seat.ty + 1) * TILE_SIZE + 1,
+        size: 12,
+      }),
+    });
+
+    world.syncAgents([profile("p1")]);
+    // 쉬는 상태(세션 비활성): 아직 인형을 생성·표시하지 않는다
+    expect(world.hasVisibleDeskDoll("p1")).toBe(false);
+    expect(hoisted.createDollAssetsSpy).not.toHaveBeenCalled();
+
+    // 일하러 감(CLI 활성): 책상에 앉아 있으므로 인형을 생성해 책상에 올린다
+    bus.triggerAgentCliChanged("p1", "claude");
+    expect(world.hasVisibleDeskDoll("p1")).toBe(true);
+    expect(hoisted.createDollAssetsSpy).toHaveBeenCalledTimes(1);
+
+    // 서브에이전트가 생기면 책상 인형을 숨기고, 다시 0이 되면 재사용해 다시 보인다
+    bus.triggerSubagentCountChanged("p1", 2);
+    expect(world.hasVisibleDeskDoll("p1")).toBe(false);
+    bus.triggerSubagentCountChanged("p1", 0);
+    expect(world.hasVisibleDeskDoll("p1")).toBe(true);
+    expect(hoisted.createDollAssetsSpy).toHaveBeenCalledTimes(1);
+
+    // 숨김(다른 층 전환) 시 인형도 함께 숨기고 복구한다
+    world.setHidden(true);
+    expect(world.hasVisibleDeskDoll("p1")).toBe(false);
+    world.setHidden(false);
+    expect(world.hasVisibleDeskDoll("p1")).toBe(true);
+
+    // 외형(미니미 업데이트)이 바뀌면 이전 인형을 해제하고 새 미니미로 다시 만든다
+    world.syncAgents([{ ...profile("p1"), minimiUpdatedAt: 100 }]);
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+    expect(hoisted.createDollAssetsSpy).toHaveBeenCalledTimes(2);
+    expect(world.hasVisibleDeskDoll("p1")).toBe(true);
+
+    // 월드 파기 시 인형 텍스처도 해제한다
+    world.destroy();
+    expect(disposeSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("placeDeskDoll이 null을 돌려주면(선 자리 등 책상 없음) 인형을 올리지 않는다", () => {
+    hoisted.createDollAssetsSpy.mockImplementation(() => ({
+      texture: solidTexture("doll"),
+      size: 24,
+      dispose: vi.fn(),
+    }));
+    const bus = createMockOfficeBus();
+    const world = new OfficeWorld({
+      bus,
+      characterLayer: new Container(),
+      overlayLayer: new Container(),
+      map: makeMap(1),
+      placeDeskDoll: () => null,
+    });
+    world.syncAgents([profile("p1")]);
+    bus.triggerAgentCliChanged("p1", "claude");
+    expect(world.hasVisibleDeskDoll("p1")).toBe(false);
+    expect(hoisted.createDollAssetsSpy).not.toHaveBeenCalled();
+    world.destroy();
   });
 });

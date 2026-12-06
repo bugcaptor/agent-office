@@ -137,6 +137,14 @@
   "add": "추가",
   "save": "저장",
   "collapseWork": "닫기",
+  "closeConfirm": {
+    "title": "저장하지 않은 변경",
+    "body": "저장하지 않은 수정값이 있습니다. 남겨 두고 닫으면 다음에 열 때 이어서 고칠 수 있습니다.",
+    "bodyNoKeep": "저장하지 않은 수정값이 있습니다. 닫으면 수정값이 사라집니다.",
+    "keepEditing": "계속 편집",
+    "keepDraft": "남기고 닫기",
+    "discard": "버리고 닫기"
+  },
   "copyId": "태스크 ID 복사",
   "idCopied": "복사됨",
   "idCopyFailed": "복사 못 함",
@@ -898,6 +906,7 @@
       "working": "일하는 중",
       "waiting": "답 대기",
       "starting": "세션 여는 중",
+      "done": "완료",
       "assigned": "업무 진행 중"
     }
   },
@@ -938,9 +947,7 @@
     "tabHistory": "기록",
     "tabChanges": "변경",
     "tabWorktrees": "워크트리",
-    "memoOff": "저장소 메모가 꺼져 있습니다.",
     "memoNone": "이 저장소는 메모를 쓰지 않습니다(git 아님).",
-    "memoEmpty": "메모가 없습니다.",
     "scripts": "스크립트 {{enabled}}/{{total}} 켜짐",
     "noSessions": "이 저장소에서 연 세션이 없습니다.",
     "noGit": "git 저장소가 아닙니다.",
@@ -980,5 +987,27 @@
     "recheck": "다시 검토",
     "close": "닫기",
     "skipped": "상태가 바뀌어 건너뜀: {{ids}}"
+  },
+  "worktreeLeftover": {
+    "leaveTitle": "워크트리에 남은 작업",
+    "leaveBody": "{{name}}의 세션이 일하던 워크트리에 아직 기본 브랜치에 병합하지 않은 작업이 있습니다. 진행해도 워크트리는 그대로 남지만 새 세션은 이 작업을 모릅니다. 남은 작업은 알림 카드와 저장소 상세의 워크트리 탭에서 다시 볼 수 있습니다.",
+    "unmerged_one": "병합 안 된 커밋 {{count}}개",
+    "unmerged_other": "병합 안 된 커밋 {{count}}개",
+    "dirty": "커밋 안 한 변경 있음",
+    "cancel": "취소",
+    "proceed": "그래도 진행",
+    "cardTitle": "남은 작업 워크트리",
+    "cardSummary": "병합 안 된 작업이 있는 워크트리 {{count}}개 · 저장소 {{repos}}곳",
+    "view": "보기",
+    "later": "나중에",
+    "title": "남은 작업 워크트리",
+    "help": "쓰는 세션이 없는데 기본 브랜치에 병합 안 된 커밋이나 커밋 안 한 변경이 있는 워크트리입니다({{time}} 확인). 캐릭터를 골라 그 워크트리에서 터미널을 열어 이어서 마무리하세요.",
+    "none": "남은 작업이 있는 워크트리가 없습니다.",
+    "openFolder": "폴더 열기",
+    "pickAgent": "열 캐릭터",
+    "busyAgent": "{{name}} (일하는 중)",
+    "openHere": "여기서 열기",
+    "recheck": "다시 확인",
+    "close": "닫기"
   }
 }

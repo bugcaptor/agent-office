@@ -37,7 +37,7 @@ function setMode(mode: "ask" | "auto" | "off", minutes = 30) {
   useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, worktreeSweepMode: mode, worktreeSweepMinutes: minutes } }));
 }
 
-const wt = (id: string, state: RepoWorktree["state"]): RepoWorktree => ({ id, path: `/repo/app/.worktrees/${id}`, state, ahead: 0, removableByHand: true });
+const wt = (id: string, state: RepoWorktree["state"]): RepoWorktree => ({ id, path: `/repo/app/.worktrees/${id}`, state, ahead: 0, dirty: false, removableByHand: true });
 
 describe("워크트리 정리 검토(확인받고 정리)", () => {
   beforeEach(() => setMode("ask"));
@@ -92,10 +92,11 @@ describe("워크트리 정리 검토(확인받고 정리)", () => {
     vi.useFakeTimers();
     setMode("ask", 10);
     const off = installWorktreeSweep();
+    // 정리 검토 한 번 + 남은 작업 워크트리 검토 한 번(같은 시각·주기).
     await vi.advanceTimersByTimeAsync(60 * 1000);
-    expect(api.repoWorktrees).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
     expect(api.repoWorktrees).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(api.repoWorktrees).toHaveBeenCalledTimes(4);
     expect(api.repoWorktreesClean).not.toHaveBeenCalled();
     off();
   });
@@ -140,5 +141,19 @@ describe("워크트리 자동 정리(바로 정리)", () => {
     expect(outsideWorktree("/repo/app/.worktrees/t-1/web")).toBe("/repo/app/web");
     expect(outsideWorktree("C:\\dev\\app\\.worktrees\\t-1")).toBe("C:\\dev\\app");
     expect(outsideWorktree("/repo/app/web")).toBeUndefined();
+  });
+});
+
+describe("남은 작업 워크트리 검토 주기", () => {
+  it("정리를 꺼도 시작 1분 뒤와 주기마다 남은 작업을 찾는다", async () => {
+    vi.useFakeTimers();
+    setMode("off", 10);
+    const off = installWorktreeSweep();
+    await vi.advanceTimersByTimeAsync(60 * 1000);
+    expect(api.repoWorktrees).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(api.repoWorktrees).toHaveBeenCalledTimes(2);
+    expect(api.repoWorktreesClean).not.toHaveBeenCalled();
+    off();
   });
 });
