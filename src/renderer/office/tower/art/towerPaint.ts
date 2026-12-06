@@ -292,17 +292,22 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     room("plant_small", 28, yB);
     lampXs.push(104, 168);
   } else if (f.kind === "lobby") {
+    // 카페 로비: 창가 탁자(공용 좌석), 카운터(보스 자리) 위 에스프레소 머신·벽 칠판 메뉴판, 라운지 소파 위 컵 선반.
+    const counterX = RECEPTION.x * S + (RECEPTION.w * S) / 2;
     windowAt("window_arch", 120, y0 + 12);
     windowAt("window_arch", 200, y0 + 12);
-    roomTop("clock", 256, y0 + 16);
-    roomTop("picture", 160, y0 + 18);
+    roomTop("menu_board", counterX, y0 + 11);
+    roomTop("cup_shelf", LOUNGE.x * S + 42, y0 + 21);
     room("doormat", 26, yB);
     room("sofa", LOUNGE.x * S + 42, yB);
     room("coffee_table", LOUNGE.x * S + 42, yB);
     room("floor_lamp", LOUNGE.x * S + 74, yB);
     room("coat_rack", LOUNGE.x * S + 88, yB);
     room("fern", 226, yB);
-    lampXs.push(LOUNGE.x * S + 42, 168, RECEPTION.x * S + RECEPTION.w * S / 2);
+    // 머신은 카운터 상판 위 왼쪽(아랫단은 카운터 앞판이 가린다). 휴가 팻말은 가운데에 선다.
+    const counter = art.size("reception");
+    room("espresso", counterX - counter.w / 2 + 10, yB - counter.h + RECEPTION_PROPS_PX + 1);
+    lampXs.push(96, 160);
   } else {
     // 냉매 관은 천장에서 내려와 에어컨 왼쪽 옆구리로 들어간다(관 오른쪽 끝 1px이 에어컨 밑에). 통풍구는 간판 아래 벽.
     const ac = art.size("wall_ac");
@@ -334,7 +339,12 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   const brick = underground ? mulColor(exterior, 0x9a9aa6) : exterior;
   art.fill(back, "brick", 0, y0, S, yB - y0, brick);
   art.fill(back, "brick", IN_X1 + S, y0, S, yB - y0, brick);
-  if (f.kind === "lobby") art.stand("door", 14, yB, back, exterior);
+  if (f.kind === "lobby") {
+    art.stand("door", 14, yB, back, exterior);
+    // 카페 바깥: 문 위 줄무늬 차양, 길가 칠판 입간판.
+    art.stand("awning", 14, yB - art.size("door").h - 0.5, back, exterior);
+    art.stand("aboard", -28, yB, back, exterior);
+  }
   if (index === 0) paintRoof(art, back, layout, exterior, time);
   if (index === layout.floors.length - 1) {
     // 기초.
@@ -352,11 +362,16 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
     fp.shaded.push({ s, base: 0xffffff });
     return s;
   };
+  // 로비 공용 좌석은 카페 탁자(깅엄 식탁보·커피 잔), 저장소 층은 사무 책상. 탁자 높이는 책상과 같다(트로피·노트북 자리).
+  const cafe = f.kind === "lobby";
+  const table: TowerArtName = cafe ? "cafe_table" : "desk";
   for (const d of f.desks) {
     const cx = d.seat.tx * S + S / 2;
-    front("chair", cx, yB, yB - 10);
-    front("desk", cx, yB, yB - 1);
-    const lap = front("laptop_closed", cx + 8, yB - art.size("desk").h, yB - 0.5);
+    front(cafe ? "cafe_chair" : "chair", cx, yB, yB - 10);
+    front(table, cx, yB, yB - 1);
+    const top = yB - art.size(table).h;
+    if (cafe) front("cafe_cup", cx - 8, top, yB - 0.5);
+    const lap = front("laptop_closed", cx + 8, top, yB - 0.5);
     fp.laptops.set(d.index, lap);
   }
   if (f.kind === "meeting") {
