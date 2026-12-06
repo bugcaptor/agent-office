@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { BEACH, CASTLE, OFFICE, SPACESHIP, STEPPE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
+import { BEACH, CASTLE, CRUISE, OFFICE, SPACESHIP, STEPPE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -139,6 +139,29 @@ describe("풍경 정의", () => {
     for (const def of [OFFICE, BEACH, VALLEY, SPACESHIP, CASTLE]) expect(roomProps(def).some((p) => p.glow)).toBe(false);
     expect(STEPPE.rooms.lobby.props.map((p) => p.name)).toContain("ger_canopy");
     for (const n of ["ger", "hitch_post", "ovoo", "iron_stove", "ger_canopy", "morin_khuur", "airag_barrel", "felt_rug"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
+  });
+
+  it("크루즈: 자기 그림 세트, 둥근 현창(다른 풍경은 네모 창), 흘수선 아래 선체, 등부표·돛대 불빛은 그림 안", () => {
+    expect(towerScene("cruise")).toBe(CRUISE);
+    expect(artSetOf("cruise")).toBe("cruise");
+    expect(CRUISE.roundWindow).toBe(true);
+    for (const def of [OFFICE, BEACH, VALLEY, SPACESHIP, CASTLE, STEPPE]) expect(def.roundWindow).toBeFalsy();
+    expect(CRUISE.exterior.underWall).toBe("hull_red");
+    const frames = TOWER_SCENE_ATLASES.cruise!.frames;
+    // 현창 유리(짧은 변 / 2 - 2.5)는 그림 안, 창 밖 바다 띠는 유리 가운데 아래에서 시작.
+    expect(frames.window.w).toBe(frames.window.h);
+    expect(CRUISE.windowView!.horizon.window).toBeLessThan(frames.window.h);
+    const lit = [...CRUISE.outside, ...CRUISE.roof].filter((p) => p.glow);
+    expect(new Set(lit.map((p) => p.name))).toEqual(new Set(["buoy", "radar_mast"]));
+    for (const p of lit) {
+      const f = frames[p.name as keyof typeof frames];
+      for (const r of p.glow!.glass) {
+        expect(r.x + r.w).toBeLessThanOrEqual(f.w);
+        expect(r.y + r.h).toBeLessThanOrEqual(f.h);
+      }
+    }
+    expect(CRUISE.rooms.lobby.props.map((p) => p.name)).toEqual(expect.arrayContaining(["bar_shelf", "cocktail"]));
+    for (const n of ["buoy", "lifeboat", "dolphin", "funnel", "radar_mast", "bar_shelf", "ship_wheel", "telegraph", "pool", "hull_red"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

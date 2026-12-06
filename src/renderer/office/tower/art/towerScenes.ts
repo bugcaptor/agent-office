@@ -97,6 +97,8 @@ export interface TowerSceneDef {
   sky?: Partial<Record<TimeOfDay, Partial<SkyColors>>>;
   /** 창 밖 풍경 띠(없으면 하늘만). */
   windowView?: WindowView;
+  /** 작은 창(`window`) 유리를 둥글게 깐다(크루즈 현창): 그림 가운데 원, 반지름 = 짧은 변 / 2 - 2.5 그림 px. 틀이 가장자리를 덮는다. */
+  roundWindow?: boolean;
   /** 하늘 그림(별 위에 덮인다). 주면 해·달 대신 이것을 그린다 — 우주처럼 시간대와 상관없는 하늘. */
   skyArt?: readonly SkyArt[];
   /** 별 개수(별이 뜨는 시간대, 없으면 260) — 우주처럼 별이 빽빽한 하늘. */
@@ -1025,6 +1027,148 @@ export const STEPPE: TowerSceneDef = {
   farColors: { wall: 0xc2b59c, wallTop: 0x3a64a8, base: 0x4a4c56, wood: 0xb06c3a, stone: 0x9aa0aa },
 };
 
+/** 크루즈 등부표 등(그림 x 8..11, y 7..9): 빨간 항해등. */
+const BUOY_GLOW: PropGlow = {
+  cx: 10,
+  cy: 8.5,
+  r: 5,
+  rIn: 0,
+  glass: [
+    { x: 8, y: 7, w: 4, h: 2, tone: 0 },
+    { x: 8, y: 9, w: 4, h: 1, tone: 1 },
+  ],
+  color: "beacon",
+  alpha: { dusk: 0.12, night: 0.2 },
+};
+
+/** 크루즈 레이더 돛대 꼭대기 항공등(그림 x 16..19, y 1..3). */
+const MAST_GLOW: PropGlow = {
+  cx: 18,
+  cy: 2.5,
+  r: 4,
+  rIn: 0,
+  glass: [
+    { x: 16, y: 1, w: 4, h: 1, tone: 0 },
+    { x: 16, y: 2, w: 4, h: 2, tone: 1 },
+  ],
+  color: "beacon",
+  alpha: { dusk: 0.12, night: 0.2 },
+};
+
+/**
+ * 크루즈: 바다 위 크루즈 선상. 흰 선체 외벽(놋쇠 현창·빗물받이 눈썹), 옥상은 티크 손잡이 선박 난간(흰 기둥·줄 난간·남색 띠 불워크,
+ * 구명환)과 굴뚝·레이더 돛대(해 지면 항공등)·갑판 의자·화분 야자. 땅 대신 바다 — 물결·수면·물속, 흘수선 아래 선체는 빨간 방오 도료
+ * (땅속 외벽). 멀리 먼 바다·섬·등대·돛배. 바깥은 등부표(해 지면 빨간 불)·말뚝 갈매기·구명정·돌고래가 물에 떠 있다. 실내는 따뜻한 흰 패널 벽·
+ * 티크 갑판 바닥(놋쇠 몰딩)·티크 걸레받이·둥근 놋쇠 현창(창밖 바다 띠)·로비는 흰 틀 아치 창·놋쇠 선박등, 소품은 타륜(시계 자리)·
+ * 엔진 텔레그래프·해도·구명환·화분 야자·작은 수영장, 로비 카운터는 칵테일 바(뒷선반·칵테일).
+ */
+export const CRUISE: TowerSceneDef = {
+  id: "cruise",
+  sky: { day: { top: 0x52b0ec, bottom: 0xdcf2fb } },
+  windowView: {
+    horizon: { window: 21, window_arch: 30 },
+    bands: [
+      { color: 0xa4cfe4, h: 1 },
+      { color: 0x78aed2, h: 3 },
+      { color: 0x4f9ccc, h: 3 },
+      { color: 0x2b86bb, h: 40 },
+    ],
+  },
+  roundWindow: true,
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xe8eef4, deep: 0x0b2c48 },
+  far: { name: "skyline", dayTint: 0xf4f8fc, tint: 0xd8e0ea },
+  outside: [
+    { name: "buoy", side: "L", d: 50, glow: BUOY_GLOW },
+    { name: "lifeboat", side: "L", d: 96 },
+    { name: "dolphin", side: "L", d: 150 },
+    { name: "buoy", side: "L", d: 190, glow: BUOY_GLOW },
+    { name: "gull_post", side: "L", d: 214 },
+    { name: "lifeboat", side: "L", d: 262 },
+    { name: "dolphin", side: "L", d: 318 },
+    { name: "buoy", side: "L", d: 350, glow: BUOY_GLOW },
+    { name: "buoy", side: "R", d: 18, glow: BUOY_GLOW },
+    { name: "dolphin", side: "R", d: 58 },
+    { name: "gull_post", side: "R", d: 96 },
+    { name: "lifeboat", side: "R", d: 142 },
+    { name: "buoy", side: "R", d: 190, glow: BUOY_GLOW },
+    { name: "dolphin", side: "R", d: 232 },
+    { name: "gull_post", side: "R", d: 264 },
+    { name: "buoy", side: "R", d: 300, glow: BUOY_GLOW },
+  ],
+  exterior: {
+    wall: "brick",
+    underWall: "hull_red",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "gull_post", d: 26 },
+    underTint: 0xc8c4c8,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x9a8c90,
+  },
+  roof: [
+    { name: "funnel", x: 54 },
+    { name: "pool", x: 124 },
+    { name: "palm_planter", x: 172 },
+    { name: "deck_chair", x: 210 },
+    { name: "radar_mast", x: 268, glow: MAST_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 8 }, { name: "window", x: 208, top: 8 }],
+      props: [{ name: "ship_wheel", x: 160, at: "top", y: 10 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "telegraph", x: 38, at: "floor" },
+        { name: "life_ring", x: 62, at: "top", y: 19 },
+        { name: "sea_chart", x: 248, at: "top", y: 10 },
+        { name: "palm_planter", x: 274, at: "floor" },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 60, top: 17 }, { name: "window", x: 236, top: 17 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "ship_wheel", x: 190, at: "top", y: 9 },
+        { name: "telegraph", x: 272, at: "floor" },
+        { name: "palm_planter", x: 206, at: "floor" },
+        { name: "life_ring", x: 28, at: "top", y: 20 },
+      ],
+      lamps: [104, 168],
+    },
+    // 칵테일 바 로비: 카운터(보스 자리) 위 벽에 바 뒷선반, 상판 위 칵테일, 라운지 소파 위 해도, 아치 창 사이 타륜,
+    // 옷걸이 자리에 엔진 텔레그래프, 오른쪽에 화분 야자.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "bar_shelf", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 5 },
+        { name: "sea_chart", x: LOUNGE_X, at: "top", y: 16 },
+        { name: "doormat", x: 26, at: "floor" },
+        { name: "ship_wheel", x: 176, at: "top", y: 18 },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "telegraph", x: LOUNGE.x * S + 92, at: "floor" },
+        { name: "palm_planter", x: 226, at: "floor" },
+        { name: "cocktail", x: 12, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 흰 패널 벽은 밝은 판 빛을 살려 저장소 색을 반쯤 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.5), lobby: 0xfff6ea, meeting: 0xeef2f6, server: WALL_TINT.server },
+  farColors: { wall: 0xe4e8ee, wallTop: 0x22385e, base: 0xa83440, wood: 0xb06c3a, stone: 0x9aa0aa },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
@@ -1033,6 +1177,7 @@ export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>>
   spaceship: SPACESHIP,
   castle: CASTLE,
   steppe: STEPPE,
+  cruise: CRUISE,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 

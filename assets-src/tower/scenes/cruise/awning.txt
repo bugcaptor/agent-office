@@ -1,0 +1,14 @@
+# awning 54x13 크루즈 문 위 남색·흰 줄무늬 차양(awning 덮어씀: 공용 차양과 같은 모양, 위 놋쇠 봉 Z, 남색 줄 x·c·b, 흰 줄 w·v·u, 아래 둥근 술), 좌우 대칭
+oooooooooooooooooooooooooooooooooooooooooooooooooooooo
+oZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZo
+oooooooooooooooooooooooooooooooooooooooooooooooooooooo
+oxxxxwwwwxxxxwwwwxxxxwwwwxxxxwwwwxxxxwwwwxxxxwwwwxxxxo
+occccvvvvccccvvvvccccvvvvccccvvvvccccvvvvccccvvvvcccco
+occccvvvvccccvvvvccccvvvvccccvvvvccccvvvvccccvvvvcccco
+occccvvvvccccvvvvccccvvvvccccvvvvccccvvvvccccvvvvcccco
+occccvvvvccccvvvvccccvvvvccccvvvvccccvvvvccccvvvvcccco
+occccvvvvccccvvvvccccvvvvccccvvvvccccvvvvccccvvvvcccco
+occccvvvvccccvvvvccccvvvvccccvvvvccccvvvvccccvvvvcccco
+obbbbuuuubbbbuuuubbbbuuuubbbbuuuubbbbuuuubbbbuuuubbbbo
+.obboouuoobboouuoobboouuoobboouuoobboouuoobboouuoobbo.
+..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..

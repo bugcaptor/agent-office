@@ -288,6 +288,10 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
         if (hw > 0) glass.rect(x + w / 2 - hw / D, top + j / D, (2 * hw) / D, 1 / D).fill(skyAt(scene, time, t));
       }
       glass.rect(x + 2, top + ARCH_R / D, w - 4, h - 2 - ARCH_R / D).fill(skyAt(scene, time, t));
+    } else if (scene.roundWindow) {
+      roundGlass(glass, scene, time, x, top, w, h, skyAt(scene, time, t));
+      room(name, cx, top + h);
+      return;
     } else glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(scene, time, t));
     // 창 밖 풍경 띠(바다 등): 수평선부터 유리 끝까지, 바깥 그늘을 곱해 시간대를 따른다(틀이 가장자리를 덮는다).
     const view = scene.windowView;
@@ -394,6 +398,39 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   }
   if (f.kind === "lobby") front("reception", RECEPTION.x * S + (RECEPTION.w * S) / 2, yB, yB - 1);
   return fp;
+}
+
+/**
+ * 둥근 창(현창) 유리: 그림 px 줄마다 원 폭으로 하늘을 깔고, 수평선 아래는 창 밖 풍경 띠 색으로. 유리 빛은 왼쪽 위 짧은 줄.
+ * x·top·w·h는 창 그림 자리(월드 px).
+ */
+function roundGlass(glass: Graphics, scene: TowerSceneDef, time: TimeOfDay, x: number, top: number, w: number, h: number, sky: number): void {
+  const D = ART_DENSITY;
+  const aw = Math.round(w * D);
+  const ah = Math.round(h * D);
+  const r = Math.min(aw, ah) / 2 - 2.5;
+  const view = scene.windowView;
+  const shade = sceneSky(scene, time).shade;
+  // 줄마다 색: 수평선 위는 하늘, 아래는 띠(마지막 띠는 끝까지).
+  const rowColor = (j: number): number => {
+    if (!view) return sky;
+    let y = view.horizon.window;
+    if (j < y) return sky;
+    for (const b of view.bands) {
+      y += b.h;
+      if (j < y) return mulColor(b.color, shade);
+    }
+    return mulColor(view.bands[view.bands.length - 1].color, shade);
+  };
+  const shine = { color: 0xffffff, alpha: time === "day" ? 0.35 : 0.12 };
+  for (let j = 0; j < ah; j++) {
+    const dy = j + 0.5 - ah / 2;
+    const hw = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+    if (hw <= 0) continue;
+    const left = x + w / 2 - hw / D;
+    glass.rect(left, top + j / D, (2 * hw) / D, 1 / D).fill(rowColor(j));
+    if (dy < -r * 0.15 && dy > -r * 0.7) glass.rect(left + 3 / D, top + j / D, 2 / D, 1 / D).fill(shine);
+  }
 }
 
 function paintRoof(art: TowerArt, back: Container, layout: TowerLayout, shade: number, time: TimeOfDay, scene: TowerSceneDef): void {
