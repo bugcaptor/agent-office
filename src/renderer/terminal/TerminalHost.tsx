@@ -22,6 +22,7 @@ import { useTaskChatStore } from "../workpanels/taskChatStore";
 import { useDiscussionSessionStore } from "../discussion/discussionSessionStore";
 import { useOfficeAgentStore } from "../officeAgent/officeAgentStore";
 import { openMachineShell, useMachineShellStore } from "../machineShell/machineShellStore";
+import { relaunchRepoTerminal, useRepoTerminalStore } from "../repoTerminal/repoTerminalStore";
 import { useChatViewStore } from "../chatView/chatViewStore";
 import { ChatView } from "../chatView/ChatView";
 import { ShellAssistBar } from "./ShellAssistBar";
@@ -43,6 +44,9 @@ export function TerminalHost() {
   const officeIds = useOfficeAgentStore(useShallow((s) => s.order));
   // 머신 셸(셸 도우미) 탭.
   const shellIds = useMachineShellStore(useShallow((s) => s.order));
+  // 저장소 터미널(캐릭터·에이전트 없는 순수 셸) 탭.
+  const repoTermIds = useRepoTerminalStore(useShallow((s) => s.order));
+  const repoTerms = useRepoTerminalStore((s) => s.sessions);
 
   return (
     <div className="terminal-host">
@@ -64,11 +68,14 @@ export function TerminalHost() {
       {shellIds.map((id) => (
         <TerminalMount key={id} agentId={id} chat shell />
       ))}
+      {repoTermIds.map((id) => (
+        <TerminalMount key={`${id}#${repoTerms[id]?.epoch ?? 0}`} agentId={id} chat repoTerminal />
+      ))}
     </div>
   );
 }
 
-function TerminalMount({ agentId, chat = false, discussion = false, office = false, shell = false }: { agentId: string; chat?: boolean; discussion?: boolean; office?: boolean; shell?: boolean }) {
+function TerminalMount({ agentId, chat = false, discussion = false, office = false, shell = false, repoTerminal = false }: { agentId: string; chat?: boolean; discussion?: boolean; office?: boolean; shell?: boolean; repoTerminal?: boolean }) {
   const { t } = useTranslation("terminal");
   const hostRef = useRef<HTMLDivElement>(null);
   const isActive = useAppStore((s) => s.activeTerminalAgentId === agentId);
@@ -77,7 +84,8 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
   const discussionExited = useDiscussionSessionStore((s) => s.sessions[agentId]?.status === "exited");
   const officeExited = useOfficeAgentStore((s) => s.sessions[agentId]?.status === "exited");
   const shellExited = useMachineShellStore((s) => s.sessions[agentId]?.status === "exited");
-  const isExited = shell ? shellExited : office ? officeExited : discussion ? discussionExited : chat ? chatExited : appExited;
+  const repoTerminalExited = useRepoTerminalStore((s) => s.sessions[agentId]?.status === "exited");
+  const isExited = shell ? shellExited : repoTerminal ? repoTerminalExited : office ? officeExited : discussion ? discussionExited : chat ? chatExited : appExited;
   const setSessionSize = useAppStore((s) => s.setSessionSize);
   // 대화 보기: xterm은 그대로 두고 그 위를 덮는다(keep-alive 불변식 유지).
   const chatView = useChatViewStore((s) => !!s.on[agentId]);
@@ -130,6 +138,10 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
       void openMachineShell({ focus: true }).then(() => terminalRegistry.get(agentId)?.term.focus());
       return;
     }
+    if (repoTerminal) {
+      void relaunchRepoTerminal(agentId, { focus: true }).then(() => terminalRegistry.get(agentId)?.term.focus());
+      return;
+    }
     ensureSession(agentId);
     terminalRegistry.get(agentId)?.term.focus();
   };
@@ -157,8 +169,8 @@ function TerminalMount({ agentId, chat = false, discussion = false, office = fal
       {isExited && (
         <div className="terminal-exited-banner" role="alert">
           {/* 대화는 다시 띄우지 않는다 — 탭을 닫고 태스크에서 새로 연다(맥락 묶음이 새로 만들어진다). */}
-          <span>{shell ? t("host.machineShellEnded") : office ? t("host.officeAgentEnded") : discussion ? t("host.discussionEnded") : chat ? t("host.chatEnded") : t("host.exited")}</span>
-          {(!chat || shell) && (
+          <span>{shell ? t("host.machineShellEnded") : repoTerminal ? t("host.repoTerminalEnded") : office ? t("host.officeAgentEnded") : discussion ? t("host.discussionEnded") : chat ? t("host.chatEnded") : t("host.exited")}</span>
+          {(!chat || shell || repoTerminal) && (
             <button type="button" className="pixel-btn primary" onClick={relaunch}>
               {t("host.relaunch")}
             </button>

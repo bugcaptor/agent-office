@@ -19,10 +19,13 @@
     "machineShell": "Shell",
     "machineShellTooltip": "Shell 助手 — 与角色无关的这台机器的 Shell。在上方输入栏用语言写下需求，它会填入命令。",
     "machineShellClose": "关闭 Shell",
+    "repoTerminalTooltip": "{{head}} — 仓库终端\n工作文件夹：{{cwd}}",
+    "repoTerminalClose": "关闭终端",
     "discussionClose": "关闭讨论标签页"
   },
   "menu": {
     "restart": "重启终端",
+    "newRepoTerminal": "在同一文件夹中新建终端",
     "resume": "继续上次会话",
     "workdir": "查看工作文件夹",
     "run": "运行…",
@@ -44,6 +47,7 @@
     "chatEnded": "对话已结束。关闭此标签后可从任务中重新打开。",
     "officeAgentEnded": "通用智能体会话已结束。从网页面板发送新指令即可重新打开。",
     "machineShellEnded": "Shell 已结束。",
+    "repoTerminalEnded": "仓库终端已结束。",
     "discussionEnded": "讨论会话已结束。请关闭标签页。"
   },
   "review": {

@@ -492,6 +492,7 @@
     "noRepo": "No repository",
     "memo": "Repository memo for {{name}}",
     "start": "Start in {{name}}",
+    "terminal": "Open terminal in {{name}}",
     "add": "New task in {{name}}"
   },
   "planMd": {
@@ -893,6 +894,7 @@
       "queue": "Turn on",
       "repo": "Start"
     },
+    "terminalOnly": "Open terminal only",
     "worktree": {
       "label": "Start in",
       "on": "A new task worktree (repo/.worktrees)",
@@ -916,7 +918,8 @@
     "placeholder": "Find a repository…",
     "empty": "No repositories are registered.",
     "openSettings": "Add in Settings → Repositories",
-    "noMatch": "No matching repository."
+    "noMatch": "No matching repository.",
+    "hint": "Enter: start with character · Shift+Enter: open terminal only"
   },
   "rightTabs": {
     "aria": "Right panel",
@@ -935,6 +938,9 @@
     "home": "No-repository tasks run at the shared desks in the lobby.",
     "missing": "This repository is not in the registry.",
     "start": "Start in repository",
+    "terminal": "Terminal",
+    "terminalTitle": "Open a plain terminal in this repository without a character or agent",
+    "terminalError": "Couldn’t open terminal: {{error}}",
     "newWork": "New task",
     "memo": "Memo",
     "working": "Working now",
@@ -961,6 +967,7 @@
       "hint": "Task worktrees (.worktrees/). Ones merged into the default branch, with no changes, no session using them and a finished task are found by the periodic review and announced or removed as set in Settings → Repositories (along with app-made office/ branches).",
       "sweep": "Clean up now",
       "remove": "Remove",
+      "openTerminal": "Open terminal in this worktree folder",
       "empty": "No worktrees.",
       "removed": "Removed {{count}} worktree(s).",
       "failed": "Could not remove: {{ids}}",

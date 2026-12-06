@@ -492,6 +492,7 @@
     "noRepo": "저장소 없음",
     "memo": "{{name}} 저장소 메모",
     "start": "{{name}}에서 시작",
+    "terminal": "{{name}} 터미널 열기",
     "add": "{{name}}에 새 태스크"
   },
   "planMd": {
@@ -893,6 +894,7 @@
       "queue": "켜기",
       "repo": "시작"
     },
+    "terminalOnly": "터미널만 열기",
     "worktree": {
       "label": "시작 방식",
       "on": "업무용 워크트리를 만들어 그 안에서 (저장소/.worktrees)",
@@ -916,7 +918,8 @@
     "placeholder": "저장소 이름으로 찾기…",
     "empty": "등록된 저장소가 없습니다.",
     "openSettings": "설정 → 저장소에서 추가",
-    "noMatch": "맞는 저장소가 없습니다."
+    "noMatch": "맞는 저장소가 없습니다.",
+    "hint": "Enter: 캐릭터로 시작 · Shift+Enter: 터미널만 열기"
   },
   "rightTabs": {
     "aria": "오른쪽 패널",
@@ -935,6 +938,9 @@
     "home": "저장소 없음 업무는 로비 공용 책상에서 합니다.",
     "missing": "등록부에 없는 저장소입니다.",
     "start": "저장소로 시작",
+    "terminal": "터미널",
+    "terminalTitle": "캐릭터·에이전트 없이 이 저장소에서 터미널 열기",
+    "terminalError": "터미널을 열지 못했습니다: {{error}}",
     "newWork": "새 업무",
     "memo": "메모",
     "working": "일하는 중",
@@ -961,6 +967,7 @@
       "hint": "업무용 워크트리(.worktrees/)입니다. 기본 브랜치에 병합됐고 변경이 없고 쓰는 세션이 없으며 업무가 끝난 것은 주기 검토가 찾아 설정 → 저장소의 정리 방식대로 알리거나 지웁니다(앱이 만든 office/ 브랜치도).",
       "sweep": "지금 정리",
       "remove": "지우기",
+      "openTerminal": "이 워크트리 폴더에서 터미널 열기",
       "empty": "워크트리가 없습니다.",
       "removed": "워크트리 {{count}}개를 지웠습니다.",
       "failed": "지우지 못했습니다: {{ids}}",

@@ -19,10 +19,13 @@
     "machineShell": "シェル",
     "machineShellTooltip": "シェルヘルパー — キャラクターとは無関係なこのマシンのシェル。上の入力欄に言葉で書くとコマンドを入れます。",
     "machineShellClose": "シェルを閉じる",
+    "repoTerminalTooltip": "{{head}} — リポジトリターミナル\n作業フォルダー: {{cwd}}",
+    "repoTerminalClose": "ターミナルを閉じる",
     "discussionClose": "議論タブを閉じる"
   },
   "menu": {
     "restart": "ターミナルを再起動",
+    "newRepoTerminal": "同じフォルダーで新しいターミナル",
     "resume": "前回のセッションを再開",
     "workdir": "作業フォルダーを表示",
     "run": "実行…",
@@ -44,6 +47,7 @@
     "chatEnded": "チャットは終了しました。タブを閉じて、タスクからもう一度開けます。",
     "officeAgentEnded": "汎用エージェントのセッションが終了しました。Web ダッシュボードから新しい指示を送ると再び開きます。",
     "machineShellEnded": "シェルが終了しました。",
+    "repoTerminalEnded": "リポジトリターミナルが終了しました。",
     "discussionEnded": "議論セッションが終わりました。タブを閉じてください。"
   },
   "review": {

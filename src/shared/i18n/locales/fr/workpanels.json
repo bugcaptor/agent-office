@@ -492,6 +492,7 @@
     "noRepo": "Sans dépôt",
     "memo": "Mémo du dépôt {{name}}",
     "start": "Démarrer dans {{name}}",
+    "terminal": "Ouvrir un terminal dans {{name}}",
     "add": "Nouvelle tâche dans {{name}}"
   },
   "planMd": {
@@ -893,6 +894,7 @@
       "queue": "Activer",
       "repo": "Démarrer"
     },
+    "terminalOnly": "Ouvrir le terminal seul",
     "worktree": {
       "label": "Démarrer dans",
       "on": "Un nouveau worktree pour la tâche (dépôt/.worktrees)",
@@ -916,7 +918,8 @@
     "placeholder": "Rechercher un dépôt…",
     "empty": "Aucun dépôt enregistré.",
     "openSettings": "Ajouter dans Réglages → Dépôts",
-    "noMatch": "Aucun dépôt correspondant."
+    "noMatch": "Aucun dépôt correspondant.",
+    "hint": "Entrée : démarrer avec un personnage · Maj+Entrée : terminal seul"
   },
   "rightTabs": {
     "aria": "Panneau droit",
@@ -935,6 +938,9 @@
     "home": "Les tâches sans dépôt se font aux bureaux partagés du hall.",
     "missing": "Ce dépôt n’est pas dans le registre.",
     "start": "Démarrer dans le dépôt",
+    "terminal": "Terminal",
+    "terminalTitle": "Ouvrir un terminal simple dans ce dépôt sans personnage ni agent",
+    "terminalError": "Impossible d’ouvrir le terminal : {{error}}",
     "newWork": "Nouvelle tâche",
     "memo": "Mémo",
     "working": "Au travail",
@@ -961,6 +967,7 @@
       "hint": "Worktrees de tâche (.worktrees/). Ceux fusionnés dans la branche par défaut, sans modification, sans session qui les utilise et dont la tâche est terminée sont repérés par la vérification périodique, puis signalés ou supprimés selon Réglages → Dépôts (avec les branches office/ créées par l’app).",
       "sweep": "Nettoyer maintenant",
       "remove": "Supprimer",
+      "openTerminal": "Ouvrir un terminal dans ce dossier de worktree",
       "empty": "Aucun worktree.",
       "removed": "{{count}} worktree(s) supprimé(s).",
       "failed": "Suppression impossible : {{ids}}",

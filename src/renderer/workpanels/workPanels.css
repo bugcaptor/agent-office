@@ -278,8 +278,9 @@
 .work-view-deps p { margin: 4px 0; }
 .work-dialog-actions .work-edit-btn { min-width: 6em; }
 
-/* 저장소 묶음 머리: ▶ 저장소로 시작 · ＋ 새 업무 · 📝 메모. */
+/* 저장소 묶음 머리: ▶ 저장소로 시작 · ›_ 터미널 · ＋ 새 업무 · 📝 메모. */
 .work-agent-group > summary .work-group-start { flex: none; padding: 0 5px; line-height: 1.4; font-weight: normal; color: var(--accent); }
+.work-agent-group > summary .work-group-terminal { flex: none; padding: 0 4px; line-height: 1.4; font-weight: normal; }
 .work-start-error { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border: 1px solid var(--accent-error); color: var(--accent-error); overflow-wrap: anywhere; }
 .work-start-error .pixel-btn { flex: none; margin-left: auto; padding: 0 5px; }
 
@@ -346,6 +347,11 @@
 .repo-detail-column > small { color: var(--text-dim); }
 .repo-detail-task { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; color: inherit; font: inherit; padding: 1px 2px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo-detail-task:hover, .repo-detail-task:focus-visible { border-color: var(--border-lite); }
+.repo-detail-index-row { display: flex; align-items: center; gap: 4px; }
+.repo-detail-index-row .repo-detail-task { flex: 1; min-width: 0; }
+.repo-detail-index-term { flex: none; padding: 0 5px; font-size: 11px; line-height: 1.5; }
+.repo-terminal-error { display: flex; align-items: flex-start; gap: 6px; margin: 2px 0 0; }
+.repo-terminal-error .pixel-btn { flex: none; margin-left: auto; padding: 0 5px; }
 .repo-detail-tabs { margin-top: 6px; }
 .repo-detail-list li { display: flex; flex-direction: column; font-size: 12px; overflow-wrap: anywhere; }
 .repo-detail-list li small { color: var(--text-dim); }
@@ -357,3 +363,4 @@
 .repo-worktree-list li.state-removable, .repo-worktree-list li.state-missing { border-left-color: var(--accent); }
 .repo-worktree-list li.state-in-use, .repo-worktree-list li.state-dirty, .repo-worktree-list li.state-unmerged { border-left-color: var(--accent-warn); }
 .repo-worktree-list .pixel-btn { font-size: 11px; padding: 0 6px; }
+.repo-worktree-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }

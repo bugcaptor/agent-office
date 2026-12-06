@@ -9,11 +9,14 @@
 // most recently used terminal tab, falling back to the first created agent
 // when nothing was ever opened.
 import { useTranslation } from "react-i18next";
+import { isSideSessionId } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { useAgentCount, usePendingCount, useRunningCount } from "../store/selectors";
 import { officeBus } from "../ipc/sessionBridge";
 import { showAgentFloor } from "../link/localFloors";
 import { openRepoStartPalette } from "../repoRegistry/RepoStartPalette";
+import { useRepoTerminalStore } from "../repoTerminal/repoTerminalState";
+import { useMachineShellStore } from "../machineShell/machineShellStore";
 import { formatAccelerator } from "../shortcuts/accelerator";
 import { IS_MAC } from "../shared/platform";
 
@@ -37,7 +40,9 @@ function TerminalBar() {
   const agentCount = useAgentCount();
   const runningCount = useRunningCount();
   const pendingCount = usePendingCount();
-  const targetAgentId = useAppStore((s) => s.recentAgentIds[0] ?? s.agentOrder[0] ?? null);
+  const repoTermId = useRepoTerminalStore((s) => s.order[0] ?? null);
+  const machineShellId = useMachineShellStore((s) => s.order[0] ?? null);
+  const targetAgentId = useAppStore((s) => s.recentAgentIds[0] ?? s.agentOrder[0] ?? null) ?? repoTermId ?? machineShellId;
 
   return (
     <button
@@ -47,6 +52,10 @@ function TerminalBar() {
       title={t("topBar.openTerminal")}
       onClick={() => {
         if (!targetAgentId) return;
+        if (isSideSessionId(targetAgentId)) {
+          useAppStore.getState().openTerminal(targetAgentId);
+          return;
+        }
         showAgentFloor(targetAgentId);
         officeBus.emitAgentClicked(targetAgentId);
       }}

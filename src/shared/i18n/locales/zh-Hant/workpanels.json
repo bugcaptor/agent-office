@@ -492,6 +492,7 @@
     "noRepo": "無儲存庫",
     "memo": "{{name}} 的儲存庫備忘",
     "start": "在 {{name}} 中開始",
+    "terminal": "在 {{name}} 中開啟終端機",
     "add": "在 {{name}} 中新增任務"
   },
   "planMd": {
@@ -893,6 +894,7 @@
       "queue": "開啟",
       "repo": "開始"
     },
+    "terminalOnly": "僅開啟終端機",
     "worktree": {
       "label": "開始方式",
       "on": "建立任務專用工作樹並在其中工作(儲存庫/.worktrees)",
@@ -916,7 +918,8 @@
     "placeholder": "依名稱尋找儲存庫…",
     "empty": "沒有已登記的儲存庫。",
     "openSettings": "在 設定 → 儲存庫 中新增",
-    "noMatch": "沒有符合的儲存庫。"
+    "noMatch": "沒有符合的儲存庫。",
+    "hint": "Enter：由角色開始 · Shift+Enter：僅開啟終端機"
   },
   "rightTabs": {
     "aria": "右側面板",
@@ -935,6 +938,9 @@
     "home": "無儲存庫工作在大廳的共用座位進行。",
     "missing": "這個儲存庫不在登記表中。",
     "start": "在儲存庫中開始",
+    "terminal": "終端機",
+    "terminalTitle": "不指定角色或代理，直接在該儲存庫中開啟純終端機",
+    "terminalError": "無法開啟終端機：{{error}}",
     "newWork": "新工作",
     "memo": "備忘",
     "working": "工作中",
@@ -961,6 +967,7 @@
       "hint": "任務工作樹(.worktrees/)。已合併到預設分支、無變更、無工作階段使用且任務已完成的，會由定期檢查找出，並依 設定 → 儲存庫 的清理方式提示或刪除(包括應用程式建立的 office/ 分支)。",
       "sweep": "立即清理",
       "remove": "刪除",
+      "openTerminal": "在此工作樹資料夾中開啟終端機",
       "empty": "沒有工作樹。",
       "removed": "已刪除 {{count}} 個工作樹。",
       "failed": "無法刪除：{{ids}}",

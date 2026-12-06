@@ -21,6 +21,7 @@
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { effectiveCwd } from "./labelText";
+import { liveRepoTerminalCwds, useRepoTerminalStore } from "../repoTerminal/repoTerminalState";
 import type { AgentProfile, AgentTaskLabel, SessionRuntime } from "../store/types";
 import type { GitBase, GitUpstream } from "@shared/types";
 
@@ -45,12 +46,15 @@ export interface GitBranchSource {
  * 대상이 아니다 — 그 라벨은 이미 stale이라 브랜치를 새로 물을 이유가 없다.
  * 순서는 `agents` 열거 순서(안정적) 그대로라 결과 비교가 흔들리지 않는다.
  */
-export function liveAgentCwds(s: GitBranchSource): string[] {
+export function liveAgentCwds(s: GitBranchSource, extraCwds: ReadonlyArray<string> = []): string[] {
   const seen = new Set<string>();
   for (const id of Object.keys(s.agents)) {
     const status = s.sessions[id]?.status;
     if (status !== "starting" && status !== "running") continue;
     const cwd = effectiveCwd(s.taskLabels[id], s.sessions[id]?.cwd);
+    if (cwd) seen.add(cwd);
+  }
+  for (const cwd of extraCwds) {
     if (cwd) seen.add(cwd);
   }
   return [...seen];
@@ -169,9 +173,12 @@ export function installGitBranchWatcher(): () => void {
   // cwd → 마지막으로 앞섬·뒤처짐까지 물은 시각.
   const upstreamCheckedAt = new Map<string, number>();
 
+  const currentLiveCwds = (): string[] =>
+    liveAgentCwds(useAppStore.getState(), liveRepoTerminalCwds(useRepoTerminalStore.getState()));
+
   const refresh = async (): Promise<void> => {
     if (disposed || inFlight) return;
-    const cwds = liveAgentCwds(useAppStore.getState());
+    const cwds = currentLiveCwds();
     if (cwds.length === 0) {
       // 라이브 탭이 없으면 조회는 건너뛰되, 남아 있는 항목은 정리한다.
       const s = useAppStore.getState();
@@ -201,7 +208,7 @@ export function installGitBranchWatcher(): () => void {
       for (const cwd of [...upstreamCheckedAt.keys()]) if (!cwds.includes(cwd)) upstreamCheckedAt.delete(cwd);
       // 조회 사이에 탭이 바뀌었을 수 있어 live 목록을 다시 읽는다.
       const state = useAppStore.getState();
-      const live = liveAgentCwds(state);
+      const live = currentLiveCwds();
       const next = nextGitBranches(state.gitBranches, results, live);
       if (!sameMap(state.gitBranches, next)) state.setGitBranches(next);
       const nextUp = nextGitUpstreams(state.gitUpstreams, results, live);
@@ -226,6 +233,13 @@ export function installGitBranchWatcher(): () => void {
       void refresh();
     }
   );
+  let prevRepoTermKey = liveRepoTerminalCwds(useRepoTerminalStore.getState()).join("\n");
+  const unsubscribeRepoTerminals = useRepoTerminalStore.subscribe((s) => {
+    const nextKey = liveRepoTerminalCwds(s).join("\n");
+    if (nextKey === prevRepoTermKey) return;
+    prevRepoTermKey = nextKey;
+    void refresh();
+  });
 
   // 부팅 시점에 이미 라이브 탭이 있을 수 있다(세션 입양) — 첫 조회를 즉시.
   void refresh();
@@ -234,5 +248,6 @@ export function installGitBranchWatcher(): () => void {
     disposed = true;
     clearInterval(timer);
     unsubscribe();
+    unsubscribeRepoTerminals();
   };
 }

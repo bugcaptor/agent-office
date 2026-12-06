@@ -178,7 +178,9 @@ body {
 }
 .repo-start-list li {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
   padding: 4px 6px;
   cursor: pointer;
   border: 1px solid transparent;
@@ -187,11 +189,26 @@ body {
   border-color: var(--accent);
   background: var(--bg-panel-hi);
 }
+.repo-start-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
 .repo-start-list small {
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.repo-start-term-btn {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+.repo-start-hint {
+  margin: 0;
+  font-size: 12px;
 }
 .repo-start-empty {
   display: flex;

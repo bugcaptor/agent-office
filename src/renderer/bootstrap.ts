@@ -40,6 +40,7 @@ import { installTaskChatTracking } from "./workpanels/taskChatStore";
 import { installDiscussionSessionTracking } from "./discussion/discussionSessionStore";
 import { installOfficeAgentTracking } from "./officeAgent/officeAgentStore";
 import { installMachineShellTracking } from "./machineShell/machineShellStore";
+import { installRepoTerminalTracking } from "./repoTerminal/repoTerminalStore";
 import { installDiscussionRunner } from "./discussion/discussionRun";
 import { installAutoRun } from "./workpanels/autoRun";
 import { installAutoRunControl } from "./workpanels/autoRunControl";
@@ -145,6 +146,8 @@ export async function bootApp(): Promise<() => void> {
   const offOfficeAgent = installOfficeAgentTracking();
   // 머신 셸(셸 도우미) 탭의 세션 상태.
   const offMachineShell = installMachineShellTracking();
+  // 저장소 터미널 탭의 세션 상태.
+  const offRepoTerminals = installRepoTerminalTracking();
   // 토의 실행기. 토의 세션의 턴 단계를 신호로 쓰므로 그 뒤에 건다. 재시작 전 진행 중이던 토의는 멈춤이 된다.
   const offDiscussionRunner = installDiscussionRunner();
   // 자동 진행은 업무 상태 전이(모니터)를 신호로 쓰므로 그 뒤에 건다.
@@ -241,6 +244,7 @@ export async function bootApp(): Promise<() => void> {
     offDiscussionSessions();
     offOfficeAgent();
     offMachineShell();
+    offRepoTerminals();
     offAutoRun();
     offAutoRunControl();
     offDiscussionControl();

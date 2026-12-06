@@ -19,10 +19,13 @@
     "machineShell": "Shell",
     "machineShellTooltip": "Shell helper — this machine's shell, not tied to any character. Write what you want in the bar above and it fills in a command.",
     "machineShellClose": "Close shell",
+    "repoTerminalTooltip": "{{head}} — repository terminal\nFolder: {{cwd}}",
+    "repoTerminalClose": "Close terminal",
     "discussionClose": "Close discussion tab"
   },
   "menu": {
     "restart": "Restart terminal",
+    "newRepoTerminal": "New terminal in same folder",
     "resume": "Resume last session",
     "workdir": "Show work folder",
     "run": "Run…",
@@ -44,6 +47,7 @@
     "chatEnded": "The chat has ended. Close the tab and open it again from the task.",
     "officeAgentEnded": "The general agent session ended. Send a new instruction from the web dashboard to open it again.",
     "machineShellEnded": "The shell has ended.",
+    "repoTerminalEnded": "The repository terminal has ended.",
     "discussionEnded": "The discussion session has ended. Close the tab."
   },
   "review": {

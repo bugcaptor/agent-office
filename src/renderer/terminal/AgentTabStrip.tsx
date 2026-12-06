@@ -45,6 +45,14 @@ import {
 import { useDiscussionStore } from "../discussion/discussionStore";
 import { officeAgentTitle, requestCloseOfficeAgent, useOfficeAgentStore } from "../officeAgent/officeAgentStore";
 import { closeMachineShell, machineShellTitle, useMachineShellStore } from "../machineShell/machineShellStore";
+import {
+  closeRepoTerminal,
+  openRepoTerminal,
+  relaunchRepoTerminal,
+  repoTerminalTitle,
+  useRepoTerminalStore,
+} from "../repoTerminal/repoTerminalStore";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { useRoleStore } from "../discussion/roleStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { showAgentFloor } from "../link/localFloors";
@@ -68,7 +76,13 @@ const VIEW_MODE_BUTTON: Record<
 };
 
 /** 곁 탭 종류별 닫기 문구 키. */
-const SIDE_TAB_CLOSE = { chat: "tab.chatClose", discussion: "tab.discussionClose", office: "tab.officeAgentClose", shell: "tab.machineShellClose" } as const;
+const SIDE_TAB_CLOSE = {
+  chat: "tab.chatClose",
+  discussion: "tab.discussionClose",
+  office: "tab.officeAgentClose",
+  shell: "tab.machineShellClose",
+  repoTerminal: "tab.repoTerminalClose",
+} as const;
 
 export function AgentTabStrip() {
   const { t } = useTranslation("terminal");
@@ -176,6 +190,10 @@ export function AgentTabStrip() {
   // 머신 셸(셸 도우미) 탭. 일반 에이전트 탭 앞에 둔다.
   const shellIds = useMachineShellStore(useShallow((s) => s.order));
   const shellSessions = useMachineShellStore((s) => s.sessions);
+  // 저장소 터미널(캐릭터·에이전트 없는 순수 셸) 탭. 머신 셸 바로 뒤에 둔다.
+  const repoTermIds = useRepoTerminalStore(useShallow((s) => s.order));
+  const repoTerminals = useRepoTerminalStore((s) => s.sessions);
+  const repos = useRepoRegistry((s) => s.repos);
   const sideTabs = useMemo(
     () => [
       ...shellIds
@@ -186,6 +204,22 @@ export function AgentTabStrip() {
           title: t("tab.machineShellTooltip"),
           kind: "shell" as const,
         })),
+      ...repoTermIds
+        .map((id) => repoTerminals[id])
+        .filter(Boolean)
+        .map((session) => {
+          const name = repoTerminalTitle(session, repoTermIds, repoTerminals, repos);
+          const branch = gitBranches[session.cwd];
+          const base = gitBases[session.cwd];
+          const baseLine = base && base.ahead > 0 ? baseTooltip(base, branch, t) : undefined;
+          const head = branch ? `${name} (${branch})` : name;
+          return {
+            id: session.agentId,
+            name,
+            title: [t("tab.repoTerminalTooltip", { head, cwd: session.cwd }), baseLine].filter(Boolean).join("\n"),
+            kind: "repoTerminal" as const,
+          };
+        }),
       ...officeIds
         .map((id) => officeSessions[id])
         .filter(Boolean)
@@ -206,17 +240,19 @@ export function AgentTabStrip() {
           kind: "discussion" as const,
         })),
     ],
-    // agents·discussions·roles: 제목이 읽는 이름·역할이 바뀌면 다시 계산한다.
-    [shellIds, shellSessions, officeIds, officeSessions, chatTabs, discussionIds, discussionSessions, agents, discussions, roles, t],
+    // agents·discussions·roles·repos: 제목이 읽는 이름·역할이 바뀌면 다시 계산한다.
+    [shellIds, shellSessions, repoTermIds, repoTerminals, repos, gitBranches, gitBases, officeIds, officeSessions, chatTabs, discussionIds, discussionSessions, agents, discussions, roles, t],
   );
   const closeSideTab = (id: string) =>
     shellSessions[id]
       ? void closeMachineShell(id)
+      : repoTerminals[id]
+      ? void closeRepoTerminal(id)
       : officeSessions[id]
       ? requestCloseOfficeAgent(id)
       : discussionSessions[id] ? requestCloseDiscussionSession(id) : requestCloseTaskChat(id);
-  // 일반 에이전트 탭은 대화 탭처럼 다룬다(캐릭터 전용 버튼·메뉴가 없다).
-  const activeChat = activeId ? (chats[activeId] ?? officeSessions[activeId] ?? shellSessions[activeId]) : undefined;
+  // 일반 에이전트·머신 셸·저장소 터미널 탭은 대화 탭처럼 다룬다(캐릭터 전용 버튼·메뉴가 없다).
+  const activeChat = activeId ? (chats[activeId] ?? officeSessions[activeId] ?? shellSessions[activeId] ?? repoTerminals[activeId]) : undefined;
   const activeDiscussion = activeId ? discussionSessions[activeId] : undefined;
   const activeDiscussionCwd = activeDiscussion
     ? discussions.find((d) => d.id === activeDiscussion.discussionId)?.cwd
@@ -330,7 +366,7 @@ export function AgentTabStrip() {
       window.removeEventListener("resize", updateTabScroll);
       observer?.disconnect();
     };
-  }, [tabIds, chatIds, updateTabScroll]);
+  }, [tabIds, shellIds, repoTermIds, officeIds, chatIds, discussionIds, updateTabScroll]);
 
   // 탭 선택 시 LRU 순서상 활성 탭이 맨 앞으로 이동한다. 이전 스크롤 위치를
   // 그대로 두면 새 활성 탭이 왼쪽 바깥에 남으므로 시작점도 함께 복구한다.
@@ -358,10 +394,13 @@ export function AgentTabStrip() {
       if (text === undefined) return;
       const chat = chats[agentId];
       const discussion = discussionSessions[agentId];
+      const repoTerm = repoTerminals[agentId];
       void tauriApi
         .exportTerminalOutput(
           shellSessions[agentId]
             ? machineShellTitle()
+            : repoTerm
+            ? repoTerminalTitle(repoTerm, repoTermIds, repoTerminals, repos)
             : officeSessions[agentId]
             ? officeAgentTitle()
             : chat
@@ -375,7 +414,7 @@ export function AgentTabStrip() {
           console.warn("AgentTabStrip: shell output export failed", err),
         );
     },
-    [agents, chats, discussionSessions, officeSessions, shellSessions],
+    [agents, chats, discussionSessions, officeSessions, shellSessions, repoTermIds, repoTerminals, repos],
   );
 
   useEffect(() => {
@@ -529,7 +568,7 @@ export function AgentTabStrip() {
                 onClick={() => openTerminal(tab.id)}
               >
                 <span className="agent-tab-chat-icon" aria-hidden="true">
-                  {tab.kind === "shell" ? "›_" : tab.kind === "office" ? "🤖" : tab.kind === "discussion" ? "🗣" : "💬"}
+                  {tab.kind === "shell" || tab.kind === "repoTerminal" ? "›_" : tab.kind === "office" ? "🤖" : tab.kind === "discussion" ? "🗣" : "💬"}
                 </span>
                 <span className="agent-tab-chat-name">{tab.name}</span>
               </button>
@@ -593,8 +632,8 @@ export function AgentTabStrip() {
           🗒
         </button>
         )}
-        {/* 터미널 보기 ↔ 대화 보기(CLI 전사를 채팅처럼, 이미지·권한 카드 포함). 활성 탭에만 걸린다. 머신 셸은 CLI가 없어 뺀다. */}
-        {!(activeId && shellSessions[activeId]) && (
+        {/* 터미널 보기 ↔ 대화 보기(CLI 전사를 채팅처럼, 이미지·권한 카드 포함). 활성 탭에만 걸린다. 머신 셸·저장소 터미널은 CLI가 없어 뺀다. */}
+        {!(activeId && (shellSessions[activeId] || repoTerminals[activeId])) && (
         <button
           type="button"
           className={chatViewOn ? "agent-tab-strip-chatview agent-tab-strip-chatview-on" : "agent-tab-strip-chatview"}
@@ -634,33 +673,98 @@ export function AgentTabStrip() {
           </button>
         </div>
       )}
-      {chatMenu && (
-        <ContextMenu
-          x={chatMenu.x}
-          y={chatMenu.y}
-          onClose={() => setChatMenu(null)}
-          items={[
-            {
-              label: t("menu.exportShell"),
-              icon: "📄",
-              disabled: !terminalRegistry.has(chatMenu.agentId),
-              onSelect: () => exportShellOutput(chatMenu.agentId),
-            },
-            { separator: true as const },
-            {
-              label: t(
-                shellSessions[chatMenu.agentId]
-                  ? "tab.machineShellClose"
-                  : officeSessions[chatMenu.agentId]
-                  ? "tab.officeAgentClose"
-                  : discussionSessions[chatMenu.agentId] ? "tab.discussionClose" : "tab.chatClose",
-              ),
-              icon: "⏹️",
-              onSelect: () => closeSideTab(chatMenu.agentId),
-            },
-          ]}
-        />
-      )}
+      {chatMenu && (() => {
+        const rt = repoTerminals[chatMenu.agentId];
+        return (
+          <ContextMenu
+            x={chatMenu.x}
+            y={chatMenu.y}
+            onClose={() => setChatMenu(null)}
+            items={rt ? [
+              {
+                label: t("menu.newRepoTerminal"),
+                icon: "›_",
+                onSelect: () => {
+                  void openRepoTerminal({
+                    cwd: rt.cwd,
+                    label: rt.label,
+                    repoId: rt.repoId,
+                    worktreeLabel: rt.worktreeLabel,
+                    forceNew: true,
+                  });
+                },
+              },
+              {
+                label: t("menu.restart"),
+                icon: "🔄",
+                onSelect: () => {
+                  void relaunchRepoTerminal(rt.agentId, { focus: true });
+                },
+              },
+              { separator: true as const },
+              {
+                label: t("menu.workdir"),
+                icon: "📁",
+                onSelect: () => {
+                  if (workdirViewer === "system") {
+                    void tauriApi.openInFileManager(rt.cwd).catch((err) =>
+                      reportOpenFailure(t("settings:system.systemViewer"), rt.cwd, err));
+                  } else {
+                    openWorkdirPalette(rt.cwd, rt.agentId);
+                  }
+                },
+              },
+              {
+                label: t("menu.openInEditor", { editor: editorName }),
+                icon: "💻",
+                onSelect: () => {
+                  void tauriApi.openFolderInEditor(rt.cwd, folderEditor).catch((err) =>
+                    reportOpenFailure(editorName, rt.cwd, err));
+                },
+              },
+              {
+                label: t("menu.osTerminal"),
+                icon: "⌨️",
+                onSelect: () => {
+                  void tauriApi.openInTerminal(rt.cwd).catch((err) =>
+                    console.warn("AgentTabStrip: open in OS terminal failed", err));
+                },
+              },
+              {
+                label: t("menu.exportShell"),
+                icon: "📄",
+                disabled: !terminalRegistry.has(rt.agentId),
+                onSelect: () => exportShellOutput(rt.agentId),
+              },
+              { separator: true as const },
+              {
+                label: t("tab.repoTerminalClose"),
+                icon: "⏹️",
+                onSelect: () => closeSideTab(rt.agentId),
+              },
+            ] : [
+              {
+                label: t("menu.exportShell"),
+                icon: "📄",
+                disabled: !terminalRegistry.has(chatMenu.agentId),
+                onSelect: () => exportShellOutput(chatMenu.agentId),
+              },
+              { separator: true as const },
+              {
+                label: t(
+                  shellSessions[chatMenu.agentId]
+                    ? "tab.machineShellClose"
+                    : officeSessions[chatMenu.agentId]
+                    ? "tab.officeAgentClose"
+                    : discussionSessions[chatMenu.agentId] ? "tab.discussionClose" : "tab.chatClose",
+                ),
+                icon: "⏹️",
+                onSelect: () => closeSideTab(chatMenu.agentId),
+              },
+            ]}
+          />
+        );
+      })()}
       {menu && (
         <ContextMenu
           x={menu.x}

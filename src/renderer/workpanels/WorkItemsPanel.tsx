@@ -40,6 +40,7 @@ import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { DiscussionSection } from "../discussion/DiscussionSection";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { openRepoTerminal } from "../repoTerminal/repoTerminalStore";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { useDiscussionStore } from "../discussion/discussionStore";
 import { selectBoard, useRemoteBoard } from "../link/remoteBoard";
@@ -340,6 +341,8 @@ export function WorkItemsPanel() {
           {/* summary 안의 버튼이라 기본 동작(묶음 접기·펴기)을 막는다. */}
           {entry && <button type="button" className="pixel-btn work-group-start" aria-label={t("group.start", { name })} title={t("group.start", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); void startRepoWithPicker(entry.id); }}>▶</button>}
+          {entry && <button type="button" className="pixel-btn work-group-terminal" aria-label={t("group.terminal", { name })} title={t("group.terminal", { name })}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openRepoTerminal({ cwd: entry.path, label: entry.name, repoId: entry.id }); }}>›_</button>}
           {(entry || key === NO_REPO) && <button type="button" className="pixel-btn work-group-add" disabled={!loaded} aria-label={t("group.add", { name })} title={t("group.add", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(entry ? { key: entry.key } : { none: true }); }}>＋</button>}
           {repo && repo.kind !== "none" && <button type="button" className="pixel-btn work-group-memo" aria-label={t("group.memo", { name })} title={t("group.memo", { name })}

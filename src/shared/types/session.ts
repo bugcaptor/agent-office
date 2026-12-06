@@ -105,9 +105,15 @@ export function isOfficeAgentId(agentId: string): boolean { return agentId === O
 export const MACHINE_SHELL_ID = "office-shell";
 /** 머신 셸 세션인가. */
 export function isMachineShellId(agentId: string): boolean { return agentId === MACHINE_SHELL_ID; }
-/** 캐릭터가 아닌 전용 탭 세션(태스크 대화·토의·일반 에이전트·머신 셸)인가. 캐릭터 중심 스토어는 이런 세션의 이벤트를 무시한다.
+/** 저장소 터미널(캐릭터·에이전트 없이 저장소 폴더에서 여는 순수 셸)의 agentId 접두사. Rust `REPO_TERMINAL_PREFIX`와 같다. */
+export const REPO_TERMINAL_PREFIX = "repo-term-";
+/** 저장소 터미널 세션인가. */
+export function isRepoTerminalId(agentId: string): boolean { return agentId.startsWith(REPO_TERMINAL_PREFIX); }
+/** 캐릭터가 아닌 전용 탭 세션(태스크 대화·토의·일반 에이전트·머신 셸·저장소 터미널)인가. 캐릭터 중심 스토어는 이런 세션의 이벤트를 무시한다.
  * Rust `is_side_session_id`와 같다. */
-export function isSideSessionId(agentId: string): boolean { return isTaskChatId(agentId) || isDiscussionSessionId(agentId) || isOfficeAgentId(agentId) || isMachineShellId(agentId); }
+export function isSideSessionId(agentId: string): boolean {
+  return isTaskChatId(agentId) || isDiscussionSessionId(agentId) || isOfficeAgentId(agentId) || isMachineShellId(agentId) || isRepoTerminalId(agentId);
+}
 
 /**
  * Wire payload for the `create_session` command (camelCase args).

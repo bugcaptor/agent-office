@@ -15,6 +15,8 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "../../store/appStore";
+import { useRepoTerminalStore } from "../../repoTerminal/repoTerminalStore";
+import { useMachineShellStore } from "../../machineShell/machineShellStore";
 import type { AgentProfile } from "../../store/types";
 
 const emitAgentClicked = vi.fn();
@@ -42,6 +44,8 @@ const initialState = useAppStore.getState();
 
 beforeEach(() => {
   useAppStore.setState(initialState, true);
+  useRepoTerminalStore.setState({ sessions: {}, order: [], openingCwds: [], relaunching: [], error: null }, true);
+  useMachineShellStore.setState({ sessions: {}, order: [], opening: false }, true);
   emitAgentClicked.mockClear();
 });
 
@@ -108,5 +112,24 @@ describe("click routing", () => {
     expect(bar.disabled).toBe(true);
     fireEvent.click(bar);
     expect(emitAgentClicked).not.toHaveBeenCalled();
+  });
+
+  it("reopens an open repo terminal when there are no agents", () => {
+    useRepoTerminalStore.setState({
+      order: ["repo-term-1"],
+      sessions: {
+        "repo-term-1": { agentId: "repo-term-1", sessionId: "s1", status: "running", cwd: "/dev/r", label: "r", openedAt: 1, epoch: 0 },
+      },
+      openingCwds: [],
+      relaunching: [],
+      error: null,
+    });
+    const { container } = render(<TopBar />);
+    const bar = bar0(container);
+
+    expect(bar.disabled).toBe(false);
+    fireEvent.click(bar);
+    expect(emitAgentClicked).not.toHaveBeenCalled();
+    expect(useAppStore.getState().activeTerminalAgentId).toBe("repo-term-1");
   });
 });

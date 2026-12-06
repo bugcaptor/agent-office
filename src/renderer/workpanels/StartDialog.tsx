@@ -26,6 +26,7 @@ import { codeText } from "./sendErrorText";
 import { concurrentNames, initialPick, sessionNote, startRows, type SessionNote, type StartRow, type StartRowInput } from "./startDialogModel";
 import { closeStartDialog, useStartDialog, type StartRequest } from "./startDialogStore";
 import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
+import { openRepoTerminal } from "../repoTerminal/repoTerminalStore";
 
 export function StartDialog() {
   const request = useStartDialog((s) => s.request);
@@ -143,6 +144,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     </Shell>;
   }
 
+  const repoEntry = mode === "repo" ? registry.find((r) => r.id === request.repoId) : undefined;
   const others = concurrentNames(rows, picked);
   const canStart = !!pickedRow && !pickedRow.blocked;
   const confirm = () => {
@@ -198,6 +200,10 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     <div className="work-dialog-actions">
       <button type="button" className="pixel-btn" onClick={() => closeStartDialog(undefined)}>{t("cancel")}</button>
       <span className="work-dialog-spacer" />
+      {repoEntry && <button type="button" className="pixel-btn start-terminal-only" onClick={() => {
+        closeStartDialog(undefined);
+        void openRepoTerminal({ cwd: repoEntry.path, label: repoEntry.name, repoId: repoEntry.id });
+      }}>›_ {t("start.terminalOnly")}</button>}
       <button type="submit" className="pixel-btn primary start-confirm" disabled={!canStart}>{t(`start.confirm.${mode}`)}</button>
     </div>
   </Shell>;

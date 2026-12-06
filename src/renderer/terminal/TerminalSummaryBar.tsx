@@ -18,6 +18,7 @@ import { useAppStore } from "../store/appStore";
 import { deriveTaskLabelLines, effectiveCwd } from "../labels/labelText";
 import { worktreeTitleResolver } from "../labels/worktreeTitle";
 import { useWorkItemStore } from "../workpanels/workItemStore";
+import { useRepoTerminalStore } from "../repoTerminal/repoTerminalState";
 import { formatTokens } from "../analytics/pricing";
 import {
   currentSessionTotals,
@@ -107,12 +108,14 @@ export function TerminalSummaryBar() {
   const sessionUsage = useAppStore((s) => s.sessionUsage);
   const sessionUsageSeed = useAppStore((s) => s.sessionUsageSeed);
   const workItems = useWorkItemStore((s) => s.items);
+  const repoTerminals = useRepoTerminalStore((s) => s.sessions);
   useSessionUsageSeed(); // 앱 수명당 1회, 설정 꺼짐이면 내부에서 no-op.
 
   if (!activeId) return null;
+  const repoTerminal = repoTerminals[activeId];
   const label = taskLabels[activeId];
-  // 세션 시작 폴더 기준(캐릭터에는 작업 폴더가 없다).
-  const dir = sessions[activeId];
+  // 세션 시작 폴더 기준(캐릭터에는 작업 폴더가 없다). 저장소 터미널은 열린 폴더를 그대로 쓴다.
+  const dir = repoTerminal ? { cwd: repoTerminal.cwd, home: false } : sessions[activeId];
   const cwd = effectiveCwd(label, dir?.cwd);
   const { line1, line2 } = deriveTaskLabelLines(label, dir, {
     goalMax: SUMMARY_GOAL_MAX,
@@ -122,7 +125,7 @@ export function TerminalSummaryBar() {
   });
   // 세션이 starting/running이 아니면 실황(line2)은 stale이다 — 목표(line1)만
   // 흐리게 남긴다(완료 세션 탭도 스트립에 남아있다).
-  const status = sessions[activeId]?.status;
+  const status = repoTerminal ? repoTerminal.status : sessions[activeId]?.status;
   const live = status === "starting" || status === "running";
   const phase = timeTracking[activeId]?.phase ?? "idle";
   const shownLine2 = live ? line2 : undefined;

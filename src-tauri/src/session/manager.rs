@@ -337,9 +337,10 @@ impl SessionManager {
         repo: Option<&crate::link::repos::RepoId>,
     ) -> PreparedPlan {
         // 대화 세션은 관찰이 꺼진 세션처럼 준비한다 -- 훅 URL이 없으면 forwarder도 아무것도 보내지 않는다.
-        let observer_url = if task_chat { None } else { (self.get_observer_url)() };
+        let plain_shell = crate::types::is_repo_terminal_id(agent_id);
+        let observer_url = if task_chat || plain_shell { None } else { (self.get_observer_url)() };
         let discussion = !task_chat && crate::types::is_discussion_session_id(agent_id);
-        let personality_prompt = personality_prompt.filter(|_| !task_chat && !discussion);
+        let personality_prompt = personality_prompt.filter(|_| !task_chat && !discussion && !plain_shell);
         let mut plan = observer_url
             .as_deref()
             .map(|url| {
@@ -439,7 +440,7 @@ impl SessionManager {
             .env
             .iter()
             .any(|(key, _)| key == "AGENT_OFFICE_SETTINGS");
-        if !has_settings {
+        if !has_settings && !plain_shell {
             let settings = if task_chat { &self.get_task_chat_settings } else { &self.get_office_settings };
             if let Some(path) = settings(session_id) {
                 plan.env.push((
@@ -496,20 +497,20 @@ impl SessionManager {
         // 머신 연동 클라이언트의 호스트 보드 수신함(`office-task --host`·받은 업무 세션이 쓴다).
         let host_inbox = self.app_data_dir.as_ref().map(|dir| crate::link::work::host_board_inbox(dir));
         let doc_view_cache = self.app_data_dir.as_ref().map(|dir| crate::doc_view::cache_dir(dir));
-        // 토의 세션은 업무 보드·문서 뷰어 안내를 싣지 않는다(읽기 전용 토의에 필요 없다).
-        let office_enabled = task_shim.is_some() && !discussion;
+        // 토의·저장소 터미널 세션은 업무 보드·에이전트 안내문을 싣지 않는다.
+        let office_enabled = task_shim.is_some() && !discussion && !plain_shell;
         // 파일 보내기 안내문은 머신 연동이 켜져 있거나 이 머신이 파일 받기를 켰을 때만 싣는다.
         let file_instructions_on =
-            file_shim.is_some() && self.app_data_dir.as_deref().is_some_and(crate::files::cli::instructions_wanted);
+            file_shim.is_some() && !plain_shell && self.app_data_dir.as_deref().is_some_and(crate::files::cli::instructions_wanted);
         let file_requests = self.app_data_dir.as_ref().map(|dir| dir.join(crate::files::REQUESTS_DIR));
         if let Some(dir) = file_requests.as_deref().filter(|_| file_instructions_on) {
             let _ = std::fs::create_dir_all(dir);
         }
         // 켜진 기능만 담은 안내 하나(목차 + 꼭 지킬 규칙). 업무 보드·문서 뷰어는 늘 싣는다.
         // `office-help`는 안내가 실리는 세션이면 함께 둔다(지금 켜진 기능·머신·캐릭터를 실행 시점에 본다).
-        let help_shim = if discussion { None } else { ensure(&self.help_cli, "help") };
-        // 저장소 메모: 이 머신이 켰을 때(토의·태스크 대화 세션은 빼고). 세션 저장소(시작 폴더, 홈이면 없음)의 목차를 붙인다.
-        let memo_on = !discussion && !task_chat && self.app_data_dir.as_deref().is_some_and(crate::repo_memo::enabled);
+        let help_shim = if discussion || plain_shell { None } else { ensure(&self.help_cli, "help") };
+        // 저장소 메모: 이 머신이 켰을 때(토의·태스크 대화·저장소 터미널 세션은 빼고). 세션 저장소(시작 폴더, 홈이면 없음)의 목차를 붙인다.
+        let memo_on = !discussion && !task_chat && !plain_shell && self.app_data_dir.as_deref().is_some_and(crate::repo_memo::enabled);
         let memo_shim = if memo_on { ensure(&self.memo_cli, "memo") } else { None };
         let memo_index = match (&memo_shim, self.app_data_dir.as_deref(), repo) {
             (Some(_), Some(data), Some(repo)) => crate::repo_memo::index_block_for(data, repo),
@@ -527,7 +528,7 @@ impl SessionManager {
             _ => Vec::new(),
         };
         // 저장소 스크립트(`office-script`): 캐릭터 세션만. 안내문엔 한 줄, 작성 규칙은 `office-script guide`.
-        let script_shim = if discussion || task_chat { None } else { ensure(&self.script_cli, "script") };
+        let script_shim = if discussion || task_chat || plain_shell { None } else { ensure(&self.script_cli, "script") };
         let script_root = match (&script_shim, self.app_data_dir.as_deref()) {
             (Some(_), Some(data)) => {
                 let dir = crate::repo_scripts::scripts_dir(data);
@@ -545,9 +546,10 @@ impl SessionManager {
             }
             _ => None,
         };
-        // 캐릭터 설정 변경·채용 제안(`office-character`): 토의·태스크 대화를 뺀 세션에서 설정이 켜져 있을 때만.
+        // 캐릭터 설정 변경·채용 제안(`office-character`): 토의·태스크 대화·저장소 터미널을 뺀 세션에서 설정이 켜져 있을 때만.
         let character_on = !discussion
             && !task_chat
+            && !plain_shell
             && self.app_data_dir.as_deref().is_some_and(crate::character_proposal::enabled);
         let character_shim = if character_on { ensure(&self.character_cli, "character") } else { None };
         let character_root = match (&character_shim, self.app_data_dir.as_deref()) {
@@ -558,17 +560,21 @@ impl SessionManager {
             }
             _ => None,
         };
-        let office_instructions = crate::office_instructions::guide(&crate::office_instructions::Guide {
-            task: task_shim.as_deref().filter(|_| office_enabled),
-            md: md_shim.as_deref().filter(|_| !discussion),
-            file: file_shim.as_deref().filter(|_| file_instructions_on),
-            peer: peer_shim.as_deref(),
-            help: help_shim.as_deref(),
-            memo: memo_shim.as_deref(),
-            memo_index: memo_index.as_deref(),
-            script: script_shim.as_deref(),
-            character: character_shim.as_deref(),
-        });
+        let office_instructions = if plain_shell {
+            None
+        } else {
+            crate::office_instructions::guide(&crate::office_instructions::Guide {
+                task: task_shim.as_deref().filter(|_| office_enabled),
+                md: md_shim.as_deref().filter(|_| !discussion),
+                file: file_shim.as_deref().filter(|_| file_instructions_on),
+                peer: peer_shim.as_deref(),
+                help: help_shim.as_deref(),
+                memo: memo_shim.as_deref(),
+                memo_index: memo_index.as_deref(),
+                script: script_shim.as_deref(),
+                character: character_shim.as_deref(),
+            })
+        };
         // 덧붙일 지시문 = persona + 사무실 안내문(있는 것만, 빈 줄로). env 이름
         // `AGENT_OFFICE_PERSONA`는 래퍼 함수 호환과 IDE 페르소나 경로 때문에 유지한다.
         if let Some(appended) = crate::office_instructions::appended_prompt(
@@ -651,7 +657,7 @@ impl SessionManager {
         .chain(trigger_root.as_deref())
         // 캐릭터 설정 제안(`office-character`).
         .chain(character_root.as_deref())
-        .filter(|_| !task_chat && !discussion)
+        .filter(|_| !task_chat && !discussion && !plain_shell)
         .collect();
         if !writable_roots.is_empty() {
             plan.env.push((
@@ -809,9 +815,13 @@ impl SessionManager {
         // 시작 폴더: 요청이 고른 폴더. 없거나 홈(`~`)이면 캐릭터 책상 폴더(`~/AgentOffice/<이름>`) —
         // 에이전트가 홈 전체를 작업 폴더로 삼지 않게 한다(캐릭터 프로필에는 시작 폴더가 없다).
         let cwd = match req.cwd.clone().map(expand_tilde) {
-            Some(dir) if !is_home(&dir) => dir,
-            // 머신 셸은 사람이 쓰는 보통 셸이라 홈에서 연다.
-            _ if crate::types::is_machine_shell_id(&req.agent_id) => home_dir(),
+            Some(dir) if !is_home(&dir) || crate::types::is_repo_terminal_id(&req.agent_id) => dir,
+            // 머신 셸·저장소 터미널은 사람이 쓰는 보통 셸이라 폴더가 없으면 홈에서 연다.
+            _ if crate::types::is_machine_shell_id(&req.agent_id)
+                || crate::types::is_repo_terminal_id(&req.agent_id) =>
+            {
+                home_dir()
+            }
             _ if crate::types::is_side_session_id(&req.agent_id) => ensure_dir(desk_root()),
             _ => desk_dir(&profile.name, &req.agent_id),
         };

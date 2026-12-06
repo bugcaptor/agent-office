@@ -19,10 +19,13 @@
     "machineShell": "Shell",
     "machineShellTooltip": "Assistant shell — le shell de cette machine, indépendant des personnages. Écrivez votre demande dans la barre au-dessus : il remplit une commande.",
     "machineShellClose": "Fermer le shell",
+    "repoTerminalTooltip": "{{head}} — terminal du dépôt\nDossier : {{cwd}}",
+    "repoTerminalClose": "Fermer le terminal",
     "discussionClose": "Fermer l'onglet de discussion"
   },
   "menu": {
     "restart": "Redémarrer le terminal",
+    "newRepoTerminal": "Nouveau terminal dans ce dossier",
     "resume": "Reprendre la dernière session",
     "workdir": "Voir le dossier de travail",
     "run": "Exécuter…",
@@ -44,6 +47,7 @@
     "chatEnded": "La discussion est terminée. Fermez l’onglet et rouvrez-la depuis la tâche.",
     "officeAgentEnded": "La session de l’agent général est terminée. Envoyez une nouvelle instruction depuis le tableau web pour la rouvrir.",
     "machineShellEnded": "Le shell s'est terminé.",
+    "repoTerminalEnded": "Le terminal du dépôt s'est terminé.",
     "discussionEnded": "La session de discussion est terminée. Fermez l'onglet."
   },
   "review": {

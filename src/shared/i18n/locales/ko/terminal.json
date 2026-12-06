@@ -19,10 +19,13 @@
     "machineShell": "셸",
     "machineShellTooltip": "셸 도우미 — 캐릭터와 무관한 이 머신 셸. 위 입력줄에 말로 쓰면 명령을 채워 줍니다.",
     "machineShellClose": "셸 닫기",
+    "repoTerminalTooltip": "{{head}} — 저장소 터미널\n작업 폴더: {{cwd}}",
+    "repoTerminalClose": "터미널 닫기",
     "discussionClose": "토의 탭 닫기"
   },
   "menu": {
     "restart": "터미널 재시작",
+    "newRepoTerminal": "같은 폴더에 새 터미널",
     "resume": "이전 세션 이어하기",
     "workdir": "작업 폴더 보기",
     "run": "실행…",
@@ -44,6 +47,7 @@
     "chatEnded": "대화가 끝났습니다. 탭을 닫고 태스크에서 다시 열 수 있습니다.",
     "officeAgentEnded": "일반 에이전트 세션이 끝났습니다. 웹 상태판에서 새 지시를 보내면 다시 열립니다.",
     "machineShellEnded": "셸이 끝났습니다.",
+    "repoTerminalEnded": "저장소 터미널이 끝났습니다.",
     "discussionEnded": "토의 세션이 끝났습니다. 탭을 닫으세요."
   },
   "review": {

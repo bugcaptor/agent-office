@@ -26,6 +26,7 @@ import { HOME_REPO, openRepoDetail, useRightPanel } from "./rightPanelStore";
 import { itemRepoKey } from "./towerSnapshot";
 import { RepoWorktreesTab } from "./RepoWorktreesTab";
 import { RepoMemoBoard } from "../repoMemo/RepoMemoBoard";
+import { clearRepoTerminalError, openRepoTerminal, useRepoTerminalStore } from "../repoTerminal/repoTerminalStore";
 
 const OPEN_STATUSES: WorkStatus[] = ["in_progress", "todo", "review"];
 const DONE_RECENT = 5;
@@ -59,8 +60,10 @@ function RepoListView({ hint }: { hint: string }) {
     <RegistryError />
     <h3 className="repo-detail-h">{t("repoDetail.listTitle")}</h3>
     {!top.length && <p className="work-muted">{t("repoDetail.emptyRegistry")}</p>}
-    {top.length > 0 && <ul className="repo-detail-tasks">{top.map((r) => <li key={r.id}>
+    {top.length > 0 && <ul className="repo-detail-tasks">{top.map((r) => <li key={r.id} className="repo-detail-index-row">
       <button type="button" className="repo-detail-task" title={r.path} onClick={() => openRepoDetail(r.id)}>{r.name}</button>
+      <button type="button" className="pixel-btn repo-detail-index-term" aria-label={t("group.terminal", { name: r.name })} title={t("group.terminal", { name: r.name })}
+        onClick={() => void openRepoTerminal({ cwd: r.path, label: r.name, repoId: r.id })}>›_</button>
     </li>)}</ul>}
   </section>;
 }
@@ -86,6 +89,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
   const [extra, setExtra] = useState<{ id: string; data: RepoDetailExtra | null; error: boolean } | null>(null);
   const [reload, setReload] = useState(0);
   const [removing, setRemoving] = useState(false);
+  const terminalError = useRepoTerminalStore((s) => s.error);
   const home = repoId === HOME_REPO;
   const entry = repoId && !home ? registry.find((r) => r.id === repoId) : undefined;
 
@@ -141,6 +145,8 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
       {home && <small className="work-muted">{t("repoDetail.home")}</small>}
       <div className="repo-detail-actions">
         {entry && <button type="button" className="pixel-btn" onClick={() => void startRepoWithPicker(entry.id)}>▶ {t("repoDetail.start")}</button>}
+        {entry && <button type="button" className="pixel-btn repo-terminal-btn" title={t("repoDetail.terminalTitle")}
+          onClick={() => void openRepoTerminal({ cwd: entry.path, label: entry.name, repoId: entry.id })}>›_ {t("repoDetail.terminal")}</button>}
         <button type="button" className="pixel-btn" onClick={() => requestNewWork(entry ? { key: entry.key } : { none: true })}>＋ {t("repoDetail.newWork")}</button>
         {memoRepo && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}
           onClick={() => useAppStore.getState().openModal({ kind: "repo-memo", repo: memoRepo })}>📝</button>}
@@ -156,6 +162,10 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
         </div>
       </div>}
       <RegistryError />
+      {terminalError && <p className="settings-error repo-terminal-error" role="alert">
+        <span>{t("repoDetail.terminalError", { error: terminalError })}</span>
+        <button type="button" className="pixel-btn" aria-label={t("collapseWork")} onClick={clearRepoTerminalError}>×</button>
+      </p>}
       {data && data.scripts.total > 0 && <small className="work-muted">{t("repoDetail.scripts", { enabled: data.scripts.enabled, total: data.scripts.total })}</small>}
     </header>
 
@@ -184,7 +194,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
         {(["memo", "history", "changes", "worktrees"] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={sub === tab} className={`pixel-btn${sub === tab ? " active" : ""}`} onClick={() => setSub(tab)}>
           {t(tab === "memo" ? "repoDetail.tabMemo" : tab === "history" ? "repoDetail.tabHistory" : tab === "changes" ? "repoDetail.tabChanges" : "repoDetail.tabWorktrees")}</button>)}
       </div>
-      {sub === "worktrees" && <RepoWorktreesTab key={`${entry.id}:${reload}`} repoId={entry.id} onReveal={revealWorkItem} />}
+      {sub === "worktrees" && <RepoWorktreesTab key={`${entry.id}:${reload}`} repoId={entry.id} repoName={entry.name} onReveal={revealWorkItem} />}
       {sub === "memo" && (memoRepo ? <RepoMemoBoard key={memoRepo.key} repo={memoRepo} pollMs={MEMO_POLL_MS} compact />
         : <p className="work-muted">{t("repoDetail.memoNone")}</p>)}
       {sub !== "worktrees" && sub !== "memo" && extra?.error && <p role="alert">{t("repoDetail.loadError")}</p>}

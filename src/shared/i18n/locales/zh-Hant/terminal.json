@@ -19,10 +19,13 @@
     "machineShell": "Shell",
     "machineShellTooltip": "Shell 助手 — 與角色無關的這台機器的 Shell。在上方輸入列用語言寫下需求，它會填入指令。",
     "machineShellClose": "關閉 Shell",
+    "repoTerminalTooltip": "{{head}} — 儲存庫終端機\n工作資料夾：{{cwd}}",
+    "repoTerminalClose": "關閉終端機",
     "discussionClose": "關閉討論分頁"
   },
   "menu": {
     "restart": "重新啟動終端機",
+    "newRepoTerminal": "在同一資料夾中開啟新終端機",
     "resume": "接續上一個工作階段",
     "workdir": "查看工作資料夾",
     "run": "執行…",
@@ -44,6 +47,7 @@
     "chatEnded": "對話已結束。關閉此分頁後可從任務重新開啟。",
     "officeAgentEnded": "通用代理工作階段已結束。從網頁面板送出新指令即可重新開啟。",
     "machineShellEnded": "Shell 已結束。",
+    "repoTerminalEnded": "儲存庫終端機已結束。",
     "discussionEnded": "討論工作階段已結束。請關閉分頁。"
   },
   "review": {

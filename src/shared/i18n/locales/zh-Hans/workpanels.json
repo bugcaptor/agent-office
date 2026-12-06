@@ -492,6 +492,7 @@
     "noRepo": "无仓库",
     "memo": "{{name}} 的仓库备忘",
     "start": "在 {{name}} 中开始",
+    "terminal": "在 {{name}} 中打开终端",
     "add": "在 {{name}} 中新建任务"
   },
   "planMd": {
@@ -893,6 +894,7 @@
       "queue": "开启",
       "repo": "开始"
     },
+    "terminalOnly": "仅打开终端",
     "worktree": {
       "label": "开始方式",
       "on": "创建任务专用工作树并在其中工作(仓库/.worktrees)",
@@ -916,7 +918,8 @@
     "placeholder": "按名称查找仓库…",
     "empty": "没有已登记的仓库。",
     "openSettings": "在 设置 → 仓库 中添加",
-    "noMatch": "没有匹配的仓库。"
+    "noMatch": "没有匹配的仓库。",
+    "hint": "Enter：由角色开始 · Shift+Enter：仅打开终端"
   },
   "rightTabs": {
     "aria": "右侧面板",
@@ -935,6 +938,9 @@
     "home": "无仓库任务在大厅的公用工位进行。",
     "missing": "该仓库不在登记表中。",
     "start": "在仓库中开始",
+    "terminal": "终端",
+    "terminalTitle": "不指定角色或智能体，直接在该仓库中打开纯终端",
+    "terminalError": "无法打开终端：{{error}}",
     "newWork": "新任务",
     "memo": "备忘",
     "working": "工作中",
@@ -961,6 +967,7 @@
       "hint": "任务工作树(.worktrees/)。已合并到默认分支、无改动、无会话使用且任务已完成的，会由定期检查找出，并按 设置 → 仓库 中的清理方式提示或删除(包括应用创建的 office/ 分支)。",
       "sweep": "立即清理",
       "remove": "删除",
+      "openTerminal": "在此工作树文件夹中打开终端",
       "empty": "没有工作树。",
       "removed": "已删除 {{count}} 个工作树。",
       "failed": "无法删除：{{ids}}",

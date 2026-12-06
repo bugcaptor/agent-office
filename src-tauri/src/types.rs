@@ -625,16 +625,28 @@ pub fn is_machine_shell_id(agent_id: &str) -> bool {
     agent_id == MACHINE_SHELL_ID
 }
 
-/// 캐릭터 없이 앱이 여는 한 칸짜리 세션(일반 에이전트·머신 셸)인가. persona·`AGENT_OFFICE_AGENT_ID`·
-/// 에이전트끼리 대화 안내를 싣지 않는다.
-pub fn is_characterless_id(agent_id: &str) -> bool {
-    is_office_agent_id(agent_id) || is_machine_shell_id(agent_id)
+/// 저장소 터미널(캐릭터·에이전트 없이 저장소 폴더에서 여는 순수 셸)의 agentId 접두사.
+pub const REPO_TERMINAL_PREFIX: &str = "repo-term-";
+
+/// 저장소 터미널 세션의 agentId인가.
+pub fn is_repo_terminal_id(agent_id: &str) -> bool {
+    agent_id.starts_with(REPO_TERMINAL_PREFIX)
 }
 
-/// 캐릭터가 아닌 전용 탭 세션(태스크 대화·토의·일반 에이전트·머신 셸)인가. 핸드오프·셸 작업중 감시·
+/// 캐릭터 없이 앱이 여는 세션(일반 에이전트·머신 셸·저장소 터미널)인가. persona·`AGENT_OFFICE_AGENT_ID`·
+/// 에이전트끼리 대화 안내를 싣지 않는다.
+pub fn is_characterless_id(agent_id: &str) -> bool {
+    is_office_agent_id(agent_id) || is_machine_shell_id(agent_id) || is_repo_terminal_id(agent_id)
+}
+
+/// 캐릭터가 아닌 전용 탭 세션(태스크 대화·토의·일반 에이전트·머신 셸·저장소 터미널)인가. 핸드오프·셸 작업중 감시·
 /// 캐릭터 상태에서 뺀다.
 pub fn is_side_session_id(agent_id: &str) -> bool {
-    is_task_chat_id(agent_id) || is_discussion_session_id(agent_id) || is_office_agent_id(agent_id) || is_machine_shell_id(agent_id)
+    is_task_chat_id(agent_id)
+        || is_discussion_session_id(agent_id)
+        || is_office_agent_id(agent_id)
+        || is_machine_shell_id(agent_id)
+        || is_repo_terminal_id(agent_id)
 }
 
 /// createSession 응답.

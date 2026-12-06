@@ -1406,6 +1406,40 @@
     }
 
     #[tokio::test]
+    async fn repo_terminal_is_plain_shell_at_requested_cwd_without_agent_wiring() {
+        let (mgr, _events, ctl, dir) = build_with_observer(true);
+        let repo_dir = dir.join("my-repo");
+        std::fs::create_dir_all(&repo_dir).unwrap();
+        let id = format!("{}1", crate::types::REPO_TERMINAL_PREFIX);
+        let mut r = req(&id, None);
+        r.cwd = Some(repo_dir.to_string_lossy().into_owned());
+        r.personality_prompt = Some("should-be-ignored".into());
+        mgr.create(r).unwrap();
+        let env = ctl.spawned_env();
+        // 캐릭터·에이전트 관찰·래퍼·안내문·셸 도우미를 모두 싣지 않는 순수 저장소 셸이다.
+        for forbidden in [
+            "AGENT_OFFICE_AGENT_ID",
+            "AGENT_OFFICE_HOOK_URL",
+            "AGENT_OFFICE_SETTINGS",
+            "AGENT_OFFICE_PERSONA",
+            "AGENT_OFFICE_OFFICE_PROMPT",
+            "AGENT_OFFICE_CODEX_PERSONA",
+            "AGENT_OFFICE_CODEX_WRITABLE_ROOTS",
+            "AGENT_OFFICE_AGY_SESSION_START",
+            "AGENT_OFFICE_PI_EXT",
+            "AGENT_OFFICE_KILO_CONFIG",
+        ] {
+            assert!(env.iter().all(|(k, _)| k != forbidden), "unexpected {forbidden} in {env:?}");
+        }
+        assert_eq!(ctl.spawned_cwd(), repo_dir);
+        assert!(crate::types::is_repo_terminal_id(&id));
+        assert!(crate::types::is_side_session_id(&id));
+        assert!(crate::types::is_characterless_id(&id));
+        assert!(!crate::shell_assist::is_enabled(&id));
+        cleanup(&ctl, &dir);
+    }
+
+    #[tokio::test]
     async fn create_env_omits_inbox_paths_without_app_data_or_task_cli() {
         let (mgr, _events, ctl, dir) = build_with_observer(false);
         mgr.create(req("a1", None)).unwrap();
