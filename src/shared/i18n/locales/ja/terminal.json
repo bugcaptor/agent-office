@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "応答待ち", "done": "完了 — まだ確認していません" },
     "scrollPrev": "前のタブへスクロール",
     "scrollNext": "次のタブへスクロール",
     "toolsAria": "ターミナルツール",

@@ -906,6 +906,7 @@
       "working": "工作中",
       "waiting": "等待回复",
       "starting": "正在打开会话",
+      "done": "已完成",
       "assigned": "任务进行中"
     }
   },

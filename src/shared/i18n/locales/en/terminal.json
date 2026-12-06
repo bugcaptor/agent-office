@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "Waiting for you", "done": "Done — not checked yet" },
     "scrollPrev": "Scroll tabs left",
     "scrollNext": "Scroll tabs right",
     "toolsAria": "Terminal tools",

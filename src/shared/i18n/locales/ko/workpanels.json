@@ -906,6 +906,7 @@
       "working": "일하는 중",
       "waiting": "답 대기",
       "starting": "세션 여는 중",
+      "done": "완료",
       "assigned": "업무 진행 중"
     }
   },

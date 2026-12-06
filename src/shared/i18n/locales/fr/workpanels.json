@@ -906,6 +906,7 @@
       "working": "Au travail",
       "waiting": "En attente de réponse",
       "starting": "Ouverture de session",
+      "done": "Terminé",
       "assigned": "Tâche en cours"
     }
   },

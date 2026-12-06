@@ -906,6 +906,7 @@
       "working": "作業中",
       "waiting": "返答待ち",
       "starting": "セッション起動中",
+      "done": "完了",
       "assigned": "タスク進行中"
     }
   },

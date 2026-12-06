@@ -906,6 +906,7 @@
       "working": "Working",
       "waiting": "Waiting for you",
       "starting": "Opening session",
+      "done": "Done",
       "assigned": "Task in progress"
     }
   },
