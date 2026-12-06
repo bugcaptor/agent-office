@@ -104,10 +104,11 @@ class TerminalRegistry {
     const ime = createImeBridge({
       term,
       container,
-      send: (data, source) =>
-        source === undefined
-          ? tauriApi.writeInput(agentId, data)
-          : tauriApi.writeInput(agentId, data, source),
+      send: (data, source) => {
+        if (source !== "terminalResponse") useAppStore.getState().touchTerminal(agentId);
+        if (source === undefined) tauriApi.writeInput(agentId, data);
+        else tauriApi.writeInput(agentId, data, source);
+      },
     });
 
     // Copy/paste key handling (fires only while THIS terminal is focused, so it is

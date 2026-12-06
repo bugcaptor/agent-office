@@ -11,9 +11,10 @@ vi.mock("../../store/persist", () => ({ flushPersistence: flushProfile }));
 vi.mock("../sessionSummaryStore", () => ({ linkWorkSession: link }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
-import { useWorkSendStore, startWork, startRepoSession, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
+import { useWorkSendStore, defaultStartAgent, startWork, startRepoSession, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
 import { useWorkMonitorStore } from "../workMonitor";
 import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
+import { setRemoteOffice } from "../../link/remoteFloors";
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
 const profile: AgentProfile = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0, defaultAgent: { cli: "codex", model: "custom", effort: "high" } };
 const shell: WorkSendTarget = { sessionId: "s", humanInputRevision: 0, restartRequired: false, hasUncommitted: false };
@@ -32,7 +33,36 @@ beforeEach(() => {
   useWorkItemStore.setState({ ...initialWork, loaded: true }, true);
   useWorkSendStore.setState({ busy: {}, confirmation: null }); useWorkMonitorStore.setState({ sessions: {} });
 });
-afterEach(async () => { await settleWorkSends(); await useWorkItemStore.getState().flush(); });
+afterEach(async () => { setRemoteOffice({ machines: [] }); await settleWorkSends(); await useWorkItemStore.getState().flush(); });
+it("로컬에서 저장소를 열 수 없으면 그 저장소를 가진 쉬는 원격 지난 담당을 추천한다", () => {
+  const key = "github.com/acme/app";
+  setRemoteOffice({ machines: [{ deviceId: "dev", name: "Remote", online: true, repos: [key],
+    characters: [{ id: "dev:b", agentId: "b", name: "Bea", role: "dev", appearance: null, needsHuman: false,
+      cwd: "/remote/app", sessionState: "running", liveCli: null }] }] });
+  const id = item();
+  const store = useWorkItemStore.getState();
+  store.edit(id, { assigneeAgentId: "dev:b", repo: { url: `https://${key}` } });
+  const task = useWorkItemStore.getState().items[0];
+  expect(defaultStartAgent(task)).toBe("dev:b");
+  useRepoRegistry.setState({ repos: [{ id: "r", key, name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
+  expect(defaultStartAgent(task)).toBe("a");
+});
+it("터미널을 다시 열면 같은 상태의 더 오래 안 쓴 캐릭터를 추천한다", () => {
+  useAppStore.getState().addAgent({ ...profile, id: "b", name: "Bea", deskIndex: 1 }, { startSession: false });
+  useAppStore.getState().addAgent({ ...profile, id: "c", name: "Cora", deskIndex: 2 }, { startSession: false });
+  useAppStore.getState().removeAgent("a");
+  const id = item();
+  const task = useWorkItemStore.getState().items.find((i) => i.id === id)!;
+  expect(defaultStartAgent(task)).toBe("b");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 100);
+  try {
+    useAppStore.getState().openTerminal("b");
+    useAppStore.getState().closeTerminal();
+    expect(defaultStartAgent(task)).toBe("c");
+  } finally {
+    clock.mockRestore();
+  }
+});
 describe("업무 보내기", () => {
   it("작업 큐 루트는 보내지 않고, 큐 요청은 큐 실행기(auto)만 보낸다", async () => {
     const root = item("Queue"); const req = item("Request");
@@ -70,10 +100,11 @@ describe("업무 보내기", () => {
   it("업무 오버라이드는 CLI 전체를 대체하고 같은 캐릭터에 중복 제출하지 않는다", async () => {
     const a = item(); const b = item("Second"); useWorkItemStore.getState().edit(a, { agent: { cli: "pi", model: "  custom/model  " } });
     const pending = deferred<{ sessionId: string; submittedAt: number }>(); api.sendWorkItem.mockReturnValueOnce(pending.promise);
-    const first = startWork(a); expect(startWork(a)).toBe(first); expect(startWork(b)).toBe(first);
+    const first = startWork(a); const duplicate = startWork(a); const sameAgent = startWork(b, { agentId: "a" });
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
-    expect(api.sendWorkItem.mock.calls[0][0].agent).toEqual({ cli: "pi", model: "custom/model" });
     pending.resolve({ sessionId: "s", submittedAt: 100 }); await first;
+    expect(duplicate).toBe(first); expect(sameAgent).toBe(first);
+    expect(api.sendWorkItem.mock.calls[0][0].agent).toEqual({ cli: "pi", model: "custom/model" });
     expect(useWorkItemStore.getState().items.find((i) => i.id === b)?.sessionIds).toEqual([]);
   });
   it("취소하면 재시작/입력/업무 변경을 하지 않는다", async () => {

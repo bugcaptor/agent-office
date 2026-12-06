@@ -37,14 +37,15 @@ export default async ({ page, shot, harness }) => {
   await editor.getByRole("button", { name: "추가" }).click();
   await editor.waitFor({ state: "detached" });
 
-  // 3) 보내기 → 시작 창: 지난 담당 추천, 다른 폴더 세션은 재시작 안내.
+  // 3) 보내기 → 시작 창: CLI가 열린 지난 담당보다 세션이 없는 후보를 추천하고, 다른 폴더 세션은 재시작을 안내한다.
+  await harness.store((s) => s.setAgentCli("p1", "pi"));
   await page.getByText("Tidy session log filters", { exact: true }).click();
   const detail = dialog("Tidy session log filters");
   await detail.getByRole("button", { name: "보내기" }).click();
   const start = dialog("보내기: Tidy session log filters");
   await start.waitFor();
   const checked = await start.locator("input[type=radio]:checked").getAttribute("value");
-  if (checked !== "p1") fail(`recommended pick: ${checked}`);
+  if (checked !== "p3") fail(`recommended pick: ${checked}`);
   await start.getByText("추천").waitFor();
   // p2(kbm-server 세션)를 고르면 다른 폴더라 재시작을 알리고, agent-office에서 일하는 p1이 같은 저장소 경고로 보인다.
   await start.locator("input[type=radio][value=p2]").check();

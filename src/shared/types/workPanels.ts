@@ -38,7 +38,7 @@ export interface WorkItem {
    * 예약/큐 회차·저장소로 시작) 기록한다. 켜진 예약·큐의 담당은 `schedule.agentId`·`queue.agentId`다.
    */
   assigneeAgentId?: string;
-  /** 지난 담당. 시작 창 추천의 첫 후보. 시작할 때 함께 기록하고, 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. */
+  /** 지난 담당. 시작할 때 함께 기록하고, 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. */
   lastAssigneeAgentId?: string;
   agent?: WorkAgent;
   status: WorkStatus;

@@ -2,7 +2,7 @@
 //
 // 시작 창(`StartDialog.tsx`)의 순수 규칙. 스토어·IPC를 부르지 않는다.
 // - 후보 줄(`startRows`): 추천을 맨 위에, 그다음 쉬는 캐릭터, 일하는 캐릭터, 다른 머신 캐릭터 순. 같은 저장소에서 일하는지 표시.
-// - 처음 고를 캐릭터(`initialPick`): 추천이 막히지 않았으면 추천, 아니면 막히지 않은 첫 후보.
+// - 처음 고를 캐릭터(`initialPick`): 추천이 막히지 않았으면 추천, 아니면 막히지 않은 쉬는 후보.
 // - 재시작 표시(`sessionNote`): 고른 캐릭터의 지금 세션(`inspectWorkSendTarget`)으로 새로 여는지·그대로 보내는지·재시작하는지.
 
 /** 시작 창을 여는 진입점. work: 업무 보내기, plan: 플랜 ▶(진행자), schedule·queue: 켤 때 담당, repo: 저장소로 시작. */
@@ -44,11 +44,11 @@ export function startRows(input: readonly StartRowInput[], options: { recommende
     }));
 }
 
-/** 처음 골라 둘 캐릭터: 추천이 막히지 않았으면 추천, 아니면 막히지 않은 첫 후보. */
+/** 명시적으로 고른 값은 보존한다. 바쁜 캐릭터는 자동으로 고르지 않는다. */
 export function initialPick(rows: readonly StartRow[], previous?: string): string | undefined {
   const usable = rows.filter((row) => !row.blocked);
   if (previous && usable.some((row) => row.id === previous)) return previous;
-  return usable.find((row) => row.recommended)?.id ?? usable[0]?.id;
+  return usable.find((row) => row.recommended)?.id ?? usable.find((row) => row.state === "idle")?.id;
 }
 
 /** 같은 저장소에서 지금 일하는 다른 캐릭터 이름(고른 캐릭터 빼고). */

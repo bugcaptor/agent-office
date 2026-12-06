@@ -478,8 +478,7 @@ pub(super) fn check_start(target: &crate::types::WorkSendTarget, restart: bool) 
     Ok(())
 }
 
-/// 시작할 캐릭터: 웹이 고른 캐릭터, 없으면 앱 추천 1순위(지난 담당 → 그 저장소에서 마지막으로 일한 쉬는 캐릭터 →
-/// 쉬는 캐릭터). 추천은 앱 시작 창과 같은 규칙이라 렌더러(`start-options`)에 묻는다.
+/// 시작할 캐릭터: 웹이 고른 캐릭터, 없으면 앱 추천 1순위. 추천은 렌더러(`start-options`)에 묻는다.
 pub(super) async fn starter(ctx: &Dash, picked: Option<String>, ask: Value) -> Result<String, String> {
     if let Some(id) = picked.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         return Ok(id);

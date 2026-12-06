@@ -44,6 +44,8 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const agents = useAppStore((s) => s.agents);
   const agentOrder = useAppStore((s) => s.agentOrder);
   const sessions = useAppStore((s) => s.sessions);
+  // CLI가 켜지거나 꺼져도 셸 세션 자체는 계속 running이다. 추천은 CLI 상태도 다시 본다.
+  useAppStore((s) => s.agentClis);
   const timeTracking = useAppStore((s) => s.timeTracking);
   const observerEnabled = useAppStore((s) => s.appSettings.observerEnabled);
   const sendBusy = useWorkSendStore((s) => s.busy);
@@ -69,12 +71,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     };
   }, [mode, request.repoId, request.itemId, items, registry, t]);
 
-  const recommended = useMemo(() => target ? recommendForStart(target.item ? { item: target.item } : { repoKey: target.repoKey })?.agentId : undefined,
-    // 추천은 열 때 한 번 정한다(골라 둔 값이 상태 변화로 흔들리지 않게).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!!target]);
-
-  const rows = useMemo((): StartRow[] => {
+  const candidates = useMemo((): StartRowInput[] => {
     if (!target) return [];
     const busyAgents = new Set(Object.values(sendBusy));
     const local: StartRowInput[] = agentOrder.flatMap((id) => {
@@ -98,8 +95,14 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       sessionRepoKey: c.repo?.key,
       blocked: mode === "plan" ? startBlockedReason(target.item!, items, agents, observerEnabled, c.id) : remoteSendBlocked({ assigneeAgentId: c.id, repo: target.repo }),
     })));
-    return startRows([...local, ...remote], { recommended, repoKey: target.repoKey });
-  }, [target, agentOrder, agents, sessions, timeTracking, sendBusy, machines, mode, items, observerEnabled, recommended]);
+    return [...local, ...remote];
+  }, [target, agentOrder, agents, sessions, timeTracking, sendBusy, machines, mode, items, observerEnabled]);
+  const recommended = target ? recommendForStart({
+    item: target.item,
+    eligible: (id) => candidates.some((row) => row.id === id && !row.blocked),
+  })?.agentId : undefined;
+  const rows = useMemo((): StartRow[] => startRows(candidates, { recommended, repoKey: target?.repoKey }),
+    [candidates, recommended, target?.repoKey]);
 
   const [picked, setPicked] = useState<string | undefined>(() => initialPick(rows, request.agentId));
   // 고른 캐릭터가 막히면(세션 상태가 바뀌면) 다른 후보로 옮긴다.

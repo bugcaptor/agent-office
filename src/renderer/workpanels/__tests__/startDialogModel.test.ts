@@ -28,6 +28,9 @@ describe("initialPick", () => {
     expect(initialPick(ok)).toBe("b");
     expect(initialPick(ok, "a")).toBe("a");
     expect(initialPick(startRows([row("a", "idle", { blocked: "x" })], {}))).toBeUndefined();
+    const working = startRows([row("a", "working")], {});
+    expect(initialPick(working)).toBeUndefined();
+    expect(initialPick(working, "a")).toBe("a");
   });
 });
 

@@ -10,7 +10,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { concurrentWorkers, defaultStartAgent, recommendForStart, startCandidates, startRepoSession, startWork, workSendDisabledReason } from "../workpanels/workSendStore";
-import { inheritedRepo, repoKeyOf } from "../workpanels/workStart";
+import { compareStartCandidates, inheritedRepo, repoKeyOf } from "../workpanels/workStart";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import type { WebDashStartOptions } from "@shared/types";
 import { endAutoRun, pauseAutoRun, resumeAutoRun, setAutoRunUsageGuard, startAutoRun } from "../workpanels/autoRun";
@@ -181,7 +181,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const all = useWorkItemStore.getState().items;
       const item = all.find((i) => i.id === request.itemId);
       if (!item) return { error: "task-not-found" };
-      // 담당은 시작할 때 정한다: 웹이 고른 캐릭터, 없으면 추천 1순위(지난 담당 → 그 저장소의 쉬는 캐릭터 → 쉬는 캐릭터).
+      // 담당은 시작할 때 정한다: 웹이 고른 캐릭터, 없으면 앱 추천 1순위.
       const agentId = request.agentId ?? defaultStartAgent(item);
       if (!agentId) return { error: "work-send-agent-missing" };
       const blocked = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" ? "work-send-queue-request"
@@ -205,10 +205,10 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       const entry = request.repoId ? repos.find((r) => r.id === request.repoId) : undefined;
       if (request.repoId && !entry) return { error: "repo-not-found" };
       const repoKey = entry?.key ?? (item ? repoKeyOf(repos, inheritedRepo(item, items)) : undefined);
-      const pick = recommendForStart(item ? { item } : { repoKey });
+      const pick = recommendForStart({ item });
       const data: WebDashStartOptions = {
         recommended: pick ?? null,
-        candidates: startCandidates().map((c) => ({ agentId: c.id, idle: c.idle, concurrent: concurrentWorkers(repoKey, c.id) })),
+        candidates: startCandidates().sort(compareStartCandidates).map((c) => ({ agentId: c.id, idle: c.idle, concurrent: concurrentWorkers(repoKey, c.id) })),
         repoKey: repoKey ?? null,
       };
       return { data };

@@ -3,7 +3,7 @@
 // 시작 흐름(`workSendStore.startWork`)의 순수 규칙. 스토어·IPC를 부르지 않는다.
 // - 업무 저장소: 자기 repo → 큐 루트 → 플랜 루트(`inheritedRepo`), 자동 진행 단계는 단계 repo ?? 루트 repo(`stepRepo`).
 // - 저장 형식 검증(`normalizeWorkRepo`)과 이 머신에서 시작할 수 있는지(`localRepoIssue`).
-// - 담당 추천(`recommendStartAgent`): 지난 담당 → 그 저장소에서 마지막으로 일한 쉬는 캐릭터 → 쉬는 캐릭터.
+// - 담당 추천(`recommendStartAgent`): 쉬는 후보 중 터미널이 깨끗한 순, 같은 상태면 오래 안 쓴 순.
 // - 같은 저장소 동시 작업 경고(`sameRepoWorkers`): 막지 않고 알린다.
 // - 재시작 판정(`sessionStep`): 지금 세션에 보낼지, 새로 열지, 재시작할지, 사람에게 물을지.
 import type { RepoEntry, WorkItem, WorkRepo, WorkSendTarget } from "@shared/types";
@@ -92,38 +92,29 @@ export function repoKeyOf(repos: readonly RepoEntry[], repo: WorkRepo | undefine
   return repo.key || (repo.url ? normalizeRepoUrl(repo.url) ?? undefined : undefined);
 }
 
-/** 시작 창 후보 한 명. `idle`은 세션이 일하거나 답을 기다리지 않고 자동 진행·보내기에 붙잡혀 있지 않은 상태다. */
-export interface StartCandidate { id: string; idle: boolean }
-/** 그 캐릭터가 그 저장소에서 마지막으로 일한 시각(업무 기록·지금 세션에서 모은다). */
-export interface RepoActivity { agentId: string; repoKey: string; at: number }
-export type StartPick = { agentId: string; reason: "last" | "repo" | "idle" };
+export interface StartCandidate {
+  id: string;
+  idle: boolean;
+  terminal: "none" | "shell" | "agent";
+  /** 마지막 터미널 사용 시각. 알 수 없으면 같은 상태의 로컬 후보보다 뒤에 둔다. */
+  lastTouchedAt?: number;
+}
+export type StartPick = { agentId: string; reason: "idle" };
 
-/**
- * 담당 추천: 이 업무의 지난 담당(후보에 있으면 쉬는지와 상관없이) → 이 저장소에서 마지막으로 일한 캐릭터 중 쉬는 캐릭터 →
- * 쉬는 캐릭터(후보 순서). 아무도 없으면 undefined.
- */
-export function recommendStartAgent(input: { last?: string; repoKey?: string; candidates: readonly StartCandidate[]; history: readonly RepoActivity[] }): StartPick | undefined {
-  const byId = new Map(input.candidates.map((c) => [c.id, c]));
-  if (input.last && byId.has(input.last)) return { agentId: input.last, reason: "last" };
-  if (input.repoKey) {
-    const recent = input.history.filter((h) => h.repoKey === input.repoKey).sort((a, b) => b.at - a.at);
-    const hit = recent.find((h) => byId.get(h.agentId)?.idle);
-    if (hit) return { agentId: hit.agentId, reason: "repo" };
-  }
-  const idle = input.candidates.find((c) => c.idle);
-  return idle ? { agentId: idle.id, reason: "idle" } : undefined;
+const TERMINAL_RANK: Record<StartCandidate["terminal"], number> = { none: 0, shell: 1, agent: 2 };
+
+/** 쉬는 후보부터: 세션 없음 → 셸만 있음 → 턴을 마친 CLI. 같은 상태면 마지막 사용이 오래된 순. */
+export function compareStartCandidates(a: StartCandidate, b: StartCandidate): number {
+  return Number(b.idle) - Number(a.idle) || TERMINAL_RANK[a.terminal] - TERMINAL_RANK[b.terminal]
+    || ((a.lastTouchedAt ?? Infinity) - (b.lastTouchedAt ?? Infinity) || 0);
 }
 
-/** 업무 기록에서 모은 저장소별 마지막 작업(담당·지난 담당 × 업무 저장소, 시각은 업무의 마지막 변경). */
-export function repoActivityOf(items: readonly WorkItem[], repos: readonly RepoEntry[]): RepoActivity[] {
-  const out: RepoActivity[] = [];
-  for (const item of items) {
-    const agentId = item.assigneeAgentId ?? item.lastAssigneeAgentId;
-    if (!agentId || !item.sessionIds.length) continue;
-    const repoKey = repoKeyOf(repos, inheritedRepo(item, items));
-    if (repoKey) out.push({ agentId, repoKey, at: item.updatedAt });
+export function recommendStartAgent(candidates: readonly StartCandidate[]): StartPick | undefined {
+  let best: StartCandidate | undefined;
+  for (const candidate of candidates) {
+    if (candidate.idle && (!best || compareStartCandidates(candidate, best) < 0)) best = candidate;
   }
-  return out;
+  return best ? { agentId: best.id, reason: "idle" } : undefined;
 }
 
 /** 같은 저장소에서 지금 세션을 띄운 다른 캐릭터(시작을 막지 않고 경고한다). */

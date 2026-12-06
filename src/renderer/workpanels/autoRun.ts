@@ -311,7 +311,7 @@ function waitForUsage(rootId: string, stage: AutoRunUsageWait["stage"], worker: 
 
 // ── 사람 조작 ──────────────────────────────────────────────────────────
 
-/** 자동 진행 시작. `runner`는 진행자 한 명(없으면 추천 1순위: 지난 담당 → 그 저장소의 쉬는 캐릭터 → 쉬는 캐릭터). */
+/** 자동 진행 시작. `runner`는 진행자 한 명(없으면 시작 창과 같은 추천을 쓴다). */
 export function startAutoRun(rootId: string, options: { usageGuard?: boolean; viaCtl?: boolean; runner?: string } = {}): string | undefined {
   const root = find(rootId);
   if (!root) return "auto-run-no-plan";

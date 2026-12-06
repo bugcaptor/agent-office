@@ -14,8 +14,9 @@ import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
 import { plannedWorkDir } from "../repoRegistry/workPlace";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { isRemoteAgentId, sendRemoteWork } from "../link/remoteWork";
-import { inheritedRepo, localRepoIssue, recommendStartAgent, resolveWorktree, worktreeOwner, repoActivityOf, repoKeyOf, sameRepoWorkers, sessionStep, type StartPick } from "./workStart";
+import { remoteAtWork } from "../link/remoteFloors";
+import { isRemoteAgentId, remoteAssignee, repoIssue, sendRemoteWork } from "../link/remoteWork";
+import { inheritedRepo, localRepoIssue, recommendStartAgent, resolveWorktree, worktreeOwner, sameRepoWorkers, sessionStep, type StartCandidate, type StartPick } from "./workStart";
 
 /** 재시작 확인창. `place`는 폴더가 달라 옮겨 여는 곳(저장소 이름, 홈이면 `~`). */
 interface Confirmation { itemId: string; title: string; agentName: string; target: WorkSendTarget; place?: string }
@@ -57,16 +58,18 @@ export function autoSendDisabledReason(agent: AgentProfile | undefined): string 
 
 // ── 담당 후보와 추천 ───────────────────────────────────────────────────
 
-/** 이 머신 캐릭터 가운데 일을 맡길 수 있는 후보(셸 캐릭터·시작 명령 캐릭터 제외)와 지금 쉬는지. */
-export function startCandidates(): { id: string; idle: boolean }[] {
+/** 이 머신의 담당 후보(셸 캐릭터·시작 명령 캐릭터 제외)와 턴·CLI 상태. */
+export function startCandidates(): StartCandidate[] {
   const app = useAppStore.getState();
   const busy = new Set(Object.values(useWorkSendStore.getState().busy));
   return app.agentOrder.flatMap((id) => {
     const agent = app.agents[id];
     if (!agent || agent.shellAssist || agent.startupCommand?.trim()) return [];
+    const session = app.sessions[id];
     const phase = app.timeTracking[id]?.phase;
-    const idle = phase !== "working" && phase !== "waiting" && app.sessions[id]?.status !== "starting" && !busy.has(id) && !autoRunRunner(id);
-    return [{ id, idle }];
+    const idle = phase !== "working" && phase !== "waiting" && session?.status !== "starting" && !busy.has(id) && !autoRunRunner(id);
+    const terminal = app.agentClis[id] ? "agent" : session?.status === "running" ? "shell" : "none";
+    return [{ id, idle, terminal, lastTouchedAt: session?.lastActivityAt ?? agent.createdAt }];
   });
 }
 /** 지금 세션을 띄운 캐릭터들의 저장소(같은 저장소 동시 작업 경고용). */
@@ -74,18 +77,21 @@ function liveSessions(): { agentId: string; repoKey?: string; active: boolean }[
   const sessions = useAppStore.getState().sessions;
   return Object.values(sessions).map((s) => ({ agentId: s.agentId, repoKey: s.repoKey, active: s.status === "running" || s.status === "starting" }));
 }
-/** 시작 담당 추천: 이 업무의 지난 담당 → 이 저장소에서 마지막으로 일한 쉬는 캐릭터 → 쉬는 캐릭터. */
-export function recommendForStart(input: { item?: WorkItem; repoKey?: string }): StartPick | undefined {
+/** 시작 담당 추천. 원격은 기존처럼 지난 담당만 후보에 넣되, 턴 상태를 알 수 없는 CLI 세션은 추천하지 않는다. */
+export function recommendForStart({ item, eligible }: { item?: WorkItem; eligible?: (id: string) => boolean } = {}): StartPick | undefined {
   const items = useWorkItemStore.getState().items;
   const repos = useRepoRegistry.getState().repos;
-  const repoKey = input.repoKey ?? (input.item ? repoKeyOf(repos, inheritedRepo(input.item, items)) : undefined);
-  const candidates = startCandidates();
-  const last = input.item ? input.item.assigneeAgentId ?? input.item.lastAssigneeAgentId : undefined;
-  // 다른 머신 캐릭터가 지난 담당이면(연동 중일 때만) 그 캐릭터를 그대로 추천한다.
-  if (last && isRemoteAgentId(last)) return { agentId: last, reason: "last" };
-  const now = Date.now();
-  const live = liveSessions().filter((s) => s.active && s.repoKey).map((s) => ({ agentId: s.agentId, repoKey: s.repoKey!, at: now }));
-  return recommendStartAgent({ last, repoKey, candidates, history: [...live, ...repoActivityOf(items, repos)] });
+  const repo = item ? inheritedRepo(item, items) : undefined;
+  const last = item?.assigneeAgentId ?? item?.lastAssigneeAgentId;
+  const remote = remoteAssignee(last);
+  const candidates = localRepoIssue(repos, repo) ? [] : startCandidates();
+  if (remote?.machine.online && !repoIssue(repo, remote.machine)) {
+    const { character } = remote;
+    const cli = remoteAtWork(character);
+    candidates.push({ id: character.id, idle: !cli && !character.needsHuman && character.sessionState !== "starting",
+      terminal: cli ? "agent" : character.sessionState === "running" ? "shell" : "none" });
+  }
+  return recommendStartAgent(eligible ? candidates.filter((c) => eligible(c.id)) : candidates);
 }
 /** 고르는 창 없이 시작할 때(웹·예약 켜기·옛 버튼)의 담당: 추천 1순위. */
 export function defaultStartAgent(item: WorkItem): string | undefined {
@@ -232,8 +238,11 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
   const blocked = item.queue ? "work-send-queue-root" : item.queueRoot && item.status !== "done" && !options.auto ? "work-send-queue-request"
     : scheduleTemplateOf(item, all) ? "work-send-schedule-template" : pendingPrerequisites(item, all).length ? "work-send-blocked" : undefined;
   if (blocked) return fail(blocked);
+  // 추천에서 보내기 중인 캐릭터를 빼더라도 같은 업무의 중복 요청은 새 담당에게 보내지 않는다.
+  const pending = [...active.values()].find((job) => job.itemId === itemId);
+  if (pending) return pending.promise;
   const agentId = options.agentId ?? recommendForStart({ item })?.agentId;
-  if (!agentId) return fail("work-send-agent-missing");
+  if (!agentId) return fail(localRepoIssue(useRepoRegistry.getState().repos, inheritedRepo(item, all)) ?? "work-send-agent-missing");
   // 워크트리 여부는 여기서 정해 저장소 값에 박는다(시작 창 덮어쓰기 → 업무 값 → 설정 기본값). 받는 머신도 이 값을 따른다.
   const repo = resolveWorktree(options.repo ?? inheritedRepo(item, all), options.worktree, useAppStore.getState().appSettings.workWorktreeDefault);
   const worktreeId = worktreeOwner(item, all);
@@ -333,7 +342,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
     useWorkItemStore.getState().select(null);
     return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt, worktree: options.worktree });
   }
-  const agentId = options.agentId ?? recommendForStart({ repoKey: entry.key })?.agentId;
+  const agentId = options.agentId ?? recommendForStart()?.agentId;
   const agent = agentId ? useAppStore.getState().agents[agentId] : undefined;
   const error = profileError(agent);
   if (error || !agent) return Promise.resolve({ agentId, error: error ?? "work-send-agent-missing" });

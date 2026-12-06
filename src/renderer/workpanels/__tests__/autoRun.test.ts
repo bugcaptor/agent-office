@@ -300,10 +300,10 @@ describe("자동 진행 루프", () => {
     startAutoRun(root);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     await settled(root);
-    await startWork(side);
+    await startWork(side, { agentId: "a" });
     expect(get(side).lastError).toBe("work-send-auto-run");
     pauseAutoRun(root);
-    await startWork(side);
+    await startWork(side, { agentId: "a" });
     expect(api.sendWorkItem).toHaveBeenCalledTimes(2);
   });
 

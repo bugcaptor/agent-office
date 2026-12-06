@@ -1608,7 +1608,7 @@ pub struct WorkItem {
     pub title: String,
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub assignee_agent_id: Option<String>,
-    /// 지난 담당(시작 창 추천의 첫 후보). 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. 렌더러가 소유한다.
+    /// 지난 담당. 담당이 풀릴 때(저장소 분리 이주 등) 옮겨 둔다. 렌더러가 소유한다.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub last_assignee_agent_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub agent: Option<WorkAgent>,
     pub status: WorkStatus,

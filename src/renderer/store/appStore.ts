@@ -161,6 +161,11 @@ function logSettledTurn(
   });
 }
 
+function touchSession(sessions: Record<string, SessionRuntime>, id: string): Record<string, SessionRuntime> {
+  const session = sessions[id];
+  return session ? { ...sessions, [id]: { ...session, lastActivityAt: Date.now() } } : sessions;
+}
+
 interface AppState {
   // ---- data ----
   agents: Record<string, AgentProfile>;
@@ -296,6 +301,7 @@ interface AppState {
   /** `dir`(백엔드 상태 이벤트가 실은 세션 시작 폴더)이 있으면 함께 바꾼다. 없으면 지난 값을 둔다. */
   setSessionState(e: { agentId: string; status: SessionStatus; dir?: { cwd: string; repoKey?: string; home?: boolean } }): void;
   setSessionSize(agentId: string, cols: number, rows: number): void;
+  touchTerminal(agentId: string): void;
   /** 에이전트 CLI가 떴다(이름)·내려갔다(null). */
   setAgentCli(agentId: string, cli: string | null): void;
 
@@ -600,6 +606,12 @@ export const useAppStore = create<AppState>()(
         };
       }),
 
+    touchTerminal: (agentId) =>
+      set((s) => {
+        const sessions = touchSession(s.sessions, agentId);
+        return sessions === s.sessions ? s : { sessions };
+      }),
+
     setWindowFocused: (focused) =>
       set((s) =>
         s.windowFocused === focused ? s : { windowFocused: focused },
@@ -651,6 +663,7 @@ export const useAppStore = create<AppState>()(
         if (!s.agents[agentId]) return s;
         return {
           activeTerminalAgentId: agentId,
+          sessions: touchSession(s.sessions, agentId),
           recentAgentIds: [
             agentId,
             ...s.recentAgentIds.filter((id) => id !== agentId),

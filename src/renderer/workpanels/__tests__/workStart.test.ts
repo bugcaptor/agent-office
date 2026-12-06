@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RepoEntry, WorkItem, WorkSendTarget } from "@shared/types";
-import { inheritedRepo, localRepoIssue, normalizeWorkRepo, recommendStartAgent, repoActivityOf, repoKeyOf, resolveWorktree, sameRepoWorkers, sessionStep, stepRepo, usesWorktree, worktreeOwner } from "../workStart";
+import { inheritedRepo, localRepoIssue, normalizeWorkRepo, recommendStartAgent, repoKeyOf, resolveWorktree, sameRepoWorkers, sessionStep, stepRepo, usesWorktree, worktreeOwner } from "../workStart";
 import { plannedWorkDir, worktreePath } from "../../repoRegistry/workPlace";
 import { guardQueue, queueAgentOf } from "../workQueue";
 import { RUN_CONTENT_KEYS, scheduleAgentOf } from "../workSchedule";
@@ -88,22 +88,20 @@ describe("업무 저장소", () => {
 });
 
 describe("담당 추천과 동시 작업", () => {
-  const candidates = [{ id: "a", idle: false }, { id: "b", idle: true }, { id: "c", idle: true }];
-  it("지난 담당 → 그 저장소에서 마지막으로 일한 쉬는 캐릭터 → 쉬는 캐릭터", () => {
-    const history = [{ agentId: "a", repoKey: app.key, at: 30 }, { agentId: "c", repoKey: app.key, at: 20 }, { agentId: "b", repoKey: app.key, at: 10 }];
-    expect(recommendStartAgent({ last: "a", repoKey: app.key, candidates, history })).toEqual({ agentId: "a", reason: "last" });
-    // 지난 담당이 없어졌으면 저장소 기록으로, 가장 최근 사람이 바쁘면 다음 사람.
-    expect(recommendStartAgent({ last: "gone", repoKey: app.key, candidates, history })).toEqual({ agentId: "c", reason: "repo" });
-    expect(recommendStartAgent({ repoKey: "other", candidates, history })).toEqual({ agentId: "b", reason: "idle" });
-    expect(recommendStartAgent({ candidates: [{ id: "a", idle: false }], history: [] })).toBeUndefined();
+  it("세션 없음 → 셸 → 턴이 끝난 CLI 순으로 추천하고 바쁜 후보는 건너뛴다", () => {
+    const busy = { id: "busy", idle: false, terminal: "none", lastTouchedAt: 0 } as const;
+    const cli = { id: "cli", idle: true, terminal: "agent", lastTouchedAt: 1 } as const;
+    const shell = { id: "shell", idle: true, terminal: "shell", lastTouchedAt: 2 } as const;
+    const clean = { id: "clean", idle: true, terminal: "none", lastTouchedAt: 3 } as const;
+    expect(recommendStartAgent([busy, cli, shell, clean])?.agentId).toBe("clean");
+    expect(recommendStartAgent([busy, cli, shell])?.agentId).toBe("shell");
+    expect(recommendStartAgent([busy, cli])?.agentId).toBe("cli");
+    expect(recommendStartAgent([busy])).toBeUndefined();
   });
-  it("업무 기록에서 세션을 연 업무만 저장소별 마지막 작업으로 모은다", () => {
-    const items = [
-      work("t1", { lastAssigneeAgentId: "b", sessionIds: ["s"], repo: { key: app.key }, updatedAt: 5 }),
-      work("t2", { assigneeAgentId: "c", repo: { key: app.key } }),
-      work("t3", { assigneeAgentId: "c", sessionIds: ["s"], repo: { none: true } }),
-    ];
-    expect(repoActivityOf(items, repos)).toEqual([{ agentId: "b", repoKey: app.key, at: 5 }]);
+  it("터미널 상태가 같으면 마지막 사용이 더 오래된 후보, 시각도 같으면 먼저 나타난 후보를 추천한다", () => {
+    const recent = { id: "recent", idle: true, terminal: "shell", lastTouchedAt: 20 } as const;
+    const old = { ...recent, id: "old", lastTouchedAt: 10 };
+    expect(recommendStartAgent([recent, old, { ...old, id: "same-time" }])?.agentId).toBe("old");
   });
   it("같은 저장소에서 세션을 띄운 다른 캐릭터만 경고한다", () => {
     const sessions = [{ agentId: "a", repoKey: app.key, active: true }, { agentId: "b", repoKey: app.key, active: true }, { agentId: "c", repoKey: app.key, active: false }, { agentId: "d", repoKey: local.key, active: true }];

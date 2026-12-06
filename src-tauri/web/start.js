@@ -1,6 +1,6 @@
 "use strict";
 // 시작 창: 업무 보내기·플랜 ▶·예약 켜기·저장소로 시작이 모두 이 창으로 캐릭터를 고른다(앱 StartDialog와 같은 규칙).
-// 후보·추천(지난 담당 → 그 저장소에서 마지막으로 일한 쉬는 캐릭터 → 쉬는 캐릭터)·같은 저장소 동시 작업은 앱이 고르고
+// 후보·추천(쉬는 후보 중 터미널이 깨끗하고 오래 안 쓴 순)·같은 저장소 동시 작업은 앱이 고르고
 // (`GET /api/start-options`), 재시작 필요·사람 입력 남음은 서버가 붙인다. 다른 폴더에서 CLI가 떠 있는 캐릭터를 고르면
 // 단추가 ‘재시작하고 시작’이 되고 restart로 보낸다.
 //   D.start.open({ title, itemId?, repoId?, mode: "send"|"plan"|"schedule"|"repo", confirmLabel?, run: async (agentId, opts) => any })
@@ -150,9 +150,11 @@ async function load() {
     if (cur !== me) return;
     // 원격 후보는 머신 연동 단계 전까지 보내기·플랜·예약에서만(저장소로 시작은 이 머신만).
     const list = (d.candidates || []).filter((c) => me.mode !== "repo" || !c.remote);
-    me.data = { ...d, candidates: list };
-    const rec = d.recommended && list.some((c) => c.agentId === d.recommended.agentId) ? d.recommended.agentId : null;
-    me.pick = me.preferred && list.some((c) => c.agentId === me.preferred) ? me.preferred : rec || (list.find((c) => c.idle) || list[0] || {}).agentId || null;
+    const available = list.filter((c) => c.idle && !c.humanInputPending);
+    const recommended = available.some((c) => c.agentId === d.recommended?.agentId) ? d.recommended : null;
+    me.data = { ...d, candidates: list, recommended };
+    me.pick = list.some((c) => c.agentId === me.preferred && !c.humanInputPending)
+      ? me.preferred : recommended?.agentId ?? available[0]?.agentId ?? null;
   } catch (e) {
     if (cur !== me) return;
     me.loadError = (e && e.code) || (e && e.message) || String(e);

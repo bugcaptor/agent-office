@@ -63,6 +63,35 @@ describe("업무 패널 UI", () => {
     fireEvent.click(screen.getByRole("button",{name:"패널 펼치기"}));
     expect(screen.getByRole("button", { name: "새 태스크 만들기" })).toBeTruthy();
   });
+  it("CLI가 열린 지난 담당 대신 세션 없는 후보 중 터미널 사용이 가장 오래된 캐릭터를 추천한다", async () => {
+    const ada = { id: "a", name: "Ada", role: "dev", seed: "s", createdAt: 1, deskIndex: 0 };
+    const session = { cols: 80, rows: 24 };
+    useAppStore.setState({
+      agents: {
+        a: ada, b: { ...ada, id: "b", name: "Bea", deskIndex: 1 },
+        c: { ...ada, id: "c", name: "Cora", deskIndex: 2 }, d: { ...ada, id: "d", name: "Dana", deskIndex: 3 },
+      }, agentOrder: ["a", "b", "c", "d"],
+      sessions: {
+        a: { ...session, agentId: "a", status: "running", lastActivityAt: 1 },
+        b: { ...session, agentId: "b", status: "running", lastActivityAt: 2 },
+        c: { ...session, agentId: "c", status: "idle", lastActivityAt: 10 },
+        d: { ...session, agentId: "d", status: "exited", lastActivityAt: 5 },
+      },
+      agentClis: { a: "pi" },
+    });
+    useWorkItemStore.setState({ loaded: true });
+    const store = useWorkItemStore.getState();
+    store.assignForStart(store.add("Task")!, "a");
+    render(<UIChrome />);
+    fireEvent.click(screen.getByRole("button", { name: "보내기" }));
+    const start = within(await screen.findByRole("dialog", { name: "보내기: Task" }));
+    const first = start.getAllByRole("radio")[0] as HTMLInputElement;
+    expect(first).toBe(start.getByRole("radio", { name: /Dana.*추천/ }));
+    expect(first.checked).toBe(true);
+    const previous = start.getByRole("radio", { name: /Ada/ }) as HTMLInputElement;
+    fireEvent.click(previous);
+    expect(previous.checked).toBe(true);
+  });
   it("추가·저장·Esc 접기·삭제 확인을 제공한다", async () => {
     useAppStore.setState({appSettings:{...initial.appSettings}});
     render(<UIChrome />); await waitFor(() => expect(useWorkItemStore.getState().loaded).toBe(true));
@@ -108,7 +137,7 @@ it("모델/노력 편집만으로 입력하지 않고 재시작 확인에서 미
   expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
   expect(screen.getByText("pi · custom/model · high")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "보내기" }));
-  // 시작 창: 지난 담당 Ada가 추천으로 골라져 있고, 지금 세션이 CLI를 돌리고 있어 재시작을 알린다.
+  // 시작 창: 유일한 후보 Ada가 골라져 있고, 지금 세션이 CLI를 돌리고 있어 재시작을 알린다.
   const start = await screen.findByRole("dialog", { name: "보내기: Task" });
   expect((within(start).getByRole("radio", { name: /Ada/ }) as HTMLInputElement).checked).toBe(true);
   expect(within(start).getByText("추천")).toBeTruthy();
