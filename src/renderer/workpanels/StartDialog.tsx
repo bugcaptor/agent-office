@@ -18,7 +18,7 @@ import { AgentFace } from "./AgentFace";
 import { WorkAgentFields } from "./WorkAgentFields";
 import { useWorkItemStore } from "./workItemStore";
 import { workItemTitle } from "./workItemDraft";
-import { autoRunRunner, autoSendDisabledReason, plannedCwd, recommendForStart, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
+import { autoRunRunner, autoSendDisabledReason, newRepoWorktreeId, plannedCwd, recommendForStart, useWorkSendStore, workSendDisabledReason } from "./workSendStore";
 import { inheritedRepo, localRepoIssue, repoKeyOf, resolveWorktree, worktreeOwner } from "./workStart";
 import { startBlockedReason } from "./autoRun";
 import { blockedText } from "./AutoRunSection";
@@ -112,10 +112,13 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const [agent, setAgent] = useState<WorkAgent | undefined>(() => target?.item?.agent);
   const [text, setText] = useState("");
   const [keepAsTask, setKeepAsTask] = useState(false);
-  // 워크트리/저장소에서 바로: 업무 보내기만, 저장소를 정한 업무만. 처음 값은 업무 설정, 없으면 설정 기본값. 이번 시작에만 쓴다.
-  const withWorktree = mode === "work" && !!target?.repo && !target.repo.none;
+  // 워크트리/저장소에서 바로: 저장소를 정한 업무 보내기와, 첫 지시가 있는 저장소로 시작. 처음 값은 업무 설정, 없으면 설정
+  // 기본값. 이번 시작에만 쓴다. 업무 없는 저장소로 시작은 새 워크트리 이름을 창에서 정해 미리 보고 그대로 쓴다.
+  const withWorktree = mode === "work" ? !!target?.repo && !target.repo.none : mode === "repo" && !!text.trim();
   const [worktree, setWorktree] = useState<boolean>(() => target?.repo?.worktree ?? worktreeDefault);
-  const planned = withWorktree && target?.worktreeId ? plannedCwd(registry, resolveWorktree(target.repo, worktree, worktreeDefault), target.worktreeId) : target?.planned;
+  const [repoWorktreeId] = useState(newRepoWorktreeId);
+  const worktreeId = mode === "repo" ? repoWorktreeId : target?.worktreeId;
+  const planned = withWorktree && worktreeId ? plannedCwd(registry, resolveWorktree(target?.repo, worktree, worktreeDefault), worktreeId) : target?.planned;
 
   // 고른 캐릭터의 지금 세션: 새로 여는지·그대로 보내는지·재시작하는지. 지금 보내는 시작(업무·저장소)만 본다.
   const [note, setNote] = useState<{ agentId: string; note: SessionNote; uncommitted: boolean } | undefined>();
@@ -146,9 +149,16 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       ...withAgent ? { agent, agentChanged: mode === "work" ? changed : undefined } : {},
       ...mode === "repo" && text.trim() ? { text, keepAsTask } : {},
       ...withWorktree ? { worktree } : {},
+      ...withWorktree && mode === "repo" && worktree && !keepAsTask ? { worktreeId: repoWorktreeId } : {},
     });
   };
   const blockText = (code: string, agentId?: string) => (mode === "plan" ? blockedText(t, code, target.item!, items, agentId) : codeTextOf(t, code));
+
+  const worktreeField = withWorktree && <fieldset className="start-worktree work-plain-fieldset" role="radiogroup" aria-label={t("start.worktree.label")}>
+    <legend className="form-label-text">{t("start.worktree.label")}</legend>
+    <label className="work-plan-root-toggle"><input type="radio" name={`${titleId}-worktree`} checked={worktree} onChange={() => setWorktree(true)} />{t("start.worktree.on")}</label>
+    <label className="work-plan-root-toggle"><input type="radio" name={`${titleId}-worktree`} checked={!worktree} onChange={() => setWorktree(false)} />{target.repo?.branch ? t("start.worktree.branch", { branch: target.repo.branch }) : t("start.worktree.off")}</label>
+  </fieldset>;
 
   return <Shell titleId={titleId} title={t(`start.title.${mode}`, { title: target.title })} onCancel={() => closeStartDialog(undefined)}
     onSubmit={confirm}>
@@ -172,15 +182,13 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     {others.length > 0 && <p className="work-send-hint start-concurrent" role="status">{t("start.concurrent", { names: others.join(", "), place: target.place })}</p>}
     {note && note.agentId === picked && <p className={`start-session-note note-${note.note}`} role="status">
       {t(`start.session.${note.note}`, { place: target.place })}{note.uncommitted && (note.note === "restart" || note.note === "restart-move") ? ` ${t("start.session.uncommitted")}` : ""}</p>}
-    {withWorktree && <fieldset className="start-worktree work-plain-fieldset" role="radiogroup" aria-label={t("start.worktree.label")}>
-      <legend className="form-label-text">{t("start.worktree.label")}</legend>
-      <label className="work-plan-root-toggle"><input type="radio" name={`${titleId}-worktree`} checked={worktree} onChange={() => setWorktree(true)} />{t("start.worktree.on")}</label>
-      <label className="work-plan-root-toggle"><input type="radio" name={`${titleId}-worktree`} checked={!worktree} onChange={() => setWorktree(false)} />{target.repo?.branch ? t("start.worktree.branch", { branch: target.repo.branch }) : t("start.worktree.off")}</label>
-    </fieldset>}
+    {mode === "work" && worktreeField}
     {withAgent && <WorkAgentFields value={agent} inherited={picked ? agents[picked]?.defaultAgent : undefined} hideEffective={remotePick} onChange={setAgent} />}
     {mode === "repo" && <>
       <label className="start-text">{t("start.firstPrompt")}<textarea rows={3} value={text} placeholder={t("start.firstPromptPlaceholder")} onChange={(e) => setText(e.target.value)} /></label>
       <label className="work-plan-root-toggle"><input type="checkbox" checked={keepAsTask} disabled={!text.trim()} onChange={(e) => setKeepAsTask(e.target.checked)} />{t("start.keepAsTask")}</label>
+      {/* 첫 지시를 쓰면 나타난다(지시 없는 열기는 저장소 폴더 그대로). */}
+      {worktreeField}
     </>}
     <div className="work-dialog-actions">
       <button type="button" className="pixel-btn" onClick={() => closeStartDialog(undefined)}>{t("cancel")}</button>

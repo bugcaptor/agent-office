@@ -344,7 +344,7 @@ export interface WebDashControlRequest {
     | "work-start"
     /** 웹 시작 창: 후보·추천·같은 저장소 동시 작업(`itemId` 또는 `repoId`). 결과는 `WebDashStartOptions`. */
     | "start-options"
-    /** 웹 저장소 탭 ‘저장소로 시작’(`repoId`·`agentId`·`text`·`keepAsTask`·`restartConfirmed`). */
+    /** 웹 저장소 탭 ‘저장소로 시작’(`repoId`·`agentId`·`text`·`keepAsTask`·`restartConfirmed`·`worktreeId`). */
     | "repo-start"
     /** 웹 타워 간판 끌기: 층 순서(`ids`, 아래층부터 모든 저장소 id). */
     | "repo-reorder";
@@ -354,6 +354,8 @@ export interface WebDashControlRequest {
   repoId?: string;
   /** repo-start: 첫 지시를 진행 중 업무 카드로도 남긴다. */
   keepAsTask?: boolean;
+  /** repo-start: 업무로 남기지 않는 워크트리 시작의 워크트리 이름(네이티브가 재시작 점검에 쓴 자리). 워크트리 여부는 설정 기본값. */
+  worktreeId?: string | null;
   /** work-create: 업무 저장소. */
   repo?: WorkRepo | null;
   /** work-start의 캐릭터(id·이름·`기기:캐릭터`). */

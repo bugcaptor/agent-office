@@ -11,7 +11,7 @@ vi.mock("../../store/persist", () => ({ flushPersistence: flushProfile }));
 vi.mock("../sessionSummaryStore", () => ({ linkWorkSession: link }));
 import { useAppStore } from "../../store/appStore";
 import { useWorkItemStore } from "../workItemStore";
-import { useWorkSendStore, startWork, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
+import { useWorkSendStore, startWork, startRepoSession, decideWorkSend, settleWorkSends, hasPendingWorkSends } from "../workSendStore";
 import { useWorkMonitorStore } from "../workMonitor";
 import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
 const initialApp = useAppStore.getState(); const initialWork = useWorkItemStore.getState();
@@ -144,6 +144,41 @@ describe("업무 보내기", () => {
     const step = item();
     const root = useWorkItemStore.getState().add({ title: "plan", body: "", status: "todo", plan: true, dependsOn: [step], repo: { key: "github.com/acme/app" } })!;
     expect((await send(step)).prepared?.[0]).toBe(root);
+    delete (api as Record<string, unknown>).repoPrepareWork;
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
+    api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
+  });
+  it("저장소로 시작: 첫 지시가 있으면 워크트리 설정(덮어쓰기 → 기본값)을 따르고, 지시 없는 열기는 저장소 폴더 그대로", async () => {
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: true } }));
+    const prepare = vi.fn(async (id: string) => `/repo/app/.worktrees/${id}`);
+    (api as Record<string, unknown>).repoPrepareWork = prepare;
+    const old = { ...shell, restartRequired: true, cwdMismatch: true };
+    const start = async (options: Parameters<typeof startRepoSession>[1]) => {
+      restart.mockClear(); prepare.mockClear(); api.inspectWorkSendTarget.mockReset();
+      api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
+      api.sendWorkItem.mockResolvedValueOnce({ sessionId: "new", submittedAt: 100 });
+      const result = await startRepoSession("r-1", { agentId: "a", restart: true, ...options });
+      return { error: result.error, planned: api.inspectWorkSendTarget.mock.calls[0]?.[1], prepared: prepare.mock.calls[0], cwd: restart.mock.calls[0]?.[1]?.cwd };
+    };
+    // 업무 없이 지시: 시작 창이 정한 이름의 새 워크트리.
+    expect(await start({ text: "go", worktreeId: "r-abc" })).toEqual({ error: undefined, planned: "/repo/app/.worktrees/r-abc", prepared: ["r-abc", { key: "github.com/acme/app", worktree: true }], cwd: "/repo/app/.worktrees/r-abc" });
+    // 이름이 없으면 새로 만든다.
+    expect((await start({ text: "go" })).prepared?.[0]).toMatch(/^r-[A-Za-z0-9]{10}$/u);
+    // 이번만 저장소에서 바로.
+    expect(await start({ text: "go", worktree: false })).toEqual({ error: undefined, planned: "/repo/app", prepared: undefined, cwd: "/repo/app" });
+    // 기본값이 저장소에서 바로면 따른다.
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: false } }));
+    expect((await start({ text: "go", worktreeId: "r-abc" })).cwd).toBe("/repo/app");
+    useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: true } }));
+    // 업무로 남기기: 그 업무 id의 워크트리(업무 저장소 값은 그대로).
+    const kept = await start({ text: "go", keepAsTask: true, worktreeId: "r-abc" });
+    const task = useWorkItemStore.getState().items[useWorkItemStore.getState().items.length - 1];
+    expect(kept.prepared).toEqual([task.id, { key: "github.com/acme/app", worktree: true }]);
+    expect(task.repo).toEqual({ key: "github.com/acme/app" });
+    // 지시 없는 열기: 저장소 폴더.
+    expect((await start({})).planned).toBe("/repo/app");
+    expect(prepare).not.toHaveBeenCalled();
     delete (api as Record<string, unknown>).repoPrepareWork;
     api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
     api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });

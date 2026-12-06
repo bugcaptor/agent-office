@@ -226,6 +226,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       // 다리는 5초만 기다린다 — 세션을 여는 것은 시작만 하고 답한다. 재시작 확인은 웹이 이미 받았다(noPrompt).
       fireAndForget("repo start", startRepoSession(entry.id, {
         agentId, text: request.text, keepAsTask: request.keepAsTask === true, restart: request.restartConfirmed === true, noPrompt: true,
+        worktreeId: request.worktreeId ?? undefined,
       }).then((r) => { if (r.error) console.warn("web dash: repo start failed", r.error); }));
       return {};
     }
