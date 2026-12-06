@@ -98,7 +98,16 @@
     "exported": "Exported.",
     "exportFailed": "Export failed.",
     "imported": "Imported. Press ‘Save’ to apply.",
-    "importFailed": "Import failed."
+    "importFailed": "Import failed.",
+    "duplicateTitle": "Character with the same name",
+    "duplicate": "A character with this name already exists: {{name}}",
+    "duplicateSelf": "Same name as the character you're editing: {{name}}",
+    "overwrite": "Overwrite",
+    "add": "Add as new",
+    "cancel": "Cancel",
+    "overwroteOther": "Overwrote {{name}}.",
+    "added": "Added as a new character: {{name}}",
+    "imageFailed": "Images could not be saved."
   },
   "batch": {
     "title": "Export / import characters",
@@ -113,7 +122,7 @@
     "exported_other": "Exported {{count}} characters: {{path}}",
     "exportFailed": "Could not export the characters.",
     "importHeading": "Import",
-    "importHint": "Choose a zip containing character files (.aoc.json). Each selected file becomes a new character; no session is started.",
+    "importHint": "Choose a zip containing character files (.aoc.json). Each selected file becomes a new character; no session is started. When a character with the same name exists, choose to overwrite it or add a new one — overwriting keeps its start folder, shell and startup command.",
     "pick": "Choose zip…",
     "pickAgain": "Choose another zip…",
     "readFailed": "Could not read the zip.",
@@ -126,7 +135,12 @@
     "imported_other": "Imported {{count}} characters.",
     "imageFailed": "Could not save images for: {{names}}",
     "importFailed": "Could not import the characters.",
-    "close": "Close"
+    "close": "Close",
+    "duplicateChoice": "{{name}}: when the name already exists",
+    "choiceOverwrite": "Overwrite",
+    "choiceAdd": "Add as new",
+    "overwrittenCount_one": "{{count}} of them overwrote an existing character with the same name.",
+    "overwrittenCount_other": "{{count}} of them overwrote existing characters with the same name."
   },
   "codex": {
     "generated": "Done — check it in the editor and save.",

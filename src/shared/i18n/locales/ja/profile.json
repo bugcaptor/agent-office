@@ -98,7 +98,16 @@
     "exported": "エクスポートしました。",
     "exportFailed": "エクスポートに失敗しました。",
     "imported": "インポートしました。「保存」を押して反映してください。",
-    "importFailed": "インポートに失敗しました。"
+    "importFailed": "インポートに失敗しました。",
+    "duplicateTitle": "同じ名前のキャラクター",
+    "duplicate": "同じ名前のキャラクターがすでにあります: {{name}}",
+    "duplicateSelf": "編集中のキャラクターと同じ名前です: {{name}}",
+    "overwrite": "上書き",
+    "add": "新規追加",
+    "cancel": "キャンセル",
+    "overwroteOther": "{{name}} に上書きしました。",
+    "added": "新しいキャラクターとして追加しました: {{name}}",
+    "imageFailed": "画像は保存できませんでした。"
   },
   "batch": {
     "title": "キャラクターのまとめてエクスポート・インポート",
@@ -113,7 +122,7 @@
     "exported_other": "キャラクター {{count}} 人をエクスポートしました: {{path}}",
     "exportFailed": "キャラクターをエクスポートできませんでした。",
     "importHeading": "インポート",
-    "importHint": "キャラクターファイル(.aoc.json)が入った zip を選んでください。選んだファイルごとに新しいキャラクターを作り、セッションは開始しません。",
+    "importHint": "キャラクターファイル(.aoc.json)が入った zip を選んでください。選んだファイルごとに新しいキャラクターを作り、セッションは開始しません。同じ名前のキャラクターがある場合は上書きするか新しく追加するかを選んでください — 上書きしても開始フォルダ・シェル・開始コマンドはそのままです。",
     "pick": "zip を選ぶ…",
     "pickAgain": "別の zip を選ぶ…",
     "readFailed": "zip を読み込めませんでした。",
@@ -126,7 +135,12 @@
     "imported_other": "キャラクター {{count}} 人をインポートしました。",
     "imageFailed": "画像を保存できなかったキャラクター: {{names}}",
     "importFailed": "キャラクターをインポートできませんでした。",
-    "close": "閉じる"
+    "close": "閉じる",
+    "duplicateChoice": "{{name}}: 同じ名前があるとき",
+    "choiceOverwrite": "上書き",
+    "choiceAdd": "新規追加",
+    "overwrittenCount_one": "うち {{count}} 人は同じ名前のキャラクターに上書きしました。",
+    "overwrittenCount_other": "うち {{count}} 人は同じ名前のキャラクターに上書きしました。"
   },
   "codex": {
     "generated": "生成完了 — エディターで確認して保存してください。",

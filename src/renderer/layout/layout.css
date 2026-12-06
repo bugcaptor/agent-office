@@ -627,6 +627,20 @@ body {
   color: var(--text-dim);
   max-width: 22ch;
 }
+.profile-dialog .profile-io-duplicate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--unit) * 2);
+  margin-top: calc(var(--unit) * 2);
+  padding: calc(var(--unit) * 2);
+  border: 2px dashed var(--accent-warn);
+}
+.profile-dialog .profile-io-duplicate-text {
+  flex: 1 1 16ch;
+  font-size: 12px;
+  color: var(--accent-warn);
+}
 
 /* ── 정보(About) 다이얼로그: 텍스트만 있는 단순 패널이라 폭 제한 정도만 ── */
 .about-dialog {

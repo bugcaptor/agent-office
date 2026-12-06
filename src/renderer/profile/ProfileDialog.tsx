@@ -83,7 +83,14 @@ export function ProfileDialog() {
   // 결과는 AppearanceSection이 통째로 받아 자기 안에서 풀어 쓴다.
   const images = useAppearanceImages({ draft, editingAgent, editingAgentId });
 
-  const { ioBusy, ioNote, onExportCharacter, onImportCharacter } = useCharacterIo({
+  const {
+    ioBusy,
+    ioNote,
+    onExportCharacter,
+    onImportCharacter,
+    ioDuplicate,
+    onResolveDuplicate,
+  } = useCharacterIo({
     draft,
     setDraft,
     editingAgent,
@@ -254,6 +261,24 @@ export function ProfileDialog() {
           shells={shells}
           editingAgentId={editingAgentId}
         />
+
+        {/* ── 가져오기: 같은 이름의 캐릭터가 있을 때 덮어쓰기·새로 추가 ── */}
+        {editing && ioDuplicate && (
+          <div className="profile-io-duplicate" role="group" aria-label={t("io.duplicateTitle")}>
+            <span className="profile-io-duplicate-text">
+              {t(ioDuplicate.self ? "io.duplicateSelf" : "io.duplicate", { name: ioDuplicate.name })}
+            </span>
+            <button className="pixel-btn" disabled={ioBusy} onClick={() => void onResolveDuplicate("overwrite")}>
+              {t("io.overwrite")}
+            </button>
+            <button className="pixel-btn" disabled={ioBusy} onClick={() => void onResolveDuplicate("add")}>
+              {t("io.add")}
+            </button>
+            <button className="pixel-btn" disabled={ioBusy} onClick={() => void onResolveDuplicate(null)}>
+              {t("io.cancel")}
+            </button>
+          </div>
+        )}
 
         {/* ── 액션 ─────────────────────────────────────────────── */}
         <div className="dialog-actions">

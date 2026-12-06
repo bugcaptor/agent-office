@@ -98,7 +98,16 @@
     "exported": "Exporté.",
     "exportFailed": "Échec de l'export.",
     "imported": "Importé. Appuyez sur « Enregistrer » pour appliquer.",
-    "importFailed": "Échec de l'import."
+    "importFailed": "Échec de l'import.",
+    "duplicateTitle": "Personnage du même nom",
+    "duplicate": "Un personnage porte déjà ce nom : {{name}}",
+    "duplicateSelf": "Même nom que le personnage en cours d’édition : {{name}}",
+    "overwrite": "Écraser",
+    "add": "Ajouter un nouveau",
+    "cancel": "Annuler",
+    "overwroteOther": "{{name}} a été écrasé.",
+    "added": "Ajouté comme nouveau personnage : {{name}}",
+    "imageFailed": "Les images n’ont pas pu être enregistrées."
   },
   "batch": {
     "title": "Exporter / importer des personnages",
@@ -113,7 +122,7 @@
     "exported_other": "{{count}} personnages exportés : {{path}}",
     "exportFailed": "Impossible d’exporter les personnages.",
     "importHeading": "Importer",
-    "importHint": "Choisissez un zip contenant des fichiers de personnage (.aoc.json). Chaque fichier sélectionné devient un nouveau personnage ; aucune session n’est lancée.",
+    "importHint": "Choisissez un zip contenant des fichiers de personnage (.aoc.json). Chaque fichier sélectionné devient un nouveau personnage ; aucune session n’est lancée. Si un personnage du même nom existe, choisissez de l’écraser ou d’en ajouter un nouveau — l’écrasement conserve son dossier de départ, son shell et sa commande de démarrage.",
     "pick": "Choisir un zip…",
     "pickAgain": "Choisir un autre zip…",
     "readFailed": "Impossible de lire le zip.",
@@ -126,7 +135,12 @@
     "imported_other": "{{count}} personnages importés.",
     "imageFailed": "Images non enregistrées pour : {{names}}",
     "importFailed": "Impossible d’importer les personnages.",
-    "close": "Fermer"
+    "close": "Fermer",
+    "duplicateChoice": "{{name}} : si le nom existe déjà",
+    "choiceOverwrite": "Écraser",
+    "choiceAdd": "Ajouter un nouveau",
+    "overwrittenCount_one": "Dont {{count}} a écrasé un personnage du même nom.",
+    "overwrittenCount_other": "Dont {{count}} ont écrasé des personnages du même nom."
   },
   "codex": {
     "generated": "Terminé — vérifiez dans l'éditeur et enregistrez.",

@@ -3,7 +3,7 @@
 // 캐릭터 묶음 내보내기·가져오기 창(모달 `character-batch`, 하단 바 ＋ New Agent 옆 버튼).
 // - 내보내기: 캐릭터를 체크로 골라(처음엔 모두) 한 개짜리 내보내기와 같은 번들을 zip 하나에 담는다.
 // - 가져오기: zip을 고르면 안의 `.json`을 파일마다 판정해 보여 주고, 고른 것만 새 캐릭터로 만든다.
-//   같은 이름의 캐릭터가 이미 있으면 처음엔 꺼 둔다(켜면 같은 이름으로 하나 더 생긴다).
+//   같은 이름의 캐릭터가 이미 있으면 처음엔 꺼 두고, 그 줄에서 덮어쓰기(기본)·새로 추가를 고른다.
 // 다이얼로그 취소는 안내 없이 그대로 둔다.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,13 +11,19 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
 import { AgentFace } from "../workpanels/AgentFace";
-import { initialImportSelection, judgeZipEntries, type BatchImportItem } from "./characterBatch";
-import { exportCharactersZip, importBundlesAsCharacters } from "./characterBatchActions";
+import {
+  importPlan,
+  initialImportSelection,
+  judgeZipEntries,
+  type BatchImportItem,
+  type DuplicateChoice,
+} from "./characterBatch";
+import { exportCharactersZip, importCharacterBundles } from "./characterBatchActions";
 import { BUNDLE_ERROR_KEY } from "./useCharacterIo";
 import "./characterBatch.css";
 
 type Note = { text: string; error?: boolean };
-type Pending = { items: BatchImportItem[]; picked: boolean[] };
+type Pending = { items: BatchImportItem[]; picked: boolean[]; choices: DuplicateChoice[] };
 
 export function CharacterBatchDialog() {
   const { t } = useTranslation(["profile", "common"]);
@@ -63,18 +69,21 @@ export function CharacterBatchDialog() {
       return;
     }
     if (!read) return;
-    const items = judgeZipEntries(read, Object.values(useAppStore.getState().agents).map((a) => a.name));
+    const st = useAppStore.getState();
+    const existing = st.agentOrder.flatMap((id) => (st.agents[id] ? [st.agents[id]] : []));
+    const items = judgeZipEntries(read, existing);
     if (!items.length) { setNote({ text: t("batch.empty"), error: true }); return; }
-    setPending({ items, picked: initialImportSelection(items) });
+    setPending({ items, picked: initialImportSelection(items), choices: items.map(() => "overwrite") });
   });
 
   const onConfirm = () => run(async () => {
     if (!pending) return;
-    const bundles = pending.items.flatMap((item, i) => (item.ok && pending.picked[i] ? [item.bundle] : []));
+    const plan = importPlan(pending.items, pending.picked, pending.choices);
     try {
-      const { created, imageFailed } = await importBundlesAsCharacters(bundles);
+      const { created, overwritten, imageFailed } = await importCharacterBundles(plan);
       setPending(null);
-      const parts = [t("batch.imported", { count: created.length })];
+      const parts = [t("batch.imported", { count: created.length + overwritten.length })];
+      if (overwritten.length) parts.push(t("batch.overwrittenCount", { count: overwritten.length }));
       if (imageFailed.length) parts.push(t("batch.imageFailed", { names: imageFailed.join(", ") }));
       setNote({ text: parts.join(" "), error: imageFailed.length > 0 });
     } catch (err) {
@@ -87,6 +96,8 @@ export function CharacterBatchDialog() {
     setExcluded((cur) => (on ? cur.filter((x) => x !== id) : [...cur, id]));
   const togglePick = (i: number, on: boolean) =>
     setPending((p) => (p ? { ...p, picked: p.picked.map((v, j) => (j === i ? on : v)) } : p));
+  const setChoice = (i: number, choice: DuplicateChoice) =>
+    setPending((p) => (p ? { ...p, choices: p.choices.map((v, j) => (j === i ? choice : v)) } : p));
   const pickedCount = pending ? pending.picked.filter(Boolean).length : 0;
   const fileName = (path: string) => path.split("/").pop() || path;
 
@@ -135,7 +146,7 @@ export function CharacterBatchDialog() {
                 {item.ok ? <>
                   <span className="char-batch-name">{item.bundle.profile.name}</span>
                   {item.bundle.profile.role && <small className="char-batch-muted">{item.bundle.profile.role}</small>}
-                  {item.duplicate && <small className="char-batch-warn">{t("batch.duplicate")}</small>}
+                  {item.duplicateOf && <small className="char-batch-warn">{t("batch.duplicate")}</small>}
                 </> : <>
                   <span className="char-batch-name">{fileName(item.file)}</span>
                   <small className="char-batch-warn">
@@ -144,6 +155,13 @@ export function CharacterBatchDialog() {
                 </>}
                 <small className="char-batch-file" title={item.file}>{item.file}</small>
               </label>
+              {item.ok && item.duplicateOf && <select className="char-batch-choice"
+                aria-label={t("batch.duplicateChoice", { name: item.bundle.profile.name })}
+                value={pending.choices[i]} disabled={busy}
+                onChange={(e) => setChoice(i, e.target.value as DuplicateChoice)}>
+                <option value="overwrite">{t("batch.choiceOverwrite")}</option>
+                <option value="add">{t("batch.choiceAdd")}</option>
+              </select>}
             </li>)}
           </ul>}
           <div className="dialog-actions">

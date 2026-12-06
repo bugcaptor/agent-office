@@ -513,6 +513,8 @@ const impl: Partial<AgentOfficeApi> = {
     characterZipExports.push({ defaultName, names: entries.map((e) => e.name) });
     return `/Users/me/Downloads/${defaultName}`;
   },
+  // 한 개짜리 가져오기: 이미 있는 이름(Bo)의 번들이라 덮어쓰기·추가를 묻는다.
+  async importCharacterFile() { return fakeBundle("Bo", "Reviewer", "zz9"); },
   async importCharactersZip() {
     return {
       entries: [

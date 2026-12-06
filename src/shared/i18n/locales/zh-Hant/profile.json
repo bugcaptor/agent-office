@@ -98,7 +98,16 @@
     "exported": "已匯出。",
     "exportFailed": "匯出失敗。",
     "imported": "已匯入。請按「儲存」套用。",
-    "importFailed": "匯入失敗。"
+    "importFailed": "匯入失敗。",
+    "duplicateTitle": "同名角色",
+    "duplicate": "已有同名角色：{{name}}",
+    "duplicateSelf": "與正在編輯的角色同名：{{name}}",
+    "overwrite": "覆寫",
+    "add": "新增",
+    "cancel": "取消",
+    "overwroteOther": "已覆寫 {{name}}。",
+    "added": "已作為新角色加入：{{name}}",
+    "imageFailed": "圖片未能儲存。"
   },
   "batch": {
     "title": "批次匯出 / 匯入角色",
@@ -113,7 +122,7 @@
     "exported_other": "已匯出 {{count}} 個角色：{{path}}",
     "exportFailed": "無法匯出角色。",
     "importHeading": "匯入",
-    "importHint": "選擇內含角色檔（.aoc.json）的 zip。每個選取的檔案都會建立新角色，不會啟動工作階段。",
+    "importHint": "選擇內含角色檔（.aoc.json）的 zip。每個選取的檔案都會建立新角色，不會啟動工作階段。已有同名角色時，可選擇覆寫或新增——覆寫時保留其起始資料夾、Shell 與啟動命令。",
     "pick": "選擇 zip…",
     "pickAgain": "選擇其他 zip…",
     "readFailed": "無法讀取 zip。",
@@ -126,7 +135,12 @@
     "imported_other": "已匯入 {{count}} 個角色。",
     "imageFailed": "未能儲存圖片的角色：{{names}}",
     "importFailed": "無法匯入角色。",
-    "close": "關閉"
+    "close": "關閉",
+    "duplicateChoice": "{{name}}：已有同名時",
+    "choiceOverwrite": "覆寫",
+    "choiceAdd": "新增",
+    "overwrittenCount_one": "其中 {{count}} 個覆寫了同名角色。",
+    "overwrittenCount_other": "其中 {{count}} 個覆寫了同名角色。"
   },
   "codex": {
     "generated": "已產生 — 請在編輯器確認後儲存。",
