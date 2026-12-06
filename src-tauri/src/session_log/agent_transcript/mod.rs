@@ -141,20 +141,23 @@ impl ItemImage {
             ImageData::File { root, path } => {
                 let bytes = read_image_file(root, path, max_bytes)?;
                 // 로컬 파일은 MIME 선언만 믿고 웹으로 내보내지 않는다.
-                let matches_type = match self.media_type.as_str() {
-                    "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-                    "image/jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
-                    "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
-                    "image/webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
-                    _ => false,
-                };
-                if !matches_type {
+                if !matches_image_type(&self.media_type, &bytes) {
                     return None;
                 }
                 bytes
             }
         };
         (!bytes.is_empty() && bytes.len() <= max_bytes).then_some(bytes)
+    }
+}
+
+pub(crate) fn matches_image_type(media_type: &str, bytes: &[u8]) -> bool {
+    match media_type {
+        "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
+        "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        "image/webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
+        _ => false,
     }
 }
 

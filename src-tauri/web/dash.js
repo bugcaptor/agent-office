@@ -1891,21 +1891,23 @@ function speakerAvatar(role, agentId) {
   img.onerror = () => img.replaceWith(initial());
   return img;
 }
+function renderImage(image, agent, role, side) {
+  const source = () => image.source && el("div", { class: "imgsrc", text: image.source });
+  const url = `/api/image/${agent}/${encodeURIComponent(image.id)}`;
+  const name = `image-${image.id}.${IMAGE_EXTENSIONS[image.mediaType] || "bin"}`;
+  const img = el("img", { class: "shot" + side, loading: "lazy", alt: "", src: url });
+  const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage,
+    onclick: () => openLightbox(url, url, name, opener) }, img);
+  const wrap = el("div", { class: "imgwrap " + role }, opener, source(), imageActions(img, url, name));
+  img.onerror = () => wrap.replaceWith(el("div", { class: "tool" }, S.imageGone, source()));
+  return wrap;
+}
 function renderItem(it, agentId) {
   const side = it.sidechain ? " side" : "";
   const agent = encodeURIComponent(agentId);
   if (it.kind === "image") {
     if (!it.image) return el("div", { class: "tool", text: S.imageGone });
-    const source = () => it.image.source && el("div", { class: "imgsrc", text: it.image.source });
-    const url = `/api/image/${agent}/${encodeURIComponent(it.image.id)}`;
-    const src = url;
-    const name = `image-${it.image.id}.${IMAGE_EXTENSIONS[it.image.mediaType] || "bin"}`;
-    const img = el("img", { class: "shot" + side, loading: "lazy", alt: "", src });
-    const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage,
-      onclick: () => openLightbox(src, url, name, opener) }, img);
-    const wrap = el("div", { class: "imgwrap " + it.role }, opener, source(), imageActions(img, url, name));
-    img.onerror = () => wrap.replaceWith(el("div", { class: "tool" }, S.imageGone, source()));
-    return wrap;
+    return renderImage(it.image, agent, it.role, side);
   }
   if (it.kind === "text") {
     const epoch = logs.get(agentId).epoch;
@@ -1916,6 +1918,7 @@ function renderItem(it, agentId) {
     if (it.notice && it.parts) return el("div", { class: "notice" + side }, tagParts(it.parts));
     const body = it.html ? markdownBody(it.html) : it.parts ? tagParts(it.parts) : messageBody(it.text);
     const msg = el("div", { class: "msg " + it.role + side }, body,
+      (it.files || []).filter((file) => file.image).map((file) => renderImage(file.image, agent, it.role, side)),
       actions.length > 0 && el("div", { class: "content-actions" }, actions));
     return el("div", { class: "msgrow " + it.role + side }, speakerAvatar(it.role, agentId), msg);
   }

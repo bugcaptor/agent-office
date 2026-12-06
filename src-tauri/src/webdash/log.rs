@@ -154,8 +154,8 @@ impl AgentLog {
         };
         let item = item.clamped_for_web();
         let files = match (&self.file_root, item.kind, item.role) {
-            (Some(root), ItemKind::Text, ItemRole::Assistant) if item.text.contains(']') => {
-                files::links(root, &item.text)
+            (Some(root), ItemKind::Text, ItemRole::Assistant) if item.text.contains('.') || item.text.contains(']') => {
+                files::links(root, &item.text, self.show_images, self.epoch, self.next_seq + 1)
             }
             _ => Vec::new(),
         };
@@ -303,21 +303,35 @@ impl LogCache {
         if !self.show_images.load(Ordering::SeqCst) {
             return None;
         }
+        // 답변의 파일 첨부는 화면에서 요청할 때 읽는다. 과거 대화를 펼쳐도
+        // 전사에만 존재하는 도구 이미지가 캐시에서 밀려나지 않는다.
+        if let Some(key) = id.strip_prefix("file-") {
+            let mut parts = key.split('-');
+            let epoch = parts.next()?.parse().ok()?;
+            let seq = parts.next()?.parse().ok()?;
+            let index = parts.next()?.parse().ok()?;
+            let (root, link) = self.file_link(agent_id, epoch, seq, index)?;
+            let meta = link.image.as_ref().filter(|m| m.id == id)?;
+            let bytes = link.read_image(&root)?;
+            return Some((meta.media_type.clone(), Arc::new(bytes)));
+        }
         let log = self.agents.lock().unwrap().get(agent_id).cloned()?;
         let log = log.lock().unwrap();
         log.image(id)
     }
 
-    pub(crate) fn file(&self, agent_id: &str, epoch: u64, seq: u64, index: usize) -> Option<(String, Vec<u8>)> {
+    fn file_link(&self, agent_id: &str, epoch: u64, seq: u64, index: usize) -> Option<(PathBuf, FileLink)> {
         let log = self.agents.lock().unwrap().get(agent_id).cloned()?;
-        let (root, link) = {
-            let log = log.lock().unwrap();
-            if log.epoch != epoch {
-                return None;
-            }
-            let item = log.items.iter().find(|item| item.seq == seq)?;
-            (log.file_root.clone()?, item.files.get(index)?.clone())
-        };
+        let log = log.lock().unwrap();
+        if log.epoch != epoch {
+            return None;
+        }
+        let item = log.items.iter().find(|item| item.seq == seq)?;
+        Some((log.file_root.clone()?, item.files.get(index)?.clone()))
+    }
+
+    pub(crate) fn file(&self, agent_id: &str, epoch: u64, seq: u64, index: usize) -> Option<(String, Vec<u8>)> {
+        let (root, link) = self.file_link(agent_id, epoch, seq, index)?;
         let bytes = files::read(&root, &link)?;
         Some((link.name, bytes))
     }
@@ -533,6 +547,59 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&outside, &report).unwrap();
         assert!(cache.file("a", page.epoch, seq, 0).is_none());
+    }
+
+    #[test]
+    fn codex_reply_image_links_are_previewed_in_web_and_app_logs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("work");
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("r007 비교.jpg");
+        let jpg = b"\xff\xd8\xff";
+        std::fs::write(&path, jpg).unwrap();
+        std::fs::write(root.join("fake.png"), b"plain text").unwrap();
+        std::fs::write(root.join("example.jpg"), jpg).unwrap();
+        std::fs::write(dir.path().join("outside.jpg"), jpg).unwrap();
+        let sessions = dir.path().join("sessions");
+        let day = sessions.join(chrono::Local::now().format("%Y/%m/%d").to_string());
+        std::fs::create_dir_all(&day).unwrap();
+        let log = day.join("rollout-main.jsonl");
+        append(&log, &serde_json::json!({"type":"session_meta","payload":{"cwd": root}}).to_string());
+        let original = format!("[원화와 조립본 비교](<{}>) · ![그림](r007%20비교.jpg)", path.display());
+        let reply = |text: &str| serde_json::json!({
+            "type":"event_msg", "payload":{"type":"item_completed","item":{
+                "type":"AgentMessage","phase":"final_answer","content":[{"type":"Text","text":text}]
+            }}
+        }).to_string();
+        append(&log, &reply(&original));
+        let sources: SourceFactory = Arc::new(move || vec![Box::new(agent_transcript::codex::CodexSource::new(sessions.clone()))]);
+        let target = LogTarget::cwd(root.to_str().unwrap());
+        let caches = [LogCache::new(sources.clone(), true), LogCache::new(sources, false)];
+        let mut cursors = Vec::new();
+        for cache in &caches {
+            let page = cache.read("agent", &target, None, None);
+            let item = &page.items[0];
+            assert_eq!(item.item.text, original);
+            assert_eq!(item.files.len(), 1);
+            let meta = item.files[0].image.as_ref().unwrap();
+            assert_eq!(meta.source.as_deref(), path.to_str());
+            let (media, bytes) = cache.image("agent", &meta.id).unwrap();
+            assert_eq!((media.as_str(), bytes.as_slice()), ("image/jpeg", jpg.as_slice()));
+            cursors.push((page.epoch, page.last, meta.id.clone()));
+        }
+        append(&log, &reply("`r007 비교.jpg` fake.png [외부](../outside.jpg) [example.jpg](https://example.org)\n\n```sh\nexample.jpg\n```"));
+        for (cache, (epoch, last, id)) in caches.iter().zip(cursors) {
+            cache.agents.lock().unwrap()["agent"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
+            let page = cache.read("agent", &target, Some(last), Some(epoch));
+            let files = &page.items[0].files;
+            assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["r007 비교.jpg", "fake.png"]);
+            assert!(cache.image("agent", &files[0].image.as_ref().unwrap().id).is_some());
+            assert!(cache.image("agent", &files[1].image.as_ref().unwrap().id).is_none());
+            cache.set_show_images(false);
+            assert!(cache.image("agent", &id).is_none());
+            let off = cache.read("agent", &target, None, None);
+            assert!(off.items.iter().flat_map(|i| &i.files).all(|f| f.image.is_none()));
+        }
     }
 
     fn mtime_ms(path: &PathBuf) -> u64 {

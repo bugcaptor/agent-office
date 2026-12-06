@@ -137,6 +137,12 @@ export function ChatMarkdown({ text, onNotice }: { text: string; onNotice: ShowN
   const html = useMemo(() => {
     const template = document.createElement("template");
     template.innerHTML = renderMarkdown(text);
+    // 로컬 그림은 로그에 딸린 이미지 뷰어가 연다. 웹뷰 자체 주소로 요청하지 않는다.
+    for (const img of template.content.querySelectorAll("img")) {
+      if (!/^(?:https?:|data:|blob:|\/\/)/i.test(img.getAttribute("src") ?? "")) {
+        img.replaceWith(img.alt);
+      }
+    }
     for (const code of template.content.querySelectorAll("pre > code")) {
       if (!code.textContent) continue;
       const actions = document.createElement("div");

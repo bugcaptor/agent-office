@@ -6,14 +6,15 @@
 // - 글에 섞인 원문 HTML은 태그로 살리지 않고 글자로 보인다(채팅에서 `<div>`를 말한 것일 때가 많다).
 // - 링크는 http(s)·mailto만 남기고 새 탭으로 연다. 상대 경로(작업 폴더 파일)는 이 페이지 주소로 풀려
 //   의미가 없으므로 링크를 떼고 글자만 남긴다 — 링크한 파일은 따로 다운로드 버튼이 붙는다.
-// - 그림은 싣지 않는다(CSP가 바깥 그림을 막는다).
-use pulldown_cmark::{html, Event, Options, Parser};
+// - 이미지 표기의 대체 텍스트를 남긴다. 작업 폴더 그림은 답변에 딸린 미리보기로 그린다.
+use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
 
 pub fn render(text: &str) -> String {
     let options = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
-    let events = Parser::new_ext(text, options).map(|event| match event {
-        Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
-        other => other,
+    let events = Parser::new_ext(text, options).filter_map(|event| match event {
+        Event::Html(raw) | Event::InlineHtml(raw) => Some(Event::Text(raw)),
+        Event::Start(Tag::Image { .. }) | Event::End(TagEnd::Image) => None,
+        other => Some(other),
     });
     let mut out = String::with_capacity(text.len() * 3 / 2);
     html::push_html(&mut out, events);

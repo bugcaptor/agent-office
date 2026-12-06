@@ -13,7 +13,7 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { AskAction, ChatLiveStatus, ChatLogItem, ChatLogPage, PendingAsk, RemoteSessionOp } from "@shared/types";
+import type { AskAction, ChatImageMeta, ChatLiveStatus, ChatLogItem, ChatLogPage, PendingAsk, RemoteSessionOp } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { ChatMarkdown, ChatPlainText, CopyableText, CopyButton, DownloadButton, ImageActions, type ShowNotice } from "./ChatLogActions";
 import {
@@ -383,7 +383,7 @@ const Block = memo(function Block({ block, ...actions }: ItemActions & { block: 
 
 const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested = false }: ItemActions & { item: ChatLogItem; nested?: boolean }) {
   const { t } = useTranslation("terminal");
-  if (item.kind === "image") return <ChatImage item={item} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />;
+  if (item.kind === "image") return <ChatImage image={item.image} role={item.role} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />;
   if (item.kind === "text") {
     if (item.notice && item.parts) {
       return <div className={`chat-notice${item.sidechain ? " side" : ""}`}><ChatTagParts parts={item.parts} onNotice={onNotice} /></div>;
@@ -398,6 +398,9 @@ const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested
             : item.parts
               ? <ChatTagParts parts={item.parts} onNotice={onNotice} />
               : <ChatPlainText text={item.text} onNotice={onNotice} />}
+          {item.files?.map((file) => file.image && (
+            <ChatImage key={file.image.id} linked image={file.image} role={item.role} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />
+          ))}
           {(copyMessage || !!item.files?.length) && (
             <div className="chat-actions">
               {copyMessage && <CopyButton text={item.text} message onNotice={onNotice} />}
@@ -436,28 +439,48 @@ const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested
   );
 });
 
-function ChatImage({ item, agentId, onZoom, onNotice }: Omit<ItemActions, "epoch"> & { item: ChatLogItem }) {
+function ChatImage({ image, role, linked = false, agentId, onZoom, onNotice }: Omit<ItemActions, "epoch"> & {
+  image?: ChatImageMeta; role: ChatLogItem["role"]; linked?: boolean;
+}) {
   const { t } = useTranslation("terminal");
   const imageRef = useRef<HTMLImageElement>(null);
-  const id = item.image?.id;
+  const id = image?.id;
   const key = `${agentId}/${id}`;
   const [src, setSrc] = useState<string | null | undefined>(() => (id ? imageCache.get(key) : null));
+  const placeholder = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!id || imageCache.has(key)) return;
     let alive = true;
-    tauriApi.chatViewImage(agentId, id).then(
-      (url) => { imageCache.set(key, url); if (alive) setSrc(url); },
-      () => { if (alive) setSrc(null); },
-    );
+    const load = () => {
+      tauriApi.chatViewImage(agentId, id).then(
+        (url) => {
+          if (!linked) imageCache.set(key, url);
+          if (alive) setSrc(url);
+        },
+        () => { if (alive) setSrc(null); },
+      );
+    };
+    // 긴 대화를 열 때 첨부 파일을 한꺼번에 IPC로 읽지 않는다.
+    if (linked && placeholder.current && typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          load();
+        }
+      }, { rootMargin: "300px" });
+      observer.observe(placeholder.current);
+      return () => { alive = false; observer.disconnect(); };
+    }
+    load();
     return () => { alive = false; };
-  }, [agentId, id, key]);
+  }, [agentId, id, key, linked]);
   // 그림이 온 경로·URL은 그림과 함께 늘 보인다(그림을 더 볼 수 없어도).
-  const source = item.image?.source;
+  const source = image?.source;
   const sourceLine = source && <div className="chat-image-source" title={source}>{source}</div>;
   if (!id || src === null) return <div className="chat-tool plain">{t("chatView.imageGone")}{sourceLine}</div>;
-  if (src === undefined) return <div className="chat-image loading" />;
+  if (src === undefined) return <div ref={placeholder} className="chat-image loading" />;
   return (
-    <div className={`chat-image ${item.role}`}>
+    <div className={`chat-image ${role}`}>
       <button type="button" className="chat-image-open" onClick={(event) => onZoom({ id, src, opener: event.currentTarget })} aria-label={t("chatView.zoom")}>
         <img ref={imageRef} src={src} alt="" onError={() => setSrc(null)} />
       </button>

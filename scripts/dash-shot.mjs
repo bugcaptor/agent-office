@@ -62,7 +62,8 @@ const message = `아래 명령을 실행하세요.\n\n\`\`\`sh\n${code}\`\`\`\n\
 const pastedText = "이 문서 참고해서 고쳐 줘 https://example.com/docs/guide.\n<pasted_content id=\"44e8\">\n웹 상태판 로그 꾸미기\n</pasted_content>";
 const items = [
   { seq: 1, role: "user", kind: "text", text: "대화 로그를 최신순으로 보여 줘" },
-  { seq: 2, role: "assistant", kind: "text", text: "dash.html을 살펴보겠습니다." },
+  { seq: 2, role: "assistant", kind: "text", text: "[비교 그림](art.png)", html: "<p>비교 그림</p>",
+    files: [{ name: "art.png", image: { id: "file-1-2-0", mediaType: "image/png", bytes: 1000, source: "art.png" } }] },
   { seq: 3, role: "assistant", kind: "tool_use", toolName: "Read", text: "src-tauri/web/dash.html" },
   { seq: 4, role: "user", kind: "tool_result", text: "1\t<!doctype html>\n2\t<html>" },
   { seq: 5, role: "user", kind: "text", text: "사람이 입력한 게 안 보이는 거 같다." },
@@ -312,7 +313,11 @@ assert.ok(await p.locator("#head .btns").count() > 0, "펼치면 제어 단추�
 assert.equal(await p.locator("#msgform").count(), 1, "펼치면 직접 입력이 보인다");
 assert.equal(await p.locator("#taskform").count(), 1, "펼치면 업무 보내기가 보인다");
 assert.equal(await p.evaluate(() => localStorage.getItem("agent-office-web-dash-head-open")), "1");
+const linkedImage = p.locator("#log .msg.assistant img.shot[src='/api/image/a/file-1-2-0']");
+await linkedImage.scrollIntoViewIfNeeded();
+assert.ok(await linkedImage.evaluate(async (img) => { await img.decode(); return img.naturalWidth; }));
 await p.waitForFunction(() => [...document.querySelectorAll("#log img.shot")].every((i) => i.complete));
+await p.locator("#head").scrollIntoViewIfNeeded();
 await p.screenshot({ path: `${outDir}/agent-claude.png`, fullPage: true });
 // 하단 사용량 바, 답을 기다리는 동안의 상태 줄(멈춤과 구분).
 await p.locator("#usagebar").filter({ hasText: "Claude" }).filter({ hasText: "96%" }).waitFor();

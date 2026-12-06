@@ -36,7 +36,7 @@ export interface ChatLogItem {
   isError: boolean;
   sidechain: boolean;
   image?: ChatImageMeta;
-  files?: { name: string }[];
+  files?: { name: string; image?: ChatImageMeta }[];
   /** 감싸기 태그가 섞인 사람 쪽 말이면 그 조각들. */
   parts?: ChatPart[];
   /** 하네스가 넣은 알림뿐인 사람 쪽 메시지(말풍선 대신 알림 줄). */
