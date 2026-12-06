@@ -1,5 +1,6 @@
 {
   "tab": {
+    "notice": { "waiting": "等待回覆", "done": "已完成 — 尚未查看" },
     "scrollPrev": "上一個角色分頁",
     "scrollNext": "下一個角色分頁",
     "toolsAria": "終端機工具",

@@ -280,6 +280,7 @@
 .work-working-row.waiting .work-working-text > small:first-of-type { color: var(--accent-warn); animation: work-working-blink 1.2s steps(2, start) infinite; }
 @keyframes work-working-blink { to { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .work-working-row.waiting .work-working-text > small:first-of-type { animation: none; } }
+.work-working-row.done .work-working-text > small:first-of-type { color: var(--accent); }
 
 /* 업무 편집기 저장소 칸. */
 .work-repo-select select[aria-invalid="true"] { border-color: var(--accent-error); }

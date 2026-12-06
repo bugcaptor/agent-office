@@ -145,3 +145,23 @@ export const useTodayWorkedMs = (): number => {
     [base, baseline, timeTracking]
   );
 };
+
+/**
+ * 캐릭터가 사용자에게 알릴 것(순수): 질문 알림이 남았거나 턴이 답을 기다리면 "waiting"(응답 대기),
+ * 턴을 끝낸 알림(stop)이 남았으면 "done"(완료), 없으면 undefined. 알림은 그 캐릭터 터미널을 열면 지워진다.
+ * 터미널 탭 빨간 점·‘지금 일하는 중’ 띠가 같은 기준을 쓴다.
+ */
+export function agentNotice(
+  agentId: string,
+  notifications: ReadonlyArray<{ agentId: string; type: string }>,
+  phase: string | undefined,
+): "waiting" | "done" | undefined {
+  let done = false;
+  for (const n of notifications) {
+    if (n.agentId !== agentId) continue;
+    if (n.type === "question") return "waiting";
+    if (n.type === "done") done = true;
+  }
+  if (phase === "waiting") return "waiting";
+  return done ? "done" : undefined;
+}
