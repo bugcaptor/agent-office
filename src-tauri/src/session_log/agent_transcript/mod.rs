@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
 /// 한 번에 읽어 들이는 최대 바이트. 에이전트가 거대한 도구 결과를 한 번에
@@ -75,30 +76,40 @@ pub enum ItemKind {
     ToolUse,
     ToolResult,
     /// 대화에 실린 이미지(붙여 넣은 그림, 도구가 읽은 이미지 파일). 세션 로그에는 남기지
-    /// 않고 웹 상태판만 쓴다. 바이트는 `image`에 있고 와이어로는 나가지 않는다.
+    /// 않고 웹 상태판·앱 대화 보기에서만 쓴다. `image`는 직렬화하지 않는다.
     Image,
 }
 
 /// 웹에서 보일 수 있는 이미지 형식. SVG는 스크립트를 품을 수 있어 받지 않는다.
 pub const IMAGE_MEDIA_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
-/// 전사에 base64로 실린 이미지 하나.
+/// 전사에 인라인으로 실렸거나 전사 옆에 저장된 이미지 하나.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemImage {
     pub media_type: String,
-    /// base64 본문(디코딩은 쓰는 쪽이 한다 — 세션 로그는 쓰지 않으므로 비용을 치르지 않는다).
-    pub data: String,
+    data: ImageData,
     /// 그림이 온 파일 경로나 URL(도구가 읽은 파일, 붙여 넣은 파일). 전사가 알려 줄 때만 있다.
     pub source: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ImageData {
+    Base64(String),
+    File { root: PathBuf, path: PathBuf },
+}
+
 impl ItemImage {
-    /// `media_type`이 받는 형식이고 본문이 있으면 만든다.
-    pub fn new(media_type: &str, data: &str) -> Option<Self> {
+    fn supported_media_type(media_type: &str) -> Option<String> {
         let media_type = media_type.trim().to_ascii_lowercase();
         let media_type = if media_type == "image/jpg" { "image/jpeg".to_string() } else { media_type };
-        (IMAGE_MEDIA_TYPES.contains(&media_type.as_str()) && !data.trim().is_empty())
-            .then(|| Self { media_type, data: data.trim().to_string(), source: None })
+        IMAGE_MEDIA_TYPES.contains(&media_type.as_str()).then_some(media_type)
+    }
+
+    /// `media_type`이 받는 형식이고 본문이 있으면 만든다.
+    pub fn new(media_type: &str, data: &str) -> Option<Self> {
+        let media_type = Self::supported_media_type(media_type)?;
+        let data = data.trim();
+        (!data.is_empty()).then(|| Self { media_type, data: ImageData::Base64(data.to_string()), source: None })
     }
 
     /// `data:image/png;base64,....` 꼴(Codex `input_image`).
@@ -108,6 +119,66 @@ impl ItemImage {
         let media_type = meta.strip_suffix(";base64")?;
         Self::new(media_type, data)
     }
+
+    fn from_local_file(media_type: &str, root: &Path, path: PathBuf) -> Option<Self> {
+        let media_type = Self::supported_media_type(media_type)?;
+        if !root.is_absolute() || !path.starts_with(root) {
+            return None;
+        }
+        let source = Some(path.to_string_lossy().into_owned());
+        Some(Self { media_type, data: ImageData::File { root: root.to_path_buf(), path }, source })
+    }
+
+    /// 미리보기를 실제로 쌓을 때만 읽는다(텍스트 로그와 이미지 비표시 모드에서는 읽지 않는다).
+    pub fn read_bytes(&self, max_bytes: usize) -> Option<Vec<u8>> {
+        let bytes = match &self.data {
+            ImageData::Base64(data) => {
+                let engine = base64::engine::general_purpose::STANDARD;
+                engine.decode(data)
+                    .or_else(|_| engine.decode(data.split_ascii_whitespace().collect::<String>()))
+                    .ok()?
+            }
+            ImageData::File { root, path } => {
+                let bytes = read_image_file(root, path, max_bytes)?;
+                // 로컬 파일은 MIME 선언만 믿고 웹으로 내보내지 않는다.
+                let matches_type = match self.media_type.as_str() {
+                    "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    "image/jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
+                    "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+                    "image/webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
+                    _ => false,
+                };
+                if !matches_type {
+                    return None;
+                }
+                bytes
+            }
+        };
+        (!bytes.is_empty() && bytes.len() <= max_bytes).then_some(bytes)
+    }
+}
+
+fn read_image_file(root: &Path, path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
+    let root = root.canonicalize().ok()?;
+    let path = path.canonicalize().ok()?;
+    if !path.starts_with(&root) || !path.is_file() {
+        return None;
+    }
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = open.open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > max_bytes as u64 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take((max_bytes as u64).saturating_add(1)).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
 }
 
 /// 도구 호출 id → 그 호출이 연 그림 경로. 결과(그림)는 호출과 다른 줄에 실리므로 소스가 들고 있다
@@ -324,6 +395,10 @@ pub trait TranscriptSource: Send + Sync {
     /// JSONL 한 줄 → 구조화된 항목들. 남길 것이 없으면 빈 벡터.
     /// **포맷 결합(claude/codex 스키마)은 이 함수 하나에만 있다.**
     fn parse(&self, raw: &str) -> Vec<TranscriptItem>;
+    /// 전사 밖에 저장된 미디어를 참조하는 소스는 대화 보기에서 실제 전사 경로도 받는다.
+    fn parse_for_chat(&self, raw: &str, _transcript: &Path) -> Vec<TranscriptItem> {
+        self.parse(raw)
+    }
     /// 터미널 세션이 `since_ms`(유닉스 ms)에 시작했을 때 붙을 전사 파일. 기본은
     /// `locate`가 찾은 파일이 그 뒤에 쓰였을 때만 — 셸을 다시 띄웠는데 새 CLI 세션이
     /// 아직 아무것도 안 썼으면 앞 세션 파일(같은 폴더의 옛 Codex rollout, 훅 저장소에
@@ -400,7 +475,7 @@ impl TranscriptTailer {
     /// 원본 경로를 한 줄 남겨 그쪽을 찾아갈 수 있게 한다.
     pub fn tick(&mut self) -> Vec<String> {
         self.tick_with(
-            |source, raw| source.render(raw),
+            |source, raw, _| source.render(raw),
             |label, path| Some(format!("[{label} 전사 연결: {}]", path.to_string_lossy())),
         )
     }
@@ -408,7 +483,7 @@ impl TranscriptTailer {
     /// 같은 틱을 **구조화된 항목**으로 받는다(웹 채팅 뷰). 연결 마커는 로그
     /// 전용이라 여기서는 나오지 않는다.
     pub fn tick_items(&mut self) -> Vec<TranscriptItem> {
-        self.tick_with(|source, raw| source.parse(raw), |_, _| None)
+        self.tick_with(|source, raw, path| source.parse_for_chat(raw, path), |_, _| None)
     }
 
     /// 지금 어떤 전사 파일에라도 붙어 있는가(없으면 채팅화 불가 = 터미널 폴백).
@@ -450,7 +525,7 @@ impl TranscriptTailer {
                 return Vec::new();
             };
             for line in complete_lines(&chunk, from_start) {
-                out.extend(source.parse(line));
+                out.extend(source.parse_for_chat(line, &path));
             }
             if from_start || window >= BACKFILL_SEARCH_MAX_BYTES {
                 break;
@@ -466,7 +541,7 @@ impl TranscriptTailer {
 
     fn tick_with<T>(
         &mut self,
-        mut convert: impl FnMut(&dyn TranscriptSource, &str) -> Vec<T>,
+        mut convert: impl FnMut(&dyn TranscriptSource, &str, &Path) -> Vec<T>,
         mut marker: impl FnMut(&str, &Path) -> Option<T>,
     ) -> Vec<T> {
         let mut out = Vec::new();
@@ -500,7 +575,7 @@ impl TranscriptTailer {
         &mut self,
         path: &Path,
         source: &dyn TranscriptSource,
-        convert: &mut impl FnMut(&dyn TranscriptSource, &str) -> Vec<T>,
+        convert: &mut impl FnMut(&dyn TranscriptSource, &str, &Path) -> Vec<T>,
         out: &mut Vec<T>,
     ) {
         let Some(tail) = self.tails.get_mut(path) else {
@@ -550,7 +625,7 @@ impl TranscriptTailer {
                     };
                     let line = line.trim_end_matches(['\n', '\r']);
                     if !line.is_empty() {
-                        out.extend(convert(source, line));
+                        out.extend(convert(source, line, path));
                     }
                 }
                 Err(_) => break,

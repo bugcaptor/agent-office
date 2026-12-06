@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
 use serde::Serialize;
 
 use super::files::{self, FileLink};
@@ -143,9 +142,10 @@ impl AgentLog {
                 if !self.show_images {
                     return;
                 }
-                let Some(mut meta) = self.store_image(&img.media_type, &img.data) else {
+                let Some(bytes) = img.read_bytes(MAX_IMAGE_BYTES) else {
                     return;
                 };
+                let mut meta = self.store_image(&img.media_type, bytes);
                 meta.source = img.source;
                 Some(meta)
             }
@@ -181,22 +181,14 @@ impl AgentLog {
         }
     }
 
-    /// base64를 풀어 상자에 넣는다. 같은 그림이면 있던 것을 쓴다.
-    fn store_image(&mut self, media_type: &str, data: &str) -> Option<ImageMeta> {
-        let engine = base64::engine::general_purpose::STANDARD;
-        let bytes = engine
-            .decode(data)
-            .or_else(|_| engine.decode(data.split_ascii_whitespace().collect::<String>()))
-            .ok()?;
-        if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
-            return None;
-        }
+    /// 읽은 이미지를 상자에 넣는다. 같은 그림이면 있던 것을 쓴다.
+    fn store_image(&mut self, media_type: &str, bytes: Vec<u8>) -> ImageMeta {
         let id = image_id(&bytes);
         if let Some(pos) = self.images.iter().position(|i| i.id == id) {
             let found = self.images.remove(pos).expect("position is in range");
             let meta = ImageMeta { id, media_type: found.media_type.clone(), bytes: found.bytes.len(), source: None };
             self.images.push_back(found);
-            return Some(meta);
+            return meta;
         }
         let meta = ImageMeta { id: id.clone(), media_type: media_type.to_string(), bytes: bytes.len(), source: None };
         self.images.push_back(StoredImage { id, media_type: media_type.to_string(), bytes: Arc::new(bytes) });
@@ -206,7 +198,7 @@ impl AgentLog {
                 total -= old.bytes.len();
             }
         }
-        Some(meta)
+        meta
     }
 
     fn image(&self, id: &str) -> Option<(String, Arc<Vec<u8>>)> {
@@ -381,6 +373,7 @@ impl LogCache {
 mod tests {
     use super::*;
     use crate::session_log::agent_transcript::{ItemRole, TranscriptSource};
+    use base64::Engine as _;
     use std::io::Write;
 
     /// 지정한 파일을 붙고 줄마다 발화 하나를 내는 가짜 소스.
@@ -442,6 +435,64 @@ mod tests {
         assert_ne!(off.epoch, page.epoch);
         assert!(off.items.iter().all(|i| i.item.kind != ItemKind::Image));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn agy_media_is_available_in_web_and_app_backfill_and_live_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let conversation = dir.path().join("conversation");
+        let logs = conversation.join(".system_generated/logs");
+        let media_dir = logs.join("media");
+        std::fs::create_dir_all(&media_dir).unwrap();
+        let transcript = logs.join("transcript_full.jsonl");
+        let read_image = media_dir.join("step 1 미리보기.png");
+        let generated_image = conversation.join("generated.png");
+        let engine = base64::engine::general_purpose::STANDARD;
+        let red = engine.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC").unwrap();
+        let blue = engine.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC").unwrap();
+        std::fs::write(&read_image, &red).unwrap();
+        std::fs::write(&generated_image, &blue).unwrap();
+        let media_line = |path: &std::path::Path, content: &str| serde_json::json!({
+            "step_index": 1, "source": "MODEL", "type": "GENERIC", "status": "DONE", "content": content,
+            "media": [{"mime_type": "image/png", "uri": reqwest::Url::from_file_path(path).unwrap().as_str()}]
+        });
+        append(&transcript, &media_line(
+            &read_image, "Created At: a\nCompleted At: b\nShowing binary file of type image/png",
+        ).to_string());
+
+        let store = Arc::new(crate::persistence::agy_resume_store::AgyResumeStore::new(
+            dir.path().join("agy-resume.json"),
+        ));
+        assert!(store.record("x", "conversation", None, transcript.to_str(), 1));
+        let sources: SourceFactory = Arc::new(move || agent_transcript::agy::source(store.clone()).into_iter().collect());
+        let web = LogCache::new(sources.clone(), true);
+        let app = LogCache::new(sources, false);
+        let target = LogTarget::cwd(dir.path().to_string_lossy());
+        let check_image = |cache: &LogCache, item: &LogItem, path: &std::path::Path, expected: &[u8]| {
+            let meta = item.image.as_ref().unwrap();
+            assert_eq!(meta.source.as_deref(), path.to_str());
+            let (mime, bytes) = cache.image("x", &meta.id).unwrap();
+            assert_eq!(mime, "image/png");
+            assert_eq!(bytes.as_slice(), expected);
+        };
+        let mut cursors = Vec::new();
+        for cache in [&web, &app] {
+            let page = cache.read("x", &target, None, None);
+            assert_eq!(page.items.len(), 2);
+            assert_eq!(page.items[0].item.text, "Showing binary file of type image/png");
+            check_image(cache, &page.items[1], &read_image, &red);
+            cursors.push((page.last, page.epoch));
+        }
+
+        append(&transcript, &media_line(&generated_image, "Generated image").to_string());
+        for (cache, (last, epoch)) in [&web, &app].into_iter().zip(cursors) {
+            cache.agents.lock().unwrap()["x"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
+            let page = cache.read("x", &target, Some(last), Some(epoch));
+            assert_eq!(page.epoch, epoch);
+            assert_eq!(page.items.len(), 2);
+            assert_eq!(page.items[0].item.text, "Generated image");
+            check_image(cache, &page.items[1], &generated_image, &blue);
+        }
     }
 
     fn append(path: &PathBuf, line: &str) {

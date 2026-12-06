@@ -466,7 +466,8 @@ mod tests {
         assert_eq!(items[1].kind, super::super::ItemKind::Image);
         assert_eq!(items[1].role, ItemRole::User);
         let img = items[1].image.as_ref().unwrap();
-        assert_eq!((img.media_type.as_str(), img.data.as_str()), ("image/png", "iVBORw0KGgo="));
+        assert_eq!(img.media_type, "image/png");
+        assert_eq!(img.read_bytes(8).unwrap(), b"\x89PNG\r\n\x1a\n");
         // 세션 로그는 예전처럼 글만 남는다.
         assert_eq!(render(pasted), vec!["▶ 사용자: 이 화면 봐"]);
 

@@ -8,15 +8,16 @@
 // 줄 모양(agy 1.5.18 실측) — 한 줄이 한 step:
 //   {"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"<USER_REQUEST>\n…\n</USER_REQUEST>\n<ADDITIONAL_METADATA>…"}
 //   {"type":"PLANNER_RESPONSE","content":"답","thinking":"…","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}}]}
-//   {"type":"GENERIC","content":"Created At: …\nCompleted At: …\n<도구 출력>"}
+//   {"type":"GENERIC","content":"Created At: …\nCompleted At: …\n<도구 출력>","media":[{"mime_type":"image/png","uri":"file:///…/logs/media/step_3_media_0.png"}]}
 // thinking은 다른 소스처럼 항목으로 만들지 않는다.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use reqwest::Url;
 use serde_json::Value;
 
-use super::{str_of, ItemRole, TranscriptItem, TranscriptSource};
+use super::{str_of, ItemImage, ItemRole, TranscriptItem, TranscriptSource};
 use crate::persistence::agy_resume_store::AgyResumeStore;
 
 pub struct AgySource {
@@ -35,11 +36,15 @@ impl TranscriptSource for AgySource {
     }
 
     fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
-        serde_json::from_str::<Value>(raw).map(|v| parse_step(&v)).unwrap_or_default()
+        serde_json::from_str::<Value>(raw).map(|v| parse_step(&v, None)).unwrap_or_default()
+    }
+
+    fn parse_for_chat(&self, raw: &str, transcript: &Path) -> Vec<TranscriptItem> {
+        serde_json::from_str::<Value>(raw).map(|v| parse_step(&v, Some(transcript))).unwrap_or_default()
     }
 }
 
-fn parse_step(v: &Value) -> Vec<TranscriptItem> {
+fn parse_step(v: &Value, transcript: Option<&Path>) -> Vec<TranscriptItem> {
     let content = str_of(v, "content");
     match str_of(v, "type") {
         // 사람이 친 입력만 보인다. 다른 source(시스템이 끼워 넣는 알림 등)는 대화가 아니다.
@@ -60,11 +65,17 @@ fn parse_step(v: &Value) -> Vec<TranscriptItem> {
         }
         "GENERIC" => {
             let text = strip_step_header(content);
-            if text.trim().is_empty() {
-                Vec::new()
-            } else {
-                vec![TranscriptItem::tool_result(text, false)]
+            let mut items = Vec::new();
+            if !text.trim().is_empty() {
+                items.push(TranscriptItem::tool_result(text, false));
             }
+            if let Some((root, media)) = transcript.and_then(conversation_root)
+                .zip(v.get("media").and_then(Value::as_array))
+            {
+                items.extend(media.iter().filter_map(|entry| media_image(root, entry))
+                    .map(|image| TranscriptItem::image(ItemRole::User, image)));
+            }
+            items
         }
         kind if kind.contains("ERROR") => {
             let text = strip_step_header(content);
@@ -73,6 +84,25 @@ fn parse_step(v: &Value) -> Vec<TranscriptItem> {
         }
         _ => Vec::new(),
     }
+}
+
+/// 읽은 이미지는 `logs/media/`, 생성한 이미지는 대화 폴더 바로 아래에 저장된다.
+fn conversation_root(transcript: &Path) -> Option<&Path> {
+    let logs = transcript.parent()?;
+    let generated = logs.parent()?;
+    if logs.file_name()?.to_str()? != "logs" || generated.file_name()?.to_str()? != ".system_generated" {
+        return None;
+    }
+    generated.parent()
+}
+
+fn media_image(root: &Path, entry: &Value) -> Option<ItemImage> {
+    let url = Url::parse(str_of(entry, "uri")).ok()?;
+    // Windows에서는 원격 호스트가 있는 file URL도 경로로 바뀌므로 로컬 URL만 받는다.
+    if url.scheme() != "file" || url.has_host() || url.query().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    ItemImage::from_local_file(str_of(entry, "mime_type"), root, url.to_file_path().ok()?)
 }
 
 /// `<USER_REQUEST>` 안쪽. 태그가 없으면 본문 전체(메타데이터 블록 없는 옛 모양 대비).
@@ -142,7 +172,7 @@ mod tests {
     use crate::session_log::agent_transcript::ItemKind;
 
     fn parse(raw: &str) -> Vec<TranscriptItem> {
-        parse_step(&serde_json::from_str(raw).unwrap())
+        parse_step(&serde_json::from_str(raw).unwrap(), None)
     }
 
     #[test]
@@ -177,6 +207,44 @@ mod tests {
         );
         assert_eq!(items, vec![TranscriptItem::tool_result("Showing lines 1-1 of 1\n1: secret", false)]);
         assert!(parse(r#"{"type":"GENERIC","content":"Created At: a\nCompleted At: b"}"#).is_empty());
+    }
+
+    #[test]
+    fn media_previews_only_read_bounded_images_in_the_same_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("conversation");
+        let media = root.join(".system_generated/logs/media");
+        std::fs::create_dir_all(&media).unwrap();
+        let png = b"\x89PNG\r\n\x1a\n";
+        let image = media.join("shot.png");
+        let outside = dir.path().join("outside.png");
+        let fake = media.join("not-really.png");
+        std::fs::write(&image, png).unwrap();
+        std::fs::write(&outside, png).unwrap();
+        std::fs::write(&fake, b"not an image").unwrap();
+        let local_image = |path: &Path, mime| {
+            media_image(&root, &serde_json::json!({
+                "mime_type": mime, "uri": Url::from_file_path(path).unwrap().as_str(),
+            }))
+        };
+
+        let preview = local_image(&image, "image/png").unwrap();
+        assert_eq!(preview.read_bytes(png.len()).unwrap(), png);
+        assert!(preview.read_bytes(png.len() - 1).is_none());
+        assert!(local_image(&image, "image/svg+xml").is_none());
+        assert!(local_image(&outside, "image/png").is_none());
+        for path in [fake, media.join("missing.png"), media.clone()] {
+            assert!(local_image(&path, "image/png").unwrap().read_bytes(100).is_none());
+        }
+        for uri in ["https://example.com/image.png", "file://remote.example.com/image.png"] {
+            assert!(media_image(&root, &serde_json::json!({"mime_type": "image/png", "uri": uri})).is_none());
+        }
+        #[cfg(unix)]
+        {
+            let link = media.join("link.png");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(local_image(&link, "image/png").unwrap().read_bytes(100).is_none());
+        }
     }
 
     #[test]

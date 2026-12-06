@@ -401,7 +401,7 @@ mod tests {
         );
         assert_eq!(user.len(), 1);
         assert_eq!(user[0].kind, super::super::ItemKind::Image);
-        assert_eq!(user[0].image.as_ref().unwrap().data, "iVBORw0KGgo=");
+        assert_eq!(user[0].image.as_ref().unwrap().read_bytes(8).unwrap(), b"\x89PNG\r\n\x1a\n");
         // 에이전트 쪽 message(암호화·중복)는 그대로 버린다.
         assert!(parse(r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"x"}]}}"#).is_empty());
 
