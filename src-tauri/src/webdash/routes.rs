@@ -559,6 +559,8 @@ async fn state(State(ctx): Ctx, device: Option<Extension<WebDevice>>) -> Json<Va
     let body = json!({
         "app": env!("CARGO_PKG_VERSION"),
         "host": super::computer_name(),
+        // 이 머신 풍경(웹 타워가 이 풍경으로 그린다). 옆 건물 풍경은 `machines[].scene`.
+        "scene": ctx.dash.scene(),
         "characters": characters,
         "officeAgent": view.office_agent,
         "machines": machines,

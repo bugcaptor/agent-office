@@ -78,6 +78,7 @@ function App() {
   // `applyTheme`(store.setTheme / main.tsx 부트)이 이미 처리한다.
   const themeId = useAppStore((s) => s.theme);
   const theme = THEMES[themeId];
+  const scene = useAppStore((s) => s.scene);
   // 테마 -> 터미널(xterm) 팔레트. Pixi 배선과 같은 모양이되, 소비처가 React
   // 트리 밖(keep-alive 레지스트리)이라 효과로 밀어 넣는다. `xtermTheme`이
   // "auto"가 아니면 앱 테마와 무관하게 그 테마로 고정된다.
@@ -90,7 +91,7 @@ function App() {
     <div className="app-root work-panels-enabled" style={{ "--work-left": `${panelExtent(panelLayout.left)}px`, "--work-right": `${panelExtent(panelLayout.right)}px` } as CSSProperties}>
       <div className="office-viewport">
         {/* 저장소 타워. 머신 연동 호스트면 연동 머신이 옆 건물로 서고, 건물 고르기(RemoteFloorBar)로 크게 볼 건물을 바꾼다. */}
-        <TowerCanvas theme={theme} />
+        <TowerCanvas theme={theme} scene={scene} />
         <TaskLabelLayer bus={officeBus} />
         <MeetingBoard bus={officeBus} />
       </div>

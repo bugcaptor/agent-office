@@ -7,7 +7,7 @@
 //   줄 슬롯)을 지키는가 — 이게 깨지면 FSM·좌석배정·줄서기가 조용히 오작동한다
 // - 씬×테마 전 조합에서 타일 드로잉이 예외 없이 도는가
 // - sceneColor: 순수성·결정성·모드별 방향성
-// - sceneStorage: 라운드트립 + 오염값 폴백
+// (id 레지스트리·저장은 `@shared/scenes`·`theme/sceneStorage`로 옮겨 theme/__tests__/sceneStorage.test.ts가 본다.)
 //
 // `Graphics` 생성/드로우는 렌더 컨텍스트가 필요 없어 여기서 그대로 돌린다
 // (TileRenderer.test.ts와 같은 판단). jsdom은 localStorage 스텁 때문에 쓴다.
@@ -16,7 +16,7 @@ import { t } from "@renderer/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Graphics } from "pixi.js";
 
-import { DEFAULT_SCENE_ID, SCENES, SCENE_ORDER, isSceneId, nextSceneId } from "../scenes";
+import { DEFAULT_SCENE_ID, SCENES, SCENE_ORDER } from "../scenes";
 import {
   adaptColor,
   adaptPalette,
@@ -60,14 +60,6 @@ describe("SCENES 레지스트리 무결성", () => {
       expect(t(scene.labelKey).trim().length).toBeGreaterThan(0);
       expect(t(scene.labelKey)).not.toBe(scene.labelKey); // 카탈로그에 실제로 있는 키
     }
-  });
-
-  it("isSceneId / nextSceneId", () => {
-    expect(isSceneId("beach")).toBe(true);
-    expect(isSceneId("bogus")).toBe(false);
-    expect(isSceneId(null)).toBe(false);
-    expect(nextSceneId("office")).toBe("beach");
-    expect(nextSceneId(SCENE_ORDER[SCENE_ORDER.length - 1])).toBe(SCENE_ORDER[0]);
   });
 
   it.each(ALL_SCENES.map((s) => [s.id, s] as const))("[%s] 맵이 20×14이고 행 길이가 균일하다", (_id, scene) => {
@@ -360,34 +352,5 @@ describe("sceneColor", () => {
       expect(pal).toEqual(snapshot); // 입력 불변
     }
     expect(adaptPalette(pal, "identity")).toEqual(pal);
-  });
-});
-
-describe("sceneStorage", () => {
-  it("저장한 풍경을 그대로 복원한다(라운드트립)", async () => {
-    const { SCENE_STORAGE_KEY, loadStoredSceneId, persistSceneId } = await import("../sceneStorage");
-    for (const id of SCENE_ORDER) {
-      persistSceneId(id);
-      expect(localStorage.getItem(SCENE_STORAGE_KEY)).toBe(id);
-      expect(loadStoredSceneId()).toBe(id);
-    }
-  });
-
-  it("부재/오염된 값이면 기본 풍경으로 폴백한다", async () => {
-    const { SCENE_STORAGE_KEY, loadStoredSceneId } = await import("../sceneStorage");
-    expect(loadStoredSceneId()).toBe(DEFAULT_SCENE_ID); // 부재
-    for (const junk of ["", "  ", "OFFICE", "beach ", "{}", "null"]) {
-      localStorage.setItem(SCENE_STORAGE_KEY, junk);
-      expect(loadStoredSceneId()).toBe(DEFAULT_SCENE_ID);
-    }
-  });
-
-  it("store.setScene: 상태 갱신 + 영속을 한 번에 수행한다", async () => {
-    const { SCENE_STORAGE_KEY } = await import("../sceneStorage");
-    const { useAppStore } = await import("../../../store/appStore");
-    useAppStore.getState().setScene("valley");
-    expect(useAppStore.getState().scene).toBe("valley");
-    expect(localStorage.getItem(SCENE_STORAGE_KEY)).toBe("valley");
-    useAppStore.getState().setScene(DEFAULT_SCENE_ID); // 다른 테스트에 새지 않게 되돌린다
   });
 });

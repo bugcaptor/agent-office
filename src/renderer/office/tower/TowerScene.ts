@@ -7,6 +7,8 @@
 // 그리는 것(사이드뷰 픽셀아트, `art/`): 건물 단면 — 층마다 벽지·창·천장등·가구, 벽돌 외벽, 옥상, 바깥(하늘·도시·길·땅속),
 // 층 간판(저장소 이름·상태 등), 엘리베이터 칸, 지하 서버 랙(누르면 저장소 점검), 로비 안내 데스크(누르면 휴가, 휴가 팻말)·
 // 줄·라운지·공용 책상, 회의실(토의 연출·회의록 보드 자리), 수상자 트로피. 앱 테마는 시간대(낮·노을·밤·단색 화면)만 고른다.
+// 풍경(`setScene`, `art/towerScenes.ts`)은 외벽·옥상·땅·바깥·하늘 보정·방 마감과 소품을 고른다 — 이 머신 건물은 호스트가 준
+// 풍경, 옆 건물은 그 머신 풍경(`TowerBuilding.scene`). 풍경 그림 세트가 다르면 아틀라스를 불러온 뒤 다시 짓는다.
 // 조작: 간판 누르기 → 저장소 상세, 간판 끌기 → 층 순서, 쉬는 캐릭터를 층으로 끌기 → 그 캐릭터로 시작, 빈 책상 누르기 →
 // 쉬는 캐릭터 고르기, 휠·빈 곳 끌기 → 세로로 굴리기, Ctrl/⌘+휠(트랙패드 오므리기)·확대 단추 → 배율.
 // 카메라(`towerCamera`): 건물마다 사람이 마지막으로 본 보기(배율·높이)를 기억해(`towerViewMemory`) 그 보기로 연다. 기억이 없으면
@@ -27,7 +29,9 @@ import { Application, Container, Graphics, Rectangle, Sprite, Text, type Federat
 import { TILE_SIZE, type DeskSlot } from "../map/mapData";
 import { OfficeWorld } from "../world/OfficeWorld";
 import { THEMES, type ThemeDef } from "../../theme/themes";
-import { SKY, STATE_COLORS, TowerArt, snapArt, repoWallTint, timeOfDay, type TimeOfDay, WALL_TINT } from "./art/towerArt";
+import { STATE_COLORS, TowerArt, artSetOf, snapArt, timeOfDay, type SkyColors, type TimeOfDay } from "./art/towerArt";
+import { sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "./art/towerScenes";
+import { sceneOrDefault, type SceneId } from "@shared/scenes";
 import { RECEPTION_PROPS_PX, SLAB_PX, mulColor, paintTower, roomShade, setLaptop, setRoomLit, type TowerPaint } from "./art/towerPaint";
 import { createMockOfficeBus, type LabelAnchor, type MockOfficeBus, type OfficeAwardee, type OfficeBus, type ScreenRect } from "../bus";
 import { OFFLINE_ALPHA } from "../world/RemoteFloor";
@@ -143,6 +147,8 @@ export interface TowerSceneOptions {
   canvas: HTMLCanvasElement;
   host: TowerHost;
   theme?: ThemeDef;
+  /** 이 머신 건물의 풍경(`@shared/scenes` id, 없으면 사무실). */
+  scene?: string;
   /** 기억한 보기가 없는 건물의 첫 보기를 멀리 보기로(폰). ◎ 맞춤은 보통 맞춤이다. */
   startFar?: boolean;
   /** 건물별 보기 기억 저장소. 없으면 창의 localStorage, null이면 기억하지 않는다. */
@@ -204,6 +210,14 @@ export class TowerScene {
   private outsideLayer = new Container();
   private art: TowerArt | null = null;
   private time: TimeOfDay = "night";
+  /** 이 머신 건물 풍경(호스트가 준 값). */
+  private hereScene: SceneId;
+  /** 지금 그린 풍경과 그 정의(크게 보는 건물의 풍경). */
+  private sceneId: SceneId;
+  private sceneDef: TowerSceneDef;
+  /** 그림 세트를 불러오는 중인 풍경과 그 차례(늦게 온 옛 결과를 버린다). */
+  private loadingScene: SceneId | null = null;
+  private sceneToken = 0;
   private paint: TowerPaint | null = null;
   private car?: Sprite;
   private carOpen: boolean | null = null;
@@ -252,6 +266,7 @@ export class TowerScene {
     this.host = opts.host;
     this.theme = opts.theme ?? THEMES.midnight;
     this.time = timeOfDay(this.theme.id);
+    this.hereScene = sceneOrDefault(opts.scene);
     const canvas = opts.canvas;
     // 클릭은 호스트의 "캐릭터 열기"로, hover 카드는 창 좌표로 넘긴다(캔버스가 화면 어디에 있든).
     this.bus = {
@@ -265,6 +280,8 @@ export class TowerScene {
     this.memory = new TowerViewMemory(opts.viewStorage === undefined ? defaultViewStorage() : opts.viewStorage);
     this.snap = opts.host.snapshot();
     this.sub = this.pickSubject(this.snap);
+    this.sceneId = this.wantScene();
+    this.sceneDef = towerScene(this.sceneId);
     this.workers = this.computeWorkers();
     this.layout = buildTower({ repos: this.sub.repos, demand: towerDemand(this.workers) });
     this.far = buildFarBands(this.layout.floors, S);
@@ -279,6 +296,72 @@ export class TowerScene {
     const split = streetSplit(streetOrder(snap), subjectOf(snap));
     this.subjectId = split.subject.id;
     return split.subject;
+  }
+
+  /** 크게 보는 건물의 풍경: 이 머신이면 호스트가 준 풍경, 옆 건물이면 그 머신 풍경(없거나 모르면 사무실). */
+  private wantScene(): SceneId {
+    return this.sub.here ? this.hereScene : sceneOrDefault(this.sub.scene);
+  }
+
+  /** 지금 풍경·시간대의 하늘. */
+  private sky(): SkyColors {
+    return sceneSky(this.sceneDef, this.time);
+  }
+
+  /** 이 머신 건물 풍경을 바꾼다(새로 고침 없이 다시 그린다). */
+  setScene(scene: string): void {
+    this.hereScene = sceneOrDefault(scene);
+    this.applyScene();
+  }
+
+  /**
+   * 그릴 풍경이 바뀌었으면 다시 짓는다. 그림 세트가 같으면 바로, 다르면 아틀라스를 불러온 뒤(그동안은 지금 그림 그대로). 그리기 전이면
+   * 값만 바꾼다(init이 그 풍경 그림을 올린다).
+   */
+  private applyScene(): void {
+    const want = this.wantScene();
+    const artReady = !this.art || this.art.set === artSetOf(want);
+    if (this.loadingScene === want) return;
+    if (want === this.sceneId && artReady && this.loadingScene === null) return;
+    const token = ++this.sceneToken;
+    if (artReady) {
+      this.loadingScene = null;
+      this.useScene(want, null);
+      return;
+    }
+    this.loadingScene = want;
+    TowerArt.load(want)
+      .then((art) => {
+        if (this.destroyed || token !== this.sceneToken) {
+          art.destroy();
+          return;
+        }
+        this.loadingScene = null;
+        this.useScene(want, art);
+      })
+      .catch((err) => {
+        if (token === this.sceneToken) this.loadingScene = null;
+        console.warn("tower: scene art failed", err);
+      });
+  }
+
+  /** 풍경을 바꿔 다시 짓는다(새 그림이 오면 옛 그림은 옛 스프라이트를 치운 뒤 버린다). */
+  private useScene(id: SceneId, art: TowerArt | null): void {
+    const old = art ? this.art : null;
+    this.sceneId = id;
+    this.sceneDef = towerScene(id);
+    if (art) this.art = art;
+    if (!this.started) {
+      old?.destroy();
+      return;
+    }
+    this.app.renderer.background.color = this.sky().top;
+    this.teardown();
+    old?.destroy();
+    this.build();
+    this.farKey = "";
+    this.applyCamera();
+    this.updateLights();
   }
 
   /** 이 머신 건물을 크게 보는가(층 순서·끌어 시작·빈 책상·보스 책상·서버 랙은 이 머신 것이다). */
@@ -341,7 +424,7 @@ export class TowerScene {
   }
 
   async init(): Promise<void> {
-    const art = await TowerArt.load();
+    const art = await TowerArt.load(this.sceneId);
     if (this.destroyed) {
       art.destroy();
       return;
@@ -349,7 +432,7 @@ export class TowerScene {
     this.art = art;
     await this.app.init({
       canvas: this.opts.canvas,
-      background: SKY[this.time].top,
+      background: this.sky().top,
       antialias: false,
       roundPixels: true,
       // 화면 밀도 그대로 그린다: 픽셀아트는 정수 배율 nearest라 그대로 또렷하고, 글씨는 기기 픽셀로 래스터돼 흐리지 않다.
@@ -437,6 +520,8 @@ export class TowerScene {
     document.addEventListener("visibilitychange", this.onWake);
     window.addEventListener("focus", this.onWake);
     this.syncTicker();
+    // 그림을 불러오는 동안 풍경이 바뀌었으면 따라간다.
+    this.applyScene();
   }
 
   /** 그리기를 멈춘다(호스트 화면에서 타워가 숨었다)·다시 한다. 문서가 숨어도 멈춘다. */
@@ -465,6 +550,7 @@ export class TowerScene {
     const next = buildTower({ repos: this.sub.repos, demand: towerDemand(this.workers) });
     if (this.subjectId !== before) {
       this.switchBuilding(next, order.indexOf(this.subjectId) - order.indexOf(before));
+      if (this.started) this.applyScene();
       return;
     }
     const reshaped = next.shapeKey !== this.layout.shapeKey;
@@ -495,6 +581,8 @@ export class TowerScene {
     this.farKey = ""; // 이름·층이 바뀌었을 수 있다
     // 데이터가 바뀌어도 배율·높이는 그대로다. 기억한 보기가 없는 건물만 데이터가 처음 들어올 때 한 번 맞춘다.
     if (!this.firstFit()) this.applyCamera();
+    // 옆 건물 머신이 풍경을 바꿨다.
+    this.applyScene();
   }
 
   /**
@@ -510,6 +598,14 @@ export class TowerScene {
     if (this.started) this.teardown();
     this.world.destroy();
     this.world = this.makeWorld();
+    // 새 건물 풍경이 지금 그림 세트로 그려지면 바로 그 풍경으로 짓는다(아니면 applyScene이 불러온 뒤 다시 짓는다).
+    const want = this.wantScene();
+    if (!this.art || this.art.set === artSetOf(want)) {
+      this.sceneToken++;
+      this.loadingScene = null;
+      this.sceneId = want;
+      this.sceneDef = towerScene(want);
+    }
     if (!this.started) return;
     this.build();
     this.world.syncAgents(this.sub.characters.map((c) => c.profile));
@@ -531,7 +627,7 @@ export class TowerScene {
     this.theme = theme;
     this.time = timeOfDay(theme.id);
     if (!this.started) return;
-    this.app.renderer.background.color = SKY[this.time].top;
+    this.app.renderer.background.color = this.sky().top;
     this.teardown();
     this.build();
     this.farKey = "";
@@ -543,7 +639,7 @@ export class TowerScene {
 
   private build(): void {
     const art = this.art!;
-    const paint = paintTower(art, this.layout, this.time);
+    const paint = paintTower(art, this.layout, this.time, this.sceneDef);
     this.paint = paint;
     this.outsideLayer.addChild(paint.outside);
     this.built.push(paint.outside);
@@ -738,7 +834,7 @@ export class TowerScene {
       label.position.set(4, SIGN_H / 2);
       root.addChild(label);
       const shade = this.time === "crt" ? 0x9cf0b0 : 0xffffff;
-      const stripe = repoFloor ? repoWallTint(floor.repo?.key ?? floor.id) : floor.kind === "lobby" ? WALL_TINT.lobby : 0x8fa0b8;
+      const stripe = repoFloor || floor.kind === "lobby" ? sceneWallTint(this.sceneDef, floor) : 0x8fa0b8;
       board
         .rect(-1, -1, SIGN_W + 2, SIGN_H + 2).fill(mulColor(col.edge, shade))
         .rect(0, 0, SIGN_W, SIGN_H).fill(mulColor(col.board, shade))
@@ -1261,6 +1357,7 @@ export class TowerScene {
       building: this.subjectId,
       running: this.started && this.app.ticker.started,
       picked: this.picked,
+      scene: this.sceneId,
     };
   }
 
@@ -1426,16 +1523,17 @@ export class TowerScene {
 
   private buildFarStatic(w: number): void {
     const time = this.time;
-    const sky = SKY[time];
+    const sky = this.sky();
+    const fc = this.sceneDef.farColors;
     const g = this.farBg.clear();
     for (const t of this.farLabels) t.destroy();
     this.farLabels = [];
-    const brick = mulColor(0xa4503a, sky.shade);
+    const brick = mulColor(fc.wall, sky.shade);
     const repos = new Map<string, TowerRepo>(this.sub.repos.map((r) => [r.id, r]));
     // 옥상 난간과 기초.
     g.rect(0, -FAR_ROOF, w, FAR_ROOF).fill(brick);
-    g.rect(0, -FAR_ROOF, w, 1).fill(mulColor(0xd88a64, sky.shade));
-    g.rect(0, this.far.height, w, 3).fill(mulColor(0x4a4c56, sky.shade));
+    g.rect(0, -FAR_ROOF, w, 1).fill(mulColor(fc.wallTop, sky.shade));
+    g.rect(0, this.far.height, w, 3).fill(mulColor(fc.base, sky.shade));
     this.far.bands.forEach((b) => {
       const floor = this.layout.floors.find((f) => f.id === b.id);
       let lit = true;
@@ -1443,10 +1541,10 @@ export class TowerScene {
         const r = repos.get(b.id);
         lit = !!r && this.sub.online && towerLight(r.state, r.workers) !== "dark";
       } else if (!this.sub.online) lit = floor?.kind === "lobby";
-      const wall = floor?.kind === "repo" ? repoWallTint(floor.repo?.key ?? floor.id) : floor?.kind === "lobby" ? WALL_TINT.lobby : floor?.kind === "server" ? WALL_TINT.server : WALL_TINT.meeting;
+      const wall = floor ? sceneWallTint(this.sceneDef, floor) : this.sceneDef.walls.meeting;
       g.rect(0, b.y, w, b.h).fill(brick);
       g.rect(4, b.y + 2, w - 20, b.h - 2).fill(mulColor(wall, roomShade(time, lit)));
-      g.rect(4, b.y, w - 20, 2).fill(floor?.kind === "server" || floor?.kind === "lobby" ? 0x9aa0aa : 0xb4783e); // 바닥 단면
+      g.rect(4, b.y, w - 20, 2).fill(floor?.kind === "server" || floor?.kind === "lobby" ? fc.stone : fc.wood); // 바닥 단면
       g.rect(w - 14, b.y, 10, b.h).fill(0x1a1e28); // 승강로
       const label = new Text({
         text: this.farName(b.id),

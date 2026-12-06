@@ -125,6 +125,8 @@ export interface RemoteMachine {
   repos: string[];
   /** 그 머신 등록부 층 목록(아래층부터). 타워 옆 건물이 이것으로 선다. 층 목록을 보내지 않는 옛 앱이면 없다. */
   floors?: RemoteFloor[];
+  /** 그 머신이 고른 풍경(`@shared/scenes` id). 타워 옆 건물이 이 풍경으로 그려진다. 보내지 않는 옛 앱이면 없다(사무실). */
+  scene?: string;
 }
 
 /** 호스트가 원격 캐릭터 머신에 묻는 업무 일(`link_work`). */

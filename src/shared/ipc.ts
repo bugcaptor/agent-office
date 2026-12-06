@@ -42,6 +42,7 @@ export const Commands = {
   webDashDeviceRevokeAll: "web_dash_device_revoke_all",
   webDashAudit: "web_dash_audit",
   webDashPublishLabels: "web_dash_publish_labels",
+  officeScenePublish: "office_scene_publish",
   webDashControlReply: "web_dash_control_reply",
   linkStatus: "link_status",
   linkConfigure: "link_configure",

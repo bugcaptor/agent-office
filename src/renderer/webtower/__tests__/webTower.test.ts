@@ -54,6 +54,8 @@ describe("webTowerSnapshot", () => {
     expect(off.online).toBe(false);
     expect(off.characters[0]).toMatchObject({ atWork: false, waiting: false, repoKey: undefined });
     expect(off.repos.map((r) => r.name)).toEqual(["infra"]);
+    expect(off.scene).toBeUndefined(); // 풍경을 보내지 않는 옛 앱 → 타워가 사무실로 그린다
+    expect(webBuilding({ id: "m1", name: "Desk", scene: "volcano" }, remote).scene).toBe("volcano");
   });
 });
 

@@ -99,5 +99,5 @@ export function remoteBuilding(m: RemoteMachine): TowerBuilding {
     const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
     return { id: f.key, key: f.key, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
   });
-  return { id: m.deviceId, name: m.name, online: m.online, repos, characters };
+  return { id: m.deviceId, name: m.name, online: m.online, repos, characters, ...(m.scene ? { scene: m.scene } : {}) };
 }

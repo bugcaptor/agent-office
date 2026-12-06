@@ -11,7 +11,7 @@ const snap = (extra: Partial<TowerSnapshot> = {}): TowerSnapshot => ({
   characters: [char("p1")],
   text,
   buildings: [
-    { id: "d-1", name: "studio", online: true, repos: [repo("x", 0)], characters: [] },
+    { id: "d-1", name: "studio", online: true, repos: [repo("x", 0)], characters: [], scene: "castle" },
     { id: "d-2", name: "laptop", online: false, repos: [], characters: [] },
   ],
   ...extra,
@@ -20,6 +20,10 @@ const snap = (extra: Partial<TowerSnapshot> = {}): TowerSnapshot => ({
 describe("거리 순서와 크게 볼 건물", () => {
   it("이 머신이 맨 왼쪽, 연동 머신은 호스트 순서", () => {
     expect(streetOrder(snap()).map((b) => [b.id, b.name, b.here])).toEqual([[HERE_BUILDING, "이 머신", true], ["d-1", "studio", false], ["d-2", "laptop", false]]);
+  });
+
+  it("옆 건물은 그 머신 풍경을 들고 온다(이 머신 건물은 setScene으로)", () => {
+    expect(streetOrder(snap()).map((b) => b.scene)).toEqual([undefined, "castle", undefined]);
   });
 
   it("모르는 건물·없는 건물이면 이 머신", () => {

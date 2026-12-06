@@ -1,0 +1,286 @@
+// src/renderer/office/tower/art/towerScenes.ts
+//
+// 풍경 정의: 그림(부품)이 아닌 풍경별 값을 한 곳에 모은다 — 하늘 색 보정, 땅·외벽·옥상 부품, 멀리 보이는 띠, 바깥 물건 배치,
+// 방마다 소품 배치·창·천장등 자리, 벽지 색 규칙, 멀리 보기 색. `towerPaint`·`TowerScene`은 이 정의만 읽어 그린다 — 사무실도
+// 정의 하나(`OFFICE`)다. 부품 그림 자체는 풍경 세트(`assets-src/tower/scenes/<풍경>/`)가 같은 이름으로 덮어쓴다(`TowerArt.load`).
+//
+// 공유(풍경마다 바꾸지 않는 것): 책상·의자·노트북·카페 탁자(공용 좌석)·안내 데스크 자리·엘리베이터·층 배치(`towerLayout`)·간판·
+// 상태 불빛. 소품은 층 배치를 바꾸지 않는 자리(벽 장식·바깥·옥상·로비 빈 곳·회의실 벽)에만 둔다.
+//
+// 좌표: 월드 px(타일 16). 바깥 물건은 건물 왼쪽 끝(0)에서 왼쪽으로, 오른쪽 끝(W)에서 오른쪽으로 잰 거리. 방 안 x는 건물 왼쪽 끝 기준.
+// 아직 그리지 않은 풍경은 사무실 정의를 쓴다(그림이 같으므로 화면도 같다) — 풍경 단계마다 자기 항목을 더한다.
+import type { SceneId } from "@shared/scenes";
+import { sceneOrDefault } from "@shared/scenes";
+import { TILE_SIZE } from "../../map/mapData";
+import { LOUNGE, RECEPTION, type TowerFloor } from "../towerLayout";
+import type { SkyColors, TimeOfDay, TowerArtName } from "./towerArt";
+import { repoWallTint, SKY, WALL_TINT } from "./towerArt";
+
+const S = TILE_SIZE;
+
+/** 방 안 물건 하나. `at`: floor = 바닥선에 세움, top = 층 위 끝에서 `y`만큼 아래가 그림 위 끝(벽 장식), counter = 안내 데스크 상판 위
+ * (x는 데스크 왼쪽 끝에서 잰 가운데). */
+export interface RoomProp {
+  name: TowerArtName;
+  x: number;
+  at: "floor" | "top" | "counter";
+  y?: number;
+  /** 시간대 그늘에 곱하기 전 바탕 색조. */
+  tint?: number;
+}
+
+/** 창 하나(유리 자리는 엔진이 하늘색을 깐다). `top`은 층 위 끝에서. */
+export interface RoomWindow {
+  name: "window" | "window_arch";
+  x: number;
+  top: number;
+}
+
+export interface RoomDef {
+  windows: readonly RoomWindow[];
+  props: readonly RoomProp[];
+  /** 천장등 x. */
+  lamps: readonly number[];
+}
+
+/** 해가 지면 켜지는 불빛(가로등 유리·안테나 항공등). 그림 px, 부품 왼쪽 위 기준. */
+export interface PropGlow {
+  /** 빛 둘레 가운데·반지름(월드 px). 안쪽 둘레가 없으면 rIn 0. */
+  cx: number;
+  cy: number;
+  r: number;
+  rIn: number;
+  /** 색조 없이 다시 칠할 유리(밝은 칸 0, 어두운 칸 1). */
+  glass: readonly { x: number; y: number; w: number; h: number; tone: 0 | 1 }[];
+  /** 불빛 색(밝음·어두움): lamp = 노란 등, beacon = 빨간 항공등. 단색 화면은 초록. */
+  color: "lamp" | "beacon";
+  /** 빛 둘레 진하기(노을·밤). */
+  alpha: { dusk: number; night: number; duskIn?: number; nightIn?: number };
+}
+
+/** 바깥 물건 하나: 건물 왼쪽(L) 또는 오른쪽(R) 끝에서 잰 가운데 거리. */
+export interface OutsideProp {
+  name: TowerArtName;
+  side: "L" | "R";
+  d: number;
+  glow?: PropGlow;
+}
+
+/** 옥상 물건 하나(x는 건물 왼쪽 끝 기준 가운데). */
+export interface RoofProp {
+  name: TowerArtName;
+  x: number;
+  glow?: PropGlow;
+}
+
+export interface TowerSceneDef {
+  id: SceneId;
+  /** 시간대별 하늘 보정(바꿀 값만). */
+  sky?: Partial<Record<TimeOfDay, Partial<SkyColors>>>;
+  /** 땅: 길(땅 위 끝에 까는 띠)·흙(그 아래)·땅 위 풀숲 띠·맨 아래 바탕 색. */
+  ground: {
+    surface: TowerArtName;
+    walk: TowerArtName;
+    under: TowerArtName;
+    /** 흙에 곱할 색조. */
+    underTint: number;
+    /** 땅속 맨 바탕 색. */
+    deep: number;
+  };
+  /** 멀리 보이는 풍경 띠(땅 위 4px에 앉는다). `dayTint`·`tint`는 낮·그 밖 시간대에 곱할 색(먼 곳이 하늘에 묻히게). */
+  far: { name: TowerArtName; dayTint: number; tint: number };
+  outside: readonly OutsideProp[];
+  /** 외벽: 벽 타일·승강로·층 바닥 단면(나무 층 아래 / 돌 층 아래)·옥상 난간·현관(문·차양·입간판). */
+  exterior: {
+    wall: TowerArtName;
+    shaft: TowerArtName;
+    planks: TowerArtName;
+    slab: TowerArtName;
+    parapet: TowerArtName;
+    door: TowerArtName;
+    awning?: TowerArtName;
+    sign?: { name: TowerArtName; d: number };
+    /** 땅속 외벽(서버실 층)에 곱할 색, 기초 슬래브·기초 벽 색. */
+    underTint: number;
+    baseSlabTint: number;
+    baseWallTint: number;
+  };
+  roof: readonly RoofProp[];
+  /** 방 안: 벽지·걸레받이 부품과 층마다 소품. 저장소 층은 책상이 넉넉하면(4개) `repoRoomy`를 더 놓고 천장등을 책상마다 단다. */
+  rooms: {
+    wallpaper: TowerArtName;
+    baseboard: TowerArtName;
+    /** 서버실 걸레받이 색조. */
+    serverBaseboardTint: number;
+    repo: RoomDef;
+    repoRoomy: { props: readonly RoomProp[] };
+    meeting: RoomDef;
+    lobby: RoomDef;
+    server: RoomDef;
+  };
+  /** 벽지 색(밝은 벽지에 곱한다): 저장소 층은 key 해시로 고른 색, 그 밖은 방 종류마다. */
+  walls: { repo: (key: string) => number; lobby: number; meeting: number; server: number };
+  /** 멀리 보기 띠 색(외벽·난간 윗줄·기초·나무 바닥·돌 바닥). */
+  farColors: { wall: number; wallTop: number; base: number; wood: number; stone: number };
+}
+
+const LOUNGE_X = LOUNGE.x * S + 42;
+const COUNTER_X = RECEPTION.x * S;
+
+/** 가로등 유리(그림 x 4..11, y 7..15)와 둘레 빛. */
+const STREET_LAMP_GLOW: PropGlow = {
+  cx: 8,
+  cy: 11,
+  r: 10,
+  rIn: 6,
+  glass: [
+    { x: 4, y: 7, w: 8, h: 6, tone: 0 },
+    { x: 4, y: 13, w: 8, h: 3, tone: 1 },
+  ],
+  color: "lamp",
+  alpha: { dusk: 0.06, night: 0.1, duskIn: 0.08, nightIn: 0.14 },
+};
+
+/** 안테나 항공등(그림 x 5..8, y 1..3). */
+const BEACON_GLOW: PropGlow = {
+  cx: 7,
+  cy: 2.5,
+  r: 4,
+  rIn: 0,
+  glass: [
+    { x: 5, y: 1, w: 4, h: 1, tone: 0 },
+    { x: 5, y: 2, w: 4, h: 2, tone: 1 },
+  ],
+  color: "beacon",
+  alpha: { dusk: 0.12, night: 0.2 },
+};
+
+/** 사무실: 벽돌 타워, 카페 로비, 도시 스카이라인(기본 풍경). */
+export const OFFICE: TowerSceneDef = {
+  id: "office",
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd8d0c8, deep: 0x5a3a28 },
+  far: { name: "skyline", dayTint: 0xe6eef8, tint: 0xc8d0e0 },
+  outside: [
+    { name: "street_lamp", side: "L", d: 18, glow: STREET_LAMP_GLOW },
+    { name: "bush", side: "L", d: 44 },
+    { name: "tree", side: "L", d: 84 },
+    { name: "bush", side: "L", d: 128 },
+    { name: "tree", side: "L", d: 170 },
+    { name: "street_lamp", side: "L", d: 220, glow: STREET_LAMP_GLOW },
+    { name: "bush", side: "L", d: 262 },
+    { name: "street_lamp", side: "R", d: 18, glow: STREET_LAMP_GLOW },
+    { name: "tree", side: "R", d: 62 },
+    { name: "bush", side: "R", d: 104 },
+    { name: "tree", side: "R", d: 148 },
+    { name: "bush", side: "R", d: 190 },
+    { name: "street_lamp", side: "R", d: 230, glow: STREET_LAMP_GLOW },
+  ],
+  exterior: {
+    wall: "brick",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "aboard", d: 28 },
+    underTint: 0x9a9aa6,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x6e6a74,
+  },
+  roof: [
+    { name: "water_tank", x: 58 },
+    { name: "vent", x: 150 },
+    { name: "condenser", x: 200 },
+    { name: "antenna", x: 270, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "clock", x: 160, at: "top", y: 12 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "bookshelf", x: 40, at: "floor" },
+        { name: "plant_small", x: 60, at: "floor" },
+        { name: "plant_tall", x: 256, at: "floor" },
+        { name: "cooler", x: 275, at: "floor" },
+        { name: "picture", x: 256, at: "top", y: 11 },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "bookshelf", x: 272, at: "floor" },
+        { name: "fern", x: 204, at: "floor" },
+        { name: "plant_small", x: 28, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 카페 로비: 창가 탁자(공용 좌석), 카운터(보스 자리) 위 에스프레소 머신·벽 칠판 메뉴판, 라운지 소파 위 컵 선반.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "menu_board", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 11 },
+        { name: "cup_shelf", x: LOUNGE_X, at: "top", y: 21 },
+        { name: "doormat", x: 26, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "coat_rack", x: LOUNGE.x * S + 88, at: "floor" },
+        { name: "fern", x: 226, at: "floor" },
+        // 머신은 카운터 상판 위 왼쪽(아랫단은 카운터 앞판이 가린다). 휴가 팻말은 가운데에 선다.
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    // 냉매 관(폭 10)은 천장에서 내려와 에어컨(폭 24, 가운데 266) 왼쪽 옆구리로 들어간다 — 관 오른쪽 끝 = 에어컨 왼쪽 끝 254 + 0.5
+    // (1px이 에어컨 밑에). 통풍구는 간판 아래 벽.
+    server: {
+      windows: [],
+      props: [
+        { name: "pipe", x: 249.5, at: "top", y: 6 },
+        { name: "wall_ac", x: 266, at: "top", y: 12 },
+        { name: "vent", x: 38, at: "top", y: 22 },
+      ],
+      lamps: [96, 192],
+    },
+  },
+  walls: { repo: repoWallTint, lobby: WALL_TINT.lobby, meeting: WALL_TINT.meeting, server: WALL_TINT.server },
+  farColors: { wall: 0xa4503a, wallTop: 0xd88a64, base: 0x4a4c56, wood: 0xb4783e, stone: 0x9aa0aa },
+};
+
+/** 풍경 정의(그린 풍경만). 없는 풍경은 사무실 정의로 그린다. */
+const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = {
+  office: OFFICE,
+};
+
+/** 테스트·임시 확인용으로 풍경 정의를 바꿔 끼운다(되돌리려면 undefined). */
+export function overrideTowerScene(id: SceneId, def: TowerSceneDef | undefined): void {
+  if (def) SCENE_DEFS[id] = def;
+  else if (id !== "office") delete SCENE_DEFS[id];
+}
+
+/** 풍경 id(모르는 값·없음은 사무실) → 그릴 정의. */
+export function towerScene(id: unknown): TowerSceneDef {
+  return SCENE_DEFS[sceneOrDefault(id)] ?? OFFICE;
+}
+
+/** 풍경 하늘(시간대 기본 + 풍경 보정). */
+export function sceneSky(def: TowerSceneDef, time: TimeOfDay): SkyColors {
+  const over = def.sky?.[time];
+  return over ? { ...SKY[time], ...over } : SKY[time];
+}
+
+/** 방 벽지 색. */
+export function sceneWallTint(def: TowerSceneDef, f: Pick<TowerFloor, "kind" | "id" | "repo">): number {
+  if (f.kind === "repo") return def.walls.repo(f.repo?.key ?? f.id);
+  if (f.kind === "lobby") return def.walls.lobby;
+  if (f.kind === "meeting") return def.walls.meeting;
+  return def.walls.server;
+}

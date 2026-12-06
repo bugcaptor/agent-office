@@ -75,7 +75,8 @@
           "name": "app",
           "kind": "remote"
         }
-      ]
+      ],
+      "scene": "beach"
     }
   ]
 }

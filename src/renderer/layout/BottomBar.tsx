@@ -15,7 +15,7 @@ import { useAppStore } from "../store/appStore";
 import { UpdateBadge } from "../update/UpdateDialog";
 import { usePendingCount, useRunningCount } from "../store/selectors";
 import { THEMES, THEME_ORDER } from "../theme/themes";
-import { SCENES, SCENE_ORDER } from "../office/scenes/scenes";
+import { SCENE_ORDER, sceneLabelKey } from "@shared/scenes";
 import { ContextMenu } from "../ui/ContextMenu";
 import { UsageWidget } from "../usage/UsageWidget";
 import { activeCount, useFilesStore } from "../files/filesStore";
@@ -129,7 +129,7 @@ export function BottomBar() {
           setSceneThemeMenu({ x: rect.left, y: rect.top });
         }}
       >
-        🎨 {t(SCENES[scene].labelKey)} · {t(THEMES[theme].labelKey)}
+        🎨 {t(sceneLabelKey(scene))} · {t(THEMES[theme].labelKey)}
       </button>
       {sceneThemeMenu && (
         <ContextMenu
@@ -141,7 +141,7 @@ export function BottomBar() {
             ...SCENE_ORDER.map((id) => ({
               // 현재 항목만 체크 아이콘.
               icon: id === scene ? "✔" : undefined,
-              label: t(SCENES[id].labelKey),
+              label: t(sceneLabelKey(id)),
               onSelect: () => setScene(id),
             })),
             { header: t("bottomBar.themeHeader") },

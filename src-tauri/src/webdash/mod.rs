@@ -208,6 +208,9 @@ pub struct WebDashState {
     last_status: Mutex<Option<WebDashStatus>>,
     /// 렌더러가 밀어 준 캐릭터별 라벨(작업 라벨은 렌더러에만 있다).
     labels: RwLock<HashMap<String, serde_json::Value>>,
+    /// 렌더러가 밀어 준 이 머신 풍경(🎨, 렌더러 localStorage가 정본). `/api/state`의 `scene`과 연동 호스트에 올리는 저장소
+    /// 보고(`link::work::repo_report`)에 싣는다. 렌더러가 올리기 전이면 None(받는 쪽은 사무실로 그린다).
+    scene: RwLock<Option<String>>,
     pub logs: log::LogCache,
     /// 앱 터미널 탭의 "대화 보기"가 쓰는 같은 수집기. 웹의 이미지 끄기와 무관하게 늘 이미지를 싣는다.
     pub app_logs: log::LogCache,
@@ -229,6 +232,12 @@ pub struct WebDashState {
     pub(crate) tailnet: Arc<tailnet_id::TailnetIdentity>,
     /// 같은 경고(차단·tailnet 거절)를 주소마다 너무 자주 알리지 않게 마지막으로 알린 때.
     alerted: Mutex<HashMap<(IpAddr, &'static str), Instant>>,
+}
+
+/// 풍경 id 모양(`@shared/scenes` — 소문자·숫자·`-`, 32자 안). 어떤 풍경이 있는지는 렌더러가 정한다: 모르는 id(새 버전 머신의 새
+/// 풍경)도 그대로 넘기고, 그리는 쪽이 사무실로 바꾼다.
+pub fn valid_scene(scene: &str) -> bool {
+    !scene.is_empty() && scene.len() <= 32 && scene.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// 같은 주소의 같은 경고를 다시 알리기 전 간격.
@@ -267,6 +276,7 @@ impl WebDashState {
             clients: Mutex::new(HashMap::new()),
             last_status: Mutex::new(None),
             labels: RwLock::new(HashMap::new()),
+            scene: RwLock::new(None),
             logs,
             app_logs,
             bridge,
@@ -443,6 +453,18 @@ impl WebDashState {
 
     pub fn set_labels(&self, labels: HashMap<String, serde_json::Value>) {
         *self.labels.write().unwrap() = labels;
+    }
+
+    /// 이 머신 풍경을 바꾼다(모양이 이상한 값은 버린다).
+    pub fn set_scene(&self, scene: &str) {
+        if valid_scene(scene) {
+            *self.scene.write().unwrap() = Some(scene.to_string());
+        }
+    }
+
+    /// 이 머신 풍경(렌더러가 올리기 전이면 None).
+    pub fn scene(&self) -> Option<String> {
+        self.scene.read().unwrap().clone()
     }
 
     pub fn label(&self, agent_id: &str) -> Option<serde_json::Value> {

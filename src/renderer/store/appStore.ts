@@ -32,8 +32,8 @@ import type { ThemeId } from "../theme/themes";
 import {
   loadStoredSceneId,
   persistSceneId,
-} from "../office/scenes/sceneStorage";
-import type { SceneId } from "../office/scenes/sceneTypes";
+} from "../theme/sceneStorage";
+import type { SceneId } from "@shared/scenes";
 import {
   loadStoredTerminalViewMode,
   nextTerminalViewMode,
@@ -188,9 +188,9 @@ interface AppState {
   /** 현재 테마 id. localStorage("agent-office.theme")로 영속 — PersistedState 아님. */
   theme: ThemeId;
   /**
-   * 현재 풍경(오피스 씬) id. 테마(색 축)와 직교한 축 — 어떤 조합도 유효하다.
-   * localStorage("agent-office.scene")로 영속 — PersistedState 아님(=Rust
-   * AppSettings와 무관한 순수 프런트 취향값).
+   * 현재 풍경 id(타워 외관·실내 마감·소품). 테마(시간대 축)와 직교한 축 — 어떤 조합도 유효하다.
+   * localStorage("agent-office.scene")로 영속 — PersistedState 아님. 머신별 값이라 `installScenePublish`가
+   * Rust 상태로 올려 웹 상태판·연동 호스트(옆 건물)에 알린다.
    */
   scene: SceneId;
   /**
@@ -345,8 +345,8 @@ interface AppState {
   setXtermTheme(override: XtermThemeOverride): void;
 
   // ---- office scene (풍경) ----
-  /** 풍경 전환: localStorage 영속 + 상태 갱신. 실제 씬 재구축은 App의
-   * `<OfficeCanvas scene>` 배선 → `OfficeScene.setScene`이 맡는다. */
+  /** 풍경 전환: localStorage 영속 + 상태 갱신. 타워 다시 그리기는 App의
+   * `<TowerCanvas scene>` 배선 → `TowerHandle.setScene`이 맡는다. */
   setScene(id: SceneId): void;
 
   // ---- terminal view mode (이슈 #69) ----

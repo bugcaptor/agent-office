@@ -10,6 +10,12 @@
 //   node scripts/tower-pixel.mjs mock [시트.png…]  — out/pixel/mock.png: 책상·의자 뒤에 캐릭터 64px(커스텀 시트 256→64, 4:1 면적
 //       평균 + 반투명 문턱, 엔진과 같은 규칙)를 앉혀 4배로. 시트를 안 주면 앱 sprites 폴더에서 몇 개 고른다.
 //
+// 풍경 세트(`--scene <풍경>`): assets-src/tower/scenes/<풍경>/ 에 그 풍경이 덮어쓰는 부품(공용과 같은 이름)과 전용 소품을 둔다.
+// 팔레트는 공용 palette.txt + 그 폴더 palette.txt(풍경 색만, 기호가 공용과 겹치면 안 된다). check·preview·tile·mock은 그 세트로
+// (mock은 세트가 덮어쓴 책상·의자·노트북을 쓴다), 출력은 out/pixel/<풍경>/. build는 늘 전부 만든다: 공용 아틀라스 + 풍경마다
+// src/renderer/office/tower/art/towerPixelAtlas.<풍경>.generated.ts + 목록 towerSceneAtlases.generated.ts, report.txt에 풍경별
+// 크기·색 수와 웹 타워 번들 크기(빌드돼 있으면).
+//
 // 부품 파일 형식: 첫 줄 `# <이름> <w>x<h> [메모]`, 그다음 h줄, 줄마다 w글자. 빈 줄·`;`로 시작하는 줄은 건너뛴다.
 import fs from "node:fs";
 import path from "node:path";
@@ -18,19 +24,41 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = path.join(ROOT, "assets-src/tower/pixel");
-const OUT = path.join(ROOT, "assets-src/tower/out/pixel");
-const [mode = "check", ...rest] = process.argv.slice(2);
+const SCENES_DIR = path.join(ROOT, "assets-src/tower/scenes");
+const OUT_BASE = path.join(ROOT, "assets-src/tower/out/pixel");
+const ART_DIR = path.join(ROOT, "src/renderer/office/tower/art");
+const argv = process.argv.slice(2);
+const sceneAt = argv.indexOf("--scene");
+const SCENE = sceneAt >= 0 ? argv[sceneAt + 1] : null;
+if (sceneAt >= 0) argv.splice(sceneAt, 2);
+const [mode = "check", ...rest] = argv;
+if (SCENE !== null && !/^[a-z][a-z0-9-]*$/.test(SCENE ?? "")) throw new Error(`--scene: 풍경 id가 이상하다 '${SCENE}'`);
+/** 지금 다루는 부품 폴더·출력 폴더(풍경 세트면 그 세트). */
+const PART_DIR = SCENE ? path.join(SCENES_DIR, SCENE) : DIR;
+const OUT = SCENE ? path.join(OUT_BASE, SCENE) : OUT_BASE;
 
+/** 팔레트: 공용 palette.txt, 풍경 세트 폴더면 그 위에 세트 palette.txt(있으면)를 더한다(기호가 겹치면 오류). */
 export function loadPalette(dir = DIR) {
   const pal = new Map([[".", null]]);
-  for (const line of fs.readFileSync(path.join(dir, "palette.txt"), "utf8").split("\n")) {
-    const m = line.match(/^(\S)\s+#([0-9a-fA-F]{6})\b/);
-    if (!m) continue;
-    if (pal.has(m[1])) throw new Error(`palette: 기호 중복 ${m[1]}`);
-    const v = parseInt(m[2], 16);
-    pal.set(m[1], [(v >> 16) & 255, (v >> 8) & 255, v & 255]);
-  }
+  const read = (file, where) => {
+    if (!fs.existsSync(file)) return;
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+      const m = line.match(/^(\S)\s+#([0-9a-fA-F]{6})\b/);
+      if (!m) continue;
+      if (pal.has(m[1])) throw new Error(`palette(${where}): 기호 중복 ${m[1]}`);
+      const v = parseInt(m[2], 16);
+      pal.set(m[1], [(v >> 16) & 255, (v >> 8) & 255, v & 255]);
+    }
+  };
+  read(path.join(DIR, "palette.txt"), "공용");
+  if (path.resolve(dir) !== path.resolve(DIR)) read(path.join(dir, "palette.txt"), path.basename(dir));
   return pal;
+}
+
+/** 풍경 세트 폴더 이름들(정렬). */
+export function sceneSets() {
+  if (!fs.existsSync(SCENES_DIR)) return [];
+  return fs.readdirSync(SCENES_DIR).filter((d) => /^[a-z][a-z0-9-]*$/.test(d) && fs.statSync(path.join(SCENES_DIR, d)).isDirectory()).sort();
 }
 
 export function loadPart(file, pal) {
@@ -57,8 +85,9 @@ export function loadPart(file, pal) {
   return { name, w, h, px, errs };
 }
 
-export function loadParts(names = [], dir = DIR) {
+export function loadParts(names = [], dir = PART_DIR) {
   const pal = loadPalette(dir);
+  if (!fs.existsSync(dir)) throw new Error(`부품 폴더가 없다: ${path.relative(ROOT, dir)}`);
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".txt") && f !== "palette.txt").sort();
   return files.map((f) => loadPart(path.join(dir, f), pal)).filter((p) => !names.length || names.includes(p.name));
 }
@@ -152,7 +181,8 @@ function tilePreview(parts, scale = 4) {
   return encodePng(W, H, img);
 }
 
-const GEN = path.join(ROOT, "src/renderer/office/tower/art/towerPixelAtlas.generated.ts");
+const GEN = path.join(ART_DIR, "towerPixelAtlas.generated.ts");
+const INDEX = path.join(ART_DIR, "towerSceneAtlases.generated.ts");
 
 /** 선반 채우기(높이 내림차순, 부품 사이 1px). */
 function pack(items, maxW = 512) {
@@ -167,31 +197,88 @@ function pack(items, maxW = 512) {
   return { at, W, H: y + rowH };
 }
 
-async function build(parts) {
-  const items = parts;
-  const report = parts.map((p) => `${p.name} ${p.w}x${p.h}`);
-  const { at, W, H } = pack(items);
-  const img = new Uint8Array(W * H * 4);
+/** 부품들을 한 장으로 묶는다. */
+function atlasOf(parts) {
+  const { at, W, H } = pack(parts);
+  const img = new Uint8Array(Math.max(1, W * H) * 4);
   const frames = {};
-  for (const it of [...items].sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const it of [...parts].sort((a, b) => a.name.localeCompare(b.name))) {
     const { x, y } = at.get(it.name);
     blit(img, W, H, it, x, y);
     frames[it.name] = { x, y, w: it.w, h: it.h };
   }
-  const png = encodePng(W, H, img).toString("base64");
+  return { W, H, img, frames, png: encodePng(Math.max(1, W), Math.max(1, H), img) };
+}
+
+const camel = (id) => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+
+async function build(parts) {
+  const report = [];
+  const base = atlasOf(parts);
   fs.writeFileSync(GEN, `// 생성 파일 — 직접 고치지 않는다. scripts/tower-pixel.mjs build 가 assets-src/tower/pixel/에서 만든다.
 // 타워 그림 아틀라스(그림 px, 그림 1px = 월드 1/ART_DENSITY px). 부품은 모두 목표 해상도로 직접 찍은 격자다.
-export const TOWER_ATLAS_SIZE = { w: ${W}, h: ${H} } as const;
-export const TOWER_ATLAS_FRAMES = ${JSON.stringify(frames, null, 2)} as const;
+export const TOWER_ATLAS_SIZE = { w: ${base.W}, h: ${base.H} } as const;
+export const TOWER_ATLAS_FRAMES = ${JSON.stringify(base.frames, null, 2)} as const;
 export type TowerArtName = keyof typeof TOWER_ATLAS_FRAMES;
-export const TOWER_ATLAS_PNG = "data:image/png;base64,${png}";
+export const TOWER_ATLAS_PNG = "data:image/png;base64,${base.png.toString("base64")}";
 `);
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, "atlas.png"), encodePng(W, H, img));
-  const head = `타워 그림 아틀라스 ${W}x${H}, 부품 ${items.length}개(모두 직접 작화), 팔레트 ${loadPalette().size - 1}색\n`;
-  fs.writeFileSync(path.join(OUT, "report.txt"), head + report.sort().join("\n") + "\n");
-  console.log(head.trim());
-  console.log(`→ ${path.relative(ROOT, GEN)}, ${path.relative(ROOT, path.join(OUT, "report.txt"))}`);
+  fs.mkdirSync(OUT_BASE, { recursive: true });
+  fs.writeFileSync(path.join(OUT_BASE, "atlas.png"), base.png);
+  const baseColors = loadPalette().size - 1;
+  report.push(`공용(사무실) 아틀라스 ${base.W}x${base.H}, 부품 ${parts.length}개(모두 직접 작화), 팔레트 ${baseColors}색, PNG ${(base.png.length / 1024).toFixed(1)}KB`);
+  report.push(...parts.map((p) => `  ${p.name} ${p.w}x${p.h}`).sort());
+  // 풍경 세트: 덮어쓰는 부품(공용과 같은 이름)·전용 소품.
+  const baseNames = new Set(parts.map((p) => p.name));
+  const sets = [];
+  for (const scene of sceneSets()) {
+    const dir = path.join(SCENES_DIR, scene);
+    const sp = loadParts([], dir);
+    const bad = sp.filter((p) => p.errs.length);
+    if (bad.length) throw new Error(`풍경 ${scene}: 부품 오류 ${bad.map((p) => p.name).join(", ")} — check --scene ${scene}`);
+    if (!sp.length) continue;
+    const atlas = atlasOf(sp);
+    const own = sp.filter((p) => !baseNames.has(p.name)).map((p) => p.name);
+    const file = `towerPixelAtlas.${scene}.generated.ts`;
+    fs.writeFileSync(path.join(ART_DIR, file), `// 생성 파일 — 직접 고치지 않는다. scripts/tower-pixel.mjs build 가 assets-src/tower/scenes/${scene}/에서 만든다.
+// 풍경 세트 '${scene}': 공용 부품을 같은 이름으로 덮어쓰는 부품과 이 풍경 전용 소품(그림 px).
+import type { SceneAtlas } from "./towerArtTypes";
+
+export const FRAMES = ${JSON.stringify(atlas.frames, null, 2)} as const;
+/** 이 세트에만 있는 부품 이름. */
+export type OwnArtName = ${own.length ? own.map((n) => JSON.stringify(n)).join(" | ") : "never"};
+export const ATLAS: SceneAtlas = { png: "data:image/png;base64,${atlas.png.toString("base64")}", frames: FRAMES };
+`);
+    fs.mkdirSync(path.join(OUT_BASE, scene), { recursive: true });
+    fs.writeFileSync(path.join(OUT_BASE, scene, "atlas.png"), atlas.png);
+    const colors = loadPalette(dir).size - 1 - baseColors;
+    report.push(`풍경 ${scene}: 아틀라스 ${atlas.W}x${atlas.H}, 부품 ${sp.length}개(덮어씀 ${sp.length - own.length}, 전용 ${own.length}), 추가 색 ${colors}${colors > 16 ? " (16 넘음 — 줄일 수 있는지 본다)" : ""}, PNG ${(atlas.png.length / 1024).toFixed(1)}KB`);
+    report.push(...sp.map((p) => `  ${p.name} ${p.w}x${p.h}${baseNames.has(p.name) ? " (덮어씀)" : ""}`).sort());
+    sets.push({ scene, file });
+  }
+  // 지난 build가 만든, 이제 세트가 없는 풍경 모듈은 지운다.
+  for (const f of fs.readdirSync(ART_DIR)) {
+    const m = f.match(/^towerPixelAtlas\.([a-z][a-z0-9-]*)\.generated\.ts$/);
+    if (m && !sets.some((x) => x.scene === m[1])) fs.rmSync(path.join(ART_DIR, f));
+  }
+  const imports = sets.map(({ scene, file }) => `import { ATLAS as ${camel(scene)}, type OwnArtName as ${camel(scene)}Own } from "./${file.replace(/\.ts$/, "")}";`);
+  fs.writeFileSync(INDEX, `// 생성 파일 — 직접 고치지 않는다. scripts/tower-pixel.mjs build 가 assets-src/tower/scenes/<풍경>/에서 만든다.
+// 풍경 세트 목록: 풍경 id → 그 풍경이 덮어쓰는 부품·전용 소품 아틀라스(같은 이름이면 공용 부품 대신 쓴다). 세트가 없는 풍경은 공용
+// 아틀라스(\`towerPixelAtlas.generated.ts\`)만 쓴다.
+import type { SceneAtlas } from "./towerArtTypes";
+${imports.join("\n")}${imports.length ? "\n" : ""}
+export const TOWER_SCENE_ATLASES: Readonly<Record<string, SceneAtlas>> = {${sets.map(({ scene }) => `\n  ${JSON.stringify(scene)}: ${camel(scene)},`).join("")}${sets.length ? "\n" : ""}};
+
+/** 풍경 세트에만 있는 부품 이름(세트마다 합친 것). */
+export type TowerSceneArtName = ${sets.length ? sets.map(({ scene }) => `${camel(scene)}Own`).join(" | ") : "never"};
+`);
+  // 웹 타워 번들(IIFE 한 파일)은 아틀라스를 모두 data URL로 품는다 — 커지면 풍경별 지연 로드를 검토한다.
+  const bundle = path.join(ROOT, "src-tauri/web/gen/web-tower.js");
+  report.push(fs.existsSync(bundle)
+    ? `웹 타워 번들 ${(fs.statSync(bundle).size / 1024).toFixed(0)}KB (${new Date(fs.statSync(bundle).mtime).toISOString().slice(0, 16)} 빌드 — npm run build:web-tower로 다시)`
+    : "웹 타워 번들 없음(npm run build:web-tower 뒤 다시 build하면 크기를 적는다)");
+  fs.writeFileSync(path.join(OUT_BASE, "report.txt"), report.join("\n") + "\n");
+  for (const line of report.filter((l) => !l.startsWith("  "))) console.log(line);
+  console.log(`→ ${path.relative(ROOT, GEN)}, ${path.relative(ROOT, INDEX)}, ${path.relative(ROOT, path.join(OUT_BASE, "report.txt"))}`);
 }
 
 /** 엔진과 같은 규칙: 정수 비율 면적 평균(알파 가중) + 반투명 문턱 128. */
@@ -213,7 +300,9 @@ async function mock(sheets) {
   const atlasSrc = fs.readFileSync(GEN, "utf8");
   const frames = JSON.parse(atlasSrc.match(/TOWER_ATLAS_FRAMES = (\{[\s\S]*?\n\}) as const/)[1]);
   const atlas = await readPng(Buffer.from(atlasSrc.match(/base64,([^"]+)"/)[1], "base64"));
-  const part = (n) => { const f = frames[n]; return crop(atlas, f.x, f.y, f.w, f.h); };
+  // 풍경 세트가 덮어쓴 부품은 세트 격자에서 바로 읽는다.
+  const own = SCENE ? new Map(loadParts([], PART_DIR).filter((p) => !p.errs.length).map((p) => [p.name, p])) : new Map();
+  const part = (n) => { if (own.has(n)) return own.get(n); const f = frames[n]; return crop(atlas, f.x, f.y, f.w, f.h); };
   if (!sheets.length) {
     const dir = path.join(process.env.HOME ?? "", "Library/Application Support/com.bugcaptor.agent-office/sprites");
     sheets = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".png")).sort().slice(0, 4).map((f) => path.join(dir, f)) : [];
@@ -245,7 +334,9 @@ async function mock(sheets) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (mode === "mock") { await mock(rest); process.exit(0); }
-  const parts = loadParts(mode === "build" ? [] : mode === "tile" && !rest.length ? TILES : rest);
+  if (mode === "build" && SCENE) console.log("build는 공용과 모든 풍경 세트를 함께 만든다(--scene 무시).");
+  const partDir = mode === "build" ? DIR : PART_DIR;
+  const parts = loadParts(mode === "build" ? [] : mode === "tile" && !rest.length ? TILES : rest, partDir);
   let bad = 0;
   for (const p of parts) { if (p.errs.length) { bad++; console.log(`✗ ${p.name}: ${p.errs.slice(0, 6).join("; ")}${p.errs.length > 6 ? " …" : ""}`); } else console.log(`✓ ${p.name} ${p.w}x${p.h}`); }
   if (mode === "preview") {
@@ -254,7 +345,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const p of parts) fs.writeFileSync(path.join(OUT, `${p.name}.png`), encodePng(p.w, p.h, p.px));
     console.log(`→ ${path.relative(ROOT, path.join(OUT, "preview.png"))}`);
   }
-  if (mode === "tile") {
+  if (mode === "tile" && !parts.length) console.log("이어 붙일 타일 부품이 없다(이 세트는 타일을 덮어쓰지 않는다).");
+  else if (mode === "tile") {
     fs.mkdirSync(OUT, { recursive: true });
     fs.writeFileSync(path.join(OUT, "tile.png"), tilePreview(parts));
     console.log(`→ ${path.relative(ROOT, path.join(OUT, "tile.png"))}`);

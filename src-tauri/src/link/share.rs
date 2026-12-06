@@ -32,7 +32,7 @@ pub fn install(link: &Arc<LinkState>, ctl: Arc<ControlContext>, dash: Arc<WebDas
     let work = super::work::ClientWork::new(ctl.app_data_dir.clone());
     // 팀 토의(`discuss.rs`): 호스트가 진행하는 토의의 이 머신 참가자 세션.
     let linked = super::discuss::Linked::new();
-    super::work::install_client(link, work.clone(), ctl.clone());
+    super::work::install_client(link, work.clone(), ctl.clone(), dash.clone());
     super::work::install_host(link, ctl.clone());
     crate::repo_memo::sync::install_host(link, ctl.app_data_dir.clone());
     // 다른 머신 업무 보드(`board.rs`): 이 머신 보드 사본 올리기와 호스트가 시키는 보드 조작.

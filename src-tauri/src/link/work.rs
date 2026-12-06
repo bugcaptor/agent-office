@@ -6,7 +6,7 @@
 // 클라이언트
 // - 이 머신의 저장소 보고(`Up::Live` 종류 `repos`, 붙을 때·등록부가 바뀔 때·5분마다): `repos`는 클론이 있는 원격 주소
 //   정규형(등록부의 원격 저장소 + 예전처럼 찾은 클론), `floors`는 등록부 층 목록(아래층부터 `{key, name, kind}` — 경로는
-//   보내지 않는다). 호스트 타워의 옆 건물이 이 층 목록으로 선다(`repo_report`).
+//   보내지 않는다), `scene`은 이 머신 풍경(렌더러가 올린 뒤에만). 호스트 타워의 옆 건물이 이 층 목록·풍경으로 선다(`repo_report`).
 // - 업무 작업 폴더(`work_dir`): 등록부의 그 원격 저장소 경로 → 예전에 찾은 클론 → 저장소 없음이면 홈.
 // - 호스트가 묻는 `work-send`(저장소로 작업 폴더를 정하고 렌더러에 넘겨 "받은 업무"로 보낸다 — 클론이 없으면
 //   이유 코드로 거절), `work-followup`(같은 세션에 후속 지시), `work-reply`(마지막 응답), `usage`(이 머신 구독
@@ -270,8 +270,8 @@ pub fn registry_root(repos: &[crate::repo_registry::RepoEntry], key: &str) -> Op
 }
 
 /// 호스트에 올릴 저장소 보고(`repos`): 클론이 있는 원격 주소(등록부의 원격 저장소 + 찾은 클론, 정렬·중복 없음)와 등록부
-/// 층 목록(아래층부터 `{key, name, kind}`, 경로 없음).
-pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl IntoIterator<Item = String>) -> Value {
+/// 층 목록(아래층부터 `{key, name, kind}`, 경로 없음), 이 머신 풍경(`scene`, 렌더러가 올리기 전이면 없음).
+pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl IntoIterator<Item = String>, scene: Option<&str>) -> Value {
     let mut urls: std::collections::BTreeSet<String> = scanned.into_iter().collect();
     for r in registry.iter().filter(|r| r.kind == crate::repo_registry::RepoKind::Remote) {
         urls.insert(r.key.clone());
@@ -279,7 +279,11 @@ pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl I
     let mut floors: Vec<&crate::repo_registry::RepoEntry> = registry.iter().collect();
     floors.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.id.cmp(&b.id)));
     let floors: Vec<Value> = floors.into_iter().map(|r| json!({ "key": r.key, "name": r.name, "kind": r.kind })).collect();
-    json!({ "repos": urls.into_iter().collect::<Vec<_>>(), "floors": floors })
+    let mut report = json!({ "repos": urls.into_iter().collect::<Vec<_>>(), "floors": floors });
+    if let Some(scene) = scene {
+        report["scene"] = json!(scene);
+    }
+    report
 }
 
 fn str_field<'a>(data: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -430,7 +434,7 @@ async fn last_reply(ctl: &Arc<ControlContext>, data: &Value) -> Result<Value, St
 }
 
 /// 클라이언트 쪽을 건다: 보드 사본 받기, 클론 목록 알리기, 호스트 보드 수신함 올리기.
-pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<ControlContext>) {
+pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<ControlContext>, dash: Arc<WebDashState>) {
     {
         let (work, ctl) = (work.clone(), ctl.clone());
         link.client.set_command_handler(Arc::new(move |kind, data| {
@@ -461,7 +465,7 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
             // 저장소 메모: 붙음 표식·쌓인 쓰기 올리기·다시 붙으면 사본 키 알리기.
             crate::repo_memo::sync::client_tick(&work.app_data, &link, &mut memo_tick);
             let Some(conn) = link.client.connection() else { continue };
-            // 등록부가 바뀌면(층 추가·이름·순서) 바로, 아니면 다시 붙을 때와 5분마다 클론을 다시 찾아 보낸다.
+            // 등록부(층 추가·이름·순서)나 풍경이 바뀌면 바로, 아니면 다시 붙을 때와 5분마다 클론을 다시 찾아 보낸다.
             let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
             let rescan = match &last {
                 Some((c, _, at)) => *c != conn || at.elapsed() >= REPO_RESCAN,
@@ -474,7 +478,7 @@ pub fn install_client(link: &Arc<LinkState>, work: Arc<ClientWork>, ctl: Arc<Con
             } else {
                 work.repos.lock().unwrap().as_ref().map(|(_, r)| r.keys().cloned().collect()).unwrap_or_default()
             };
-            let report = repo_report(&registry, scanned);
+            let report = repo_report(&registry, scanned, dash.scene().as_deref());
             let fp = fingerprint(&report);
             if !rescan && last.as_ref().is_some_and(|(_, f, _)| *f == fp) {
                 continue;
@@ -673,7 +677,7 @@ mod tests {
             entry("notes", "folder:m:/x/notes", "folder", "/x/notes", 1.0),
             entry("solo", "local:m:/x/solo", "local", "/x/solo", 2.0),
         ];
-        let report = repo_report(&registry, ["github.com/acme/api".to_string()]);
+        let report = repo_report(&registry, ["github.com/acme/api".to_string()], None);
         assert_eq!(report["repos"], json!(["github.com/acme/api", "github.com/acme/web"]), "등록부 원격 저장소 + 찾은 클론");
         assert_eq!(
             report["floors"],
@@ -685,6 +689,8 @@ mod tests {
             "아래층부터, 경로 없음"
         );
         assert!(!report.to_string().contains("/x/web\""), "경로는 보내지 않는다");
+        assert!(report.get("scene").is_none(), "풍경을 올리기 전이면 싣지 않는다(호스트는 사무실로 그린다)");
+        assert_eq!(repo_report(&registry, Vec::new(), Some("beach"))["scene"], json!("beach"));
     }
 
     #[test]

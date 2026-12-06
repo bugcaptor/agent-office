@@ -429,7 +429,7 @@ const BOARD_KEY = "agent-office-web-dash-task-board";
 let taskBoard = load(BOARD_KEY) || "";
 let officeData = null, folders = [], homeDir = "";
 // 머신 연동 호스트: 붙은 머신들(`[{id, name, online, count}]`)과 이 머신 이름.
-let machines = [], hostName = "";
+let machines = [], hostName = "", hostScene = "";
 // 접어 둔 머신 구역(이 머신은 "local", 다른 머신은 기기 id). 목록·곁 목록이 함께 쓰고 이 브라우저에 남긴다.
 const MACHINE_FOLD_KEY = "agent-office-web-dash-folded-machines";
 // 접힌 구역: 머신 id(`local`·기기 id)와 저장소 구역(`repo:<key>`, 저장소 없음은 `repo:`)을 함께 둔다.
@@ -2035,7 +2035,7 @@ async function refreshChars() {
   if (d.rev !== charsRev) {
     charsRev = d.rev; chars = d.characters;
     officeData = d.officeAgent || null; folders = d.folders || []; homeDir = d.home || "";
-    machines = d.machines || []; hostName = d.host || "";
+    machines = d.machines || []; hostName = d.host || ""; hostScene = d.scene || "";
     changed = true;
     watchAttention();
     if (window.Dash && window.Dash.scripts) window.Dash.scripts.alerts(chars || []);
@@ -2301,7 +2301,7 @@ window.Dash = {
   // 그 보드 사본을 마지막으로 받은(바뀌지 않았어도) 시각.
   boardFetchedAt: (b) => (boards.get(b) || {}).at || 0,
 
-  getMachines: () => machines, hostName: () => hostName, hostLabel, clientLabel,
+  getMachines: () => machines, hostName: () => hostName, hostScene: () => hostScene, hostLabel, clientLabel,
   groupBy: () => groupBy, setGroupBy,
   refreshTasksNow: async (allDone) => { const b = boardOf(); invalidateBoard(b); await refreshTasks(allDone, b); },
   invalidateTasks: () => invalidateBoard(boardOf()),

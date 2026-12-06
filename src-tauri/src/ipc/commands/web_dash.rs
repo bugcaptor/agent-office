@@ -80,6 +80,12 @@ pub fn web_dash_publish_labels(labels: HashMap<String, serde_json::Value>, app_s
     app_state.web_dash.set_labels(labels);
 }
 
+/// 이 머신 풍경(🎨)을 Rust 상태에 올린다 — 웹 상태판 `/api/state`의 `scene`, 연동 호스트에 올리는 저장소 보고의 `scene`.
+#[tauri::command(rename_all = "camelCase")]
+pub fn office_scene_publish(scene: String, app_state: State<'_, AppState>) {
+    app_state.web_dash.set_scene(&scene);
+}
+
 /// 웹 명령(`web-dash-control` 이벤트)에 대한 렌더러의 답. `error`가 있으면 거절이다.
 #[tauri::command(rename_all = "camelCase")]
 pub fn web_dash_control_reply(

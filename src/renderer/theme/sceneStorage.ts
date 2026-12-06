@@ -1,13 +1,9 @@
-// src/renderer/office/scenes/sceneStorage.ts
+// src/renderer/theme/sceneStorage.ts
 //
-// 풍경 선택의 영속 계층 — theme/applyTheme.ts와 같은 관례(레지스트리는 순수
-// 데이터, localStorage를 만지는 코드는 여기 한 곳).
-//
-// 테마와 달리 DOM 부수효과는 없다(CSS 토큰을 쓰지 않고 Pixi 씬만 바뀐다) —
-// 실제 재구축은 `OfficeScene.setScene`이 하고, 여기서는 저장/복원만 한다.
-// 스토어 초기값이 `loadStoredSceneId()`라 첫 렌더부터 저장된 풍경이 뜬다.
-import { DEFAULT_SCENE_ID, isSceneId } from "./scenes";
-import type { SceneId } from "./sceneTypes";
+// 풍경 선택의 영속 계층 — applyTheme.ts와 같은 관례(레지스트리는 순수 데이터 `@shared/scenes`, localStorage를 만지는 코드는 여기
+// 한 곳). 스토어 초기값이 `loadStoredSceneId()`라 첫 렌더부터 저장된 풍경이 뜬다. 타워 반영은 `TowerCanvas`의 `scene` →
+// `TowerHandle.setScene`, 다른 머신·웹 상태판으로 알리기는 `publishScene`(Rust 상태로 올림)이 맡는다.
+import { DEFAULT_SCENE_ID, isSceneId, type SceneId } from "@shared/scenes";
 
 export const SCENE_STORAGE_KEY = "agent-office.scene";
 

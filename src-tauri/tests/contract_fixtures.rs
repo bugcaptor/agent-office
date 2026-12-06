@@ -401,6 +401,8 @@ fn get_app_settings_result_matches_fixture() {
             repo_memo_enabled: true,
             character_proposal_enabled: true,
             work_worktree_default: true,
+            worktree_sweep_mode: agent_office_lib::persistence::settings_store::WorktreeSweepMode::Ask,
+            worktree_sweep_minutes: 30,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -828,6 +830,8 @@ fn link_remote_serializes_to_fixture() {
                 }],
                 repos: vec![],
                 floors: None,
+                // 옛 버전 머신(풍경을 보내지 않음): 싣지 않는다.
+                scene: None,
             },
             RemoteMachine {
                 device_id: "d-1a2b3c4d".into(),
@@ -879,6 +883,7 @@ fn link_remote_serializes_to_fixture() {
                     RemoteFloor { key: "folder:d-1a2b3c4d:/home/u/notes".into(), name: "notes".into(), kind: "folder".into() },
                     RemoteFloor { key: "github.com/acme/app".into(), name: "app".into(), kind: "remote".into() },
                 ]),
+                scene: Some("beach".into()),
             },
         ],
     };

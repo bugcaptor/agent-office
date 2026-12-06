@@ -2,14 +2,17 @@
 
 사이드뷰 픽셀아트 타워(`src/renderer/office/tower/`)의 부품 그림 원본이다. 부품은 모두 **목표 해상도로 점을 직접 찍은 문자 격자**이고,
 `node scripts/tower-pixel.mjs build`가 한 장의 아틀라스 모듈 `src/renderer/office/tower/art/towerPixelAtlas.generated.ts`(PNG data
-URL + 프레임, 그림 px)로 묶는다. 엔진은 그 파일만 읽는다 — 손으로 고치지 않는다.
+URL + 프레임, 그림 px)로 묶는다(풍경 세트는 풍경마다 `towerPixelAtlas.<풍경>.generated.ts`와 목록 `towerSceneAtlases.generated.ts`).
+엔진은 그 파일만 읽는다 — 손으로 고치지 않는다.
 
 | 파일 | 내용 |
 | --- | --- |
 | `pixel/<이름>.txt` | 부품 하나(아래 형식). 파일 이름 = 부품 이름 = `TowerArtName` |
 | `pixel/palette.txt` | 공용 팔레트(`기호 #rrggbb 설명`) |
+| `scenes/<풍경>/<이름>.txt` | 풍경 세트: 그 풍경이 **덮어쓰는 부품**(공용과 같은 이름이면 대체)과 **풍경 전용 소품**. 풍경 id는 `src/shared/scenes.ts` |
+| `scenes/<풍경>/palette.txt` | 풍경 팔레트 확장(공용 팔레트에 더하는 풍경 색만, 기호가 공용과 겹치면 안 된다) |
 | `keyart.png` | 분위기 참고 그림('벽돌 디오라마'). 런타임·빌드에 쓰지 않는다 |
-| `out/` | 확인용 그림(git 제외): `pixel/preview.png`·`tile.png`·`mock.png`·`atlas.png`·`report.txt` |
+| `out/` | 확인용 그림(git 제외): `pixel/preview.png`·`tile.png`·`mock.png`·`atlas.png`·`report.txt`, 풍경 세트는 `pixel/<풍경>/` |
 
 예전 생성 시트 파이프라인(Codex 시트 → `scripts/tower-art.mjs`로 줄이기, `raw/`·`prompts/`·`manifest.json`)은 12-06에 모든 부품을
 직접 작화로 바꾸며 지웠다. 줄인 그림은 형태가 뭉개지고 대칭이 깨져 쓰지 않는다. 필요하면 git 이력(커밋 4205a902 이전)에서 찾는다.
@@ -52,6 +55,22 @@ oyyyyyyyyyyyy…
 - 캐릭터(64px)와 나란히 놓아(`mock`) 크기·밀도를 본다. 앉은 모습(의자 → 캐릭터 → 책상 → 노트북 순서)이 자연스러워야 한다.
 - 같은 물건이 다른 물건처럼 읽히지 않게 — 예: 의자 등받이는 천 색(사무 의자 남색, 회의 의자 빨강)이라 노트북·모니터 회색과 갈린다.
 
+## 풍경 세트
+
+사무실(기본)은 `pixel/` 공용 부품 그대로다. 다른 풍경은 `scenes/<풍경>/`에 바꿀 부품만 둔다.
+
+- **덮어쓰기**: 공용과 같은 이름(`brick`·`wallpaper`·`window`·`parapet`·`skyline`·`grass`·`tree`…)이면 그 풍경에서는 세트 것을 쓴다.
+  크기는 바뀌어도 되지만 타일 부품은 같은 이음매 규칙을 지키고, 층 높이(96)·타일(32)에 맞는 크기로 그린다.
+- **전용 소품**: 공용에 없는 이름(예: 야자수·파라솔)은 그 풍경에서만 쓴다. 이름은 풍경을 알 수 있게(`palm`, `parasol`…).
+- **공유(덮어쓰지 않는다)**: 책상·의자·노트북·카페 탁자·안내 데스크 자리·엘리베이터(`car_*`·`landing`)·랙·간판·상태 불빛.
+  건물 실루엣(층 배치 `towerLayout`)은 바꾸지 않는다 — 외벽 재질·옥상·땅·바깥 물건·방 마감·소품으로 풍경을 낸다.
+- **팔레트**: 공용 36색 + 풍경 색 16 안팎(`report.txt`에 풍경별 추가 색 수, 16을 넘으면 표시). 램프마다 3~4단계, 외곽선은 공용 `o`.
+- **배치·값**: 그림이 아닌 풍경별 값(하늘 보정, 땅·외벽·옥상 부품, 먼 풍경 띠, 바깥 물건과 해 진 뒤 불빛, 방마다 창·소품·천장등 자리,
+  벽지 색 규칙, 멀리 보기 색)은 `src/renderer/office/tower/art/towerScenes.ts`의 풍경 정의 한 곳에 쓴다(사무실 = `OFFICE`).
+  소품은 층 배치를 바꾸지 않는 자리(벽 장식·바깥·옥상·로비 빈 곳·회의실 벽)에 둔다.
+- **크기**: 웹 타워 번들(IIFE 한 파일)은 모든 아틀라스를 data URL로 품는다. `build`가 `report.txt`에 번들 크기를 적는다
+  (12-06 기준 사무실만 약 676KB) — 크게 늘면 풍경별 지연 로드를 검토한다.
+
 ## 도구(`scripts/tower-pixel.mjs`)
 
 ```sh
@@ -59,13 +78,16 @@ node scripts/tower-pixel.mjs check [이름…]    # 크기·기호 검사
 node scripts/tower-pixel.mjs preview [이름…]  # out/pixel/preview.png(8배, 체크무늬 바탕) + 부품별 1배 PNG
 node scripts/tower-pixel.mjs tile [이름…]     # out/pixel/tile.png: 타일을 3×3(가로 띠 4×2)으로 이어 4배 — 이음매 점검
 node scripts/tower-pixel.mjs mock [시트.png…]  # out/pixel/mock.png: 책상·의자 뒤에 커스텀 캐릭터(64px) 앉힌 4배 미리보기
-node scripts/tower-pixel.mjs build            # 아틀라스 모듈 + out/pixel/atlas.png·report.txt
+node scripts/tower-pixel.mjs build            # 아틀라스 모듈(공용 + 모든 풍경 세트 + 목록) + out/pixel/atlas.png·report.txt
+node scripts/tower-pixel.mjs check --scene beach   # 풍경 세트(check·preview·tile·mock 모두 --scene, 출력은 out/pixel/beach/)
 ```
 
-부품을 더하거나 빼면 `TowerArtName` 타입이 바뀌므로 `art/towerPaint.ts`의 배치도 함께 고친다.
+부품을 더하거나 빼면 `TowerArtName` 타입이 바뀌므로 `art/towerScenes.ts`의 배치(풍경 정의)도 함께 고친다.
 
 ## 화면 확인
 
+- 풍경: `TOWER_SCENE=<풍경> npm run gui:shot -- --scenario tower --script scripts/gui-steps/tower-scene.mjs --dpr 2 --size 1920x1200`
+  — 시간대 4종·멀리 보기(낮·밤)·층 가까이(저장소 층·로비·회의실·서버실)·옥상·땅(낮·밤)을 `scene-<풍경>-*`로 찍는다.
 - `npm run gui:shot -- --scenario tower --script scripts/gui-steps/<단계>.mjs --dpr 2 --size 1920x1200`
   - `tower.mjs` 낮·밤·노을·핍보이·가까이, `tower-rooms.mjs` 회의실·로비, `tower-structure.mjs` 서버실·엘리베이터,
     `tower-outside.mjs` 옥상·바깥 시간대 4종, `tower-lift.mjs` 엘리베이터 동작.

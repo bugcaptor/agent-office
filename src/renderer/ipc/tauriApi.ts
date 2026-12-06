@@ -309,6 +309,7 @@ export const tauriApi: AgentOfficeApi = {
   async webDashDeviceRevokeAll() { return await invoke(Commands.webDashDeviceRevokeAll); },
   async webDashAudit(limit) { return await invoke(Commands.webDashAudit, { limit: limit ?? null }); },
   async webDashPublishLabels(labels) { await invoke(Commands.webDashPublishLabels, { labels }); },
+  async officeScenePublish(scene) { await invoke(Commands.officeScenePublish, { scene }); },
   async webDashControlReply(requestId, error, data) { return await invoke(Commands.webDashControlReply, { requestId, error: error ?? null, data: data ?? null }); },
   async linkStatus() { return await invoke(Commands.linkStatus); },
   async linkConfigure(config) { return await invoke(Commands.linkConfigure, { config }); },

@@ -45,6 +45,7 @@ import { installAutoRunControl } from "./workpanels/autoRunControl";
 import { installDiscussionControl } from "./discussion/discussionControl";
 import { installWebDashControl } from "./webdash/webDashControl";
 import { installWebDash } from "./webdash/webDashStore";
+import { installScenePublish } from "./theme/scenePublish";
 import { installLink } from "./link/linkStore";
 import { installFiles } from "./files/filesStore";
 import { installCharacterProposals } from "./characterProposal/proposalStore";
@@ -196,6 +197,8 @@ export async function bootApp(): Promise<() => void> {
   // 웹 상태판: 브라우저의 쓰기 요청(재시작·업무·토의)과 접속 표시·라벨 넘기기.
   const offWebDashControl = installWebDashControl();
   const offWebDash = installWebDash();
+  // 이 머신 풍경을 웹 상태판·연동 호스트(옆 건물)에 알린다.
+  const offScenePublish = installScenePublish();
   const offLink = installLink();
   // 머신 간 파일 보내기: 기록·받은 알림.
   const offFiles = installFiles();
@@ -282,6 +285,7 @@ export async function bootApp(): Promise<() => void> {
     offDiscussionControl();
     offWebDashControl();
     offWebDash();
+    offScenePublish();
     offLink();
     offFiles();
     offCharacterProposals();

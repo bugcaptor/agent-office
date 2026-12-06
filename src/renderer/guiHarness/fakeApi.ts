@@ -648,6 +648,7 @@ const impl: Partial<AgentOfficeApi> = {
     ];
   },
   async webDashPublishLabels() {},
+  async officeScenePublish() {},
   async linkStatus() {
     // 호스트 모드 화면: 붙은 기기 하나·끊긴 기기 하나·떠 있는 코드. 코드는 지금부터 5분.
     const { client: _client, ...status } = linkStatusFixture as LinkStatus;

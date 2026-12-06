@@ -45,10 +45,18 @@ async function fontReady(): Promise<void> {
 async function mount(el: HTMLElement, opts: WebTowerMountOptions): Promise<WebTowerApi> {
   await fontReady();
   const web = createWebTowerHost(opts.controls, opts.state);
-  const handle = mountTower(el, web.host, { theme: towerTheme(opts.theme), startFar: opts.startFar });
+  let scene = opts.state.scene;
+  const handle = mountTower(el, web.host, { theme: towerTheme(opts.theme), scene, startFar: opts.startFar });
   web.replay();
   return {
-    update: (next) => web.update(next),
+    update: (next) => {
+      // 접속 머신 풍경은 스냅샷이 아니라 `setScene`으로(바뀐 때만).
+      if ("scene" in next && next.scene !== scene) {
+        scene = next.scene;
+        handle.setScene(scene ?? "office");
+      }
+      web.update(next);
+    },
     setTheme: (theme) => handle.setTheme(towerTheme(theme)),
     setPaused: (paused) => handle.setPaused(paused),
     handle,

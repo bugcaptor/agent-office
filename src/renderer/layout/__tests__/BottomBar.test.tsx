@@ -55,17 +55,17 @@ describe("New Agent", () => {
 describe("풍경·테마 통합 버튼", () => {
   it("라벨에 현재 풍경·테마 값을 둘 다 보여준다", async () => {
     const { THEMES, DEFAULT_THEME_ID } = await import("../../theme/themes");
-    const { SCENES, DEFAULT_SCENE_ID } = await import("../../office/scenes/scenes");
+    const { sceneLabelKey, DEFAULT_SCENE_ID } = await import("@shared/scenes");
     const { getByRole } = render(<BottomBar />);
 
     const btn = getByRole("button", { name: "풍경·테마 선택" });
-    expect(btn.textContent).toContain(t(SCENES[DEFAULT_SCENE_ID].labelKey));
+    expect(btn.textContent).toContain(t(sceneLabelKey(DEFAULT_SCENE_ID)));
     expect(btn.textContent).toContain(t(THEMES[DEFAULT_THEME_ID].labelKey));
   });
 
   it("메뉴가 '풍경'/'테마' 섹션 헤더로 나뉘고, 각 섹션에 값이 모두 나온다", async () => {
     const { THEME_ORDER } = await import("../../theme/themes");
-    const { SCENES, SCENE_ORDER } = await import("../../office/scenes/scenes");
+    const { sceneLabelKey, SCENE_ORDER } = await import("@shared/scenes");
     const { THEMES } = await import("../../theme/themes");
     const { getByRole, getByText } = render(<BottomBar />);
 
@@ -74,7 +74,7 @@ describe("풍경·테마 통합 버튼", () => {
     expect(getByText("풍경")).toBeTruthy();
     expect(getByText("테마")).toBeTruthy();
     for (const id of SCENE_ORDER) {
-      expect(getByRole("menuitem", { name: new RegExp(t(SCENES[id].labelKey)) })).toBeTruthy();
+      expect(getByRole("menuitem", { name: new RegExp(t(sceneLabelKey(id))) })).toBeTruthy();
     }
     for (const id of THEME_ORDER) {
       // 현재 테마는 체크 아이콘이 붙으므로 이름이 라벨과 정확히 같지 않다.
@@ -96,13 +96,13 @@ describe("풍경·테마 통합 버튼", () => {
   });
 
   it("풍경을 고르면 setScene이 불리고 메뉴가 닫힌다", async () => {
-    const { SCENES, SCENE_ORDER, DEFAULT_SCENE_ID } = await import("../../office/scenes/scenes");
+    const { sceneLabelKey, SCENE_ORDER, DEFAULT_SCENE_ID } = await import("@shared/scenes");
     const other = SCENE_ORDER.find((id) => id !== DEFAULT_SCENE_ID);
     if (!other) throw new Error("테스트용 대체 풍경이 없다");
     const { getByRole, queryByRole } = render(<BottomBar />);
 
     fireEvent.click(getByRole("button", { name: "풍경·테마 선택" }));
-    fireEvent.click(getByRole("menuitem", { name: new RegExp(t(SCENES[other].labelKey)) }));
+    fireEvent.click(getByRole("menuitem", { name: new RegExp(t(sceneLabelKey(other))) }));
 
     expect(useAppStore.getState().scene).toBe(other);
     expect(queryByRole("menu")).toBeNull();

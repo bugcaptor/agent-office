@@ -14,6 +14,8 @@ import type { TowerHandle, TowerHost, TowerText } from "./towerTypes";
 
 export interface MountTowerOptions {
   theme?: ThemeDef;
+  /** 이 머신 건물의 풍경(`@shared/scenes` id, 없으면 사무실). 나중에는 `setScene`. */
+  scene?: string;
   /** 기억한 보기가 없는 건물의 첫 보기를 멀리 보기로(폰). */
   startFar?: boolean;
 }
@@ -91,6 +93,7 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     canvas,
     host,
     theme: options.theme,
+    scene: options.scene,
     startFar: options.startFar,
     onPickChanged: (agentId) => {
       showPick(agentId);
@@ -123,6 +126,7 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
   }).catch((err) => console.warn("tower: init failed", err));
   return {
     setTheme: (theme) => scene.setTheme(theme),
+    setScene: (id) => scene.setScene(id),
     refresh: () => scene.refresh(),
     locateSign: (floorId) => scene.locateSign(floorId),
     focusAgent: (agentId) => scene.focusAgent(agentId),

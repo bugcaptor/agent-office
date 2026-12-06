@@ -486,6 +486,8 @@ function towerData() {
     repos: (summary && summary.repos) || [],
     chars: (D.getAllChars && D.getAllChars()) || [],
     machines: (D.getMachines && D.getMachines()) || [],
+    // 접속한 머신의 풍경(🎨) — 옆 건물은 machines[].scene.
+    scene: (D.hostScene && D.hostScene()) || undefined,
     reducedMotion: !!(MOTION && MOTION.matches),
   };
 }

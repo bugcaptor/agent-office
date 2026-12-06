@@ -298,6 +298,8 @@ export interface AgentOfficeApi {
   webDashAudit(limit?: number): Promise<WebDashAuditEntry[]>;
   /** 렌더러에만 있는 캐릭터 라벨을 웹 상태판에 넘긴다(통째로 교체). */
   webDashPublishLabels(labels: Record<string, WebDashLabel>): Promise<void>;
+  /** 이 머신 풍경(🎨)을 Rust 상태에 올린다 — 웹 상태판 `/api/state`의 `scene`, 연동 호스트에 올리는 저장소 보고의 `scene`. */
+  officeScenePublish(scene: string): Promise<void>;
   /** 웹 명령(`web-dash-control` 이벤트)에 답한다. `error`가 있으면 거절이다. */
   webDashControlReply(requestId: string, error?: string, data?: unknown): Promise<boolean>;
   /** 머신 연동 상태. */

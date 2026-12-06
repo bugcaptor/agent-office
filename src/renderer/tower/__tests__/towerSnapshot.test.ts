@@ -83,6 +83,9 @@ describe("remoteBuilding: 연동 머신 옆 건물", () => {
       ["d-1a2b3c4d:agent-a", "github.com/acme/app", true, true],
       ["d-1a2b3c4d:agent-b", undefined, false, false],
     ]);
+    // 그 머신 풍경으로 옆 건물을 그린다. 보내지 않는 옛 앱이면 없음(사무실).
+    expect(b.scene).toBe("beach");
+    expect(remoteBuilding(office.machines[0]).scene).toBeUndefined();
   });
 
   it("층 목록이 없는 옛 앱이면 캐릭터 저장소로 층을 세우고, 끊긴 머신은 아무도 일하지 않는다", () => {

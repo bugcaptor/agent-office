@@ -27,6 +27,8 @@ export interface WebTowerState extends WebTowerInput {
   text: TowerText;
   /** 크게 보는 건물(없으면 이 머신). */
   building?: string;
+  /** 접속한 머신의 풍경(`/api/state`의 `scene`, 없으면 사무실). 타워에는 `main.ts`가 `setScene`으로 넘긴다. */
+  scene?: string;
   reducedMotion?: boolean;
 }
 

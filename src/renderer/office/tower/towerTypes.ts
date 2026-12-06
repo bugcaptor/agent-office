@@ -49,6 +49,8 @@ export interface TowerBuilding {
   online: boolean;
   repos: readonly TowerRepo[];
   characters: readonly TowerCharacter[];
+  /** 그 머신이 고른 풍경(`@shared/scenes` id). 없거나 모르는 값(옛·새 버전 머신)이면 사무실로 그린다. */
+  scene?: string;
 }
 
 /** 타워 안에 그리는 문구(호스트가 언어에 맞춰 넘긴다). */
@@ -128,11 +130,16 @@ export interface TowerDebugInfo {
   running: boolean;
   /** 터치로 고른 로비 캐릭터. */
   picked: string | null;
+  /** 지금 그린 풍경(크게 보는 건물의 풍경 — 그림을 불러오는 중이면 이전 풍경). */
+  scene: string;
 }
 
 export interface TowerHandle {
-  /** 테마(색 축). 풍경은 바꾸지 않는다 — 타워는 늘 기본 사무실 외관이다. */
+  /** 테마 → 시간대(낮·노을·밤·단색 화면). */
   setTheme(theme: import("../../theme/themes").ThemeDef): void;
+  /** 이 머신 건물의 풍경(`@shared/scenes` id). 새로 고침 없이 외관·실내·바깥을 다시 그린다(풍경 그림을 불러온 뒤). 옆 건물은
+   *  `TowerBuilding.scene`을 따른다. */
+  setScene(scene: string): void;
   /** 스냅샷을 다시 읽는다(구독 밖에서 바뀐 외형 입력 등). */
   refresh(): void;
   /** 층 간판 가운데의 캔버스 좌표(CSS px). 그리기 전이면 null — 화면 확인 스크립트·다음 단계 카메라 초점용. */

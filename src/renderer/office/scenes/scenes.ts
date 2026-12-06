@@ -30,31 +30,8 @@ export const SCENES: Record<SceneId, SceneDef> = {
   zombie: ZOMBIE_SCENE,
 };
 
-/** 픽커의 순환 순서(= 기본 풍경이 첫 번째). */
-export const SCENE_ORDER: readonly SceneId[] = [
-  "office",
-  "beach",
-  "valley",
-  "spaceship",
-  "castle",
-  "steppe",
-  "cruise",
-  "factory",
-  "volcano",
-  "zombie",
-];
-
-export const DEFAULT_SCENE_ID: SceneId = "office";
-
-export function isSceneId(v: unknown): v is SceneId {
-  return typeof v === "string" && v in SCENES;
-}
-
-/** SCENE_ORDER 기준 다음 풍경. UI는 드롭다운이지만 순환 계약(레지스트리
- * 무결성 테스트)과 향후 단축키/CLI 전환을 위해 둔다 — nextThemeId와 동형. */
-export function nextSceneId(id: SceneId): SceneId {
-  const i = SCENE_ORDER.indexOf(id);
-  return SCENE_ORDER[(i + 1) % SCENE_ORDER.length];
-}
+// id 목록·순서·검사는 `@shared/scenes`로 옮겼다(타워·웹 타워가 함께 쓴다). 이 레지스트리는 예전 사무실 씬(앱에 마운트되지
+// 않음)의 타일 맵·그리기만 남아 있고, 풍경 복원 마지막 단계에서 지운다.
+export { SCENE_ORDER, DEFAULT_SCENE_ID, isSceneId, nextSceneId } from "@shared/scenes";
 
 export type { SceneDef, SceneId, SceneRender, TileDrawFn } from "./sceneTypes";

@@ -2,7 +2,8 @@
 //
 // 웹 상태판 데이터 → 타워 스냅샷(순수). 층은 `/api/repos` 요약(Rust `repo_routes::summarize` — 앱 `towerSnapshot`과 같은
 // 상태 기준)을, 캐릭터는 `/api/state`의 캐릭터(외형 `appearance`, 세션 저장소 `repo`, 에이전트 CLI `liveCli`, 턴·권한 요청)를
-// 쓴다. 다른 머신 캐릭터(`remote`, `기기:캐릭터`)와 머신 목록(`machines[].floors` = 그 머신 등록부 층)은 옆 건물이 된다.
+// 쓴다. 다른 머신 캐릭터(`remote`, `기기:캐릭터`)와 머신 목록(`machines[].floors` = 그 머신 등록부 층, `machines[].scene` = 그
+// 머신 풍경)은 옆 건물이 된다. 이 머신 풍경(`/api/state`의 `scene`)은 `WebTowerState.scene` → `TowerHandle.setScene`.
 import type { AgentProfile } from "../office/types";
 import type { TowerFloorState } from "../office/tower/towerLayout";
 import type { TowerBuilding, TowerCharacter, TowerRepo } from "../office/tower/towerTypes";
@@ -46,6 +47,8 @@ export interface WebMachine {
   name?: string;
   online?: boolean;
   floors?: readonly { key: string; name?: string; kind?: string }[] | null;
+  /** 그 머신 풍경(없으면 옛 앱 — 사무실). */
+  scene?: string | null;
 }
 
 export interface WebTowerInput {
@@ -127,7 +130,7 @@ export function webBuilding(m: WebMachine, chars: readonly WebChar[]): TowerBuil
     const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
     return { id: f.key, key: f.key, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
   });
-  return { id: m.id, name: m.name || m.id, online, repos, characters };
+  return { id: m.id, name: m.name || m.id, online, repos, characters, ...(m.scene ? { scene: m.scene } : {}) };
 }
 
 export function buildWebTower(input: WebTowerInput): { repos: TowerRepo[]; characters: TowerCharacter[]; buildings: TowerBuilding[] } {

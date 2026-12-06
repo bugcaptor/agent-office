@@ -91,6 +91,9 @@ pub struct RemoteMachine {
     /// 그 머신 등록부 층 목록(아래층부터). 타워 옆 건물이 이것으로 선다. 층 목록을 보내지 않는 옛 앱이면 None.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub floors: Option<Vec<RemoteFloor>>,
+    /// 그 머신이 고른 풍경(`@shared/scenes` id). 타워 옆 건물이 이 풍경으로 그려진다. 보내지 않는 옛 앱이면 None(사무실).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene: Option<String>,
 }
 
 /// `link-remote` 이벤트와 `link_remote` 커맨드의 몸.
@@ -120,6 +123,8 @@ struct Machine {
     repos: Vec<String>,
     /// 등록부 층 목록(마지막으로 받은 것). 받은 적 없으면 None.
     floors: Option<Vec<RemoteFloor>>,
+    /// 풍경(마지막으로 받은 것). 받은 적 없으면 None.
+    scene: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -130,6 +135,9 @@ struct RosterFile {
     repos: HashMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     floors: HashMap<String, Vec<RemoteFloor>>,
+    /// 머신별 풍경(끊긴 동안에도 옆 건물을 그 풍경으로).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    scenes: HashMap<String, String>,
 }
 
 pub type OfficeListener = Arc<dyn Fn(&RemoteOffice) + Send + Sync>;
@@ -262,6 +270,7 @@ impl RemoteView {
             .unwrap_or_default();
         let mut repos = roster.repos;
         let mut floors = roster.floors;
+        let scenes = roster.scenes;
         let mut machines: HashMap<String, Machine> = roster
             .devices
             .into_iter()
@@ -276,6 +285,9 @@ impl RemoteView {
         }
         for (id, f) in floors {
             machines.entry(id).or_default().floors = Some(f);
+        }
+        for (id, scene) in scenes.into_iter().filter(|(_, s)| crate::webdash::valid_scene(s)) {
+            machines.entry(id).or_default().scene = Some(scene);
         }
         Self {
             host,
@@ -299,6 +311,7 @@ impl RemoteView {
             devices: machines.iter().filter(|(_, m)| !m.roster.is_empty()).map(|(id, m)| (id.clone(), m.roster.clone())).collect(),
             repos: machines.iter().filter(|(_, m)| !m.repos.is_empty()).map(|(id, m)| (id.clone(), m.repos.clone())).collect(),
             floors: machines.iter().filter_map(|(id, m)| m.floors.clone().map(|f| (id.clone(), f))).collect(),
+            scenes: machines.iter().filter_map(|(id, m)| m.scene.clone().map(|s| (id.clone(), s))).collect(),
         };
         if let Ok(bytes) = serde_json::to_vec_pretty(&file) {
             let tmp = path.with_extension("json.tmp");
@@ -360,14 +373,17 @@ impl RemoteView {
         repos.dedup();
         // 층 목록은 등록부를 보내는 앱만 싣는다(옛 앱이면 키가 없어 그대로 둔다 — None).
         let floors = data.get("floors").and_then(Value::as_array).map(|l| parse_floors(l));
+        // 풍경도 그 앱이 올린 뒤에만 싣는다(옛 앱·올리기 전이면 None — 옆 건물은 사무실).
+        let scene = data.get("scene").and_then(Value::as_str).filter(|s| crate::webdash::valid_scene(s)).map(str::to_string);
         {
             let mut machines = self.machines.lock().unwrap();
             let m = machines.entry(device_id.to_string()).or_default();
-            if m.repos == repos && m.floors == floors {
+            if m.repos == repos && m.floors == floors && m.scene == scene {
                 return;
             }
             m.repos = repos;
             m.floors = floors;
+            m.scene = scene;
             self.save_roster(&machines);
         }
         self.publish();
@@ -443,14 +459,17 @@ impl RemoteView {
             let machine = json!({ "id": id, "name": name, "online": online, "count": characters.len() });
             (characters, output, machine)
         });
-        // 그 머신 등록부 층(아래층부터) — 웹 타워 옆 건물. 층 목록을 보내지 않는 옛 앱이면 싣지 않는다.
+        // 그 머신 등록부 층(아래층부터)·풍경 — 웹 타워 옆 건물. 보내지 않는 옛 앱이면 싣지 않는다.
         let known = self.machines.lock().unwrap();
         for (characters, output, mut machine) in parts {
             out.characters.extend(characters);
             out.output_at.extend(output);
-            let floors = machine["id"].as_str().and_then(|id| known.get(id)).and_then(|m| m.floors.as_ref());
-            if let Some(f) = floors {
+            let m = machine["id"].as_str().and_then(|id| known.get(id));
+            if let Some(f) = m.and_then(|m| m.floors.as_ref()) {
                 machine["floors"] = serde_json::to_value(f).unwrap_or(Value::Null);
+            }
+            if let Some(scene) = m.and_then(|m| m.scene.as_ref()) {
+                machine["scene"] = json!(scene);
             }
             out.machines.push(machine);
         }
@@ -465,6 +484,7 @@ impl RemoteView {
             characters: chars.iter().map(|c| office_character(id, online, c)).collect(),
             repos: Vec::new(),
             floors: None,
+            scene: None,
         });
         {
             let known = self.machines.lock().unwrap();
@@ -472,6 +492,7 @@ impl RemoteView {
                 if let Some(k) = known.get(&m.device_id) {
                     m.repos = k.repos.clone();
                     m.floors = k.floors.clone();
+                    m.scene = k.scene.clone();
                 }
             }
         }
@@ -758,6 +779,28 @@ mod tests {
         let m = &again.office_view().machines[0];
         assert_eq!(m.floors.as_ref().map(Vec::len), Some(2));
         assert_eq!(m.characters[0].repo_key, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn machine_scene_reaches_the_office_and_web_and_persists() {
+        let dir = std::env::temp_dir().join(format!("link-remote-scene-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (host, dev) = host_with_device();
+        host.set_test_connected(&dev, true);
+        let view = RemoteView::new(host.clone(), Some(dir.join(FILE)));
+        // 옛 앱(풍경 없음) → None, 이상한 값은 버린다.
+        view.ingest(&dev, super::super::work::KIND_REPOS, &json!({ "repos": [] }));
+        assert_eq!(view.office_view().machines[0].scene, None);
+        view.ingest(&dev, super::super::work::KIND_REPOS, &json!({ "repos": [], "scene": "Beach!" }));
+        assert_eq!(view.office_view().machines[0].scene, None);
+        view.ingest(&dev, super::super::work::KIND_REPOS, &json!({ "repos": [], "scene": "castle" }));
+        assert_eq!(view.office_view().machines[0].scene.as_deref(), Some("castle"));
+        assert_eq!(view.web_view().machines[0]["scene"], json!("castle"));
+        // 끊겨도(앱을 다시 켜도) 풍경은 남는다.
+        host.set_test_connected(&dev, false);
+        let again = RemoteView::new(host, Some(dir.join(FILE)));
+        assert_eq!(again.office_view().machines[0].scene.as_deref(), Some("castle"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

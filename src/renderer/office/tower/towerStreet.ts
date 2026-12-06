@@ -13,13 +13,15 @@ export interface StreetBuilding {
   here: boolean;
   repos: readonly TowerRepo[];
   characters: readonly TowerCharacter[];
+  /** 그 머신 풍경(옆 건물). 이 머신 건물은 없다 — 타워가 `setScene`으로 받는다. */
+  scene?: string;
 }
 
 /** 거리 순서: 이 머신 건물이 맨 왼쪽, 그다음 연동 머신(호스트가 준 순서). */
 export function streetOrder(snap: Pick<TowerSnapshot, "repos" | "characters" | "buildings" | "text">): StreetBuilding[] {
   return [
     { id: HERE_BUILDING, name: snap.text.here ?? "", online: true, here: true, repos: snap.repos, characters: snap.characters },
-    ...(snap.buildings ?? []).map((b) => ({ id: b.id, name: b.name, online: b.online, here: false, repos: b.repos, characters: b.characters })),
+    ...(snap.buildings ?? []).map((b) => ({ id: b.id, name: b.name, online: b.online, here: false, repos: b.repos, characters: b.characters, scene: b.scene })),
   ];
 }
 

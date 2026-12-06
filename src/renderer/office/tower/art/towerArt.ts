@@ -1,7 +1,8 @@
 // src/renderer/office/tower/art/towerArt.ts
 //
 // 타워 그림 재료: 아틀라스(`towerPixelAtlas.generated.ts`, `assets-src/tower/pixel/` 직접 작화 → `scripts/tower-pixel.mjs build`)의
-// 부품 텍스처와, 시간대(앱 테마 → 낮·노을·밤·단색 화면)별 하늘·그늘 색, 저장소 벽 색. 예전 사무실 타일 그리기·테마 팔레트를 쓰지
+// 부품 텍스처와 — 풍경 세트(`towerSceneAtlases.generated.ts`, `assets-src/tower/scenes/<풍경>/`)가 있으면 같은 이름 부품은 세트
+// 것을 먼저 쓴다(`TowerArt.load(풍경)`, 풍경 → 공용 순으로 찾기) — 시간대(앱 테마 → 낮·노을·밤·단색 화면)별 하늘·그늘 색, 저장소 벽 색. 예전 사무실 타일 그리기·테마 팔레트를 쓰지
 // 않는다 — 테마는 타워 색을 바꾸지 않고 시간대만 고른다.
 //
 // 밀도: 아틀라스는 그림 px, 그림 1px = 월드 1/ART_DENSITY px. 텍스처 소스 해상도를 ART_DENSITY로 올려 부품 크기·좌표를 월드
@@ -9,11 +10,14 @@
 //
 // 호스트 독립: Pixi와 생성 모듈만 쓴다(스토어·i18n 없음). 텍스처는 씬마다 새로 올린다 — 씬 파기 때 함께 버려진다.
 import { Container, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
-import { TOWER_ATLAS_FRAMES, TOWER_ATLAS_PNG, type TowerArtName } from "./towerPixelAtlas.generated";
+import { TOWER_ATLAS_FRAMES, TOWER_ATLAS_PNG, type TowerArtName as BaseArtName } from "./towerPixelAtlas.generated";
+import { TOWER_SCENE_ATLASES, type TowerSceneArtName } from "./towerSceneAtlases.generated";
+import type { AtlasFrame } from "./towerArtTypes";
 import { ART_DENSITY } from "../towerCamera";
 import { hashStringToSeed } from "../../gen/prng";
 
-export type { TowerArtName };
+/** 부품 이름: 공용 부품 + 풍경 세트 전용 소품. */
+export type TowerArtName = BaseArtName | TowerSceneArtName;
 export { ART_DENSITY };
 
 /** 월드 좌표를 그림 px 격자(월드 1/ART_DENSITY px)에 맞춘다. */
@@ -22,7 +26,7 @@ export function snapArt(v: number): number {
 }
 
 /** 아틀라스 프레임(그림 px) → 월드 px 사각형. */
-function worldFrame(f: { x: number; y: number; w: number; h: number }, w = f.w, h = f.h): Rectangle {
+function worldFrame(f: AtlasFrame, w = f.w, h = f.h): Rectangle {
   return new Rectangle(f.x / ART_DENSITY, f.y / ART_DENSITY, w / ART_DENSITY, h / ART_DENSITY);
 }
 
@@ -79,35 +83,72 @@ export function mixColor(a: number, b: number, t: number): number {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
-export class TowerArt {
-  private constructor(private tex: Record<TowerArtName, Texture>, private source: ImageSource) {}
+/** 풍경이 쓰는 그림 세트 이름(세트가 없으면 공용 `office`) — 같으면 아틀라스를 다시 올리지 않아도 된다. */
+export function artSetOf(scene: string): string {
+  return Object.prototype.hasOwnProperty.call(TOWER_SCENE_ATLASES, scene) ? scene : "office";
+}
 
-  static async load(): Promise<TowerArt> {
-    const img = new Image();
-    img.src = TOWER_ATLAS_PNG;
-    await img.decode();
-    // 해상도 = 밀도: 소스 폭이 월드 px가 된다(그림 2px = 월드 1px).
-    const source = new ImageSource({ resource: img, scaleMode: "nearest", resolution: ART_DENSITY });
-    const tex = {} as Record<TowerArtName, Texture>;
-    for (const [name, f] of Object.entries(TOWER_ATLAS_FRAMES) as [TowerArtName, { x: number; y: number; w: number; h: number }][]) {
-      tex[name] = new Texture({ source, frame: worldFrame(f) });
+interface Sheet {
+  source: ImageSource;
+  frames: Readonly<Record<string, AtlasFrame>>;
+}
+
+async function loadSheet(png: string, frames: Readonly<Record<string, AtlasFrame>>): Promise<Sheet> {
+  const img = new Image();
+  img.src = png;
+  await img.decode();
+  // 해상도 = 밀도: 소스 폭이 월드 px가 된다(그림 2px = 월드 1px).
+  return { source: new ImageSource({ resource: img, scaleMode: "nearest", resolution: ART_DENSITY }), frames };
+}
+
+export class TowerArt {
+  private constructor(
+    /** 부품 이름 → 텍스처·그 부품이 든 시트(풍경 세트가 같은 이름을 덮어쓴다). */
+    private parts: Map<string, { tex: Texture; sheet: Sheet; frame: AtlasFrame }>,
+    private sheets: Sheet[],
+    /** 이 그림의 세트 이름(`artSetOf`). */
+    readonly set: string,
+  ) {}
+
+  /** 풍경 그림을 올린다: 공용 아틀라스 + 그 풍경 세트(있으면 같은 이름 부품을 덮어쓴다). */
+  static async load(scene = "office"): Promise<TowerArt> {
+    const set = artSetOf(scene);
+    const sheets = [await loadSheet(TOWER_ATLAS_PNG, TOWER_ATLAS_FRAMES)];
+    const extra = set === "office" ? undefined : TOWER_SCENE_ATLASES[set];
+    if (extra) sheets.push(await loadSheet(extra.png, extra.frames));
+    const parts = new Map<string, { tex: Texture; sheet: Sheet; frame: AtlasFrame }>();
+    for (const sheet of sheets) {
+      for (const [name, f] of Object.entries(sheet.frames)) {
+        parts.get(name)?.tex.destroy(false);
+        parts.set(name, { tex: new Texture({ source: sheet.source, frame: worldFrame(f) }), sheet, frame: f });
+      }
     }
-    return new TowerArt(tex, source);
+    return new TowerArt(parts, sheets, set);
+  }
+
+  private part(name: TowerArtName): { tex: Texture; sheet: Sheet; frame: AtlasFrame } {
+    const p = this.parts.get(name);
+    if (!p) throw new Error(`tower art: missing part ${name} (set ${this.set})`);
+    return p;
+  }
+
+  has(name: string): boolean {
+    return this.parts.has(name);
   }
 
   /** 부품 크기(월드 px, 그림 px ÷ 밀도 — 0.5 단위일 수 있다). */
   size(name: TowerArtName): { w: number; h: number } {
-    const f = TOWER_ATLAS_FRAMES[name];
+    const f = this.part(name).frame;
     return { w: f.w / ART_DENSITY, h: f.h / ART_DENSITY };
   }
 
   texture(name: TowerArtName): Texture {
-    return this.tex[name];
+    return this.part(name).tex;
   }
 
   /** 부품 하나(왼쪽 위 기준). */
   sprite(name: TowerArtName, x: number, y: number, parent?: Container, tint?: number): Sprite {
-    const s = new Sprite(this.tex[name]);
+    const s = new Sprite(this.texture(name));
     s.position.set(snapArt(x), snapArt(y));
     if (tint !== undefined) s.tint = tint;
     parent?.addChild(s);
@@ -122,7 +163,7 @@ export class TowerArt {
 
   /** 사각형(월드 px)을 부품으로 채운다(오른쪽·아래 끝은 그림 px 단위로 잘라 맞춤). */
   fill(parent: Container, name: TowerArtName, x: number, y: number, w: number, h: number, tint?: number): void {
-    const f = TOWER_ATLAS_FRAMES[name];
+    const { tex, sheet, frame: f } = this.part(name);
     // 그림 px로 센다.
     const X = Math.round(x * ART_DENSITY), Y = Math.round(y * ART_DENSITY);
     const W = Math.round(w * ART_DENSITY), H = Math.round(h * ART_DENSITY);
@@ -130,7 +171,7 @@ export class TowerArt {
       for (let xx = 0; xx < W; xx += f.w) {
         const cw = Math.min(f.w, W - xx);
         const chh = Math.min(f.h, H - yy);
-        const t = cw === f.w && chh === f.h ? this.tex[name] : new Texture({ source: this.source, frame: worldFrame(f, cw, chh) });
+        const t = cw === f.w && chh === f.h ? tex : new Texture({ source: sheet.source, frame: worldFrame(f, cw, chh) });
         const s = new Sprite(t);
         s.position.set((X + xx) / ART_DENSITY, (Y + yy) / ART_DENSITY);
         if (tint !== undefined) s.tint = tint;
@@ -140,7 +181,7 @@ export class TowerArt {
   }
 
   destroy(): void {
-    for (const t of Object.values(this.tex)) t.destroy(false);
-    this.source.destroy();
+    for (const p of this.parts.values()) p.tex.destroy(false);
+    for (const s of this.sheets) s.source.destroy();
   }
 }

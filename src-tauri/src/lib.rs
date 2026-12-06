@@ -1095,6 +1095,7 @@ pub fn run() {
             ipc::commands::web_dash_device_revoke_all,
             ipc::commands::web_dash_audit,
             ipc::commands::web_dash_publish_labels,
+            ipc::commands::office_scene_publish,
             ipc::commands::web_dash_control_reply,
             ipc::commands::link_status,
             ipc::commands::files_status,

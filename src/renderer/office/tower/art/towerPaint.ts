@@ -1,8 +1,9 @@
 // src/renderer/office/tower/art/towerPaint.ts
 //
-// 사이드뷰 타워 그리기: 건물 단면(벽돌 외벽, 층마다 벽지·창·천장등·가구, 오른쪽 엘리베이터 승강로), 옥상, 바깥(하늘·도시·
-// 길·나무·땅속). 맵 계약(`towerLayout`)의 좌석·회의실·로비·랙 칸에 맞춰 부품(`TowerArt`)을 놓는다. 상호작용(간판·랙·책상
-// 누르기)과 카메라는 `TowerScene`이 맡는다.
+// 사이드뷰 타워 그리기: 건물 단면(외벽, 층마다 벽지·창·천장등·가구, 오른쪽 엘리베이터 승강로), 옥상, 바깥(하늘·먼 풍경 띠·
+// 길·바깥 물건·땅속). 맵 계약(`towerLayout`)의 좌석·회의실·로비·랙 칸에 맞춰 부품(`TowerArt`)을 놓는다. 무엇을 어디에 놓는지
+// (외벽·땅·옥상·바깥 물건·방 소품·벽지 색·하늘 보정)는 풍경 정의(`towerScenes.ts`)가 정하고, 부품 그림은 풍경 세트가 덮어쓴
+// 아틀라스(`TowerArt.load(풍경)`)에서 온다. 상호작용(간판·랙·책상 누르기)과 카메라는 `TowerScene`이 맡는다.
 //
 // 좌표: 월드 px(타일 16). 그림 1px = 월드 0.5px(`ART_DENSITY`) — 부품 크기는 `art.size`(월드 px), 놓는 자리는 그림 px 격자. 층 띠 위 끝 y0, 바닥선 yB(= 캐릭터 발). 띠 맨 위 6px은 위층 바닥(나무 마루·돌 슬래브) 단면이다.
 // 안쪽은 x 16..288, 엘리베이터 승강로는 x 288..304, 외벽은 양 끝 16px.
@@ -14,13 +15,13 @@ import { TILE_SIZE } from "../../map/mapData";
 import {
   ELEVATOR_TX,
   LOBBY_ID,
-  LOUNGE,
   MEETING_SEATS_X,
   RECEPTION,
   type TowerFloor,
   type TowerLayout,
 } from "../towerLayout";
-import { ART_DENSITY, SKY, WALL_TINT, mixColor, repoWallTint, snapArt, type TimeOfDay, type TowerArt, type TowerArtName } from "./towerArt";
+import { ART_DENSITY, mixColor, snapArt, type TimeOfDay, type TowerArt, type TowerArtName } from "./towerArt";
+import { sceneSky, sceneWallTint, type PropGlow, type RoomDef, type RoomProp, type TowerSceneDef } from "./towerScenes";
 
 const S = TILE_SIZE;
 /** 띠 맨 위 바닥 단면 두께. */
@@ -98,16 +99,45 @@ export function roomShade(time: TimeOfDay, lit: boolean): number {
 }
 
 /** 시간대 하늘 색(위·아래 섞기, t=0 아래 → 1 위). */
-export function skyAt(time: TimeOfDay, t: number): number {
-  const sky = SKY[time];
+export function skyAt(scene: TowerSceneDef, time: TimeOfDay, t: number): number {
+  const sky = sceneSky(scene, time);
   return mixColor(sky.bottom, sky.top, Math.max(0, Math.min(1, t)));
 }
 
-function floorWallTint(f: TowerFloor): number {
-  if (f.kind === "repo") return repoWallTint(f.repo?.key ?? f.id);
-  if (f.kind === "lobby") return WALL_TINT.lobby;
-  if (f.kind === "meeting") return WALL_TINT.meeting;
-  return WALL_TINT.server;
+/** 불빛 색(밝음·어두움). */
+function glowColors(kind: PropGlow["color"], time: TimeOfDay): [number, number] {
+  if (time === "crt") return [0xd8ffe0, 0x8dffb0];
+  return kind === "beacon" ? [0xff8a70, 0xe0604e] : [0xfff0b0, 0xf0c040];
+}
+
+/**
+ * 해가 지면 켜지는 불빛: 유리를 색조 없이 다시 칠하고(색조 곱하기로 어둡게 남지 않게) 둘레에 옅은 빛(바깥·안쪽 두 단 — 픽셀아트
+ * 계단 빛). 같은 불빛 모양끼리 한 Graphics에 모은다. `lit`은 [물건 스프라이트, 불빛].
+ */
+function paintGlows(parent: Container, lit: readonly [Sprite, PropGlow][], time: TimeOfDay): void {
+  if (time === "day" || !lit.length) return;
+  const px = 1 / ART_DENSITY;
+  const groups = new Map<PropGlow, Sprite[]>();
+  for (const [s, glow] of lit) groups.set(glow, [...(groups.get(glow) ?? []), s]);
+  for (const [glow, sprites] of groups) {
+    const c = glowColors(glow.color, time);
+    const halo = new Graphics();
+    const haloIn = new Graphics();
+    const glass = new Graphics();
+    // 안쪽 둘레가 없는 불빛(항공등)은 둘레를 어두운 칸 색으로.
+    const haloColor = glow.rIn > 0 ? c[0] : c[1];
+    for (const s of sprites) {
+      pixelDisc(halo, s.x + glow.cx * px, s.y + glow.cy * px, glow.r, haloColor);
+      if (glow.rIn > 0) pixelDisc(haloIn, s.x + glow.cx * px, s.y + glow.cy * px, glow.rIn, c[0]);
+      for (const r of glow.glass) glass.rect(s.x + r.x * px, s.y + r.y * px, r.w * px, r.h * px).fill(c[r.tone]);
+    }
+    halo.alpha = time === "dusk" ? glow.alpha.dusk : glow.alpha.night;
+    haloIn.alpha = (time === "dusk" ? glow.alpha.duskIn : glow.alpha.nightIn) ?? 0;
+    parent.addChild(halo);
+    if (glow.rIn > 0) parent.addChild(haloIn);
+    else haloIn.destroy();
+    parent.addChild(glass);
+  }
 }
 
 /** 저장소 층 책상이 넉넉한가(4개) — 장식을 둘 자리. */
@@ -115,20 +145,20 @@ function roomy(f: TowerFloor): boolean {
   return f.desks.length <= 4;
 }
 
-export function paintTower(art: TowerArt, layout: TowerLayout, time: TimeOfDay): TowerPaint {
+export function paintTower(art: TowerArt, layout: TowerLayout, time: TimeOfDay, scene: TowerSceneDef): TowerPaint {
   const floors = layout.floors;
   const lobby = floors.find((f) => f.id === LOBBY_ID);
   const ground = lobby ? (lobby.y + lobby.h) * S : layout.map.height * S;
-  const outside = paintOutside(art, layout, time, ground);
-  const paints = floors.map((f, i) => paintFloor(art, layout, f, i, time, ground));
+  const outside = paintOutside(art, layout, time, ground, scene);
+  const paints = floors.map((f, i) => paintFloor(art, layout, f, i, time, ground, scene));
   return { outside, floors: paints };
 }
 
 // ── 바깥 ───────────────────────────────────────────────────────────
 
-function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, ground: number): Container {
+function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, ground: number, scene: TowerSceneDef): Container {
   const root = new Container();
-  const sky = SKY[time];
+  const sky = sceneSky(scene, time);
   const W = layout.map.width * S;
   const bottom = layout.map.height * S;
   const x0 = -OUT_PAD;
@@ -139,7 +169,7 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
   g.rect(x0, gradTop - 4000, x1 - x0, 4000).fill(sky.top);
   const steps = 14;
   const band = Math.ceil((ground - gradTop) / steps);
-  const bandColor = (i: number) => skyAt(time, 1 - (i + 0.5) / steps);
+  const bandColor = (i: number) => skyAt(scene, time, 1 - (i + 0.5) / steps);
   for (let i = 0; i < steps; i++) g.rect(x0, gradTop + i * band, x1 - x0, band + 1).fill(bandColor(i));
   /** 그 높이 하늘 띠 색(달 그림자를 하늘과 같은 색으로). */
   const skyColorAt = (y: number) => (y < gradTop ? sky.top : bandColor(Math.min(steps - 1, Math.floor((y - gradTop) / band))));
@@ -182,54 +212,37 @@ function paintOutside(art: TowerArt, layout: TowerLayout, time: TimeOfDay, groun
     pixelDisc(g, orbX - 1, ground - 41, 13, 0xffcc96);
   }
   // 땅속.
-  g.rect(x0, ground, x1 - x0, bottom - ground + 4000).fill(mulColor(0x5a3a28, sky.shade));
+  const { surface, walk, under, underTint, deep } = scene.ground;
+  g.rect(x0, ground, x1 - x0, bottom - ground + 4000).fill(mulColor(deep, sky.shade));
   root.addChild(g, halo);
   const shade = sky.shade;
-  const far = mulColor(shade, time === "day" ? 0xe6eef8 : 0xc8d0e0);
-  // 먼 도시와 풀숲.
-  art.fill(root, "skyline", x0, ground - 4 - art.size("skyline").h, x1 - x0, art.size("skyline").h, far);
-  art.fill(root, "grass", x0, ground - art.size("grass").h, x1 - x0, art.size("grass").h, shade);
-  art.fill(root, "sidewalk", x0, ground, x1 - x0, art.size("sidewalk").h, shade);
-  art.fill(root, "soil", x0, ground + art.size("sidewalk").h, x1 - x0, bottom - ground + 300, mulColor(shade, 0xd8d0c8));
-  // 길가 나무·가로등·덤불(건물 양옆).
-  const props: [TowerArtName, number][] = [
-    ["street_lamp", -18], ["bush", -44], ["tree", -84], ["bush", -128], ["tree", -170], ["street_lamp", -220], ["bush", -262],
-    ["street_lamp", W + 18], ["tree", W + 62], ["bush", W + 104], ["tree", W + 148], ["bush", W + 190], ["street_lamp", W + 230],
-  ];
-  for (const [name, cx] of props) art.stand(name, cx, ground, root, shade);
-  // 해가 지면 가로등이 켜진다: 유리(그림 x 4..11, y 7..15)를 색조 없이 다시 칠하고 둘레에 옅은 빛.
-  if (time !== "day") {
-    const glow = new Graphics();
-    const glowIn = new Graphics();
-    const glass = new Graphics();
-    const lamp = art.size("street_lamp");
-    const px = 1 / ART_DENSITY;
-    const lit = time === "crt" ? [0xd8ffe0, 0x8dffb0] : [0xfff0b0, 0xf0c040];
-    for (const [name, cx] of props) {
-      if (name !== "street_lamp") continue;
-      const left = snapArt(cx - lamp.w / 2);
-      const top = snapArt(ground - lamp.h);
-      pixelDisc(glow, left + 8 * px, top + 11 * px, 10, lit[0]);
-      pixelDisc(glowIn, left + 8 * px, top + 11 * px, 6, lit[0]);
-      glass.rect(left + 4 * px, top + 7 * px, 8 * px, 6 * px).fill(lit[0]);
-      glass.rect(left + 4 * px, top + 13 * px, 8 * px, 3 * px).fill(lit[1]);
-    }
-    // 빛 둘레는 두 단(바깥 옅게·안쪽 한 겹 더) — 픽셀아트 계단 빛.
-    glow.alpha = time === "dusk" ? 0.06 : 0.1;
-    glowIn.alpha = time === "dusk" ? 0.08 : 0.14;
-    root.addChild(glow, glowIn, glass);
+  const far = mulColor(shade, time === "day" ? scene.far.dayTint : scene.far.tint);
+  // 먼 풍경 띠와 땅 위 풀숲·길·흙.
+  const farH = art.size(scene.far.name).h;
+  art.fill(root, scene.far.name, x0, ground - 4 - farH, x1 - x0, farH, far);
+  art.fill(root, surface, x0, ground - art.size(surface).h, x1 - x0, art.size(surface).h, shade);
+  art.fill(root, walk, x0, ground, x1 - x0, art.size(walk).h, shade);
+  art.fill(root, under, x0, ground + art.size(walk).h, x1 - x0, bottom - ground + 300, mulColor(shade, underTint));
+  // 바깥 물건(건물 양옆). 해가 지면 불빛이 켜진다.
+  const lit: [Sprite, PropGlow][] = [];
+  for (const p of scene.outside) {
+    const s = art.stand(p.name, p.side === "L" ? -p.d : W + p.d, ground, root, shade);
+    if (p.glow) lit.push([s, p.glow]);
   }
+  paintGlows(root, lit, time);
   return root;
 }
 
 // ── 층 ─────────────────────────────────────────────────────────────
 
-function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: number, time: TimeOfDay, ground: number): FloorPaint {
+function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: number, time: TimeOfDay, ground: number, scene: TowerSceneDef): FloorPaint {
   const back = new Container();
   const y0 = f.y * S;
   const yB = (f.y + f.h) * S;
   const fp: FloorPaint = { floor: f, back, front: [], laptops: new Map(), shaded: [], lamps: [], cones: new Graphics(), lit: null, working: null };
-  const exterior = SKY[time].shade;
+  const exterior = sceneSky(scene, time).shade;
+  const ext = scene.exterior;
+  const rooms = scene.rooms;
   const underground = y0 >= ground;
   const room = (name: TowerArtName, cx: number, bottom: number, tint = 0xffffff) => {
     const s = art.stand(name, cx, bottom, back);
@@ -244,8 +257,9 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   };
 
   // 벽지·걸레받이.
-  fillRoom("wallpaper", IN_X0, y0 + SLAB_PX, IN_X1 - IN_X0, yB - y0 - SLAB_PX, floorWallTint(f));
-  fillRoom("baseboard", IN_X0, yB - art.size("baseboard").h, IN_X1 - IN_X0, art.size("baseboard").h, f.kind === "server" ? 0x8a8f9c : 0xffffff);
+  fillRoom(rooms.wallpaper, IN_X0, y0 + SLAB_PX, IN_X1 - IN_X0, yB - y0 - SLAB_PX, sceneWallTint(scene, f));
+  const bb = art.size(rooms.baseboard).h;
+  fillRoom(rooms.baseboard, IN_X0, yB - bb, IN_X1 - IN_X0, bb, f.kind === "server" ? rooms.serverBaseboardTint : 0xffffff);
 
   // 창(유리는 하늘색).
   const glass = new Graphics();
@@ -261,62 +275,30 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
       for (let j = 0; j < ARCH_R; j++) {
         const dy = j + 0.5 - ARCH_R;
         const hw = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
-        if (hw > 0) glass.rect(x + w / 2 - hw / D, top + j / D, (2 * hw) / D, 1 / D).fill(skyAt(time, t));
+        if (hw > 0) glass.rect(x + w / 2 - hw / D, top + j / D, (2 * hw) / D, 1 / D).fill(skyAt(scene, time, t));
       }
-      glass.rect(x + 2, top + ARCH_R / D, w - 4, h - 2 - ARCH_R / D).fill(skyAt(time, t));
-    } else glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(time, t));
+      glass.rect(x + 2, top + ARCH_R / D, w - 4, h - 2 - ARCH_R / D).fill(skyAt(scene, time, t));
+    } else glass.rect(x + 2, top + 2, w - 4, h - 4).fill(skyAt(scene, time, t));
     glass.rect(x + 4, top + 4, 2, h - 9).fill({ color: 0xffffff, alpha: time === "day" ? 0.35 : 0.12 });
     room(name, cx, top + h);
   };
 
+  // 방 소품(풍경 정의). 저장소 층은 책상이 넉넉하면 장식을 더 놓고 천장등을 책상마다 단다.
+  const counter = art.size("reception");
+  const counterLeft = RECEPTION.x * S + (RECEPTION.w * S) / 2 - counter.w / 2;
+  const place = (p: RoomProp) => {
+    if (p.at === "top") roomTop(p.name, p.x, y0 + (p.y ?? 0));
+    else if (p.at === "counter") room(p.name, counterLeft + p.x, yB - counter.h + RECEPTION_PROPS_PX + 1, p.tint);
+    else room(p.name, p.x, yB, p.tint);
+  };
+  const def: RoomDef = f.kind === "repo" ? rooms.repo : f.kind === "meeting" ? rooms.meeting : f.kind === "lobby" ? rooms.lobby : rooms.server;
+  for (const w of def.windows) windowAt(w.name, w.x, y0 + w.top);
+  for (const p of def.props) place(p);
   const lampXs: number[] = [];
-  if (f.kind === "repo") {
-    const xs = f.desks.map((d) => d.seat.tx * S + S / 2);
-    windowAt("window", 112, y0 + 10);
-    windowAt("window", 208, y0 + 10);
-    roomTop("clock", 160, y0 + 12);
-    if (roomy(f)) {
-      room("bookshelf", 40, yB);
-      room("plant_small", 60, yB);
-      room("plant_tall", 256, yB);
-      room("cooler", 275, yB);
-      roomTop("picture", 256, y0 + 11);
-      lampXs.push(...xs);
-    } else lampXs.push(72, 136, 200, 264);
-  } else if (f.kind === "meeting") {
-    windowAt("window", 52, y0 + 10);
-    windowAt("window", 236, y0 + 10);
-    roomTop("whiteboard", 136, y0 + 9);
-    room("bookshelf", 272, yB);
-    room("fern", 204, yB);
-    room("plant_small", 28, yB);
-    lampXs.push(104, 168);
-  } else if (f.kind === "lobby") {
-    // 카페 로비: 창가 탁자(공용 좌석), 카운터(보스 자리) 위 에스프레소 머신·벽 칠판 메뉴판, 라운지 소파 위 컵 선반.
-    const counterX = RECEPTION.x * S + (RECEPTION.w * S) / 2;
-    windowAt("window_arch", 120, y0 + 12);
-    windowAt("window_arch", 200, y0 + 12);
-    roomTop("menu_board", counterX, y0 + 11);
-    roomTop("cup_shelf", LOUNGE.x * S + 42, y0 + 21);
-    room("doormat", 26, yB);
-    room("sofa", LOUNGE.x * S + 42, yB);
-    room("coffee_table", LOUNGE.x * S + 42, yB);
-    room("floor_lamp", LOUNGE.x * S + 74, yB);
-    room("coat_rack", LOUNGE.x * S + 88, yB);
-    room("fern", 226, yB);
-    // 머신은 카운터 상판 위 왼쪽(아랫단은 카운터 앞판이 가린다). 휴가 팻말은 가운데에 선다.
-    const counter = art.size("reception");
-    room("espresso", counterX - counter.w / 2 + 10, yB - counter.h + RECEPTION_PROPS_PX + 1);
-    lampXs.push(96, 160);
-  } else {
-    // 냉매 관은 천장에서 내려와 에어컨 왼쪽 옆구리로 들어간다(관 오른쪽 끝 1px이 에어컨 밑에). 통풍구는 간판 아래 벽.
-    const ac = art.size("wall_ac");
-    const acX = 266 - ac.w / 2;
-    roomTop("pipe", acX + 0.5 - art.size("pipe").w / 2, y0 + SLAB_PX);
-    roomTop("wall_ac", 266, y0 + 12);
-    roomTop("vent", 38, y0 + 22);
-    lampXs.push(96, 192);
-  }
+  if (f.kind === "repo" && roomy(f)) {
+    for (const p of rooms.repoRoomy.props) place(p);
+    lampXs.push(...f.desks.map((d) => d.seat.tx * S + S / 2));
+  } else lampXs.push(...def.lamps);
   // 천장등과 빛 원뿔.
   back.addChild(fp.cones);
   for (const x of lampXs) {
@@ -328,30 +310,30 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
 
   // 위층 바닥 단면(맨 위 층은 옥상 슬래브, 로비·서버실 바닥은 돌).
   const above = index > 0 ? layout.floors[index - 1] : null;
-  const strip: TowerArtName = above && above.kind !== "server" && above.kind !== "lobby" ? "floor_planks" : "slab";
+  const strip: TowerArtName = above && above.kind !== "server" && above.kind !== "lobby" ? ext.planks : ext.slab;
   art.fill(back, strip, IN_X0, y0, IN_X1 - IN_X0 + S, SLAB_PX, exterior === 0xffffff ? undefined : mixColor(exterior, 0xffffff, 0.5));
   // 승강로.
-  art.fill(back, "shaft", SHAFT_X, y0 + (index === 0 ? 0 : 0), S, yB - y0, mulColor(0xd0d4dc, mixColor(exterior, 0xffffff, 0.4)));
+  art.fill(back, ext.shaft, SHAFT_X, y0 + (index === 0 ? 0 : 0), S, yB - y0, mulColor(0xd0d4dc, mixColor(exterior, 0xffffff, 0.4)));
   // 층 승강로 입구(인방·층 표시등·문설주, 왼쪽 벽에 호출 버튼 판) — 오른쪽 끝이 승강로 오른쪽 끝에 맞는다.
   const landing = art.size("landing");
   fp.shaded.push({ s: art.sprite("landing", SHAFT_X + S - landing.w, yB - landing.h, back), base: 0xffffff });
   // 외벽.
-  const brick = underground ? mulColor(exterior, 0x9a9aa6) : exterior;
-  art.fill(back, "brick", 0, y0, S, yB - y0, brick);
-  art.fill(back, "brick", IN_X1 + S, y0, S, yB - y0, brick);
+  const wall = underground ? mulColor(exterior, ext.underTint) : exterior;
+  art.fill(back, ext.wall, 0, y0, S, yB - y0, wall);
+  art.fill(back, ext.wall, IN_X1 + S, y0, S, yB - y0, wall);
   if (f.kind === "lobby") {
-    art.stand("door", 14, yB, back, exterior);
-    // 카페 바깥: 문 위 줄무늬 차양, 길가 칠판 입간판.
-    art.stand("awning", 14, yB - art.size("door").h - 0.5, back, exterior);
-    art.stand("aboard", -28, yB, back, exterior);
+    art.stand(ext.door, 14, yB, back, exterior);
+    // 현관 바깥: 문 위 차양, 길가 입간판.
+    if (ext.awning) art.stand(ext.awning, 14, yB - art.size(ext.door).h - 0.5, back, exterior);
+    if (ext.sign) art.stand(ext.sign.name, -ext.sign.d, yB, back, exterior);
   }
-  if (index === 0) paintRoof(art, back, layout, exterior, time);
+  if (index === 0) paintRoof(art, back, layout, exterior, time, scene);
   if (index === layout.floors.length - 1) {
     // 기초.
     const fy = yB;
-    art.fill(back, "slab", 0, fy, layout.map.width * S, SLAB_PX, mulColor(exterior, 0xb0b0b8));
-    // 슬래브 아래 기초 벽: 외벽 벽돌을 땅속 쪽으로 더 어둡게(민 회색 판 대신 — 건물이 땅에 박힌 느낌).
-    art.fill(back, "brick", 0, fy + SLAB_PX, layout.map.width * S, S - SLAB_PX, mulColor(exterior, 0x6e6a74));
+    art.fill(back, ext.slab, 0, fy, layout.map.width * S, SLAB_PX, mulColor(exterior, ext.baseSlabTint));
+    // 슬래브 아래 기초 벽: 외벽을 땅속 쪽으로 더 어둡게(민 회색 판 대신 — 건물이 땅에 박힌 느낌).
+    art.fill(back, ext.wall, 0, fy + SLAB_PX, layout.map.width * S, S - SLAB_PX, mulColor(exterior, ext.baseWallTint));
   }
 
   // 앞 물건.
@@ -385,27 +367,17 @@ function paintFloor(art: TowerArt, layout: TowerLayout, f: TowerFloor, index: nu
   return fp;
 }
 
-function paintRoof(art: TowerArt, back: Container, layout: TowerLayout, shade: number, time: TimeOfDay): void {
+function paintRoof(art: TowerArt, back: Container, layout: TowerLayout, shade: number, time: TimeOfDay, scene: TowerSceneDef): void {
   const W = layout.map.width * S;
-  // 물건 바닥은 난간 위 끝보다 2px 아래(발만 난간 뒤에 숨는다).
-  art.stand("water_tank", 58, -ROOF_BASE, back, shade);
-  art.stand("vent", 150, -ROOF_BASE, back, shade);
-  art.stand("condenser", 200, -ROOF_BASE, back, shade);
-  const antenna = art.stand("antenna", 270, -ROOF_BASE, back, shade);
-  // 해가 지면 항공등(그림 x 5..8, y 1..3)을 색조 없이 다시 칠하고 둘레에 옅은 빨간 빛 — 색조 곱하기로 어둡게 남지 않게.
-  if (time !== "day") {
-    const px = 1 / ART_DENSITY;
-    const lit = time === "crt" ? [0xd8ffe0, 0x8dffb0] : [0xff8a70, 0xe0604e];
-    const cx = antenna.x + 7 * px, cy = antenna.y + 2.5 * px;
-    const glow = new Graphics();
-    pixelDisc(glow, cx, cy, 4, lit[1]);
-    glow.alpha = time === "dusk" ? 0.12 : 0.2;
-    const lamp = new Graphics();
-    lamp.rect(antenna.x + 5 * px, antenna.y + 1 * px, 4 * px, 1 * px).fill(lit[0]);
-    lamp.rect(antenna.x + 5 * px, antenna.y + 2 * px, 4 * px, 2 * px).fill(lit[1]);
-    back.addChild(glow, lamp);
+  // 물건 바닥은 난간 위 끝보다 2px 아래(발만 난간 뒤에 숨는다). 해가 지면 불빛(항공등 등)이 켜진다.
+  const lit: [Sprite, PropGlow][] = [];
+  for (const p of scene.roof) {
+    const s = art.stand(p.name, p.x, -ROOF_BASE, back, shade);
+    if (p.glow) lit.push([s, p.glow]);
   }
-  art.fill(back, "parapet", 0, -art.size("parapet").h, W, art.size("parapet").h, shade);
+  paintGlows(back, lit, time);
+  const parapet = scene.exterior.parapet;
+  art.fill(back, parapet, 0, -art.size(parapet).h, W, art.size(parapet).h, shade);
 }
 
 /** 방 불빛을 바꾼다(그림자 색·천장등·빛 원뿔). 바뀌었으면 true — 구운 뒷면을 다시 구워야 한다. */
