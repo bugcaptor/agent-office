@@ -1,8 +1,8 @@
 /* src/renderer/analytics/analytics.css
  *
  * 세션 활동 분석 패널(AnalyticsDialog). 전역 modal-backdrop/pixel-panel/
- * pixel-btn/dialog-actions 위에 얹는 패널 전용 스타일. timeline.css와 같은
- * 방식으로 styles/tokens.css 토큰을 재사용한다(하드코딩 색 금지).
+ * pixel-btn/dialog-actions 위에 얹는 패널 전용 스타일. styles/tokens.css
+ * 토큰을 재사용한다(하드코딩 색 금지).
  */
 @import "../styles/tokens.css";
 
