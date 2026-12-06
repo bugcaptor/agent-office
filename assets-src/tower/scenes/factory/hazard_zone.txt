@@ -1,0 +1,7 @@
+# hazard_zone 64x6 공장 바닥 노란 빗금 안전구역(바닥에 칠한 옆모습: 노랑 W·Z·Y·검정 k·s 빗금 4마다 — 가운데에서 갈매기 모양, 위아래 외곽선), 좌우 대칭
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+oWWssssWWWWssssWWWWssssWWWWssssWWssssWWWWssssWWWWssssWWWWssssWWo
+oZkkkkZZZZkkkkZZZZkkkkZZZZkkkkZZZZkkkkZZZZkkkkZZZZkkkkZZZZkkkkZo
+okkkkZZZZkkkkZZZZkkkkZZZZkkkkZZZZZZkkkkZZZZkkkkZZZZkkkkZZZZkkkko
+okkkYYYYkkkkYYYYkkkkYYYYkkkkYYYYYYYYkkkkYYYYkkkkYYYYkkkkYYYYkkko
+oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo

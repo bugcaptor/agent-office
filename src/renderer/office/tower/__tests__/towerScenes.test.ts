@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_ORDER } from "@shared/scenes";
-import { BEACH, CASTLE, CRUISE, OFFICE, SPACESHIP, STEPPE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
+import { BEACH, CASTLE, CRUISE, FACTORY, OFFICE, SPACESHIP, STEPPE, TOWER_SCENE_DEFS, VALLEY, overrideTowerScene, sceneSky, sceneWallTint, towerScene, type TowerSceneDef } from "../art/towerScenes";
 import { SKY, WALL_TINT, artSetOf, repoWallTint } from "../art/towerArt";
 import { TOWER_ATLAS_FRAMES } from "../art/towerPixelAtlas.generated";
 import { TOWER_SCENE_ATLASES } from "../art/towerSceneAtlases.generated";
@@ -162,6 +162,28 @@ describe("풍경 정의", () => {
     }
     expect(CRUISE.rooms.lobby.props.map((p) => p.name)).toEqual(expect.arrayContaining(["bar_shelf", "cocktail"]));
     for (const n of ["buoy", "lifeboat", "dolphin", "funnel", "radar_mast", "bar_shelf", "ship_wheel", "telegraph", "pool", "hull_red"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
+  });
+
+  it("공장: 자기 그림 세트, 거푸집 콘크리트 기초, 투광등 불빛은 그림 안, 방 높이 한 장 벽지(노출 배관)", () => {
+    expect(towerScene("factory")).toBe(FACTORY);
+    expect(artSetOf("factory")).toBe("factory");
+    expect(FACTORY.exterior.underWall).toBe("foundation");
+    expect(FACTORY.roundWindow).toBeFalsy();
+    const frames = TOWER_SCENE_ATLASES.factory!.frames;
+    // 벽지는 방 안 높이(층 96 − 바닥판 12) 한 장 — 배관이 층마다 한 번.
+    expect(frames.wallpaper.h).toBe(84);
+    expect(FACTORY.windowView!.horizon.window).toBeLessThan(frames.window.h);
+    const lit = [...FACTORY.outside, ...FACTORY.roof].filter((p) => p.glow);
+    expect(new Set(lit.map((p) => p.name))).toEqual(new Set(["yard_light", "antenna"]));
+    for (const p of FACTORY.outside.filter((o) => o.glow)) {
+      const f = frames[p.name as keyof typeof frames];
+      for (const r of p.glow!.glass) {
+        expect(r.x + r.w).toBeLessThanOrEqual(f.w);
+        expect(r.y + r.h).toBeLessThanOrEqual(f.h);
+      }
+    }
+    expect(FACTORY.rooms.lobby.props.map((p) => p.name)).toContain("control_board");
+    for (const n of ["yard_light", "drum", "forklift", "sawtooth", "smokestack", "conveyor", "pegboard", "control_board", "hazard_zone", "foundation"]) expect(n in TOWER_ATLAS_FRAMES).toBe(false);
   });
 
   it("그림 세트가 없는 풍경은 공용 세트(아틀라스를 다시 올리지 않는다)", () => {

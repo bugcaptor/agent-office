@@ -1169,6 +1169,143 @@ export const CRUISE: TowerSceneDef = {
   farColors: { wall: 0xe4e8ee, wallTop: 0x22385e, base: 0xa83440, wood: 0xb06c3a, stone: 0x9aa0aa },
 };
 
+/** 공장 투광등(그림 x 1..6·17..22, y 7..8): 양쪽 투광기 유리 — 밝은 줄 W·아래 줄 Z. */
+const FLOOD_GLOW: PropGlow = {
+  cx: 12,
+  cy: 9,
+  r: 15,
+  rIn: 8,
+  glass: [
+    { x: 1, y: 7, w: 6, h: 1, tone: 0 },
+    { x: 17, y: 7, w: 6, h: 1, tone: 0 },
+    { x: 1, y: 8, w: 6, h: 1, tone: 1 },
+    { x: 17, y: 8, w: 6, h: 1, tone: 1 },
+  ],
+  color: "lamp",
+  alpha: { dusk: 0.06, night: 0.11, duskIn: 0.08, nightIn: 0.15 },
+};
+
+/**
+ * 공장: 철골 기둥 사이를 메운 붉은 산업 벽돌(회색 줄눈 — 사무실 테라코타 벽돌과 갈린다), 옥상은 노란 안전 난간과 톱니 지붕 채광창·
+ * 벽돌 굴뚝(연기)·터빈 환풍기·안테나, 현관은 빗금 기둥 셔터 문과 골함석 차양. 땅은 콘크리트 야적장(노란 선·균열·기름 얼룩, 아래 다진
+ * 자갈), 땅속·기초는 거푸집 콘크리트, 멀리 공장 지대(톱니 지붕·냉각탑·굴뚝 연기·갠트리 크레인). 바깥은 투광등(해 지면 불)·드럼통·
+ * 지게차·팔레트 상자·볼라드. 실내는 칠한 블록 벽(허리 아래 두 톤)과 천장 아래 노출 배관·콘크리트 바닥판과 아래 I형 철골 보·줄무늬
+ * 강판 걸레받이·철골 다창(창밖 공장 지대 띠)·산업 돔 펜던트, 소품은 압력계(시계 자리)·공구판·공구함·소화기·드럼통·롤러 컨베이어·
+ * 노란 빗금 안전구역, 로비 카운터 위 벽 제어반.
+ */
+export const FACTORY: TowerSceneDef = {
+  id: "factory",
+  sky: { day: { top: 0x5aa4dc, bottom: 0xd8e6ee } },
+  windowView: {
+    horizon: { window: 18, window_arch: 30 },
+    bands: [
+      { color: 0xa8b4c4, h: 3 },
+      { color: 0x8896aa, h: 3 },
+      { color: 0x9c978c, h: 40 },
+    ],
+  },
+  ground: { surface: "grass", walk: "sidewalk", under: "soil", underTint: 0xd8d4cc, deep: 0x3a3632 },
+  far: { name: "skyline", dayTint: 0xf0f4f8, tint: 0xd0d8e4 },
+  outside: [
+    { name: "yard_light", side: "L", d: 16, glow: FLOOD_GLOW },
+    { name: "drum", side: "L", d: 44 },
+    { name: "drum", side: "L", d: 55 },
+    { name: "forklift", side: "L", d: 96 },
+    { name: "pallet_crates", side: "L", d: 150 },
+    { name: "bollard", side: "L", d: 178 },
+    { name: "yard_light", side: "L", d: 200, glow: FLOOD_GLOW },
+    { name: "pallet_crates", side: "L", d: 236 },
+    { name: "drum", side: "L", d: 266 },
+    { name: "yard_light", side: "R", d: 16, glow: FLOOD_GLOW },
+    { name: "bollard", side: "R", d: 36 },
+    { name: "pallet_crates", side: "R", d: 64 },
+    { name: "forklift", side: "R", d: 120 },
+    { name: "drum", side: "R", d: 162 },
+    { name: "drum", side: "R", d: 173 },
+    { name: "yard_light", side: "R", d: 204, glow: FLOOD_GLOW },
+    { name: "pallet_crates", side: "R", d: 244 },
+    { name: "bollard", side: "R", d: 274 },
+  ],
+  exterior: {
+    wall: "brick",
+    underWall: "foundation",
+    shaft: "shaft",
+    planks: "floor_planks",
+    slab: "slab",
+    parapet: "parapet",
+    door: "door",
+    awning: "awning",
+    sign: { name: "bollard", d: 30 },
+    underTint: 0xc0bcb8,
+    baseSlabTint: 0xb0b0b8,
+    baseWallTint: 0x9a9690,
+  },
+  // 톱니 지붕 세 칸은 붙여 놓는다(한 칸 32).
+  roof: [
+    { name: "sawtooth", x: 52 },
+    { name: "sawtooth", x: 84 },
+    { name: "sawtooth", x: 116 },
+    { name: "smokestack", x: 168 },
+    { name: "roof_fan", x: 210 },
+    { name: "roof_fan", x: 234 },
+    { name: "antenna", x: 276, glow: BEACON_GLOW },
+  ],
+  rooms: {
+    wallpaper: "wallpaper",
+    baseboard: "baseboard",
+    serverBaseboardTint: 0x8a8f9c,
+    repo: {
+      windows: [{ name: "window", x: 112, top: 10 }, { name: "window", x: 208, top: 10 }],
+      props: [{ name: "gauge", x: 160, at: "top", y: 12 }],
+      lamps: [72, 136, 200, 264],
+    },
+    repoRoomy: {
+      props: [
+        { name: "hazard_zone", x: 46, at: "floor" },
+        { name: "tool_chest", x: 38, at: "floor" },
+        { name: "extinguisher", x: 60, at: "floor" },
+        { name: "pegboard", x: 256, at: "top", y: 11 },
+        { name: "drum", x: 276, at: "floor" },
+      ],
+    },
+    meeting: {
+      windows: [{ name: "window", x: 52, top: 10 }, { name: "window", x: 236, top: 10 }],
+      props: [
+        { name: "whiteboard", x: 136, at: "top", y: 9 },
+        { name: "gauge", x: 188, at: "top", y: 10 },
+        { name: "hazard_zone", x: 216, at: "floor" },
+        { name: "conveyor", x: 216, at: "floor" },
+        { name: "tool_chest", x: 272, at: "floor" },
+        { name: "drum", x: 30, at: "floor" },
+      ],
+      lamps: [104, 168],
+    },
+    // 공장 로비: 카운터(보스 자리) 위 벽 제어반, 라운지 소파 위 공구판, 문 안쪽·가운데 노란 빗금 안전구역, 아치 창 사이 압력계,
+    // 옷걸이 자리에 소화기, 오른쪽에 드럼통.
+    lobby: {
+      windows: [{ name: "window_arch", x: 120, top: 12 }, { name: "window_arch", x: 200, top: 12 }],
+      props: [
+        { name: "control_board", x: COUNTER_X + (RECEPTION.w * S) / 2, at: "top", y: 5 },
+        { name: "pegboard", x: LOUNGE_X, at: "top", y: 16 },
+        { name: "hazard_zone", x: 40, at: "floor" },
+        { name: "hazard_zone", x: 160, at: "floor" },
+        { name: "sofa", x: LOUNGE_X, at: "floor" },
+        { name: "coffee_table", x: LOUNGE_X, at: "floor" },
+        { name: "floor_lamp", x: LOUNGE.x * S + 74, at: "floor" },
+        { name: "extinguisher", x: LOUNGE.x * S + 90, at: "floor" },
+        { name: "gauge", x: 160, at: "top", y: 17 },
+        { name: "drum", x: 226, at: "floor" },
+        { name: "espresso", x: 10, at: "counter" },
+      ],
+      lamps: [96, 160],
+    },
+    server: OFFICE.rooms.server,
+  },
+  // 칠한 블록 벽은 크림 빛을 살려 저장소 색을 반쯤 옅게(흰색과 섞어) 곱한다.
+  walls: { repo: (key) => mixColor(repoWallTint(key), 0xffffff, 0.5), lobby: 0xf6f0e4, meeting: 0xeef0f0, server: WALL_TINT.server },
+  farColors: { wall: 0x8e3828, wallTop: 0xf0c040, base: 0x7c7870, wood: 0x9c978c, stone: 0x9aa0aa },
+};
+
 /** 그린 풍경의 정의. 없는 풍경은 사무실 정의로 그린다. */
 export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>> = {
   office: OFFICE,
@@ -1178,6 +1315,7 @@ export const TOWER_SCENE_DEFS: Readonly<Partial<Record<SceneId, TowerSceneDef>>>
   castle: CASTLE,
   steppe: STEPPE,
   cruise: CRUISE,
+  factory: FACTORY,
 };
 const SCENE_DEFS: Partial<Record<SceneId, TowerSceneDef>> = { ...TOWER_SCENE_DEFS };
 
