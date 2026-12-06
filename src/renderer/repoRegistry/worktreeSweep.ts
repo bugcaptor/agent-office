@@ -9,6 +9,7 @@
 // 세션이 없고, 주인 업무가 끝났고(없거나 완료), 만든 지 10분이 지난 것.
 // 앱 시작 1분 뒤(세션 되찾기가 끝난 뒤)와 설정한 주기마다 등록부의 모든 저장소를 보고, 업무가 완료로 바뀌면 그 저장소를
 // 바로 본다. 저장소 탭의 워크트리 목록(`RepoWorktreesTab`)에서 사람이 줄마다 지우는 것은 `byHand`로 따로 부른다.
+import { create } from "zustand";
 import type { RepoWorktree, RepoWorktreeCleanResult, WorktreeSweepMode } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
@@ -38,10 +39,51 @@ export function isCandidate(w: RepoWorktree): boolean {
   return w.state === "removable" || w.state === "missing";
 }
 
+// 객체를 시작·완료 때마다 바꿔, 그 전에 읽은 목록을 새 목록으로 착각하지 않게 한다.
+type Cleanup = { pending?: Promise<RepoWorktreeCleanResult> };
+export const useWorktreeCleanup = create<{ byRepo: Record<string, Cleanup> }>(() => ({ byRepo: {} }));
+
+function setCleanup(repoId: string, cleanup: Cleanup) {
+  useWorktreeCleanup.setState((s) => ({ byRepo: { ...s.byRepo, [repoId]: cleanup } }));
+}
+
+/** 탭을 옮기거나 다시 열어도 같은 저장소의 정리는 한 번에 하나만 시작한다. */
+export function cleanRepoWorktrees(repoId: string, options?: { only?: string; ids?: string[]; byHand?: boolean }): Promise<RepoWorktreeCleanResult> | undefined {
+  if (useWorktreeCleanup.getState().byRepo[repoId]?.pending) return undefined;
+  const updateReview = (list: RepoWorktree[]) => {
+    const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
+    if (entry && sweepMode() === "ask") {
+      useWorktreeReviewStore.getState().replaceRepo({ repoId, name: entry.name, candidates: list.filter(isCandidate) }, Date.now());
+    }
+  };
+  const pending = Promise.resolve().then(async () => {
+    try {
+      const result = await tauriApi.repoWorktreesClean(repoId, options);
+      updateReview(result.remaining);
+      return result;
+    } catch (err) {
+      // 반영 여부를 모르는 후보는 다시 검토하기 전까지 제출할 수 없게 한다.
+      updateReview([]);
+      throw err;
+    } finally {
+      setCleanup(repoId, {});
+    }
+  });
+  setCleanup(repoId, { pending });
+  return pending;
+}
+
 /** 저장소 하나 바로 정리(`only`면 그 워크트리만). 실패는 기록만 한다. */
-export async function sweepRepoWorktrees(repoId: string, only?: string): Promise<RepoWorktreeCleanResult | undefined> {
+async function sweepRepoWorktrees(repoId: string, only?: string): Promise<RepoWorktreeCleanResult | undefined> {
   try {
-    const result = await tauriApi.repoWorktreesClean(repoId, only ? { only } : undefined);
+    // 백그라운드 정리는 업무 완료 이벤트를 잃지 않도록 진행 중인 정리 뒤에 실행한다.
+    const options = only ? { only } : undefined;
+    let run = cleanRepoWorktrees(repoId, options);
+    while (!run) {
+      await useWorktreeCleanup.getState().byRepo[repoId]?.pending?.catch(() => {});
+      run = cleanRepoWorktrees(repoId, options);
+    }
+    const result = await run;
     if (result.removed.length) console.info("worktree-sweep: removed", repoId, result.removed);
     if (result.failed.length) console.warn("worktree-sweep: failed", repoId, result.failed);
     return result;
@@ -52,9 +94,9 @@ export async function sweepRepoWorktrees(repoId: string, only?: string): Promise
 }
 
 /** 저장소 하나 검토(지우지 않는다). 읽지 못하면 undefined. */
-export async function reviewRepoWorktrees(repoId: string): Promise<WorktreeReviewRepo | undefined> {
+async function reviewRepoWorktrees(repoId: string): Promise<WorktreeReviewRepo | undefined> {
   const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
-  if (!entry) return undefined;
+  if (!entry || useWorktreeCleanup.getState().byRepo[repoId]?.pending) return undefined;
   try {
     const list = await tauriApi.repoWorktrees(repoId);
     return { repoId, name: entry.name, candidates: list.filter(isCandidate) };
@@ -77,11 +119,18 @@ export async function sweepAllWorktrees(): Promise<void> {
     return;
   }
   const found: WorktreeReviewRepo[] = [];
-  for (const entry of gitRepos()) {
+  const before = useWorktreeCleanup.getState().byRepo;
+  const entries = gitRepos();
+  for (const entry of entries) {
     const one = await reviewRepoWorktrees(entry.id);
     if (one) found.push(one);
   }
-  useWorktreeReviewStore.getState().replaceAll(found, Date.now());
+  if (sweepMode() !== "ask") return;
+  // 검토 중에 정리를 시작한 저장소에는 정리 결과가 검토 스냅샷보다 우선한다.
+  const after = useWorktreeCleanup.getState().byRepo;
+  const changed = new Set(entries.filter(({ id }) => before[id] !== after[id] || after[id]?.pending).map(({ id }) => id));
+  const review = useWorktreeReviewStore.getState();
+  review.replaceAll([...found.filter((r) => !changed.has(r.repoId)), ...review.repos.filter((r) => changed.has(r.repoId))], Date.now());
 }
 
 /** 끝난 업무의 저장소를 본다(플랜 단계·큐 요청·예약 회차는 주인 업무의 워크트리라 주인이 끝나야 대상이 된다). */
@@ -101,29 +150,38 @@ export async function sweepWorktreeOf(itemId: string): Promise<void> {
     await sweepRepoWorktrees(entry.id, worktreeOwner(item, items));
     return;
   }
+  const cleanup = useWorktreeCleanup.getState().byRepo[entry.id];
   const one = await reviewRepoWorktrees(entry.id);
-  if (one) useWorktreeReviewStore.getState().replaceRepo(one, Date.now());
+  if (one && sweepMode() === "ask" && cleanup === useWorktreeCleanup.getState().byRepo[entry.id]) {
+    useWorktreeReviewStore.getState().replaceRepo(one, Date.now());
+  }
 }
 
-/** 확인 창에서 고른 워크트리를 지운다(저장소별로, 네이티브가 지우기 직전 다시 판정). 지운 뒤 그 저장소를 다시 검토한다. */
+/** 확인 창에서 고른 워크트리를 지운다(저장소별로, 네이티브가 지우기 직전 다시 판정). */
 export async function cleanReviewed(picked: { repoId: string; ids: string[] }[]): Promise<{ removed: number; skipped: string[]; failed: string[] }> {
   let removed = 0;
   const skipped: string[] = [];
   const failed: string[] = [];
   for (const { repoId, ids } of picked) {
-    if (!ids.length) continue;
+    const candidates = useWorktreeReviewStore.getState().repos.find((r) => r.repoId === repoId)?.candidates ?? [];
+    const current = ids.filter((id) => candidates.some((w) => w.id === id));
+    skipped.push(...ids.filter((id) => !current.includes(id)));
+    if (!current.length) continue;
+    const pending = cleanRepoWorktrees(repoId, { ids: current });
+    if (!pending) {
+      skipped.push(...current);
+      continue;
+    }
     try {
-      const result = await tauriApi.repoWorktreesClean(repoId, { ids });
+      const result = await pending;
       removed += result.removed.length;
       failed.push(...result.failed.map((f) => f.id));
-      skipped.push(...ids.filter((id) => !result.removed.includes(id) && !result.failed.some((f) => f.id === id)));
+      skipped.push(...current.filter((id) => !result.removed.includes(id) && !result.failed.some((f) => f.id === id)));
       if (result.removed.length) console.info("worktree-sweep: removed after review", repoId, result.removed);
     } catch (err) {
       console.warn("worktree-sweep: reviewed clean failed", repoId, err);
-      failed.push(...ids);
+      failed.push(...current);
     }
-    const one = await reviewRepoWorktrees(repoId);
-    if (one) useWorktreeReviewStore.getState().replaceRepo(one, Date.now());
   }
   return { removed, skipped, failed };
 }

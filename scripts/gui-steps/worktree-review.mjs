@@ -26,6 +26,7 @@ export default async ({ page, shot }) => {
   await dialog.getByRole("button", { name: "1개 정리" }).click();
   await dialog.getByText("워크트리 1개를 지웠습니다.").waitFor();
   await dialog.getByText("지금 지울 워크트리가 없습니다.").waitFor();
+  if (!(await dialog.getByRole("button", { name: "0개 정리" }).isDisabled())) fail("cleanup must stay disabled without candidates");
   await shot("worktree-review-done");
   await dialog.getByRole("button", { name: "닫기" }).click();
   if (await card.count()) fail("card still shown");

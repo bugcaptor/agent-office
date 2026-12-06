@@ -58,7 +58,7 @@
     "push": "プッシュ",
     "pushTitle": "{{upstream}} に {{count}}件のコミットをプッシュ",
     "pushing": "プッシュ中…",
-    "pushError": "プッシュできませんでした。",
+    "pushError": "プッシュできませんでした。再試行する前に更新してください。",
     "state": {
       "commit": "コミット待ち {{count}}件",
       "push": "プッシュ {{ahead}}件",

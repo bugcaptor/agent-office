@@ -58,7 +58,7 @@
     "push": "Push",
     "pushTitle": "Push {{count}} commits to {{upstream}}",
     "pushing": "Pushing…",
-    "pushError": "Could not push.",
+    "pushError": "Could not push. Refresh before trying again.",
     "state": {
       "commit": "{{count}} changes to commit",
       "push": "{{ahead}} to push",

@@ -7,44 +7,48 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RepoWorktree } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
+import { cleanRepoWorktrees, isCandidate, useWorktreeCleanup } from "../repoRegistry/worktreeSweep";
 
 export function RepoWorktreesTab({ repoId, onReveal }: { repoId: string; onReveal(itemId: string): void }) {
   const { t } = useTranslation("workpanels");
-  const [list, setList] = useState<RepoWorktree[] | null>(null);
-  const [error, setError] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const cleanup = useWorktreeCleanup((s) => s.byRepo[repoId]);
+  const [snapshot, setSnapshot] = useState<{ repoId: string; cleanup: typeof cleanup; list: RepoWorktree[] | null }>();
   const [note, setNote] = useState<string | null>(null);
+  const sameRepo = snapshot?.repoId === repoId;
+  const fresh = sameRepo && snapshot.cleanup === cleanup && !cleanup?.pending;
+  const list = sameRepo ? snapshot.list : null;
 
   useEffect(() => {
+    if (cleanup?.pending) return;
     let cancelled = false;
-    setList(null); setError(false); setNote(null);
     tauriApi.repoWorktrees(repoId)
-      .then((found) => { if (!cancelled) setList(found); })
-      .catch((err) => { console.warn("repo-worktrees: load failed", err); if (!cancelled) setError(true); });
+      .then((found) => { if (!cancelled) setSnapshot({ repoId, cleanup, list: found }); })
+      .catch((err) => { console.warn("repo-worktrees: load failed", err); if (!cancelled) setSnapshot({ repoId, cleanup, list: null }); });
     return () => { cancelled = true; };
-  }, [repoId]);
+  }, [repoId, cleanup]);
 
+  const canClean = (only?: string) => !!list?.some((w) => (only === undefined ? isCandidate(w) : w.id === only && w.removableByHand));
   const clean = async (only?: string) => {
-    setBusy(only ?? "*");
+    if (!fresh || cleanup !== useWorktreeCleanup.getState().byRepo[repoId] || !canClean(only)) return;
+    const pending = cleanRepoWorktrees(repoId, only ? { only, byHand: true } : undefined);
+    if (!pending) return;
+    setNote(null);
     try {
-      const result = await tauriApi.repoWorktreesClean(repoId, only ? { only, byHand: true } : undefined);
-      setList(result.remaining);
+      const result = await pending;
       setNote(result.failed.length ? t("repoDetail.worktrees.failed", { ids: result.failed.map((f) => f.id).join(", ") })
         : t("repoDetail.worktrees.removed", { count: result.removed.length }));
     } catch (err) {
       console.warn("repo-worktrees: clean failed", err);
       setNote(t("repoDetail.worktrees.failed", { ids: only ?? "" }));
-    } finally {
-      setBusy(null);
     }
   };
 
-  if (error) return <p role="alert">{t("repoDetail.loadError")}</p>;
+  if (fresh && !list) return <p role="alert">{t("repoDetail.loadError")}</p>;
   if (!list) return <p className="work-muted">{t("repoDetail.loading")}</p>;
   return <div className="repo-worktrees">
     <p className="work-muted">{t("repoDetail.worktrees.hint")}</p>
     <div className="repo-detail-actions">
-      <button type="button" className="pixel-btn" disabled={!!busy || !list.length} onClick={() => void clean()}>{t("repoDetail.worktrees.sweep")}</button>
+      <button type="button" className="pixel-btn" disabled={!fresh || !canClean()} onClick={() => void clean()}>{t("repoDetail.worktrees.sweep")}</button>
     </div>
     {note && <p className="work-muted" role="status">{note}</p>}
     {!list.length ? <p className="work-muted">{t("repoDetail.worktrees.empty")}</p>
@@ -55,7 +59,7 @@ export function RepoWorktreesTab({ repoId, onReveal }: { repoId: string; onRevea
         </span>
         {w.task && <button type="button" className="repo-detail-task" onClick={() => onReveal(w.task!.id)}>{w.task.title || w.task.id}</button>}
         <small className="repo-worktree-state">{t(`repoDetail.worktrees.state.${w.state}`, { count: w.ahead })}</small>
-        {w.removableByHand && <button type="button" className="pixel-btn" disabled={!!busy} onClick={() => void clean(w.id)}>{t("repoDetail.worktrees.remove")}</button>}
+        {w.removableByHand && <button type="button" className="pixel-btn" disabled={!fresh} onClick={() => void clean(w.id)}>{t("repoDetail.worktrees.remove")}</button>}
       </li>)}</ul>}
   </div>;
 }

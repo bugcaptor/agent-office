@@ -1,42 +1,8 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { RepositoryAuditItem } from "@shared/types";
-import { tauriApi } from "../ipc/tauriApi";
 import { useEscapeToClose } from "../shared/useEscapeToClose";
-import { useRepositoryAuditStore } from "./repositoryAuditStore";
+import { auditStates, canPush } from "./repositoryAuditStatus";
+import { auditActionPending, useRepositoryAuditStore } from "./repositoryAuditStore";
 import "./repositoryAudit.css";
-
-export type AuditState =
-  | "unknown"
-  | "conflict"
-  | "commit"
-  | "diverged"
-  | "push"
-  | "pull"
-  | "noRemote"
-  | "noUpstream"
-  | "clean";
-
-/** 한 저장소에 커밋할 변경과 push할 커밋이 함께 있을 수 있으므로 상태를
- * 하나로 접지 않는다. 서버의 그룹 정렬은 유지하되 행에서는 모든 조치를 보인다. */
-export function auditStates(item: RepositoryAuditItem): AuditState[] {
-  if (item.unavailable || item.timedOut) return ["unknown"];
-  const states: AuditState[] = [];
-  if (item.conflictCount) states.push("conflict");
-  if (item.ahead && item.behind) states.push("diverged");
-  if (item.changedCount) states.push("commit");
-  if (item.ahead && !item.behind) states.push("push");
-  if (item.behind && !item.ahead) states.push("pull");
-  if (!item.hasRemote) states.push("noRemote");
-  else if (!item.upstream) states.push("noUpstream");
-  return states.length > 0 ? states : ["clean"];
-}
-
-/** 미푸시 커밋만 있고 받아올 것이 없을 때만 바로 push할 수 있다. 분기된 저장소는
- * push가 거부되므로 버튼을 두지 않고 터미널에서 통합하게 한다. */
-export function canPush(item: RepositoryAuditItem): boolean {
-  return auditStates(item).includes("push") && item.upstream !== null;
-}
 
 export function RepositoryAuditOverlay() {
   const { t } = useTranslation("app");
@@ -49,7 +15,10 @@ export function RepositoryAuditOverlay() {
   const pushing = useRepositoryAuditStore((s) => s.pushing);
   const pushErrors = useRepositoryAuditStore((s) => s.pushErrors);
   const push = useRepositoryAuditStore((s) => s.push);
-  const [terminalErrorPath, setTerminalErrorPath] = useState<string | null>(null);
+  const openingTerminal = useRepositoryAuditStore((s) => s.openingTerminal);
+  const terminalErrors = useRepositoryAuditStore((s) => s.terminalErrors);
+  const openTerminal = useRepositoryAuditStore((s) => s.openTerminal);
+  const actionPending = useRepositoryAuditStore(auditActionPending);
   useEscapeToClose(open, close);
   if (!open) return null;
   return (
@@ -71,7 +40,7 @@ export function RepositoryAuditOverlay() {
             <p>{t("repositoryAudit.basisNote")}</p>
           </div>
           <div className="repository-audit-actions">
-            <button className="pixel-btn" onClick={() => void refresh()} disabled={loading}>
+            <button className="pixel-btn" onClick={() => void refresh()} disabled={loading || actionPending}>
               {t("repositoryAudit.refresh")}
             </button>
             <button className="pixel-btn" onClick={close}>{t("repositoryAudit.close")}</button>
@@ -90,7 +59,7 @@ export function RepositoryAuditOverlay() {
                 <div className="repository-audit-identity">
                   <strong>{item.name}</strong>
                   <small>{item.branch ?? t("repositoryAudit.noBranch")} · {item.path}</small>
-                  {terminalErrorPath === item.path && (
+                  {terminalErrors[item.path] && (
                     <small className="repository-audit-terminal-error">
                       {t("repositoryAudit.terminalError")}
                     </small>
@@ -116,7 +85,7 @@ export function RepositoryAuditOverlay() {
                   {canPush(item) && (
                     <button
                       className="pixel-btn"
-                      disabled={!!pushing[item.path]}
+                      disabled={!!pushing[item.path] || !!openingTerminal[item.path] || item.path in pushErrors}
                       title={t("repositoryAudit.pushTitle", { count: item.ahead, upstream: item.upstream })}
                       onClick={() => void push(item.path)}
                     >
@@ -125,10 +94,8 @@ export function RepositoryAuditOverlay() {
                   )}
                   <button
                     className="pixel-btn"
-                    onClick={() => {
-                      setTerminalErrorPath(null);
-                      void tauriApi.openInTerminal(item.path).catch(() => setTerminalErrorPath(item.path));
-                    }}
+                    disabled={!!pushing[item.path] || !!openingTerminal[item.path]}
+                    onClick={() => void openTerminal(item.path)}
                   >
                     {t("repositoryAudit.terminal")}
                   </button>

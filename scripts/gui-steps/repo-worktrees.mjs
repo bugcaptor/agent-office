@@ -16,11 +16,26 @@ export default async ({ page, shot }) => {
   }
   await page.locator(".repo-worktrees").scrollIntoViewIfNeeded();
   await shot("repo-worktrees");
-  await page.getByRole("button", { name: "지금 정리" }).click();
-  await page.getByText("워크트리 1개를 지웠습니다.").waitFor();
+  await page.evaluate(async () => {
+    const { tauriApi } = await import("/src/renderer/guiHarness/fakeApi.ts");
+    const clean = tauriApi.repoWorktreesClean;
+    const gate = new Promise((resolve) => { window.__finishWorktreeClean = resolve; });
+    tauriApi.repoWorktreesClean = async (...args) => { await gate; return clean(...args); };
+  });
+  const sweep = page.getByRole("button", { name: "지금 정리" });
+  const remove = rows.filter({ hasText: "t-review" }).getByRole("button", { name: "지우기" });
+  await sweep.click();
+  if (!(await sweep.isDisabled()) || !(await remove.isDisabled())) fail("cleanup actions must be disabled while pending");
+  await page.getByRole("tab", { name: "변경" }).click();
+  await page.getByRole("tab", { name: "워크트리" }).click();
+  if (await sweep.count()) fail("a reopened tab must wait for the pending cleanup");
+  await page.evaluate(() => window.__finishWorktreeClean());
+  await remove.waitFor();
   if ((await ids()).includes("t-merged")) fail("t-merged was not swept");
-  await rows.filter({ hasText: "t-review" }).getByRole("button", { name: "지우기" }).click();
+  if (!(await sweep.isDisabled())) fail("sweep must stay disabled without automatic cleanup candidates");
+  await remove.click();
   await page.getByText("워크트리 1개를 지웠습니다.").waitFor();
+  await remove.waitFor({ state: "detached" });
   const left = await ids();
   if (left.includes("t-review") || left.length !== 4) fail(`after remove: ${left}`);
   await shot("repo-worktrees-after");

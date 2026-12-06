@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditStates, canPush } from "../RepositoryAuditOverlay";
+import { auditStates, canPush } from "../repositoryAuditStatus";
 import type { RepositoryAuditItem } from "@shared/types";
 
 const base: RepositoryAuditItem = { path: "/repo", name: "repo", lastWorkedAt: 0, branch: "main", upstream: "origin/main", hasRemote: true, ahead: 0, behind: 0, changedCount: 0, conflictCount: 0, timedOut: false, unavailable: false };

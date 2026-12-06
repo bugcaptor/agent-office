@@ -58,7 +58,7 @@
     "push": "推送",
     "pushTitle": "向 {{upstream}} 推送 {{count}} 個提交",
     "pushing": "正在推送…",
-    "pushError": "無法推送。",
+    "pushError": "無法推送。請重新整理後再試。",
     "state": {
       "commit": "{{count}} 項待提交",
       "push": "{{ahead}} 項待推送",

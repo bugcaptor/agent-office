@@ -58,7 +58,7 @@
     "push": "Envoyer",
     "pushTitle": "Envoyer {{count}} commits vers {{upstream}}",
     "pushing": "Envoi…",
-    "pushError": "Impossible d’envoyer.",
+    "pushError": "Impossible d’envoyer. Actualisez avant de réessayer.",
     "state": {
       "commit": "{{count}} modifications à valider",
       "push": "{{ahead}} à envoyer",

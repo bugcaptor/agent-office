@@ -11,7 +11,7 @@ vi.mock("../../ipc/tauriApi", () => ({ tauriApi: api }));
 import { useRepoRegistry } from "../repoRegistryStore";
 import { useWorkItemStore } from "../../workpanels/workItemStore";
 import { useAppStore } from "../../store/appStore";
-import { cleanReviewed, installWorktreeSweep, newlyDone, sweepAllWorktrees, sweepIntervalMs } from "../worktreeSweep";
+import { cleanRepoWorktrees, cleanReviewed, installWorktreeSweep, newlyDone, sweepAllWorktrees, sweepIntervalMs, useWorktreeCleanup } from "../worktreeSweep";
 import { hasUnseen, useWorktreeReviewStore } from "../worktreeReviewStore";
 import type { RepoWorktree } from "@shared/types";
 import { outsideWorktree } from "../workPlace";
@@ -23,6 +23,7 @@ beforeEach(() => {
   api.repoWorktreesClean.mockResolvedValue({ removed: [], failed: [], remaining: [] });
   api.repoWorktrees.mockResolvedValue([]);
   useWorktreeReviewStore.getState().clear();
+  useWorktreeCleanup.setState({ byRepo: {} });
   setMode("auto");
   api.saveWorkItems.mockResolvedValue(undefined);
   useRepoRegistry.setState({ repos: [
@@ -74,11 +75,36 @@ describe("워크트리 정리 검토(확인받고 정리)", () => {
   });
 
   it("확인 창에서 고른 것만 지우고, 그사이 상태가 바뀐 것은 건너뜀으로 알린다", async () => {
-    api.repoWorktreesClean.mockResolvedValueOnce({ removed: ["a"], failed: [], remaining: [] });
-    api.repoWorktrees.mockResolvedValueOnce([]);
-    const result = await cleanReviewed([{ repoId: "r-1", ids: ["a", "b"] }]);
+    api.repoWorktrees.mockResolvedValueOnce([wt("a", "removable"), wt("b", "removable")]);
+    await sweepAllWorktrees();
+    api.repoWorktreesClean.mockResolvedValueOnce({ removed: ["a"], failed: [], remaining: [wt("b", "dirty")] });
+    const picked = [{ repoId: "r-1", ids: ["a", "b"] }];
+    const result = await cleanReviewed(picked);
     expect(api.repoWorktreesClean).toHaveBeenCalledWith("r-1", { ids: ["a", "b"] });
     expect(result).toEqual({ removed: 1, skipped: ["b"], failed: [] });
+    await cleanReviewed(picked);
+    expect(api.repoWorktreesClean).toHaveBeenCalledTimes(1);
+  });
+
+  it("같은 저장소의 개별 삭제와 검토 정리가 겹치지 않고, 늦은 검토가 후보를 되살리지 않는다", async () => {
+    const stale = [wt("a", "removable")];
+    api.repoWorktrees.mockResolvedValueOnce(stale);
+    await sweepAllWorktrees();
+
+    let finishReview!: (list: RepoWorktree[]) => void;
+    api.repoWorktrees.mockReturnValueOnce(new Promise<RepoWorktree[]>((resolve) => { finishReview = resolve; }));
+    const review = sweepAllWorktrees();
+    api.repoWorktreesClean.mockResolvedValueOnce({ removed: ["a"], failed: [], remaining: [] });
+    const clean = cleanRepoWorktrees("r-1", { only: "a", byHand: true });
+    const duplicate = cleanReviewed([{ repoId: "r-1", ids: ["a"] }]);
+    expect(cleanRepoWorktrees("r-1")).toBeUndefined();
+    await clean;
+    expect(await duplicate).toEqual({ removed: 0, skipped: ["a"], failed: [] });
+    expect(api.repoWorktreesClean.mock.calls).toEqual([["r-1", { only: "a", byHand: true }]]);
+
+    finishReview(stale);
+    await review;
+    expect(useWorktreeReviewStore.getState().repos).toEqual([]);
   });
 
   it("끔이면 검토도 정리도 하지 않는다", async () => {

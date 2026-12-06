@@ -58,7 +58,7 @@
     "push": "푸시",
     "pushTitle": "{{upstream}}에 커밋 {{count}}개 푸시",
     "pushing": "푸시 중…",
-    "pushError": "푸시하지 못했습니다.",
+    "pushError": "푸시하지 못했습니다. 다시 시도하기 전에 새로고침하세요.",
     "state": {
       "commit": "커밋할 변경 {{count}}개",
       "push": "푸시 {{ahead}}개",

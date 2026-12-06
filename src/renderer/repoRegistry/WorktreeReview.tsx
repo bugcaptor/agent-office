@@ -4,11 +4,11 @@
 // - 알림 열 카드(`WorktreeReviewTicker`): 넘기지 않은 후보가 있을 때 뜬다. ‘검토’는 확인 창, ‘나중에’는 지금 후보를 넘긴다.
 // - 확인 창(`WorktreeReviewDialog`, 모달 `worktree-review`): 저장소별 후보를 체크로 골라 지운다. 지우기 직전 네이티브가
 //   다시 판정하므로 그사이 변경·세션·커밋이 생긴 것은 건너뛴다. 결과는 마지막 검토 시각 기준이고 다음 검토가 덮어쓴다.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../store/appStore";
 import { hasUnseen, reviewKey, useWorktreeReviewStore } from "./worktreeReviewStore";
-import { cleanReviewed, sweepAllWorktrees } from "./worktreeSweep";
+import { cleanReviewed, sweepAllWorktrees, useWorktreeCleanup } from "./worktreeSweep";
 import "./worktreeReview.css";
 
 function timeText(at: number | null): string {
@@ -41,10 +41,11 @@ export function WorktreeReviewDialog() {
   const repos = useWorktreeReviewStore((s) => s.repos);
   const reviewedAt = useWorktreeReviewStore((s) => s.reviewedAt);
   const open = modal.kind === "worktree-review";
-  const allKeys = useMemo(() => repos.flatMap((r) => r.candidates.map((w) => reviewKey(r.repoId, w.id))), [repos]);
+  const byRepo = useWorktreeCleanup((s) => s.byRepo);
   // 꺼 둔 것만 기억한다 — 새로 들어온 후보는 체크된 채로 보인다.
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (open) { setUnchecked(new Set()); setNote(null); } }, [open]);
   if (!open) return null;
@@ -57,28 +58,37 @@ export function WorktreeReviewDialog() {
   const picked = repos.map((r) => ({ repoId: r.repoId, ids: r.candidates.filter((w) => !unchecked.has(reviewKey(r.repoId, w.id))).map((w) => w.id) }));
   const pickedCount = picked.reduce((n, p) => n + p.ids.length, 0);
 
-  const clean = async () => {
+  const cannotClean = (state: typeof byRepo) => !pickedCount || picked.some(({ repoId, ids }) => ids.length && state[repoId]?.pending);
+  const cannotRecheck = (state: typeof byRepo) => Object.values(state).some((cleanup) => cleanup.pending);
+  const run = async (action: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
-    try {
+    setNote(null);
+    try { await action(); } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+  const clean = () => {
+    if (cannotClean(useWorktreeCleanup.getState().byRepo)) return;
+    void run(async () => {
       const result = await cleanReviewed(picked);
       const parts = [t("repoDetail.worktrees.removed", { count: result.removed })];
       if (result.skipped.length) parts.push(t("worktreeReview.skipped", { ids: result.skipped.join(", ") }));
       if (result.failed.length) parts.push(t("repoDetail.worktrees.failed", { ids: result.failed.join(", ") }));
       setNote(parts.join(" "));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
-  const recheck = async () => {
-    setBusy(true);
-    try { await sweepAllWorktrees(); setNote(null); } finally { setBusy(false); }
+  const recheck = () => {
+    if (!cannotRecheck(useWorktreeCleanup.getState().byRepo)) void run(sweepAllWorktrees);
   };
 
   return <div className="modal-backdrop" onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget && !busy) closeModal(); }}>
     <div className="pixel-panel wt-review-dialog" role="dialog" aria-label={t("worktreeReview.title")}>
       <h2 className="pixel-title">{t("worktreeReview.title")}</h2>
       <p className="work-muted">{t("worktreeReview.help", { time: timeText(reviewedAt) })}</p>
-      {!allKeys.length ? <p className="work-muted">{t("worktreeReview.none")}</p>
+      {!repos.length ? <p className="work-muted">{t("worktreeReview.none")}</p>
         : repos.map((r) => <section key={r.repoId} className="wt-review-repo">
           <h3>{r.name}</h3>
           <ul>{r.candidates.map((w) => {
@@ -96,8 +106,8 @@ export function WorktreeReviewDialog() {
         </section>)}
       {note && <p className="work-muted" role="status">{note}</p>}
       <div className="dialog-actions">
-        <button type="button" className="pixel-btn primary" disabled={busy || !pickedCount} onClick={() => void clean()}>{t("worktreeReview.clean", { count: pickedCount })}</button>
-        <button type="button" className="pixel-btn" disabled={busy} onClick={() => void recheck()}>{t("worktreeReview.recheck")}</button>
+        <button type="button" className="pixel-btn primary" disabled={busy || cannotClean(byRepo)} onClick={clean}>{t("worktreeReview.clean", { count: pickedCount })}</button>
+        <button type="button" className="pixel-btn" disabled={busy || cannotRecheck(byRepo)} onClick={recheck}>{t("worktreeReview.recheck")}</button>
         <button type="button" className="pixel-btn" disabled={busy} onClick={closeModal}>{t("worktreeReview.close")}</button>
       </div>
     </div>
