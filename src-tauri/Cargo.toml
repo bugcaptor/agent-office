@@ -88,6 +88,10 @@ tauri-plugin-single-instance = "2" # 같은 identifier(=같은 app_data)의 두 
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4"
 percent-encoding = "2" # 대화 로그의 로컬 파일 링크에 있는 URL 이스케이프 해제
+# 캐릭터 묶음 zip 내보내기·가져오기(ipc/commands/character_zip.rs). zip의 deflate-flate2는 flate2(이미
+# 트랜지티브로 있다)를 켜지도 백엔드를 고르지도 않으므로, flate2 기능을 켜고 순수 Rust 백엔드를 직접 고른다.
+zip = { version = "2", default-features = false, features = ["deflate-flate2", "flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 # 세션 핸드오프(unix 전용): poll 기반 인터럽트
 # 가능 리더, sessiond와의 UDS+SCM_RIGHTS(fd 전달), TIOCSWINSZ/killpg.

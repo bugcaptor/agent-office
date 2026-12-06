@@ -6,6 +6,7 @@ import { usePanelLayoutStore, panelExtent } from "./workpanels/panelLayoutStore"
 import { officeBus } from "./ipc/sessionBridge";
 import { AgentHoverCard } from "./portrait/AgentHoverCard";
 import { ProfileDialog } from "./profile/ProfileDialog";
+import { CharacterBatchDialog } from "./profile/CharacterBatchDialog";
 import {
   ConfirmDeleteDialog,
   ConfirmRestartDialog,
@@ -147,6 +148,7 @@ function App() {
         <RepoScriptsDialog />
         <CharacterProposalCard />
         <WorktreeReviewDialog />
+        <CharacterBatchDialog />
       </div>
     </div>
   );

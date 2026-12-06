@@ -13,6 +13,7 @@
   },
   "bottomBar": {
     "newAgent": "＋ New Agent",
+    "characterBatchTitle": "캐릭터 묶음 내보내기·가져오기 (zip)",
     "status": "{{running}} running · {{pending}} needs input",
     "records": "📊 기록",
     "recordsAria": "기록",

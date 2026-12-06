@@ -409,6 +409,14 @@ export const tauriApi: AgentOfficeApi = {
     return await invoke(Commands.importCharacterFile);
   },
 
+  async exportCharactersZip(defaultName, filterName, entries) {
+    return await invoke(Commands.exportCharactersZip, { defaultName, filterName, entries });
+  },
+
+  async importCharactersZip(filterName) {
+    return await invoke(Commands.importCharactersZip, { filterName });
+  },
+
   async exportDiaryFile(defaultName, markdown, json) {
     return await invoke(Commands.exportDiaryFile, { defaultName, markdown, json });
   },

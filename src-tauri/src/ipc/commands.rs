@@ -57,6 +57,8 @@ mod queue_triggers;
 mod app_update;
 // 캐릭터 설정 변경·채용 제안.
 mod character_proposal;
+// 캐릭터 묶음 zip 내보내기·가져오기.
+mod character_zip;
 
 // Re-imported here (in addition to each domain file's own scoped `use`s)
 // purely so `commands/tests.rs`'s `use super::*;` keeps resolving the bare
@@ -91,6 +93,7 @@ pub(crate) use repo_registry::*;
 pub(crate) use queue_triggers::*;
 pub(crate) use app_update::*;
 pub(crate) use character_proposal::*;
+pub(crate) use character_zip::*;
 
 #[cfg(test)]
 mod tests;
