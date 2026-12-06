@@ -30,7 +30,7 @@
 // 활성이 돼도 탕비실에 남으며(줄·회의실은 평소대로), `setSeat`으로 책상을 받으면 그때 자리로 걸어간다.
 // 탕비실 타일은 예약해 겹쳐 서지 않고, 꽉 차면 그 곁의 다른 바닥으로 흩어진다(pathing.overflowTiles).
 
-import { Container, Rectangle, Sprite } from "pixi.js";
+import { Container, Point, Rectangle, Sprite, type Texture } from "pixi.js";
 
 import type { CharacterAssets } from "../gen/characterFactory";
 import type { MinimiAssets } from "../gen/minimiFactory";
@@ -51,6 +51,7 @@ import {
 } from "./DiscussionOverlay";
 import { MiniAgentsOverlay } from "./MiniAgentsOverlay";
 import { ThinkingOverlay } from "./ThinkingOverlay";
+import { alphaAt } from "./alphaHit";
 
 const WALK_SPEED = 28; // px/sec
 const ANIM_IDLE_MS = 480; // idle frame swap period
@@ -87,6 +88,9 @@ export interface CharacterDiscussionRole {
   speaking: boolean;
 }
 
+/** 올린 캐릭터의 zIndex 가산 — 같은 줄(같은 y)의 다른 캐릭터보다 앞, 그 줄 앞의 가구보다는 뒤. */
+const RAISED_Z = 0.5;
+
 export class CharacterEntity {
   readonly root = new Container(); // added to the scene's sortable layer; zIndex = worldY
   private sprite: Sprite;
@@ -119,6 +123,8 @@ export class CharacterEntity {
   private liftExitPx: { x: number; y: number } | null = null;
   // 문 앞·칸 안에서 겹치지 않게 비키는 x 오프셋(px, id로 고정).
   private liftJitter = 0;
+  // 마우스를 올렸거나 씬 밖 목록에서 가리켰다 — 같은 줄에 선 다른 캐릭터보다 앞에 그린다(가구 앞뒤 순서는 그대로).
+  private raised = false;
 
   // "..." 말풍선 점멸 사이클 상태 (dt 누적 기반, Date.now 사용 안 함).
   private thinkHidden = true;
@@ -290,6 +296,43 @@ export class CharacterEntity {
     prev?.dispose?.();
   }
 
+  /** 앞으로 올린다(겹친 캐릭터 가운데 가리킨 캐릭터가 보이게). */
+  setRaised(on: boolean): void {
+    if (this.raised === on) return;
+    this.raised = on;
+    this.root.zIndex = this.root.y + (on ? RAISED_Z : 0);
+  }
+
+  /** 화면 좌표(Pixi 전역 px)가 이 캐릭터의 누르기 영역 안이다. 숨은 캐릭터는 아니다. */
+  hitsGlobal(x: number, y: number): boolean {
+    if (!this.root.visible || !this.root.parent || this.root.alpha === 0) return false;
+    for (let n: Container | null = this.root; n; n = n.parent) if (!n.visible) return false;
+    const area = this.sprite.hitArea as Rectangle | null;
+    if (!area) return false;
+    const p = this.sprite.toLocal(new Point(x, y));
+    return area.contains(p.x, p.y);
+  }
+
+  /**
+   * 화면 좌표가 이 캐릭터 그림의 불투명 픽셀 위다(누르기 사각형 안이어도 투명한 여백이면 아니다). 픽셀을 읽을 수 없으면
+   * 누르기 사각형으로 본다.
+   */
+  opaqueAtGlobal(x: number, y: number): boolean {
+    if (!this.hitsGlobal(x, y)) return false;
+    const tex = this.sprite.texture;
+    const p = this.sprite.toLocal(new Point(x, y));
+    // 앵커(0.5, 1): 로컬 x는 [-w/2, w/2), y는 [-h, 0). 좌우 반전은 toLocal이 되돌린다.
+    const w = tex.frame.width;
+    const h = tex.frame.height;
+    const a = alphaAt(tex, p.x + w / 2, p.y + h);
+    return a === null ? true : a > 0;
+  }
+
+  /** 서 있는 앞모습 한 칸(씬 밖 얼굴 그림용). */
+  get faceTexture(): Texture {
+    return this.assets.idle[0];
+  }
+
   onClicked(cb: (id: string) => void): void {
     this.sprite.on("pointertap", () => cb(this.agentId));
   }
@@ -441,7 +484,7 @@ export class CharacterEntity {
     this.syncDiscussionMarks(); // 회의실 도착·이탈에 따라 말풍선·의사봉이 분신과 자리를 바꾼다
     this.animate(dt);
     this.updateThinkingOverlay(dt);
-    this.root.zIndex = this.root.y; // y-sort refresh
+    this.root.zIndex = this.root.y + (this.raised ? RAISED_Z : 0); // y-sort refresh
     this.overlay.update(dt);
     this.miniOverlay.update(dt);
     const bubble = this.state === "meeting" ? SPEECH_BUBBLE_MEETING_POS : SPEECH_BUBBLE_POS;

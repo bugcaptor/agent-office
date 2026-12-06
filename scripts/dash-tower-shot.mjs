@@ -162,7 +162,7 @@ const towerReady = async (p) => {
   throw new Error("tower did not draw");
 };
 const info = (p) => tower(p, () => window.Dash.repos.tower().handle.debugInfo());
-const canvasBox = async (p) => p.locator("#rp-tower canvas").boundingBox();
+const canvasBox = async (p) => p.locator("#rp-tower canvas[data-tower]").boundingBox();
 const signAt = async (p, id) => {
   const at = await tower(p, (fid) => document.getElementById("rp-tower").towerApi.handle.locateSign(fid), id);
   const box = await canvasBox(p);

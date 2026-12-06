@@ -31,6 +31,7 @@ function towerText(): TowerText {
     here: t("office:floors.local"),
     queueMore: (count) => t("office:queue.more", { count }),
     pickFloor: (name) => t("office:tower.pickFloor", { name }),
+    roster: (count) => t("office:tower.roster", { count }),
   };
 }
 

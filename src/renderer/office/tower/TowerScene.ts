@@ -76,7 +76,7 @@ import {
   type TowerView,
 } from "./towerCamera";
 import { bandAtPx } from "./towerLayout";
-import { HERE_BUILDING, type TowerDebugInfo, type TowerHost, type TowerRepo, type TowerSnapshot } from "./towerTypes";
+import { HERE_BUILDING, type TowerCharacter, type TowerDebugInfo, type TowerHost, type TowerRepo, type TowerSnapshot } from "./towerTypes";
 
 const S = TILE_SIZE;
 /** 끌기로 볼 만큼 움직였는가(화면 px). */
@@ -149,6 +149,13 @@ export interface TowerSceneOptions {
   viewStorage?: ViewStorage | null;
   /** 터치로 로비 캐릭터를 골랐다·풀었다(null). 호스트가 ‘층을 누르면 시작’ 안내를 띄운다. */
   onPickChanged?: (agentId: string | null) => void;
+  /** 크게 보는 건물의 캐릭터를 다시 세웠다(목록·상태·외형이 바뀌었을 수 있다). 씬 밖 캐릭터 목록이 다시 그린다. */
+  onCharactersChanged?: () => void;
+  /**
+   * 누른 자리에 캐릭터가 여럿 겹쳐 있다(앞에 그린 것부터, `x`·`y`는 캔버스 CSS px). 있으면 바로 열지 않고 이것을 부른다 —
+   * 호스트가 고르기 창을 띄우고 고른 캐릭터로 `tapAgent`를 부른다.
+   */
+  onCrowd?: (agentIds: string[], x: number, y: number) => void;
 }
 
 export class TowerScene {
@@ -227,6 +234,10 @@ export class TowerScene {
   private lastRoomRect: ScreenRect | null | undefined = undefined;
   /** 터치로 고른 로비 캐릭터(층을 누르면 그 저장소에서 시작). */
   private picked: string | null = null;
+  /** 마지막 누름의 캔버스 좌표(겹친 캐릭터 찾기). */
+  private lastDown: { x: number; y: number } | null = null;
+  /** 씬 밖 목록에서 가리키는 캐릭터(앞으로 올림). */
+  private raisedAgent: string | null = null;
   /** 마지막 누름의 포인터 종류(`mouse`·`touch`·`pen`). */
   private lastPointerType = "mouse";
   /** 화면에 닿은 손가락(DOM 포인터 id → 창 좌표). */
@@ -363,6 +374,8 @@ export class TowerScene {
     this.started = true;
     this.world.syncAgents(this.sub.characters.map((c) => c.profile));
     this.applyRemoteStates();
+    this.raisedAgent = null;
+    this.opts.onCharactersChanged?.();
     this.openView();
     this.updateLights();
     if (this.pendingFocus) {
@@ -475,6 +488,8 @@ export class TowerScene {
     }
     this.world.syncAgents(this.sub.characters.map((c) => c.profile));
     this.applyRemoteStates();
+    this.raisedAgent = null;
+    this.opts.onCharactersChanged?.();
     this.updateDeskHits();
     this.updateLights();
     this.farKey = ""; // 이름·층이 바뀌었을 수 있다
@@ -499,6 +514,8 @@ export class TowerScene {
     this.build();
     this.world.syncAgents(this.sub.characters.map((c) => c.profile));
     this.applyRemoteStates();
+    this.raisedAgent = null;
+    this.opts.onCharactersChanged?.();
     this.updateDeskHits();
     this.updateLights();
     this.farKey = "";
@@ -862,7 +879,10 @@ export class TowerScene {
     stage.hitArea = this.app.screen;
     stage.on("pointerdown", (e: FederatedPointerEvent) => {
       if (e.button !== 0 || this.drag || this.pinch) return;
-      const agentId = this.camera.far ? null : this.world.agentOfTarget(e.target as Container);
+      this.lastDown = { x: e.global.x, y: e.global.y };
+      const target = this.camera.far ? null : this.world.agentOfTarget(e.target as Container);
+      // 끌 캐릭터도 그림이 실제로 걸친 맨 앞 캐릭터(투명한 여백 아래 캐릭터를 집는다).
+      const agentId = target ? (this.world.agentsAtGlobal(e.global.x, e.global.y)[0] ?? target) : null;
       const c = agentId ? this.sub.characters.find((x) => x.id === agentId) : undefined;
       // 로비에서 쉬는 캐릭터만 끈다(일하는 캐릭터는 누르면 터미널). 그 밖의 빈 곳은 끌어서 굴린다. 다른 머신 건물에서는 끌어 시작이 없다.
       if (agentId && c && !c.atWork && this.here) this.drag = { kind: "agent", agentId, x: e.global.x, y: e.global.y, moved: false };
@@ -940,11 +960,31 @@ export class TowerScene {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
 
-  /** 캐릭터를 눌렀다: 터치로 로비의 쉬는 캐릭터를 처음 누르면 고르고(층을 누르면 시작), 아니면 연다. */
+  /** 씬에서 캐릭터를 눌렀다: 누른 자리에 여럿 겹쳐 있으면 호스트에 고르기를 맡기고, 아니면 `tapAgent`. */
   private onAgentTap(agentId: string): void {
     if (this.pinch) return;
+    const at = this.lastDown;
+    // 누르기 사각형은 칸 전체라 이웃의 투명한 여백이 덮는다 — 그림이 실제로 걸친 캐릭터로 다시 가른다.
+    const hits = at && !this.camera.far ? this.world.agentsAtGlobal(at.x, at.y) : [];
+    if (at && hits.length > 1 && this.opts.onCrowd) {
+      this.opts.onCrowd(hits, at.x, at.y);
+      return;
+    }
+    this.tapAgent(hits[0] ?? agentId);
+  }
+
+  /** 캔버스 좌표에 그림이 걸친 캐릭터들(앞에 그린 것부터) — 화면 확인 스크립트용. 멀리 보기면 없다. */
+  agentsAt(x: number, y: number): string[] {
+    return this.started && !this.camera.far ? this.world.agentsAtGlobal(x, y) : [];
+  }
+
+  /**
+   * 캐릭터를 눌렀다(씬·겹침 고르기·씬 밖 목록): 터치로 로비의 쉬는 캐릭터를 처음 누르면 고르고(층을 누르면 시작), 아니면 연다.
+   * `pointerType`이 없으면 씬의 마지막 누름 종류를 따른다.
+   */
+  tapAgent(agentId: string, pointerType?: string): void {
     const c = this.sub.characters.find((x) => x.id === agentId);
-    if (this.lastPointerType === "touch" && this.here && c && !c.atWork && this.picked !== agentId) {
+    if ((pointerType ?? this.lastPointerType) === "touch" && this.here && c && !c.atWork && this.picked !== agentId) {
       this.setPicked(agentId);
       return;
     }
@@ -1085,6 +1125,88 @@ export class TowerScene {
       return band ? { x: x + 40, y: y + band.y + band.h / 2 } : null;
     }
     return { x: x + (SIGN_X + SIGN_W / 2) * scale, y: y + (floor.y * S + SIGN_DY + SIGN_H / 2) * scale };
+  }
+
+  // ── 씬 밖 캐릭터 목록·겹침 고르기 ─────────────────────────────────
+
+  /** 크게 보는 건물의 캐릭터(스냅샷 순서). */
+  characters(): readonly TowerCharacter[] {
+    return this.sub.characters;
+  }
+
+  /** 이 머신 건물을 크게 본다(끌어 시작·터치 고르기는 이 머신 건물에서만). */
+  get isHere(): boolean {
+    return this.here;
+  }
+
+  /** 씬 밖에서 가리키는 캐릭터를 같은 줄의 다른 캐릭터보다 앞으로 올린다(null = 내림). */
+  raiseAgent(agentId: string | null): void {
+    if (this.raisedAgent === agentId) return;
+    if (this.raisedAgent) this.world.setAgentRaised(this.raisedAgent, false);
+    this.raisedAgent = agentId;
+    if (agentId) this.world.setAgentRaised(agentId, true);
+  }
+
+  /**
+   * 캐릭터의 서 있는 앞모습을 `canvas`에 그린다(씬 밖 얼굴). 씬이 실제로 그리는 그림이라 올린 시트·다른 머신 캐릭터도 같다.
+   * 그릴 그림이 없으면(아직 세우기 전) false.
+   */
+  drawFace(agentId: string, canvas: HTMLCanvasElement): boolean {
+    const tex = this.world.faceTextureOf(agentId);
+    const src = tex?.source?.resource as CanvasImageSource | undefined;
+    const ctx = canvas.getContext("2d");
+    if (!tex || !src || !ctx) return false;
+    const f = tex.frame;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    try {
+      ctx.drawImage(src, f.x, f.y, f.width, f.height, 0, 0, canvas.width, canvas.height);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  /** 창 좌표 → 캔버스 좌표(Pixi 전역 px). 캔버스 밖이면 null. */
+  private clientToCanvas(clientX: number, clientY: number): { x: number; y: number } | null {
+    const r = this.opts.canvas.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    return x >= 0 && y >= 0 && x < r.width && y < r.height ? { x, y } : null;
+  }
+
+  /** 씬 밖에서 끄는 캐릭터를 내려놓을 저장소 층 id(창 좌표). 이 머신 건물·쉬는 캐릭터만, 저장소 층이 아니면 null. */
+  private dropFloorAt(agentId: string, clientX: number, clientY: number): string | null {
+    const c = this.sub.characters.find((x) => x.id === agentId);
+    const p = this.clientToCanvas(clientX, clientY);
+    if (!this.started || !this.here || !c || c.atWork || !p) return null;
+    if (this.camera.far) {
+      const band = farBandAt(this.far, p.y - this.camera.y);
+      return band?.kind === "repo" ? band.id : null;
+    }
+    const floor = floorAtRow(this.layout, Math.floor(this.toWorld(p.x, p.y).y / S));
+    return floor?.kind === "repo" ? floor.id : null;
+  }
+
+  /** 씬 밖 목록에서 캐릭터를 끌고 있다(창 좌표): 놓을 층을 표시한다. 놓을 수 있는 자리면 true. */
+  dragAgentOver(agentId: string, clientX: number, clientY: number): boolean {
+    const id = this.dropFloorAt(agentId, clientX, clientY);
+    const floor = id && !this.camera.far ? this.layout.floors.find((f) => f.id === id) : null;
+    this.showDropMark(floor, floor ? this.snap.text.dropStart(floor.repo?.name ?? floor.id) : null);
+    return !!id;
+  }
+
+  /** 씬 밖 목록에서 끈 캐릭터를 놓았다(창 좌표): 저장소 층이면 거기서 시작한다. 시작했으면 true. */
+  dropAgent(agentId: string, clientX: number, clientY: number): boolean {
+    const id = this.dropFloorAt(agentId, clientX, clientY);
+    this.showDropMark(null, null);
+    if (id) this.host.requestStart(id, agentId);
+    return !!id;
+  }
+
+  /** 씬 밖 끌기를 거뒀다. */
+  cancelAgentDrag(): void {
+    this.showDropMark(null, null);
   }
 
   /** 씬 밖에서 캐릭터를 골랐다: 그 캐릭터가 앉을(있는) 층으로 카메라를 옮긴다. */

@@ -6,8 +6,10 @@
 // 왼쪽 아래에 배율 단추(키우기·줄이기·맞춤)를 DOM으로 붙인다 — 호스트의 CSS에 기대지 않게 모양은 여기서 정한다. `el`은
 // 위치가 정해진(relative·absolute) 요소여야 한다. 캔버스는 브라우저 터치 굴림·확대를 막는다(`touch-action: none`) —
 // 타워가 손가락 끌기·오므리기를 직접 받는다. 터치로 로비 캐릭터를 고르면 위쪽 가운데에 ‘층을 누르면 시작’ 안내를 띄운다.
+// 오른쪽 아래에 캐릭터 목록을, 씬에서 겹친 캐릭터를 누르면 그 자리에 고르기 창을 붙인다(`towerRoster.ts`).
 import type { ThemeDef } from "../../theme/themes";
 import { TowerScene } from "./TowerScene";
+import { CrowdPicker, TowerRoster } from "./towerRoster";
 import type { TowerHandle, TowerHost, TowerText } from "./towerTypes";
 
 export interface MountTowerOptions {
@@ -83,11 +85,38 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     if (agentId) hint.dataset.agent = agentId;
     else delete hint.dataset.agent;
   };
-  const scene = new TowerScene({ canvas, host, theme: options.theme, startFar: options.startFar, onPickChanged: showPick });
+  let roster: TowerRoster | null = null;
+  let crowd: CrowdPicker | null = null;
+  const scene = new TowerScene({
+    canvas,
+    host,
+    theme: options.theme,
+    startFar: options.startFar,
+    onPickChanged: (agentId) => {
+      showPick(agentId);
+      roster?.setPicked(agentId);
+    },
+    onCharactersChanged: () => {
+      roster?.render();
+      crowd?.sync();
+    },
+    onCrowd: (ids, x, y) => crowd?.open(ids, x, y),
+  });
+  roster = new TowerRoster(el, scene, host);
+  crowd = new CrowdPicker(el, scene, host);
   const bar = zoomBar(scene, () => host.snapshot().text);
   el.appendChild(bar.root);
   el.appendChild(hint);
-  const offText = host.subscribe(bar.relabel);
+  el.appendChild(roster.root);
+  el.appendChild(crowd.root);
+  roster.render();
+  // 문구(언어)·폭(이름 보이기)이 바뀌면 목록 머리·이름을 다시 맞춘다. 캐릭터가 바뀐 것은 씬이 다시 세운 뒤 알린다.
+  const offText = host.subscribe(() => {
+    bar.relabel();
+    roster?.render();
+  });
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => roster?.render()) : null;
+  ro?.observe(el);
   let disposed = false;
   scene.init().then(() => {
     if (disposed) scene.destroy();
@@ -101,12 +130,16 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     zoomBy: (dir) => scene.zoomBy(dir),
     fit: () => scene.fit(),
     locateAgent: (id) => scene.locateAgent(id),
+    agentsAt: (x, y) => (disposed ? [] : scene.agentsAt(x, y)),
     debugInfo: () => (disposed ? null : scene.debugInfo()),
     setPaused: (paused) => scene.setPaused(paused),
     destroy: () => {
       if (disposed) return;
       disposed = true;
       offText();
+      ro?.disconnect();
+      roster?.destroy();
+      crowd?.destroy();
       scene.destroy();
       canvas.remove();
       bar.root.remove();

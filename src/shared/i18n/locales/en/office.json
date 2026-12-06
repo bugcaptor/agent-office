@@ -84,6 +84,7 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomFit": "Fit the lobby and busy floors",
-    "pickFloor": "{{name}} picked — tap a floor to start"
+    "pickFloor": "{{name}} picked — tap a floor to start",
+    "roster": "Characters {{count}}"
   }
 }

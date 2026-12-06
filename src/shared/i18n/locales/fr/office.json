@@ -84,6 +84,7 @@
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "zoomFit": "Cadrer le hall et les étages actifs",
-    "pickFloor": "{{name}} choisi — touchez un étage pour démarrer"
+    "pickFloor": "{{name}} choisi — touchez un étage pour démarrer",
+    "roster": "Personnages {{count}}"
   }
 }

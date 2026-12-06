@@ -70,6 +70,8 @@ export interface TowerText {
   queueMore?: (count: number) => string;
   /** 터치로 로비 캐릭터를 골랐을 때 위에 뜨는 안내(층을 누르면 시작). 없으면 안내를 띄우지 않는다. */
   pickFloor?: (name: string) => string;
+  /** 오른쪽 아래 캐릭터 목록 접기·펴기 단추(`캐릭터 12`). 없으면 수만. */
+  roster?: (count: number) => string;
 }
 
 export interface TowerSnapshot {
@@ -145,6 +147,8 @@ export interface TowerHandle {
   fit(): void;
   /** 캐릭터 몸 가운데의 캔버스 좌표(CSS px). 멀리 보기·그리기 전이면 null — 화면 확인 스크립트용. */
   locateAgent(agentId: string): { x: number; y: number } | null;
+  /** 캔버스 좌표(CSS px)에 그림이 걸친 캐릭터들(앞에 그린 것부터) — 화면 확인 스크립트용. */
+  agentsAt(x: number, y: number): string[];
   debugInfo(): TowerDebugInfo | null;
   /** 그리기를 멈춘다·다시 한다(호스트 화면에서 타워가 숨었을 때). 문서가 숨으면 따로 부르지 않아도 멈춘다. */
   setPaused(paused: boolean): void;

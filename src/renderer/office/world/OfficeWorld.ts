@@ -17,7 +17,7 @@
 // (hash-based, order-independent, 직전 배정과 논리 시각만 더 받는다); each entity's movement `rand` stream is
 // seeded from `profile.id` via `hashStringToSeed`/`mulberry32` — no
 // `Math.random` anywhere in this file.
-import type { Container } from "pixi.js";
+import type { Container, Texture } from "pixi.js";
 
 import type { LabelAnchor, OfficeBus, OfficeDiscussionStage } from "../bus";
 import type { AgentProfile } from "../types";
@@ -367,6 +367,23 @@ export class OfficeWorld {
       for (const [id, e] of this.entities) if (e.root === node) return id;
     }
     return null;
+  }
+
+  /** 화면 좌표(Pixi 전역 px)에 그림(불투명 픽셀)이 걸친 캐릭터들, 앞에 그린 것부터. */
+  agentsAtGlobal(x: number, y: number): string[] {
+    const hits = [...this.entities.values()].filter((e) => e.opaqueAtGlobal(x, y));
+    hits.sort((a, b) => b.root.zIndex - a.root.zIndex || this.o.characterLayer.getChildIndex(b.root) - this.o.characterLayer.getChildIndex(a.root));
+    return hits.map((e) => e.agentId);
+  }
+
+  /** 캐릭터를 앞으로 올린다·내린다(씬 밖 목록에서 가리킬 때). */
+  setAgentRaised(agentId: string, on: boolean): void {
+    this.entities.get(agentId)?.setRaised(on);
+  }
+
+  /** 캐릭터의 서 있는 앞모습 텍스처(씬 밖 얼굴 그림용). 이 월드에 없으면 null. */
+  faceTextureOf(agentId: string): Texture | null {
+    return this.entities.get(agentId)?.faceTexture ?? null;
   }
 
   /** 캐릭터 발 위치(월드 px). 이 월드에 없으면 null. */
