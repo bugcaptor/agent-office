@@ -353,7 +353,11 @@ export class TowerScene {
     const old = art ? this.art : null;
     this.sceneId = id;
     this.sceneDef = towerScene(id);
-    if (art) this.art = art;
+    if (art) {
+      this.art = art;
+      // 캐릭터 손에 들린 커피 잔·김 스프라이트도 옛 아틀라스 텍스처를 물고 있으므로 파기 전에 새 세트로 갈아 끼운다.
+      this.world.setCarryArt(carryArtOf(art));
+    }
     if (!this.started) {
       old?.destroy();
       return;
