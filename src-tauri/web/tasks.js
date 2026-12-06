@@ -24,6 +24,7 @@ const T = {
     assignee: "담당 캐릭터", statusLabel: "상태",
     repoHome: "저장소 없음", repoMissing: "이 머신에 없음", repoPick: "저장소를 고르세요…", repoRequired: "새 업무는 저장소를 골라야 합니다(폴더 없이 하려면 ‘저장소 없음’).",
     repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoExtra: (t) => `하위 경로·브랜치: ${t} (저장소를 바꾸면 지워집니다)`,
+    sessionOpen: "눌러서 이 캐릭터의 터미널(대화 로그) 열기", sessionSub: "이 업무를 진행 중인 세션",
     workingTitle: "지금 일하는 중", workingHint: "눌러서 그 캐릭터 화면 열기", workingPhase: { working: "작업 중", human: "답을 기다림" },
     assigneeNow: "지금 담당", assigneeLast: "지난 담당", noOne: "없음", pickOnStart: "시작할 때 고름",
     startSend: (t) => `보내기 · ${t}`, startPlan: (t) => `자동 진행 시작 · ${t}`, startSchedule: (t) => `예약 켜기 · ${t}`, startRepo: (n) => `저장소로 시작 · ${n}`,
@@ -155,6 +156,7 @@ const T = {
     assignee: "Assignee", statusLabel: "Status",
     repoHome: "No repository", repoMissing: "not on this machine", repoPick: "Pick a repository…", repoRequired: "A new task needs a repository (pick ‘No repository’ to work without one).",
     repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoExtra: (t) => `Subfolder · branch: ${t} (cleared when you change the repository)`,
+    sessionOpen: "Click to open this character's terminal (conversation log)", sessionSub: "Live session working on this task",
     workingTitle: "Working now", workingHint: "Click to open that character", workingPhase: { working: "Working", human: "Needs answer" },
     assigneeNow: "Current assignee", assigneeLast: "Last assignee", noOne: "none", pickOnStart: "picked when started",
     startSend: (t) => `Send · ${t}`, startPlan: (t) => `Start auto-run · ${t}`, startSchedule: (t) => `Turn on schedule · ${t}`, startRepo: (n) => `Start in ${n}`,
@@ -1774,13 +1776,44 @@ async function saveEdit(itemId) {
 }
 
 // ── 상세/새 업무 패널 ──
+// 이 업무의 세션이 지금 살아 있으면 그 캐릭터. 마지막 연결 세션이 그 캐릭터의 지금 세션이거나 캐릭터가 지금 이 업무를 하고 있을 때.
+function sessionChar(item) {
+  const c = item.assigneeAgentId ? D.charOf(item.assigneeAgentId) : null;
+  if (!c || c.office || !c.session || (c.session.state !== "running" && c.session.state !== "starting")) return null;
+  const ids = item.sessionIds || [];
+  const last = ids[ids.length - 1];
+  return (last && c.session.sessionId === last) || (c.work && c.work.id === item.id) ? c : null;
+}
+
+/** 진행 세션 카드: 초상·이름·상태 칩·답 대기·최근 출력. 누르면 그 캐릭터 화면(터미널·대화 로그)으로. */
+function renderSessionCard(item) {
+  const c = sessionChar(item);
+  if (!c) return el("div", { id: "tb-session", "data-key": "" });
+  const [cls] = phaseOf(c);
+  const wait = cls === "human" ? waitingMessage(c) : null;
+  const chipsEl = D.chips(c);
+  const open = () => D.openAgent(c.agentId);
+  return el("div", { id: "tb-session", "data-key": JSON.stringify([c.agentId, c.name, c.portrait || 0, chipsEl.textContent, wait, D.placeOf(c)]) },
+    el("div", { class: "card clickable tb-session" + (wait ? " ask" : ""), role: "button", tabindex: "0", title: T.sessionOpen,
+      onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
+      el("div", { class: "row" }, avatar(c),
+        el("div", { class: "grow" },
+          el("div", { class: "name", text: c.name }),
+          el("div", { class: "sub", title: cwdOf(c), text: [T.sessionSub, D.placeOf(c)].filter(Boolean).join(" · ") })),
+        chipsEl, el("span", { class: "tb-session-go", "aria-hidden": "true", text: "›" })),
+      wait && el("div", { class: "wait", text: wait }),
+      D.previewSlot(c)));
+}
+
 function renderAttention(item) {
   const box = el("div", { id: "tb-att" });
   const waiting = itemNeedsHuman(item);
   const c = item.assigneeAgentId ? D.charOf(item.assigneeAgentId) : null;
   const msg = waiting && c ? waitingMessage(c) : null;
-  box.dataset.key = JSON.stringify([waiting, c && c.agentId, msg]);
-  if (!waiting || !c) return box;
+  // 진행 세션 카드가 있으면 답 대기도 그 카드가 보인다.
+  const carded = !!sessionChar(item);
+  box.dataset.key = JSON.stringify([waiting, c && c.agentId, msg, carded]);
+  if (!waiting || !c || carded) return box;
   box.append(el("div", { class: "tb-att" },
     el("div", { class: "grow", text: "⚠ " + T.attentionBanner(c.name, msg) }),
     el("button", { class: "b warn-btn", type: "button", text: T.openChatAnswer, onclick: () => D.openAgent(c.agentId) })));
@@ -1790,9 +1823,11 @@ function renderAttention(item) {
 function renderDetailHeadChips(item) {
   const c = item.assigneeAgentId ? D.charOf(item.assigneeAgentId) : null;
   const waiting = itemNeedsHuman(item);
-  const box = el("div", { id: "tb-head-chips", style: "display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap", "data-key": JSON.stringify([item.status, c && c.agentId, waiting]) },
+  // 진행 세션 카드가 있으면 그 카드가 캐릭터 화면으로 가는 길이라 대화 로그 단추는 뺀다.
+  const carded = !!sessionChar(item);
+  const box = el("div", { id: "tb-head-chips", style: "display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap", "data-key": JSON.stringify([item.status, c && c.agentId, waiting, carded]) },
     el("span", { class: "tb-pill st-" + item.status, text: T.status[item.status] || item.status }),
-    c && el("button", { class: "b" + (waiting ? " warn-btn" : ""), type: "button", style: "padding:3px 9px;font-size:12px", text: T.openChat, onclick: () => D.openAgent(c.agentId) }));
+    c && !carded && el("button", { class: "b" + (waiting ? " warn-btn" : ""), type: "button", style: "padding:3px 9px;font-size:12px", text: T.openChat, onclick: () => D.openAgent(c.agentId) }));
   return box;
 }
 
@@ -1889,6 +1924,7 @@ function renderDetailPanel(item) {
       idBar,
       renderDetailHeadChips(item),
       WIDE.matches && el("button", { class: "b", type: "button", text: "×", onclick: () => { view.task = null; D.render(); } })),
+    renderSessionCard(item),
     !editing.has(item.id) && !dirty ? renderTaskView(item, () => { editing.add(item.id); redraw(); }) : renderEditorForm({
       itemId: item.id,
       value,
@@ -2182,6 +2218,7 @@ function onTick(stateChanged, tasksChanged) {
       if (next.dataset.key !== cur.dataset.key) cur.replaceWith(next);
     };
     swap("tb-att", () => renderAttention(item));
+    swap("tb-session", () => renderSessionCard(item));
     swap("tb-head-chips", () => renderDetailHeadChips(item));
     swap("tb-lasterr", () => el("div", { id: "tb-lasterr", "data-key": item.lastError || "" },
       item.lastError && el("div", { class: "warn", role: "alert", text: "⚠ " + errText(item.lastError) })));

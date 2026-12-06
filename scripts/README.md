@@ -14,7 +14,7 @@
 | `verify-dmg.sh` | 릴리즈 DMG를 마운트해 앱 서명·DR·아키텍처 확인(`--require-cert`), CI와 로컬이 같이 씀 |
 | `release-notes.mjs` | 직전 태그 이후 커밋 요약 노트: `--local`은 claude -p→codex→Ollama→LM Studio, CI는 태그 메시지→API 키, 실패 시 커밋 제목 나열 |
 | `gui-shot.mjs` + `gui-steps/*.mjs` | Tauri 빌드 없이 앱 렌더러를 헤드리스 Chrome + 가짜 백엔드로 캡처 |
-| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs`, `dash-queue-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
+| `dash-shot.mjs`, `dash-files-shot.mjs`, `dash-memo-shot.mjs`, `dash-notify-shot.mjs`, `dash-shell-shot.mjs`, `dash-pair-shot.mjs`, `dash-queue-shot.mjs`, `dash-session-card-shot.mjs` | 웹 상태판 정적 페이지를 가짜 API로 캡처·검증 |
 | `render-scenes.mjs` | 10개 풍경 × 4개 테마 배경 및 캐릭터 가독성 PNG 렌더링 |
 
 ## 빌드 앤 런 (build-and-run.sh / .cmd / .ps1)

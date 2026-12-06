@@ -155,7 +155,8 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       // 끝난 토의(결정 메모 있음)와 준비 상태 토의. 참가자 p1~p3은 AGENTS와 같다.
       discussions: (discussionsFixture as DiscussionsFile).discussions,
       workItems: [
-        work("w1", "Show project in work panel", "in_progress", "p1", 0),
+        // w1은 p1의 지금 세션(s-wp0)에 연결돼 상세에 진행 세션 카드가 뜬다.
+        work("w1", "Show project in work panel", "in_progress", "p1", 0, { sessionIds: ["s-wp0"] }),
         work("w2", "Tidy session log filters", "todo", "p1", 1),
         work("w3", "Add GUI harness scenario", "review", "p1", 2),
         work("w4", "Rebuild search index", "todo", "p2", 3, { dependsOn: ["w5"] }),

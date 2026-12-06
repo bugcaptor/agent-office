@@ -59,6 +59,9 @@ export function WorkItemsPanel() {
   const confirmation = useWorkSendStore((s) => s.confirmation);
   const summaries = useSessionSummaryStore((s) => s.summaries);
   const monitored = useWorkMonitorStore((s) => s.sessions);
+  const liveIds = useSessionSummaryStore((s) => s.liveIds);
+  // 진행 세션 카드·터미널 단추: 팝업을 닫고 그 층을 보인 뒤 터미널을 연다(초안은 edits에 남는다).
+  const openTerminalOf = (agentId: string) => { select(null); showAgentFloor(agentId); openTerminal(agentId); };
   const collapsedGroups = useWorkGroupStore((s) => s.collapsed);
   // 큐 트리거는 이 머신에만 있다.
   const triggers = useQueueTriggerStore((s) => s.byRoot);
@@ -105,6 +108,8 @@ export function WorkItemsPanel() {
     const patch = edits[item.id] ?? {};
     const value = { ...item, ...patch };
     const { sessionId, dirty, terminalAgent } = cardState(item);
+    // 세션이 살아 있으면 위 진행 세션 카드가 터미널을 연다. 끝난 세션은 아래 ‘터미널’ 단추로.
+    const sessionLive = !!sessionId && liveIds.includes(sessionId);
     // 보내기는 저장 후 초안 기준으로 판정한다. 담당은 시작 창에서 고르므로 캐릭터마다 다른 막힘은 그 창이 보여 준다.
     const waitingOn = value.status === "done" ? [] : pendingPrerequisites(value, items);
     const sending = !!busy[item.id];
@@ -129,7 +134,7 @@ export function WorkItemsPanel() {
       void useWorkItemStore.getState().flush(); select(null);
     };
     return <WorkDialog key={item.id} title={workItemTitle(item)} id={item.id} onClose={() => select(null)}>
-      {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} />}
+      {sessionId && <WorkCardMonitor sessionId={sessionId} assignee={item.assigneeAgentId} status={item.status} onOpen={openTerminalOf} />}
       <WorkEditor itemId={item.id} value={value} busy={sending} dirty={dirty} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
         onSave={save} onDiscard={() => { clearEdit(item.id); setEditingId(null); }} />
@@ -145,7 +150,7 @@ export function WorkItemsPanel() {
         {item.status !== "done" && <button className="pixel-btn" disabled={sending} onClick={markDone}>{t("markDone")}</button>}
         {/* 대화는 저장된 태스크로 맥락을 만든다. 터미널은 팝업 뒤에 열리므로 둘 다 초안을 둔 채 팝업을 닫는다. */}
         <TaskChatButton chat={chat} label={t("taskChat.open")} title={dirty ? t("taskChat.savedOnly") : undefined} hintId="work-chat-hint" />
-        {terminalAgent && agents[terminalAgent] && <button className="pixel-btn" onClick={() => { select(null); showAgentFloor(terminalAgent); openTerminal(terminalAgent); }}>{t("terminal")}</button>}
+        {terminalAgent && agents[terminalAgent] && !sessionLive && <button className="pixel-btn" onClick={() => openTerminalOf(terminalAgent)}>{t("terminal")}</button>}
         <button className="pixel-btn primary work-send-btn" disabled={sending || !!blockedReason || !hasWorkContent(value) || !validWorkLimits(value)} aria-describedby={blockedReason ? "work-send-hint" : undefined}
           onClick={() => void send()}>{t(sending ? "sending" : dirty ? "saveAndSend" : "send")}</button>
       </div>
