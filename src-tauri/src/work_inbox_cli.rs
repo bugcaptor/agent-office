@@ -1441,13 +1441,16 @@ fn repo_line(env: &TaskEnv, board: &Board, item: &serde_json::Value) -> String {
     if !registry.iter().any(|r| r.key == key) { line.push_str(" — not registered on this machine"); }
     if let Some(sub) = repo.get("subpath").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", folder {sub}")); }
     if let Some(branch) = repo.get("branch").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", branch {branch}")); }
-    let default_worktree = env.app_data.as_deref().is_none_or(crate::repo_registry::worktree_default);
-    line.push_str(match repo.get("worktree").and_then(|v| v.as_bool()) {
-        Some(true) => ", own worktree",
-        Some(false) => ", works in the clone directly",
-        None if default_worktree => ", own worktree (default)",
-        None => ", works in the clone directly (default)",
-    });
+    let global = env.app_data.as_deref().is_none_or(crate::repo_registry::worktree_default);
+    let repo_default = registry.iter().find(|r| r.key == key).and_then(|r| r.worktree);
+    let default_worktree = repo_default.unwrap_or(global);
+    let whose = if repo_default.is_some() { "repository default" } else { "default" };
+    match repo.get("worktree").and_then(|v| v.as_bool()) {
+        Some(true) => line.push_str(", own worktree"),
+        Some(false) => line.push_str(", works in the clone directly"),
+        None if default_worktree => line.push_str(&format!(", own worktree ({whose})")),
+        None => line.push_str(&format!(", works in the clone directly ({whose})")),
+    }
     line
 }
 

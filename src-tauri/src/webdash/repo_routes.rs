@@ -529,9 +529,9 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
     if p.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()) {
         return Err("work-send-startup-command".into());
     }
-    // 첫 지시가 있으면 앱처럼 워크트리 기본값을 따른다: 업무로 남기면 그 업무 id, 아니면 새 이름(`r-…`)의 워크트리. 점검도
-    // 그 자리로 한다(지시 없는 열기는 저장소 폴더 그대로).
-    let worktree = text.is_some() && ctx.ctl.settings.read().unwrap().work_worktree_default;
+    // 첫 지시가 있으면 앱처럼 워크트리 기본값(저장소 기본값 → 머신 기본값)을 따른다: 업무로 남기면 그 업무 id, 아니면 새
+    // 이름(`r-…`)의 워크트리. 점검도 그 자리로 한다(지시 없는 열기는 저장소 폴더 그대로).
+    let worktree = text.is_some() && entry.worktree.unwrap_or_else(|| ctx.ctl.settings.read().unwrap().work_worktree_default);
     let worktree_id = if worktree { format!("r-{}", &uuid::Uuid::new_v4().simple().to_string()[..10]) } else { String::new() };
     let want = repo_cwd(ctx, Some(&json!({ "key": entry.key })), &worktree_id);
     let target = ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, &agent, want.as_deref())?;
@@ -694,6 +694,7 @@ mod tests {
             kind: crate::repo_registry::RepoKind::Remote,
             order,
             last_used_at: None,
+            worktree: None,
         }
     }
 

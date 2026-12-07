@@ -13,7 +13,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { machineHasRepo, remoteSendBlocked } from "../link/remoteWork";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { plannedWorkDir } from "../repoRegistry/workPlace";
+import { plannedWorkDir, repoWorktreeDefault } from "../repoRegistry/workPlace";
 import { AgentFace } from "./AgentFace";
 import { WorkAgentFields } from "./WorkAgentFields";
 import { useWorkItemStore } from "./workItemStore";
@@ -120,10 +120,11 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   // 워크트리/저장소에서 바로: 저장소를 정한 업무 보내기와, 첫 지시가 있는 저장소로 시작. 처음 값은 업무 설정, 없으면 설정
   // 기본값. 이번 시작에만 쓴다. 업무 없는 저장소로 시작은 새 워크트리 이름을 창에서 정해 미리 보고 그대로 쓴다.
   const withWorktree = mode === "work" ? !!target?.repo && !target.repo.none : mode === "repo" && !!text.trim();
-  const [worktree, setWorktree] = useState<boolean>(() => target?.repo?.worktree ?? worktreeDefault);
+  const repoDefault = repoWorktreeDefault(registry, target?.repo, worktreeDefault);
+  const [worktree, setWorktree] = useState<boolean>(() => target?.repo?.worktree ?? repoDefault);
   const [repoWorktreeId] = useState(newRepoWorktreeId);
   const worktreeId = mode === "repo" ? repoWorktreeId : target?.worktreeId;
-  const planned = withWorktree && worktreeId ? plannedCwd(registry, resolveWorktree(target?.repo, worktree, worktreeDefault), worktreeId) : target?.planned;
+  const planned = withWorktree && worktreeId ? plannedCwd(registry, resolveWorktree(target?.repo, worktree, repoDefault), worktreeId) : target?.planned;
 
   // 고른 캐릭터의 지금 세션: 새로 여는지·그대로 보내는지·재시작하는지. 지금 보내는 시작(업무·저장소)만 본다.
   const [note, setNote] = useState<{ agentId: string; note: SessionNote; uncommitted: boolean } | undefined>();

@@ -21,6 +21,8 @@ export interface RepoRegistryState {
   /** 폴더가 든 저장소를 맨 위 층으로 더한다. 실패하면 undefined. */
   add(path: string): Promise<RepoEntry | undefined>;
   rename(id: string, name: string): Promise<boolean>;
+  /** 저장소의 워크트리 기본값(true 워크트리·false 저장소에서 바로·null 설정 기본값 따름). */
+  setWorktree(id: string, worktree: boolean | null): Promise<boolean>;
   remove(id: string): Promise<boolean>;
   /** `ids`: 아래층부터 모든 항목의 id. */
   reorder(ids: string[]): Promise<boolean>;
@@ -64,6 +66,10 @@ export const useRepoRegistry = create<RepoRegistryState>()((set, get) => {
     add: (path) => attempt(() => tauriApi.repoAdd(path), (entry) => [...get().repos, entry]),
     async rename(id, name) {
       const out = await attempt(() => tauriApi.repoRename(id, name), (entry) => get().repos.map((r) => (r.id === id ? entry : r)));
+      return out !== undefined;
+    },
+    async setWorktree(id, worktree) {
+      const out = await attempt(() => tauriApi.repoSetWorktree(id, worktree), (entry) => get().repos.map((r) => (r.id === id ? entry : r)));
       return out !== undefined;
     },
     async remove(id) {

@@ -22,6 +22,8 @@ export interface RepoEntry {
   /** 타워 층 순서. 작은 값이 아래층, 새 항목은 맨 위. */
   order: number;
   lastUsedAt?: number;
+  /** 이 저장소 업무의 워크트리 기본값(true 워크트리·false 저장소에서 바로). 없으면 설정 `workWorktreeDefault`를 따른다. */
+  worktree?: boolean;
 }
 
 /** 저장소 상세 중 스토어에 없는 칸(Rust `repo_routes::detail_extra`, 웹 `/api/repos/:id`와 같은 모양). */

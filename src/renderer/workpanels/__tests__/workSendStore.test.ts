@@ -171,6 +171,13 @@ describe("업무 보내기", () => {
     // 업무가 저장소에서 바로로 정했으면 기본값을 따르지 않는다.
     useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app", worktree: false } });
     expect((await send(lone)).cwd).toBe("/repo/app");
+    // 저장소 기본값이 설정 기본값보다 먼저, 업무 값이 그보다 먼저다.
+    useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app" } });
+    useRepoRegistry.setState((s) => ({ repos: s.repos.map((r) => ({ ...r, worktree: false })) }));
+    expect(await send(lone)).toEqual({ planned: "/repo/app", prepared: undefined, cwd: "/repo/app" });
+    useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app", worktree: true } });
+    expect((await send(lone)).cwd).toBe(`/repo/app/.worktrees/${lone}`);
+    useRepoRegistry.setState((s) => ({ repos: s.repos.map(({ worktree: _w, ...r }) => r) }));
     // 플랜 단계: 루트 id의 워크트리를 이어 쓴다.
     const step = item();
     const root = useWorkItemStore.getState().add({ title: "plan", body: "", status: "todo", plan: true, dependsOn: [step], repo: { key: "github.com/acme/app" } })!;
@@ -203,6 +210,10 @@ describe("업무 보내기", () => {
     // 기본값이 저장소에서 바로면 따른다.
     useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: false } }));
     expect((await start({ text: "go", worktreeId: "r-abc" })).cwd).toBe("/repo/app");
+    // 저장소 기본값이 워크트리면 설정 기본값(저장소에서 바로)보다 먼저다.
+    useRepoRegistry.setState((s) => ({ repos: s.repos.map((r) => ({ ...r, worktree: true })) }));
+    expect((await start({ text: "go", worktreeId: "r-abc" })).cwd).toBe("/repo/app/.worktrees/r-abc");
+    useRepoRegistry.setState((s) => ({ repos: s.repos.map(({ worktree: _w, ...r }) => r) }));
     useAppStore.setState((s) => ({ appSettings: { ...s.appSettings, workWorktreeDefault: true } }));
     // 업무로 남기기: 그 업무 id의 워크트리(업무 저장소 값은 그대로).
     const kept = await start({ text: "go", keepAsTask: true, worktreeId: "r-abc" });

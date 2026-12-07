@@ -3,7 +3,8 @@
 // 설정 → 저장소 탭: 이 머신 저장소 등록부. 위층부터 보이고(타워 층 순서), 폴더를 골라 맨 위층으로 더하고, 이름을 바꾸고,
 // 빼고(업무가 쓰면 경고), 끌거나 ▲▼로 층 순서를 바꾼다. 원격 주소와 경로를 함께 보인다. 등록부에서 빼도 폴더는 지우지 않는다.
 // 맨 위에서 업무 시작 방식의 기본값(설정 `workWorktreeDefault`: 업무용 워크트리 / 저장소에서 바로)과 워크트리 주기 정리
-// (설정 `worktreeSweepMode`: 확인받고 정리 / 바로 정리 / 끔, `worktreeSweepMinutes`: 검토 주기 분)를 정한다.
+// (설정 `worktreeSweepMode`: 확인받고 정리 / 바로 정리 / 끔, `worktreeSweepMinutes`: 검토 주기 분)를 정한다. 줄마다 그 저장소의
+// 시작 방식(등록부 `worktree`: 기본값 따름 / 업무용 워크트리 / 저장소에서 바로)을 따로 정할 수 있다.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RepoEntry } from "@shared/types";
@@ -21,6 +22,7 @@ export function RepoRegistryTab() {
   const repos = useRepoRegistry((s) => s.repos);
   const error = useRepoRegistry((s) => s.error);
   const items = useWorkItemStore((s) => s.items);
+  const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -79,6 +81,15 @@ export function RepoRegistryTab() {
             <small className="repo-registry-meta">{kindText(t, repo)}</small>
             <small className="repo-registry-path" title={repo.path}>{repo.path}</small>
             {(usage.open > 0 || usage.all > 0) && <small className="repo-registry-usage">{t("repos.usage", { open: usage.open, all: usage.all })}</small>}
+            <label className="repo-registry-worktree">
+              <small>{t("repos.worktree.label")}</small>
+              <select value={repo.worktree === undefined ? "" : repo.worktree ? "worktree" : "direct"} aria-label={t("repos.worktree.aria", { name: repo.name })}
+                onChange={(e) => void store().setWorktree(repo.id, e.target.value === "" ? null : e.target.value === "worktree")}>
+                <option value="">{t("repos.worktree.follow", { mode: t(worktreeDefault ? "repos.worktreeDefault.worktree" : "repos.worktreeDefault.direct") })}</option>
+                <option value="worktree">{t("repos.worktreeDefault.worktree")}</option>
+                <option value="direct">{t("repos.worktreeDefault.direct")}</option>
+              </select>
+            </label>
           </span>
           <span className="repo-registry-buttons">
             <button type="button" className="pixel-btn" disabled={index === 0} aria-label={t("repos.up", { name: repo.name })} title={t("repos.up", { name: repo.name })}
@@ -102,7 +113,7 @@ export function RepoRegistryTab() {
   </div>;
 }
 
-/** 업무 시작 방식 기본값. 업무의 워크트리 칸이 ‘기본값 따름’이면(옛 업무 포함) 이 값을 쓴다. */
+/** 업무 시작 방식 기본값. 업무의 워크트리 칸이 ‘기본값 따름’이고(옛 업무 포함) 저장소에도 정하지 않았으면 이 값을 쓴다. */
 function WorktreeDefaultSetting() {
   const { t } = useTranslation("settings");
   const value = useAppStore((s) => s.appSettings.workWorktreeDefault);

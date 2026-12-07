@@ -416,7 +416,7 @@
     },
     "worktreeDefault": {
       "title": "Default way to start tasks",
-      "help": "When a task starts in a repository, either create a git worktree for the task (repo/.worktrees/<task>) or work in the repository directly (switching to the task's branch if set). Tasks set to “Default” use this. The start dialog can override it for one start.",
+      "help": "When a task starts in a repository, either create a git worktree for the task (repo/.worktrees/<task>) or work in the repository directly (switching to the task's branch if set). Used when both the task and its repository are set to “Default”. Each repository can override it in the list below, and the start dialog can override it for one start.",
       "worktree": "Task worktree",
       "direct": "Repository directly"
     },
@@ -428,6 +428,11 @@
       "off": "Off (repository tab only)",
       "minutes": "Review interval (minutes)",
       "minutesHelp": "Checked 1 minute after launch, at this interval, and when a task finishes. {{min}}–{{max}} minutes."
+    },
+    "worktree": {
+      "label": "Start tasks in",
+      "aria": "How {{name}} starts tasks",
+      "follow": "Default ({{mode}})"
     }
   }
 }

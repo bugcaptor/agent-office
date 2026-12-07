@@ -1057,7 +1057,7 @@ mod tests {
         assert_eq!(repo_ref(Some(&json!({ "key": "github.com/Acme/App" })), &[])["key"], json!("github.com/Acme/App"));
         let registry = vec![crate::repo_registry::RepoEntry {
             id: "r-1".into(), key: "local:m:/w/app".into(), name: "앱".into(), path: "/w/app".into(), remote_url: None,
-            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None,
+            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None, worktree: None,
         }];
         let local = repo_ref(Some(&json!({ "key": "local:m:/w/app" })), &registry);
         assert_eq!((local["name"].clone(), local["kind"].clone(), local["id"].clone()), (json!("앱"), json!("local"), json!("r-1")));

@@ -77,6 +77,7 @@ export const Commands = {
   repoList: "repo_list",
   repoAdd: "repo_add",
   repoRename: "repo_rename",
+  repoSetWorktree: "repo_set_worktree",
   repoRemove: "repo_remove",
   repoReorder: "repo_reorder",
   repoMigrationNotice: "repo_migration_notice",

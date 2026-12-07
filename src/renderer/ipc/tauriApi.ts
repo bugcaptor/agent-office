@@ -340,6 +340,7 @@ export const tauriApi: AgentOfficeApi = {
   async repoList() { return await invoke(Commands.repoList); },
   async repoAdd(path) { return await invoke(Commands.repoAdd, { path }); },
   async repoRename(id, name) { return await invoke(Commands.repoRename, { id, name }); },
+  async repoSetWorktree(id, worktree) { return await invoke(Commands.repoSetWorktree, { id, worktree }); },
   async repoRemove(id) { await invoke(Commands.repoRemove, { id }); },
   async repoReorder(ids) { return await invoke(Commands.repoReorder, { ids }); },
   async repoMigrationNotice() { return await invoke(Commands.repoMigrationNotice); },

@@ -47,14 +47,23 @@ export function outsideWorktree(path: string): string | undefined {
 }
 
 /**
+ * 업무 저장소 값의 워크트리 기본값: 등록부 항목의 `worktree`, 없으면(모르는 저장소 포함) 설정 기본값 `global`
+ * (`workWorktreeDefault`). 업무의 `worktree`는 이보다 먼저다. Rust `repo_registry::repo_worktree_default`와 같은 규칙.
+ */
+export function repoWorktreeDefault(repos: readonly RepoEntry[], repo: WorkRepo | undefined, global: boolean): boolean {
+  const place = workPlace(repos, repo);
+  return (place.kind === "dir" ? place.repo.worktree : undefined) ?? global;
+}
+
+/**
  * 업무를 보낼 폴더(부수 효과 없음, Rust `repo_registry::planned_work_dir`와 같은 규칙): `workPlace`에 워크트리면 그 자리.
  * `worktreeId`는 워크트리 이름(`workStart.worktreeOwner`)이고 비면(업무 없는 시작) 워크트리를 쓰지 않는다. 워크트리 여부는
- * 저장소의 `worktree`, 없으면 `defaultWorktree`(설정 `workWorktreeDefault`). repo가 없으면 홈이다(저장소를 정하지 않은 옛
+ * 업무 저장소의 `worktree`, 없으면 등록부 항목의 `worktree`, 없으면 `defaultWorktree`(설정 `workWorktreeDefault`). repo가 없으면 홈이다(저장소를 정하지 않은 옛
  * 업무). 브랜치·워크트리 준비는 `repoPrepareWork`가 한다.
  */
 export function plannedWorkDir(repos: readonly RepoEntry[], repo: WorkRepo | undefined, worktreeId: string, defaultWorktree: boolean): WorkPlace {
   if (!repo) return { kind: "home" };
   const place = workPlace(repos, repo);
-  if (place.kind !== "dir" || !worktreeId || !(repo.worktree ?? defaultWorktree)) return place;
+  if (place.kind !== "dir" || !worktreeId || !(repo.worktree ?? place.repo.worktree ?? defaultWorktree)) return place;
   return workPlace([{ ...place.repo, path: worktreePath(place.repo.path, worktreeId) }], { ...repo, key: place.repo.key, url: undefined });
 }

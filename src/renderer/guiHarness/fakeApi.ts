@@ -790,6 +790,12 @@ const impl: Partial<AgentOfficeApi> = {
     r.name = name.trim();
     return { ...r };
   },
+  async repoSetWorktree(id, worktree) {
+    const r = repoState.find((e) => e.id === id);
+    if (!r) throw "repo-not-found";
+    if (worktree === null) delete r.worktree; else r.worktree = worktree;
+    return { ...r };
+  },
   async repoRemove(id) { repoState = repoState.filter((r) => r.id !== id); },
   async repoReorder(ids) {
     for (const r of repoState) r.order = ids.indexOf(r.id);

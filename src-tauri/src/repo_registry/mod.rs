@@ -54,6 +54,10 @@ pub struct RepoEntry {
     pub order: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<u64>,
+    /// 이 저장소 업무의 워크트리 기본값(true 워크트리·false 저장소에서 바로). 없으면 머신 기본값(`workWorktreeDefault`)을
+    /// 따른다. 업무에 고른 값이 있으면 그것이 먼저다(`uses_worktree`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,6 +174,7 @@ pub fn add(app_data: &Path, dir: &str, machine_id: &str) -> Result<RepoEntry, St
             kind,
             order: next_order(repos),
             last_used_at: None,
+            worktree: None,
         };
         repos.push(entry.clone());
         Ok(entry)
@@ -184,6 +189,15 @@ pub fn rename(app_data: &Path, id: &str, name: &str) -> Result<RepoEntry, String
     RepoStore::new(app_data).update(|repos| {
         let entry = repos.iter_mut().find(|r| r.id == id).ok_or("repo-not-found")?;
         entry.name = name.to_string();
+        Ok(entry.clone())
+    })
+}
+
+/// 저장소의 워크트리 기본값을 정한다. None이면 머신 기본값을 따른다.
+pub fn set_worktree(app_data: &Path, id: &str, worktree: Option<bool>) -> Result<RepoEntry, String> {
+    RepoStore::new(app_data).update(|repos| {
+        let entry = repos.iter_mut().find(|r| r.id == id).ok_or("repo-not-found")?;
+        entry.worktree = worktree;
         Ok(entry.clone())
     })
 }
@@ -318,13 +332,20 @@ pub fn worktree_default(app_data: &Path) -> bool {
         .unwrap_or(true)
 }
 
-/// 업무 저장소가 워크트리에서 일하는지(순수): 저장소의 `worktree`(true 워크트리·false 저장소에서 바로), 없으면 기본값.
-/// TS `workStart.ts` `usesWorktree`와 같은 규칙이다.
+/// 업무 저장소 값의 워크트리 기본값(순수): 등록부 항목의 `worktree`, 없으면(모르는 저장소 포함) 머신 기본값 `global`.
+/// TS `workPlace.ts` `repoWorktreeDefault`와 같은 규칙이다.
+pub fn repo_worktree_default(repos: &[RepoEntry], repo: &serde_json::Value, global: bool) -> bool {
+    entry_of_repo(repos, repo).ok().flatten().and_then(|e| e.worktree).unwrap_or(global)
+}
+
+/// 업무 저장소가 워크트리에서 일하는지(순수): 업무 저장소의 `worktree`(true 워크트리·false 저장소에서 바로), 없으면 기본값
+/// (`repo_worktree_default`로 구한 저장소 기본값). TS `workStart.ts` `usesWorktree`와 같은 규칙이다.
 pub fn uses_worktree(repo: &serde_json::Value, default: bool) -> bool {
     repo.get("worktree").and_then(|v| v.as_bool()).unwrap_or(default)
 }
 
-/// 업무를 보낼 폴더(순수, 부수 효과 없음): `work_place`에 워크트리(`uses_worktree`)면 그 자리를 쓴다. `worktree_id`는
+/// 업무를 보낼 폴더(순수, 부수 효과 없음): `work_place`에 워크트리(`uses_worktree`, 기본값은 등록부 항목의 `worktree` → 머신
+/// 기본값 `default_worktree`)면 그 자리를 쓴다. `worktree_id`는
 /// 워크트리 이름(`worktree_owner`)이고, 비면(업무 없이 저장소로 시작) 워크트리를 쓰지 않는다. 브랜치를 바꾸거나 워크트리를 만드는 일은 `prepare_work_dir`가 한다. `repo`가 없으면 홈.
 pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, worktree_id: &str, default_worktree: bool) -> WorkPlace {
     let Some(repo) = repo else { return WorkPlace::Home };
@@ -334,7 +355,7 @@ pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, w
         Ok(Some(entry)) => {
             let root = PathBuf::from(&entry.path);
             // 워크트리가 이미 있으면 그 실제 폴더(사람 읽기용 이름 `<슬러그>-<id>`), 없으면 id 자리.
-            let base = if !worktree_id.is_empty() && uses_worktree(repo, default_worktree) {
+            let base = if !worktree_id.is_empty() && uses_worktree(repo, entry.worktree.unwrap_or(default_worktree)) {
                 repos::find_worktree(&root, worktree_id).unwrap_or_else(|| repos::worktree_path(&root, worktree_id))
             } else {
                 root
@@ -345,7 +366,7 @@ pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, w
 }
 
 /// 업무 작업 폴더를 준비한다(블로킹): 등록부 경로에서 브랜치·워크트리·하위 경로를 `link::repos::prepare`로 맞춘다
-/// (머신 연동의 받는 쪽과 같은 규칙). `worktree`가 없으면 이 머신 기본값을 따른다. 저장소 없음·`repo` 없음이면 홈,
+/// (머신 연동의 받는 쪽과 같은 규칙). `worktree`가 없으면 등록부 항목의 기본값, 그것도 없으면 이 머신 기본값을 따른다. 저장소 없음·`repo` 없음이면 홈,
 /// 등록부에 없는 저장소면 `work-repo-missing`. 워크트리를 새로 만들면 `namer`로 사람 읽기용 이름을 붙인다.
 pub fn prepare_work_dir(
     app_data: &Path,
@@ -362,7 +383,7 @@ pub fn prepare_work_dir(
         Ok(Some(e)) => e,
     };
     let text = |k: &str| repo.get(k).and_then(|v| v.as_str());
-    let worktree = !worktree_id.is_empty() && uses_worktree(repo, worktree_default(app_data));
+    let worktree = !worktree_id.is_empty() && uses_worktree(repo, entry.worktree.unwrap_or_else(|| worktree_default(app_data)));
     repos::prepare_named(Path::new(&entry.path), worktree_id, text("subpath"), text("branch"), worktree, &|| namer.slug())
         .map(|p| p.to_string_lossy().into_owned())
 }
@@ -594,7 +615,7 @@ mod tests {
     }
 
     fn entry(id: &str, key: &str, path: &str, kind: RepoKind) -> RepoEntry {
-        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None }
+        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None, worktree: None }
     }
 
     #[test]
@@ -690,6 +711,25 @@ mod tests {
     }
 
     #[test]
+    fn repo_worktree_default_sits_between_task_and_machine() {
+        let off = RepoEntry { worktree: Some(false), ..entry("r-1", "github.com/acme/app", "/w/app", RepoKind::Remote) };
+        let on = RepoEntry { worktree: Some(true), ..entry("r-2", "github.com/acme/web", "/w/web", RepoKind::Remote) };
+        let plain = entry("r-3", "github.com/acme/doc", "/w/doc", RepoKind::Remote);
+        let repos = vec![off, on, plain];
+        let app = serde_json::json!({ "key": "github.com/acme/app" });
+        let web = serde_json::json!({ "url": "https://github.com/acme/web.git" });
+        let doc = serde_json::json!({ "key": "github.com/acme/doc" });
+        assert!(!repo_worktree_default(&repos, &app, true), "저장소 값이 머신 기본값보다 먼저");
+        assert!(repo_worktree_default(&repos, &web, false));
+        assert!(repo_worktree_default(&repos, &doc, true), "저장소 값이 없으면 머신 기본값");
+        assert!(!repo_worktree_default(&repos, &serde_json::json!({ "key": "local:m:/x" }), false));
+        assert_eq!(planned_work_dir(&repos, Some(&app), "t-1", true), WorkPlace::Dir("/w/app".into()));
+        assert_eq!(planned_work_dir(&repos, Some(&web), "t-1", false), WorkPlace::Dir("/w/web/.worktrees/t-1".into()));
+        let forced = serde_json::json!({ "key": "github.com/acme/app", "worktree": true });
+        assert_eq!(planned_work_dir(&repos, Some(&forced), "t-1", false), WorkPlace::Dir("/w/app/.worktrees/t-1".into()), "업무 값이 맨 먼저");
+    }
+
+    #[test]
     fn inherited_repo_uses_own_then_queue_root_then_plan_root() {
         let item = |v: serde_json::Value| -> crate::types::WorkItem {
             let mut base = serde_json::json!({ "title": "", "body": "b", "status": "todo", "order": 0.0, "sessionIds": [], "createdAt": 1, "updatedAt": 1 });
@@ -771,6 +811,7 @@ mod tests {
                         kind: RepoKind::Local,
                         order: i as f64,
                         last_used_at: None,
+                        worktree: None,
                     });
                 }
                 Ok(())
@@ -779,6 +820,11 @@ mod tests {
         assert_eq!(rename(data.path(), "r-b", "  새 이름 ").unwrap().name, "새 이름");
         assert_eq!(rename(data.path(), "r-b", " ").unwrap_err(), "repo-bad-name");
         assert_eq!(rename(data.path(), "r-x", "a").unwrap_err(), "repo-not-found");
+        assert_eq!(set_worktree(data.path(), "r-b", Some(false)).unwrap().worktree, Some(false));
+        assert_eq!(store.list().unwrap().iter().find(|r| r.id == "r-b").unwrap().worktree, Some(false));
+        assert_eq!(set_worktree(data.path(), "r-b", None).unwrap().worktree, None);
+        assert!(!std::fs::read_to_string(data.path().join(FILE_NAME)).unwrap().contains("worktree"), "따름이면 칸을 쓰지 않는다");
+        assert_eq!(set_worktree(data.path(), "r-x", Some(true)).unwrap_err(), "repo-not-found");
 
         let ids = |v: Vec<RepoEntry>| v.into_iter().map(|r| r.id).collect::<Vec<_>>();
         let out = reorder(data.path(), &["r-c".into(), "r-a".into(), "r-b".into()]).unwrap();

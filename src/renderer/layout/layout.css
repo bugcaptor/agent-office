@@ -262,6 +262,20 @@ body {
 .repo-registry-main .repo-registry-usage {
   color: var(--text);
 }
+.repo-registry-worktree {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.repo-registry-main .repo-registry-worktree small {
+  flex: none;
+  overflow: visible;
+}
+.repo-registry-worktree select {
+  min-width: 0;
+  max-width: 100%;
+}
 .repo-registry-buttons {
   display: flex;
   gap: 4px;

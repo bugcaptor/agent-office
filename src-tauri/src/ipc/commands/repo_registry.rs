@@ -37,6 +37,13 @@ pub async fn repo_rename(id: String, name: String, app_state: State<'_, AppState
     blocking(move || repo_registry::rename(&data, &id, &name)).await
 }
 
+/// 저장소의 워크트리 기본값(true 워크트리·false 저장소에서 바로, null이면 머신 기본값 따름).
+#[tauri::command]
+pub async fn repo_set_worktree(id: String, worktree: Option<bool>, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
+    let data = app_state.app_data_dir.clone();
+    blocking(move || repo_registry::set_worktree(&data, &id, worktree)).await
+}
+
 #[tauri::command]
 pub async fn repo_remove(id: String, app_state: State<'_, AppState>) -> Result<(), String> {
     let data = app_state.app_data_dir.clone();

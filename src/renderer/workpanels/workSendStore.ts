@@ -12,7 +12,7 @@ import { reconcileWorkMonitor } from "./workMonitor";
 import { linkWorkSession } from "./sessionSummaryStore";
 import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
-import { plannedWorkDir } from "../repoRegistry/workPlace";
+import { plannedWorkDir, repoWorktreeDefault } from "../repoRegistry/workPlace";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { remoteAtWork } from "../link/remoteFloors";
 import { isRemoteAgentId, remoteAssignee, repoIssue, sendRemoteWork } from "../link/remoteWork";
@@ -134,6 +134,11 @@ export interface StartWorkResult { agentId?: string; sessionId?: string; error?:
  * 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. 시작 창의 재시작 표시도 쓴다.
  * `worktreeId`는 워크트리 이름(`worktreeOwner`), 저장소에 `worktree`가 없으면 설정 기본값을 따른다.
  */
+/** 업무 저장소 값의 워크트리 기본값(등록부 저장소 기본값 → 설정 `workWorktreeDefault`). */
+export function worktreeDefaultFor(repo: WorkRepo | undefined): boolean {
+  return repoWorktreeDefault(useRepoRegistry.getState().repos, repo, useAppStore.getState().appSettings.workWorktreeDefault);
+}
+
 export function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefined, worktreeId: string): string | undefined {
   const place = plannedWorkDir(repos, repo, worktreeId, useAppStore.getState().appSettings.workWorktreeDefault);
   return place.kind === "dir" ? place.path : place.kind === "home" ? "~" : undefined;
@@ -243,8 +248,9 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
   if (pending) return pending.promise;
   const agentId = options.agentId ?? recommendForStart({ item })?.agentId;
   if (!agentId) return fail(localRepoIssue(useRepoRegistry.getState().repos, inheritedRepo(item, all)) ?? "work-send-agent-missing");
-  // 워크트리 여부는 여기서 정해 저장소 값에 박는다(시작 창 덮어쓰기 → 업무 값 → 설정 기본값). 받는 머신도 이 값을 따른다.
-  const repo = resolveWorktree(options.repo ?? inheritedRepo(item, all), options.worktree, useAppStore.getState().appSettings.workWorktreeDefault);
+  // 워크트리 여부는 여기서 정해 저장소 값에 박는다(시작 창 덮어쓰기 → 업무 값 → 저장소 기본값 → 설정 기본값). 받는 머신도 이 값을 따른다.
+  const baseRepo = options.repo ?? inheritedRepo(item, all);
+  const repo = resolveWorktree(baseRepo, options.worktree, worktreeDefaultFor(baseRepo));
   const worktreeId = worktreeOwner(item, all);
   // 새 워크트리 이름(`<슬러그>-<id>`)을 지을 글: 워크트리 주인(플랜·큐 루트, 반복 템플릿) 업무의 제목.
   const worktreeLabel = workItemTitle(all.find((i) => i.id === worktreeId) ?? item);
@@ -349,7 +355,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
   if (active.has(agent.id)) return Promise.resolve({ agentId, error: "work-send-busy" });
   const key = `repo:${repoId}`;
   // 첫 지시가 있으면 워크트리 설정을 따른다(지시 없는 열기는 저장소 폴더 그대로).
-  const repo = resolveWorktree({ key: entry.key }, options.worktree, useAppStore.getState().appSettings.workWorktreeDefault);
+  const repo = resolveWorktree({ key: entry.key }, options.worktree, entry.worktree ?? useAppStore.getState().appSettings.workWorktreeDefault);
   const worktreeId = text && repo?.worktree ? options.worktreeId?.trim() || newRepoWorktreeId() : "";
   const planned = worktreeId ? plannedCwd(useRepoRegistry.getState().repos, repo, worktreeId) ?? entry.path : entry.path;
   const unchanged = () => { if (!useAppStore.getState().agents[agent.id] || !useRepoRegistry.getState().repos.some((r) => r.id === repoId)) throw new Error("work-send-session-changed"); };

@@ -263,8 +263,13 @@ impl ClientWork {
         // 등록부 → 찾은 클론(같은 저장소의 클론이 여럿이면 캐릭터 시작 폴더 안의 것을 먼저 쓴다).
         let root = self.root_of(ctl, &key, start).ok_or_else(|| format!("link-repo-missing: {key}"))?;
         let text = |k: &str| repo.get(k).and_then(Value::as_str);
-        // 워크트리 여부는 보낸 쪽이 정한 값, 없으면(옛 호스트) 이 머신 기본값.
-        let worktree = { let default = ctl.settings.read().unwrap().work_worktree_default; crate::repo_registry::uses_worktree(repo, default) };
+        // 워크트리 여부는 보낸 쪽이 정한 값, 없으면(옛 호스트) 이 머신 등록부의 저장소 기본값 → 머신 기본값.
+        let worktree = {
+            let global = ctl.settings.read().unwrap().work_worktree_default;
+            let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
+            let default = crate::repo_registry::repo_worktree_default(&registry, &json!({ "key": key }), global);
+            crate::repo_registry::uses_worktree(repo, default)
+        };
         super::repos::prepare_named(&root, task_id, text("subpath"), text("branch"), worktree, &|| namer.slug()).map(|p| p.to_string_lossy().into_owned())
     }
 }

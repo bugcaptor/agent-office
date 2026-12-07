@@ -366,6 +366,8 @@ export interface AgentOfficeApi {
   repoAdd(path: string): Promise<RepoEntry>;
   /** 이름 바꾸기. 오류: `repo-bad-name`·`repo-not-found`. */
   repoRename(id: string, name: string): Promise<RepoEntry>;
+  /** 저장소의 워크트리 기본값. null이면 설정 기본값을 따른다. */
+  repoSetWorktree(id: string, worktree: boolean | null): Promise<RepoEntry>;
   /** 등록부에서만 뺀다(폴더·업무는 그대로). */
   repoRemove(id: string): Promise<void>;
   /** 층 순서. `ids`는 아래층부터 모든 항목의 id(`repo-reorder-mismatch`). */

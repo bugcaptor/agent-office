@@ -28,7 +28,7 @@ fn board() -> Vec<WorkItem> {
 fn repos() -> Vec<crate::repo_registry::RepoEntry> {
     let entry = |id: &str, key: &str, name: &str| crate::repo_registry::RepoEntry {
         id: id.into(), key: key.into(), name: name.into(), path: format!("/w/{id}"), remote_url: None,
-        kind: crate::repo_registry::RepoKind::Remote, order: 0.0, last_used_at: None,
+        kind: crate::repo_registry::RepoKind::Remote, order: 0.0, last_used_at: None, worktree: None,
     };
     vec![entry("r-app", "github.com/acme/app", "app"), entry("r-site", "github.com/acme/site", "site"), entry("r-t1", "github.com/a/twin", "twin"), entry("r-t2", "github.com/b/twin", "twin")]
 }

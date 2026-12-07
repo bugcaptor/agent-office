@@ -133,7 +133,7 @@ pub fn plan(
                 let (key, kind, remote_url) = entry_of(&root, remote.as_deref(), machine_id);
                 if !repos.iter().any(|r| r.key == key) {
                     let order = next_order(&repos);
-                    repos.push(RepoEntry { id: make_id(), key: key.clone(), name: folder_name(&root), path: root, remote_url, kind, order, last_used_at: None });
+                    repos.push(RepoEntry { id: make_id(), key: key.clone(), name: folder_name(&root), path: root, remote_url, kind, order, last_used_at: None, worktree: None });
                     summary.repos_added += 1;
                 }
                 (key, subpath)
@@ -142,7 +142,7 @@ pub fn plan(
                 let key = folder_key(machine_id, &cwd);
                 if !repos.iter().any(|r| r.key == key) {
                     let order = next_order(&repos);
-                    repos.push(RepoEntry { id: make_id(), key: key.clone(), name: folder_name(&cwd), path: cwd.clone(), remote_url: None, kind: RepoKind::Folder, order, last_used_at: None });
+                    repos.push(RepoEntry { id: make_id(), key: key.clone(), name: folder_name(&cwd), path: cwd.clone(), remote_url: None, kind: RepoKind::Folder, order, last_used_at: None, worktree: None });
                     summary.repos_added += 1;
                 }
                 (key, String::new())

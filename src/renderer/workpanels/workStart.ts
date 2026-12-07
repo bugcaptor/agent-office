@@ -50,13 +50,13 @@ export function normalizeWorkRepo(raw: unknown): WorkRepo | undefined {
   };
 }
 
-/** 업무 저장소가 워크트리에서 일하는지: 저장소의 `worktree`, 없으면 기본값(설정 `workWorktreeDefault`). Rust `uses_worktree`. */
+/** 업무 저장소가 워크트리에서 일하는지: 업무 저장소의 `worktree`, 없으면 기본값(`repoWorktreeDefault`로 구한 저장소 기본값). Rust `uses_worktree`. */
 export function usesWorktree(repo: WorkRepo | undefined, defaultWorktree: boolean): boolean {
   return !!repo && !repo.none && (repo.worktree ?? defaultWorktree);
 }
 
 /**
- * 이번 시작에 쓸 저장소: 워크트리 여부를 덮어쓰기(시작 창) → 업무 값 → 기본값 순으로 정해 `worktree`에 박는다. 저장소 없음·
+ * 이번 시작에 쓸 저장소: 워크트리 여부를 덮어쓰기(시작 창) → 업무 값 → 기본값(저장소 기본값 → 설정, `repoWorktreeDefault`) 순으로 정해 `worktree`에 박는다. 저장소 없음·
  * 저장소를 정하지 않은 업무는 그대로 둔다. 다른 머신에 넘길 때도 이 값을 보내 받는 쪽 기본값과 상관없이 같게 한다.
  */
 export function resolveWorktree(repo: WorkRepo | undefined, override: boolean | undefined, defaultWorktree: boolean): WorkRepo | undefined {

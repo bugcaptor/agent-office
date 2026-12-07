@@ -13,7 +13,7 @@ import { renderMarkdown } from "../markdown/renderMarkdown";
 import { openMarkdownLink } from "../discussion/DiscussionTranscript";
 import { workAgentLabel } from "../profile/generate";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { workPlace } from "../repoRegistry/workPlace";
+import { repoWorktreeDefault, workPlace } from "../repoRegistry/workPlace";
 import { inheritedRepo, normalizeWorkRepo } from "./workStart";
 
 /** 다른 머신 보드를 고칠 때: 선행 후보는 그 보드 업무, 담당 후보는 그 머신 캐릭터(그 머신 id). 원격 배정 저장소 칸은 없다. */
@@ -144,8 +144,8 @@ function WorkView({ value, items, people, repoLine, disabled, onEdit }: {
   const html = useMemo(() => body ? renderMarkdown(body) : "", [body]);
   const dependsOn = value.dependsOn ?? [];
   const repo = value.repo;
-  const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
-  // 워크트리 여부: 정했으면 그 값, 아니면 기본값임을 밝힌다(저장소 없음·저장소를 정하지 않은 업무는 표시하지 않는다).
+  const worktreeDefault = repoWorktreeDefault(useRepoRegistry((s) => s.repos), repo, useAppStore((s) => s.appSettings.workWorktreeDefault));
+  // 워크트리 여부: 정했으면 그 값, 아니면 기본값(저장소 기본값 → 설정)임을 밝힌다(저장소 없음·저장소를 정하지 않은 업무는 표시하지 않는다).
   const worktreeText = repo && !repo.none
     ? repo.worktree === undefined ? t("view.worktreeDefault", { mode: t(worktreeDefault ? "view.worktree" : "view.direct") }) : t(repo.worktree ? "view.worktree" : "view.direct")
     : undefined;
@@ -208,7 +208,7 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
   registry: readonly RepoEntry[]; onChange(repo: WorkRepo | undefined): void;
 }) {
   const { t } = useTranslation("workpanels");
-  const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
+  const globalWorktree = useAppStore((s) => s.appSettings.workWorktreeDefault);
   const entries = [...registry].sort((a, b) => b.order - a.order);
   const place = value && !value.none ? workPlace(registry, value) : undefined;
   const selected = !value ? "" : value.none ? NONE_VALUE : place?.kind === "dir" ? place.repo.key : KEEP_VALUE;
@@ -245,7 +245,7 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
       <label>{t("repo.branch")}<input value={value.branch ?? ""} spellCheck={false} onChange={(e) => set({ branch: e.target.value })} /></label>
       <label>{t("repo.worktreeMode")}<select value={value.worktree === undefined ? "" : value.worktree ? "on" : "off"}
         onChange={(e) => set({ worktree: e.target.value === "" ? undefined : e.target.value === "on" })}>
-        <option value="">{t("repo.worktreeFollow", { mode: t(worktreeDefault ? "repo.worktreeOn" : "repo.worktreeOff") })}</option>
+        <option value="">{t("repo.worktreeFollow", { mode: t(repoWorktreeDefault(registry, value, globalWorktree) ? "repo.worktreeOn" : "repo.worktreeOff") })}</option>
         <option value="on">{t("repo.worktreeOn")}</option>
         <option value="off">{t("repo.worktreeOff")}</option>
       </select></label>
