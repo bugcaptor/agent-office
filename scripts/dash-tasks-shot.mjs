@@ -298,13 +298,21 @@ if (hasStart) {
   // 묶음 머리 ▶ 저장소로 시작.
   await appG.locator("summary .tb-gbtn", { hasText: "저장소로 시작" }).click();
   await dlg.locator("#st-text").waitFor();
+  assert.ok(await dlg.locator("#st-worktree").isHidden(), "첫 지시 전엔 시작 방식을 묻지 않는다");
   await dlg.locator("#st-text").fill("린트 경고 정리");
+  assert.ok(await dlg.locator("#st-worktree").isVisible());
+  assert.ok(await dlg.locator("#st-wt-on").isChecked(), "app 저장소는 이 머신 옵션(워크트리)을 미리 고른다");
+  await dlg.locator("#st-branch").fill("fix/lint");
+  assert.match(await dlg.locator("#st-worktree").textContent(), /fix\/lint 브랜치로 바꿈/);
+  await dlg.locator("#st-wt-off").check();
   await p.screenshot({ path: `${outDir}/start-dialog-repo.png` });
   await dlg.locator("#st-go").click();
   await dlg.waitFor({ state: "detached" });
   assert.equal(lastPost().path, "/api/repos/rp-app/start");
   assert.equal(lastPost().body.agentId, "a");
   assert.equal(lastPost().body.text, "린트 경고 정리");
+  assert.equal(lastPost().body.branch, "fix/lint");
+  assert.equal(lastPost().body.worktree, false, "고른 시작 방식은 이번 시작에 실어 보낸다");
 } else {
   console.log("start.js 없음 — 시작 창 캡처 건너뜀");
 }

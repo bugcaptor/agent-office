@@ -191,8 +191,10 @@ function startRepo(r, opener, agentId) {
   if (!canStart()) { toast(T.viewOnly); return; }
   D.start.open({
     title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId, path: r.path, folder: r.folder,
+    // 시작 방식 기본값: 저장소 기본값 → 이 머신 옵션.
+    worktree: typeof r.worktree === "boolean" ? r.worktree : !summary || summary.worktreeDefault !== false,
     run: async (agentId, opts) => {
-      await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, branch: opts.branch, keepAsTask: opts.keepAsTask } });
+      await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, branch: opts.branch, keepAsTask: opts.keepAsTask, worktree: opts.worktree } });
       toast(T.started);
       const d = details.get(r.id); if (d) d.at = 0;
       D.invalidateChars(); D.refreshNow();

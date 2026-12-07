@@ -4,7 +4,8 @@
 // (`GET /api/start-options`), 재시작 필요·사람 입력 남음은 서버가 붙인다. 다른 폴더에서 CLI가 떠 있는 캐릭터를 고르면
 // 단추가 ‘재시작하고 시작’이 되고 restart로 보낸다.
 //   D.start.open({ title, itemId?, repoId?, mode: "send"|"plan"|"schedule"|"repo", confirmLabel?, run: async (agentId, opts) => any })
-//   opts: { restart, text?, keepAsTask? }. run이 던진 오류는 창에 보이고, `restart-required`면 재시작 확인으로 바뀐다.
+//   저장소로 시작은 `worktree`(저장소 기본값 → 이 머신 옵션)를 넘기면 첫 지시가 있을 때 시작 방식을 고르게 한다.
+//   opts: { restart, text?, branch?, keepAsTask?, worktree? }. run이 던진 오류는 창에 보이고, `restart-required`면 재시작 확인으로 바뀐다.
 (() => {
 const D = window.Dash;
 if (!D) return;
@@ -21,6 +22,7 @@ const T = {
     remote: "다른 머신",
     branch: "브랜치",
     text: "첫 지시(비워 두면 터미널만 엽니다)", keep: "업무로 남기기(진행 중 카드로)",
+    wtLabel: "시작 방식", wtOn: "업무용 워크트리를 만들어 그 안에서 (저장소/.worktrees)", wtOff: "저장소에서 바로 (지금 브랜치)", wtBranch: (b) => `저장소에서 바로 (${b} 브랜치로 바꿈)`,
     go: { send: "보내기", plan: "진행 시작", schedule: "켜기", repo: "시작" }, goRestart: "재시작하고 시작", cancel: "취소",
     failed: "시작하지 못했습니다",
   },
@@ -34,6 +36,7 @@ const T = {
     remote: "Other machine",
     branch: "Branch",
     text: "First instruction (leave empty to just open the terminal)", keep: "Keep as a task (in-progress card)",
+    wtLabel: "Start in", wtOn: "A new task worktree (repo/.worktrees)", wtOff: "The repository directly (current branch)", wtBranch: (b) => `The repository directly (switch to ${b})`,
     go: { send: "Send", plan: "Start run", schedule: "Turn on", repo: "Start" }, goRestart: "Restart and start", cancel: "Cancel",
     failed: "Couldn't start",
   },
@@ -102,11 +105,20 @@ function paint() {
   if (cur.mode === "repo") {
     if (cur.path) parts.push(el("p", { class: "st-note", text: cur.path }));
     if (!cur.folder) parts.push(el("label", { class: "f", for: "st-branch", text: T.branch }),
-      el("input", { id: "st-branch", type: "text", value: cur.branch, spellcheck: false, oninput: (e) => { cur.branch = e.target.value; } }));
+      el("input", { id: "st-branch", type: "text", value: cur.branch, spellcheck: false, oninput: (e) => { cur.branch = e.target.value; syncWorktree(); } }));
     parts.push(el("label", { class: "f", for: "st-text", text: T.text }),
-      el("textarea", { id: "st-text", rows: "3", value: cur.text, oninput: (e) => { cur.text = e.target.value; syncKeep(); paintFoot(); } }),
+      el("textarea", { id: "st-text", rows: "3", value: cur.text, oninput: (e) => { cur.text = e.target.value; syncKeep(); syncWorktree(); paintFoot(); } }),
       el("label", { class: "st-keep" + (cur.text.trim() ? "" : " off") },
         el("input", { type: "checkbox", checked: cur.keep, disabled: !cur.text.trim(), onchange: (e) => { cur.keep = e.target.checked; } }), T.keep));
+    // 시작 방식: 첫 지시가 있을 때만(지시 없는 열기는 저장소 폴더 그대로). 고른 값은 이번 시작에만 쓴다.
+    if (!cur.folder) {
+      const radio = (on, text, id) => el("label", { class: "st-wt" },
+        el("input", { type: "radio", name: "st-worktree", id, checked: cur.worktree === on, onchange: () => { cur.worktree = on; } }), text);
+      parts.push(el("fieldset", { class: "st-worktree", id: "st-worktree", role: "radiogroup", "aria-label": T.wtLabel, hidden: !cur.text.trim() },
+        el("legend", { class: "f", text: T.wtLabel }),
+        radio(true, T.wtOn, "st-wt-on"),
+        radio(false, cur.branch.trim() ? T.wtBranch(cur.branch.trim()) : T.wtOff, "st-wt-off")));
+    }
   }
   const keepFocus = document.activeElement && document.activeElement.id === "st-text";
   body.replaceChildren(...parts);
@@ -123,6 +135,14 @@ function syncKeep() {
   input.disabled = !has;
   box.classList.toggle("off", !has);
   if (!has) { input.checked = false; cur.keep = false; }
+}
+/** 시작 방식은 첫 지시가 있을 때만 보이고, ‘바로’ 쪽 글은 브랜치 칸을 따른다. */
+function syncWorktree() {
+  const box = document.getElementById("st-worktree");
+  if (!box) return;
+  box.hidden = !cur.text.trim();
+  const off = document.getElementById("st-wt-off");
+  if (off) off.parentElement.lastChild.textContent = cur.branch.trim() ? T.wtBranch(cur.branch.trim()) : T.wtOff;
 }
 function paintFoot() {
   const foot = document.getElementById("st-foot");
@@ -146,7 +166,8 @@ async function go() {
   const me = cur;
   try {
     const opts = { restart };
-    if (cur.mode === "repo") { opts.text = cur.text.trim() || undefined; opts.branch = cur.branch.trim() || undefined; opts.keepAsTask = !!(cur.keep && cur.text.trim()); }
+    if (cur.mode === "repo") { opts.text = cur.text.trim() || undefined; opts.branch = cur.branch.trim() || undefined; opts.keepAsTask = !!(cur.keep && cur.text.trim());
+      if (cur.text.trim() && !cur.folder) opts.worktree = cur.worktree; }
     await cur.run(s.agentId, opts);
     if (cur === me) close();
   } catch (e) {
@@ -184,6 +205,7 @@ function open(opts) {
     title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
     confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
     data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, folder: opts.folder, keep: false,
+    worktree: opts.worktree !== false,
     previewAgentId: null, previewEl: null,
   };
   const layer = el("div", { class: "st-layer", id: "st-layer", onclick: (e) => { if (e.target === e.currentTarget && !cur.busy) close(); } },

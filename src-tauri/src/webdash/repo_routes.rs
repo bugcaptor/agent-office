@@ -517,6 +517,9 @@ struct StartBody {
     branch: Option<String>,
     #[serde(default)]
     keep_as_task: bool,
+    /// 시작 창에서 고른 시작 방식(이번 시작에만). 없으면 저장소 기본값 → 머신 기본값.
+    #[serde(default)]
+    worktree: Option<bool>,
     #[serde(default)]
     restart: bool,
 }
@@ -548,9 +551,9 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
     if p.startup_command.as_ref().is_some_and(|c| !c.trim().is_empty()) {
         return Err("work-send-startup-command".into());
     }
-    // 첫 지시가 있으면 앱처럼 워크트리 기본값(저장소 기본값 → 머신 기본값)을 따른다: 업무로 남기면 그 업무 id, 아니면 새
+    // 첫 지시가 있으면 시작 창에서 고른 값, 없으면 앱처럼 워크트리 기본값(저장소 기본값 → 머신 기본값)을 따른다: 업무로 남기면 그 업무 id, 아니면 새
     // 이름(`r-…`)의 워크트리. 점검도 그 자리로 한다(지시 없는 열기는 저장소 폴더 그대로).
-    let worktree = text.is_some() && entry.worktree.unwrap_or_else(|| ctx.ctl.settings.read().unwrap().work_worktree_default);
+    let worktree = text.is_some() && b.worktree.or(entry.worktree).unwrap_or_else(|| ctx.ctl.settings.read().unwrap().work_worktree_default);
     let worktree_id = if worktree { format!("r-{}", &uuid::Uuid::new_v4().simple().to_string()[..10]) } else { String::new() };
     let want = repo_cwd(ctx, Some(&entry.work_ref()), &worktree_id);
     let target = ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, &agent, want.as_deref())?;

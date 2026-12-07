@@ -178,7 +178,7 @@ button.b.warn-btn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line
 .toast.show { opacity: .95; }
 input, textarea, select { width: 100%; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 textarea { min-height: 90px; resize: vertical; }
-label.f { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+label.f, legend.f { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
 .inline { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; }
 .inline input { width: auto; }
 h2 { font-size: 14px; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
@@ -702,6 +702,11 @@ body.memo-open { overflow: hidden; }
 .st-error { font-size: 13px; color: var(--bad); }
 .st-keep { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .st-keep.off { color: var(--muted); }
+.st-worktree { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.st-worktree[hidden] { display: none; }
+.st-worktree legend.f { padding: 0; }
+.st-wt { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.st-wt input { width: auto; flex: none; margin: 0; }
 .st-body textarea { width: 100%; font: inherit; font-size: 16px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); resize: vertical; }
 .st-foot { padding: 10px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
 .st-foot .btns { justify-content: flex-end; }

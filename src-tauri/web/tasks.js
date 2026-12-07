@@ -810,9 +810,9 @@ function openStart(opts) {
 function startRepo(entry) {
   if (D.repos && D.repos.startRepo) return D.repos.startRepo(entry);
   openStart({
-    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo", path: entry.path,
+    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo", path: entry.path, folder: entry.folder, worktree: repoWorktreeDefault(entry),
     run: async (agentId, o) => {
-      await runTaskApi("repo:" + entry.id, () => api(`/repos/${encodeURIComponent(entry.id)}/start`, { method: "POST", body: { agentId, restart: !!o.restart, text: o.text || "", branch: o.branch, keepAsTask: !!o.keepAsTask } }), S.done, true);
+      await runTaskApi("repo:" + entry.id, () => api(`/repos/${encodeURIComponent(entry.id)}/start`, { method: "POST", body: { agentId, restart: !!o.restart, text: o.text || "", branch: o.branch, keepAsTask: !!o.keepAsTask, worktree: o.worktree } }), S.done, true);
     },
   });
 }
