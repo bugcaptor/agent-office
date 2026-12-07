@@ -873,6 +873,10 @@ pub(crate) struct AgentCommandBody {
     /// `open`으로 열 때의 시작 폴더(대화가 지정한 저장소). 셸 프롬프트만 있는 터미널이 다른 폴더면 이 폴더로 바꿔 연다.
     #[serde(skip)]
     pub cwd: Option<String>,
+    /// `open`과 함께: 터미널이 에이전트 CLI가 아닌 다른 일(돌고 있는 프로그램)을 하고 있으면 그것을 끝내고 새 터미널에서
+    /// 띄운다. 사람이 확인한 뒤에만 켠다 — 없으면 `restart-required`로 거절한다.
+    #[serde(skip)]
+    pub restart: bool,
 }
 
 /// 원격 조작이 오래 걸릴 수 있는 것(CLI를 띄워 첫 프롬프트를 넣는 데 수십 초가 걸린다)까지 기다릴 시간.
@@ -922,16 +926,19 @@ async fn run_agent_op(ctx: &Dash, agent: &str, op: &str, body: AgentCommandBody)
     match op {
         "message" => {
             let text = body.text.as_deref().unwrap_or("");
-            if body.open {
-                ensure_open(ctx, &profile, body.cwd.as_deref()).await?;
+            if !body.open {
+                if let Some(result) = launch_with_prompt(ctx, &profile, body.cli.as_deref(), text).await {
+                    result?;
+                    activity(ctx, "message", Some(agent), Some(&first_line(text)));
+                    return Ok(json!({ "outcome": "launched" }));
+                }
+                return message(ctx, agent, text, body.now, quiet).await;
             }
-            // 셸 프롬프트만 있는 터미널(새 세션 등)이면 업무 보내기처럼 CLI를 띄워 첫 프롬프트로 넣는다.
-            if let Some(result) = launch_with_prompt(ctx, &profile, body.cli.as_deref(), text).await {
-                result?;
+            let launched = deliver_opening(ctx, &profile, &body, text, quiet).await?;
+            if launched.get("outcome").and_then(Value::as_str) == Some("launched") {
                 activity(ctx, "message", Some(agent), Some(&first_line(text)));
-                return Ok(json!({ "outcome": "launched" }));
             }
-            return message(ctx, agent, text, body.now, quiet).await;
+            return Ok(launched);
         }
         // 세션을 띄우고 첫 프롬프트로 안내를 넣는다. 턴이 한 번 돌아야 훅이 상태(대기·작업 중)를 알린다.
         "start" => {
@@ -965,8 +972,8 @@ async fn run_agent_op(ctx: &Dash, agent: &str, op: &str, body: AgentCommandBody)
 /// 시작 명령이 CLI를 띄우는 캐릭터는 셸 프롬프트가 오지 않으므로 잠깐 기다린 뒤 그대로 넘긴다.
 /// `cwd`(대화가 지정한 저장소)가 있으면 그 폴더에서 열고, 셸 프롬프트만 있는 터미널이 다른 폴더면 그 폴더로 바꿔 연다.
 /// CLI가 돌고 있거나 사람이 입력 중인 터미널은 그대로 둔다(글은 도는 CLI에 들어간다).
-async fn ensure_open(ctx: &Dash, profile: &AgentProfile, cwd: Option<&str>) -> Result<(), String> {
-    use std::time::{Duration, Instant};
+/// 새 터미널을 열었으면 true(셸이 아직 프롬프트에 오지 않았을 수 있다).
+async fn ensure_open(ctx: &Dash, profile: &AgentProfile, cwd: Option<&str>) -> Result<bool, String> {
     let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id)?;
     let mut request = json!({ "op": "open-session", "agentId": profile.id });
     if let Some(cwd) = cwd {
@@ -974,14 +981,67 @@ async fn ensure_open(ctx: &Dash, profile: &AgentProfile, cwd: Option<&str>) -> R
     }
     let replaced = target.session_id.clone();
     if let Some(session_id) = &replaced {
-        let Some(want) = cwd else { return Ok(()) };
+        let Some(want) = cwd else { return Ok(false) };
         let here = ctx.ctl.gate.sink().cwd_of(&profile.id);
         if target.restart_required || target.has_uncommitted || here.is_some_and(|h| std::path::Path::new(&h) == std::path::Path::new(want)) {
-            return Ok(());
+            return Ok(false);
         }
         request["replaceSessionId"] = json!(session_id);
     }
     bridged(ctx, request).await?;
+    wait_new_session(ctx, profile, replaced).await.map(|()| true)
+}
+
+/// 에이전트끼리 대화가 맡긴 글을 넣는다(`message` + `open`). 터미널이 없으면 열고, 셸 프롬프트면 CLI를 띄워 첫 프롬프트로,
+/// 에이전트 CLI가 돌고 있으면 그 CLI에(작업 중이면 대기열에) 넣는다. 막 연 터미널은 셸이나 시작 명령의 CLI가 뜰 때까지
+/// 기다린다. 터미널이 다른 일(에이전트 CLI가 아닌 프로그램)을 하고 있으면 `restart`(사람이 확인함)일 때만 그것을 끝내고
+/// 새 터미널에서 띄운다 — 아니면 `restart-required`. 사람이 쓰다 만 입력이 있으면 언제나 거절한다.
+async fn deliver_opening(ctx: &Dash, profile: &AgentProfile, body: &AgentCommandBody, text: &str, quiet: bool) -> Result<Value, String> {
+    use std::time::{Duration, Instant};
+    // 원격 조작 제한(`REMOTE_OP_TIMEOUT` 90초) 안에 열기·재시작·띄우기가 다 들도록 나눈다.
+    const SETTLE: Duration = Duration::from_secs(20);
+    let start = Instant::now();
+    let mut settle_until = ensure_open(ctx, profile, body.cwd.as_deref()).await?.then(|| start + Duration::from_secs(30));
+    let mut restarted = false;
+    loop {
+        if let Some(result) = launch_with_prompt(ctx, profile, body.cli.as_deref(), text).await {
+            result?;
+            return Ok(json!({ "outcome": "launched" }));
+        }
+        match message(ctx, &profile.id, text, body.now, quiet).await {
+            Err(e) if e == "chat-view-no-cli" || e == "not-running" => {}
+            other => return other,
+        }
+        if settle_until.is_some_and(|t| Instant::now() < t) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            continue;
+        }
+        let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id)?;
+        if target.has_uncommitted {
+            return Err("human-input-pending".into());
+        }
+        if !body.restart || restarted {
+            return Err("restart-required".into());
+        }
+        replace_session(ctx, profile, body.cwd.as_deref(), target.session_id).await?;
+        restarted = true;
+        settle_until = Some(Instant::now() + SETTLE);
+    }
+}
+
+/// 다른 일을 하고 있는 터미널을 같은(또는 대화가 지정한) 폴더의 새 터미널로 바꾼다. 사람이 확인한 재시작에만 쓴다.
+async fn replace_session(ctx: &Dash, profile: &AgentProfile, cwd: Option<&str>, old: Option<String>) -> Result<(), String> {
+    let Some(old) = old else {
+        return ensure_open(ctx, profile, cwd).await.map(|_| ());
+    };
+    let want = cwd.map(str::to_string).or_else(|| ctx.ctl.gate.sink().cwd_of(&profile.id)).ok_or("restart-required")?;
+    bridged(ctx, json!({ "op": "open-session", "agentId": profile.id, "cwd": want, "replaceSessionId": old })).await?;
+    wait_new_session(ctx, profile, Some(old)).await
+}
+
+/// 연 터미널이 뜰 때까지 기다린다(`replaced`가 아닌 세션이 생기고 셸 프롬프트에 오면, 늦어도 8초 뒤엔 넘긴다).
+async fn wait_new_session(ctx: &Dash, profile: &AgentProfile, replaced: Option<String>) -> Result<(), String> {
+    use std::time::{Duration, Instant};
     let start = Instant::now();
     loop {
         tokio::time::sleep(Duration::from_millis(300)).await;

@@ -415,7 +415,9 @@ impl PeerState {
             "deliver" => {
                 self.require_enabled()?;
                 let t: Thread = serde_json::from_value(data.get("thread").cloned().unwrap_or_default()).map_err(|_| "bad-request".to_string())?;
-                self.deliver(t).await
+                let restart = data.get("restart").and_then(Value::as_bool) == Some(true);
+                let cli = data.get("cli").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_string);
+                self.deliver(t, restart, cli).await
             }
             "reply" => self.receive_reply(&data),
             QUEUE_REPORT_OP => {
@@ -451,6 +453,7 @@ impl PeerState {
                             quiet: true,
                             open: false,
                             cwd: None,
+                            restart: false,
                         };
                         crate::webdash::agent_op(ctl.clone(), dash.clone(), &agent, op, body).await.map(|v| if v.is_null() { json!({}) } else { v })
                     }
@@ -462,7 +465,7 @@ impl PeerState {
     }
 
     /// 받은 대화를 기록하고 상대 세션에 넣는다.
-    async fn deliver(self: &Arc<Self>, mut t: Thread) -> Result<Value, String> {
+    async fn deliver(self: &Arc<Self>, mut t: Thread, restart: bool, cli: Option<String>) -> Result<Value, String> {
         let agent = t.to.agent_id.clone().ok_or("bad-request")?;
         let party = self.local_party(&agent).map_err(|_| "peer-unknown-character".to_string())?;
         t.to = party;
@@ -491,7 +494,8 @@ impl PeerState {
             }
         };
         // 상대에게 터미널이 없으면 (지정한 저장소에서) 열고, CLI가 없으면 띄워 이 글을 첫 프롬프트로 넣는다.
-        let body = crate::webdash::AgentCommandBody { text: Some(text), quiet: true, open: true, cwd, ..Default::default() };
+        // 터미널이 다른 일을 하고 있으면 `restart`(사람이 확인함)일 때만 새로 연다.
+        let body = crate::webdash::AgentCommandBody { text: Some(text), quiet: true, open: true, cwd, restart, cli, ..Default::default() };
         match crate::webdash::agent_op(ctl.clone(), dash.clone(), &agent, "message", body).await {
             Ok(v) => Ok(json!({ "outcome": v.get("outcome").cloned().unwrap_or(Value::Null) })),
             Err(e) => {
@@ -682,7 +686,14 @@ impl PeerState {
                 wire["text"] = json!(text);
                 // 기다리는 동안 답이 먼저 와도 찾게 보내기 전에 남긴다.
                 self.upsert(thread.clone());
-                match self.route(&to.machine_id, "deliver", json!({ "thread": wire })).await {
+                // 재시작은 사람이 확인했을 때만 CLI가 싣는다(`office-peer ask --restart`).
+                let restart = body.get("restart").and_then(Value::as_bool) == Some(true);
+                let mut ask = json!({ "thread": wire, "restart": restart });
+                // 띄울 CLI(`--cli`). 이미 도는 CLI가 있으면 쓰지 않는다.
+                if let Some(c) = body.get("cli").and_then(Value::as_str).filter(|c| !c.is_empty()) {
+                    ask["cli"] = json!(c);
+                }
+                match self.route(&to.machine_id, "deliver", ask).await {
                     Ok(v) => Ok(json!({ "thread": thread, "outcome": v.get("outcome").cloned().unwrap_or(Value::Null) })),
                     Err(e) => {
                         self.remove_role(&id, false);

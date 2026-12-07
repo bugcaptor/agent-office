@@ -17,7 +17,7 @@ use super::{PeerState, Thread, REPLIES_DIR, REQUESTS_DIR, THREADS_FILE};
 const USAGE: &str = "usage: office-peer agents [--json]
        office-peer status <character> [--json]
        office-peer log <character> [--turns <n>] [--json]
-       office-peer ask <character> [--repo <repo>] <message...|-> [--wait <seconds>] [--no-wait] [--json]
+       office-peer ask <character> [--repo <repo>] [--cli <name>] [--restart] <message...|-> [--wait <seconds>] [--no-wait] [--json]
        office-peer reply <id> <answer...|->
        office-peer threads [--json]
        office-peer launch <character> [--cli <name>]
@@ -34,10 +34,15 @@ If that character has no terminal open (or only a shell prompt elsewhere), `ask`
 work is about: --repo <name | checkout ID | path | remote URL>, by default the repository of the folder you run
 it in (`office-task repos list`). On another machine the same remote URL picks that machine's default checkout.
 Name the repository whenever the message is about one; use --repo none only for work that needs no repository
-(it then starts in the character's desk folder ~/AgentOffice/<name>).
+(it then starts in the character's desk folder ~/AgentOffice/<name>). With only a shell prompt, `ask` starts the
+character's agent CLI (its default, or --cli claude|codex|pi|kilo|agy) with the message as its first prompt; an
+agent CLI already running gets the message as its next input, whatever --cli says.
+If the terminal is busy with something else (a running program), `ask` refuses with restart-required: tell the
+user what you want to send and why, and only after they confirm, send it again with --restart, which ends that
+program and starts the agent CLI in a new terminal. A person's unsent input in that terminal is never replaced.
 `agents` lists every character and its state; `status` and `log` show one, `threads` your conversations.
 `ask`, `launch` and `resume` are fine on your own judgment; `interrupt` and `unqueue` only when the user or
-the task asks. Hourly and depth limits apply to asks.
+the task asks, and `ask --restart` only after the user confirms. Hourly and depth limits apply to asks.
 ";
 
 const EXIT_FAIL: i32 = 1;
@@ -49,6 +54,8 @@ const PICKUP: Duration = Duration::from_secs(6);
 const ANSWER: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(250);
 const DEFAULT_WAIT: u64 = 100;
+/// `ask --cli`로 띄울 수 있는 CLI(업무 보내기가 첫 프롬프트를 넣는 CLI).
+const ASK_CLIS: &[&str] = &["claude", "codex", "pi", "kilo", "agy"];
 const MAX_WAIT: u64 = 600;
 
 pub struct PeerEnv {
@@ -99,6 +106,7 @@ struct Opts {
     turns: Option<u64>,
     cli: Option<String>,
     repo: Option<String>,
+    restart: bool,
     positional: Vec<String>,
 }
 
@@ -109,6 +117,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         match a.as_str() {
             "--json" => o.json = true,
             "--no-wait" => o.no_wait = true,
+            "--restart" => o.restart = true,
             "--wait" => o.wait = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--wait needs seconds")?),
             "--turns" => o.turns = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--turns needs a number")?),
             "--cli" => o.cli = Some(it.next().ok_or("--cli needs a value")?.clone()),
@@ -189,6 +198,15 @@ pub fn run_with(args: &[String], env: &PeerEnv, stdin: &str, out: &mut dyn Write
             let mut body = json!({ "op": "ask", "id": id, "target": target, "text": text, "fromAgent": env.agent_id });
             if let Some(repo) = repo {
                 body["repo"] = repo;
+            }
+            if let Some(c) = &o.cli {
+                if !ASK_CLIS.contains(&c.as_str()) {
+                    return usage(err, &format!("--cli {c:?}: use one of {}", ASK_CLIS.join(", ")));
+                }
+                body["cli"] = json!(c);
+            }
+            if o.restart {
+                body["restart"] = json!(true);
             }
             let answer = match call(data, body, timing) {
                 Ok(v) => v,
@@ -301,6 +319,8 @@ fn explain(code: &str) -> String {
         "peer-not-in-session" | "peer-not-a-character" => "this works only inside an Agent Office character session".into(),
         "not-running" => "that character has no running session (try `office-peer launch <character>`)".into(),
         "chat-view-no-cli" => "that character's terminal has no agent CLI running (try `office-peer launch <character>`)".into(),
+        "restart-required" => "that character's terminal is busy with something other than an agent CLI (a running program); tell the user, and only if they confirm, ask again with --restart to end it and start the agent CLI in a new terminal".into(),
+        "unknown-cli" => "unknown --cli; use claude, codex, pi, kilo or agy".into(),
         "session-open-timeout" => "the character's terminal did not open in time; try again".into(),
         "peer-repo-unknown" => format!("that machine has no registered checkout of {detail}; register one there (office-task repos add) or ask with --repo none"),
         "peer-repo-missing" => format!("the {detail} checkout on that machine is missing its folder"),
@@ -688,6 +708,17 @@ mod tests {
         assert!(explain("peer-off: pc").contains("turned off on pc"));
         assert!(explain("peer-reply-first: p-1").contains("office-peer reply p-1"));
         assert_eq!(explain("weird"), "weird");
+        assert!(explain("restart-required").contains("--restart"));
+    }
+
+    #[test]
+    fn ask_parses_cli_and_restart() {
+        let args: Vec<String> = ["dori", "--cli", "pi", "--restart", "hi"].iter().map(|s| s.to_string()).collect();
+        let o = parse(&args).unwrap();
+        assert_eq!(o.cli.as_deref(), Some("pi"));
+        assert!(o.restart);
+        assert_eq!(o.positional, vec!["dori".to_string(), "hi".to_string()]);
+        assert!(ASK_CLIS.contains(&"pi") && !ASK_CLIS.contains(&"opencode"));
     }
 
     #[test]

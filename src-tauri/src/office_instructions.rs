@@ -107,6 +107,7 @@ pub fn guide(g: &Guide) -> Option<String> {
 ## Agent talk rules
 - A message starting with `[Agent Office · message <id> from <character>@<machine>]` is waiting for you: answer it once with `office-peer reply <id> "<answer>"`, even if only to say you cannot help, and do not ask the sender back.
 - `interrupt` and `unqueue` another character only when the user or the task asks.
+- `office-peer ask` starts the character's agent CLI (its default, or `--cli <name>`) when its terminal is closed or at a shell prompt. If it answers restart-required (the terminal is busy with another program), tell the user and send again with `--restart` only after they confirm.
 "#,
         );
     }
