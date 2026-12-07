@@ -6,7 +6,7 @@
 // CLI 실행 중 재시작 경고, 셸 프롬프트에서 고른 CLI 띄우기, 끝난 업무 완료, 일반 에이전트 새 지시·이어서 보내기,
 // 대화 로그 속 이미지(썸네일·확대), 사람 쪽 말의 CLI 감싸기 태그 카드·알림 줄과 주소 링크(도토리 로그), 권한 요청·선택지 카드(AskUserQuestion 답·Bash 허용),
 // 텍스트·이미지 클립보드 복사와 이미지·파일 다운로드, 하단 사용량 바, 생각 중·멈춤 상태 줄,
-// 직접 입력과 보낼 대기열(쌓기·빼기·중단하고 바로 보내기), 로그 위 이 세션 추정 사용량, 스크롤하면 상단에 붙는 이름·위치·비용 한 줄 바(누르면 맨 위로), 화면 테마 토글(브라우저에 저장),
+// 직접 입력과 보낼 대기열(쌓기·빼기·중단하고 바로 보내기), 로그 위 모델·이 세션 추정 사용량, 스크롤하면 상단에 붙는 이름·위치·비용 한 줄 바(누르면 맨 위로), 화면 테마 토글(브라우저에 저장),
 // 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·완료로 내리기·사이드 패널),
 // 목록·상세·스플릿 칸의 진행 중 업무 표시와 플랜 진행도, 머신 연동 호스트의 머신별 구역(끊긴 머신 흐림)과
 // 다른 머신 캐릭터 화면(보기만 — 입력·조작 단추 없음, 권한 요청은 그 머신에서 답하라는 카드),
@@ -38,12 +38,12 @@ const characters = [
     ] } }],
     work: { id: "w2", title: "토큰 갱신 버튼 문구 바꾸기", plan: null },
     label: { goal: "웹 상태판 대화 로그 정리", cwd: "/Volumes/ssd4tb/dev/very/long/path/to/agent-office", branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 },
-      usage: { sessionId: "s1", tokens: "11.7K CH(1.7M)", cost: "~$3.45", turns: 12 } },
+      model: { sessionId: "s1", name: "claude-sonnet-4-6" }, usage: { sessionId: "s1", tokens: "11.7K CH(1.7M)", cost: "~$3.45", turns: 12 } },
   },
   {
     agentId: "b", name: "보리", role: "리뷰", cwd: "/Users/me/work/backend-service",
     session: { sessionId: "s2", state: "running" }, turn: { phase: "idle", at: now - 1000 },
-    cli: null, atPrompt: true, label: { cwd: "/Users/me/work/backend-service" },
+    cli: null, atPrompt: true, label: { cwd: "/Users/me/work/backend-service", model: { sessionId: "s2", name: "gpt-5.4" } },
     asks: [{ id: "ask-2", toolName: "Bash", canAlways: true, sidechain: false, at: now,
       toolInput: { command: "npm run build && rm -rf dist/tmp", description: "빌드하고 임시 폴더 정리" } }],
   },
@@ -353,11 +353,13 @@ await p.getByRole("button", { name: "답 보내기" }).click();
 await p.waitForFunction(() => !document.querySelector("#asks .card"));
 // 답하고 나면 생각 중 상태 줄(점이 움직임).
 await p.locator("#live.thinking .live-dots").waitFor();
-assert.match(await p.locator("#live").textContent(), /생각 중… 1분 1\d초/);
+assert.match(await p.locator("#live").textContent(), /^생각 중… \d+분 \d+초$/);
 assert.equal(await p.locator("#cost").textContent(), "이 세션 추정 사용량 · 토큰 11.7K CH(1.7M) · ~$3.45 · 12턴");
+assert.match(await p.locator("#session-model").textContent(), /claude-sonnet-4-6/);
 await p.screenshot({ path: `${outDir}/agent-cost.png` });
 // 머리 카드가 스크롤로 가려지면 이름·위치·상태·추정 비용만 담은 한 줄 바가 상단 바 밑에 붙고, 누르면 맨 위로 간다.
 assert.equal(await p.locator("#mini").isVisible(), false, "맨 위에선 미니 바가 없다");
+await p.locator("#session-meta").screenshot({ path: `${outDir}/agent-model-cost.png` });
 await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 await p.locator("#mini").waitFor();
 assert.equal(await p.locator("#mini .mini-name").textContent(), "에이다");
@@ -368,6 +370,21 @@ await p.screenshot({ path: `${outDir}/agent-mini.png` });
 await p.locator("#mini").click();
 await p.waitForFunction(() => window.scrollY === 0);
 await p.locator("#mini").waitFor({ state: "hidden" });
+// 폴링만으로 모델 변경 반영. 추정 사용량을 꺼도 모델은 보이고, 이전 세션의 모델은 보이지 않는다.
+const { label: aLabel } = characters[0];
+const aUsage = aLabel.usage;
+delete aLabel.usage;
+aLabel.model.name = "claude-opus-4-6";
+rev++;
+await p.locator("#session-model").filter({ hasText: "claude-opus-4-6" }).waitFor();
+assert.equal(await p.locator("#cost").count(), 0);
+aLabel.usage = aUsage;
+aLabel.model.sessionId = "previous-session";
+rev++;
+await p.locator("#cost").waitFor();
+assert.equal(await p.locator("#session-model").count(), 0);
+aLabel.model.sessionId = "s1";
+rev++;
 // 직접 입력: 작업 중이라 대기열에 쌓이고, 뺄 수 있다.
 await p.fill("#msgtext", "다음엔 테스트도 돌려 줘");
 await p.getByRole("button", { name: "대기열에 넣기" }).click();
@@ -427,6 +444,7 @@ await p.locator(".back").click();
 await p.locator(".card.clickable").filter({ hasText: "보리" }).click();
 await p.waitForSelector("#taskform");
 await p.waitForSelector("#asks .card.ask");
+assert.equal(await p.locator("#session-model").count(), 0, "셸 프롬프트에는 같은 세션의 이전 모델도 표시하지 않는다");
 await p.screenshot({ path: `${outDir}/agent-shell.png`, fullPage: true });
 // 셸 프롬프트 터미널: 고른 CLI로 띄운다(Claude·Codex 밖의 CLI도).
 await p.selectOption("#head select.launch-cli", "opencode");

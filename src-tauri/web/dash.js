@@ -33,6 +33,7 @@ const S = {
     paneDone: "완료", paneDoneHint: "이 칸을 스플릿뷰에서 내립니다. 다시 작업을 시작하면 돌아옵니다.",
     noActive: "진행 중인 캐릭터가 없습니다. 작업을 시작하거나 답을 기다리는 캐릭터가 여기 칸으로 나옵니다.",
     others: (n) => `다른 캐릭터 ${n}`, close: "닫기", sideHide: "◀ 접기",
+    sessionModel: (name) => `모델 · ${name}`, sessionModelHint: "이 세션의 사용량에서 마지막으로 확인한 모델입니다.",
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
     stalled: "응답 없음", scriptFailed: "스크립트 실패", proposalChip: (n) => (n > 1 ? `제안 ${n}` : "설정 제안"),
@@ -115,6 +116,7 @@ const S = {
     paneDone: "Done", paneDoneHint: "Take this pane off the split view. It comes back when the character starts working again.",
     noActive: "No character is active. Characters that start working or wait for an answer show up here.",
     others: (n) => `Other characters ${n}`, close: "Close", sideHide: "◀ Hide",
+    sessionModel: (name) => `Model · ${name}`, sessionModelHint: "The last model reported in this session's usage data.",
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
     stalled: "No response", scriptFailed: "Script failed", proposalChip: (n) => (n > 1 ? `${n} proposals` : "Proposal"),
@@ -1182,14 +1184,14 @@ function agentParts(c, back) {
   const scAll = window.Dash.scripts && c.remote ? window.Dash.scripts.render(c) : null;
   const sc = headOpen ? scAll : null;
   const prop = window.Dash.proposals ? window.Dash.proposals.render(c) : null;
-  if (c.office) return [back, renderHead(c), renderAsks(c), prop, renderOfficeForm(c), renderCost(c), renderLive(c), renderLog(c.agentId)];
+  if (c.office) return [back, renderHead(c), renderAsks(c), prop, renderOfficeForm(c), renderSessionMeta(c), renderLive(c), renderLog(c.agentId)];
   // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작·업무 보내기(그 머신 보드)를 그 머신에 넘긴다. 끊긴 머신이면 보기만.
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
-    if (!online) return [back, renderHead(c), renderCost(c), renderLog(c.agentId)];
-    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
+    if (!online) return [back, renderHead(c), renderSessionMeta(c), renderLog(c.agentId)];
+    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderSessionMeta(c), renderLive(c), renderLog(c.agentId)];
   }
-  return [back, renderHead(c), renderAsks(c), prop, renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderCost(c), renderLive(c), renderLog(c.agentId)];
+  return [back, renderHead(c), renderAsks(c), prop, renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderSessionMeta(c), renderLive(c), renderLog(c.agentId)];
 }
 
 // ── 권한 요청·선택지 ──
@@ -1329,8 +1331,8 @@ function toggleHead() {
   if (c.office) return;
   const FOLD = ["msgform", "taskform", "scripts"];
   for (const id of FOLD) { const old = document.getElementById(id); if (old) old.remove(); }
-  const cost = document.getElementById("cost");
-  if (headOpen && cost) for (const part of agentParts(c, null)) if (part && FOLD.includes(part.id)) cost.before(part);
+  const meta = document.getElementById("session-meta");
+  if (headOpen && meta) for (const part of agentParts(c, null)) if (part && FOLD.includes(part.id)) meta.before(part);
 }
 function headCard(c, cls, who, keep, forms, ...rest) {
   const more = forms || rest.some(Boolean);
@@ -1462,16 +1464,26 @@ function costText(c) {
   if (!u || !c.session || c.session.sessionId !== u.sessionId) return "";
   return S.cost(u.tokens, u.cost, u.turns);
 }
-function renderCost(c) {
-  const box = el("div", { id: "cost", class: "cost", title: S.costHint });
-  box.textContent = costText(c);
-  return box;
+function sessionModelOf(c) {
+  const model = c?.label?.model;
+  if (!model || c.session?.state !== "running" || c.session.sessionId !== model.sessionId || c.atPrompt === true) return "";
+  return model.name;
 }
-function refreshCost() {
-  const box = document.getElementById("cost");
-  if (!box) return;
-  const text = costText(currentChar());
-  if (box.textContent !== text) box.textContent = text;
+function fillSessionMeta(box, c) {
+  const model = sessionModelOf(c);
+  const cost = costText(c);
+  const key = JSON.stringify([model, cost]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...[
+    model && el("span", { id: "session-model", class: "session-model", title: S.sessionModelHint, text: S.sessionModel(model) }),
+    cost && el("span", { id: "cost", class: "cost", title: S.costHint, text: cost }),
+  ].filter(Boolean));
+}
+function renderSessionMeta(c) {
+  const box = el("div", { id: "session-meta", class: "session-meta" });
+  fillSessionMeta(box, c);
+  return box;
 }
 function refreshLive() {
   const box = document.getElementById("live");
@@ -2331,7 +2343,8 @@ function updateAgentView(changed, logMode) {
   refreshAsks();
   refreshMsg();
   refreshLive();
-  refreshCost();
+  const meta = document.getElementById("session-meta");
+  if (meta) fillSessionMeta(meta, c);
   if (logMode === "reset") document.getElementById("log").replaceWith(renderLog(c.agentId));
   else if (logMode === "append") appendLog(document.getElementById("log"));
   updateMini();

@@ -1,12 +1,12 @@
 // src/renderer/webdash/webDashStore.ts
 //
 // 웹 상태판의 앱 쪽 상태: 서버 상태(접속 수·주소)와 웹에서 들어온 명령 알림. 그리고 렌더러에만
-// 있는 캐릭터 라벨(목표·작업 폴더·브랜치·지금 세션 토큰과 추정 비용)을 서버가 떠 있는 동안 백엔드로 밀어 준다.
+// 있는 캐릭터 라벨(목표·작업 폴더·브랜치·지금 세션 모델과 사용량)을 서버가 떠 있는 동안 백엔드로 밀어 준다.
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { Events } from "@shared/ipc";
 import { OFFICE_AGENT_ID } from "@shared/types";
-import type { WebDashActivity, WebDashLabel, WebDashStatus, WebDashUsage } from "@shared/types";
+import type { WebDashActivity, WebDashLabel, WebDashStatus } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
 import { currentSessionTotals, formatSessionCost, formatSessionTokens, grossTokens } from "../usage/sessionCost";
@@ -40,23 +40,22 @@ export function setWebDashStatus(status: WebDashStatus): void {
   useWebDashStore.setState({ status });
 }
 
-/** 캐릭터의 지금 세션 사용량 표기(터미널 요약 바와 같은 숫자). 설정이 꺼졌거나 아직 쓴 게 없으면 undefined. */
-function webDashUsage(agentId: string): WebDashUsage | undefined {
+/** 지금 세션의 마지막 모델과 사용량. 사용량을 숨겨도 관측된 모델은 보낸다. */
+function webDashSessionLabel(agentId: string): Pick<WebDashLabel, "model" | "usage"> {
   const { appSettings, sessionUsage, sessionUsageSeed } = useAppStore.getState();
-  if (!appSettings.sessionCostEnabled) return undefined;
   const current = currentSessionTotals(sessionUsage, sessionUsageSeed, agentId);
-  if (!current) return undefined;
-  const { totals } = current;
-  if (totals.turns === 0 && grossTokens(totals) === 0) return undefined;
-  return {
-    sessionId: current.sessionId,
-    tokens: formatSessionTokens(totals),
-    cost: formatSessionCost(totals),
-    turns: totals.turns,
-  };
+  if (!current) return {};
+  const { sessionId, totals } = current;
+  const name = totals.model?.trim();
+  const out: Pick<WebDashLabel, "model" | "usage"> = {};
+  if (name && name !== "<synthetic>") out.model = { sessionId, name };
+  if (appSettings.sessionCostEnabled && (totals.turns > 0 || grossTokens(totals) > 0)) {
+    out.usage = { sessionId, tokens: formatSessionTokens(totals), cost: formatSessionCost(totals), turns: totals.turns };
+  }
+  return out;
 }
 
-/** 스토어의 작업 라벨 → 웹에 보일 라벨. 일반 에이전트는 사용량만 싣는다. */
+/** 스토어의 작업 라벨 → 웹에 보일 라벨. 일반 에이전트는 세션 정보만 싣는다. */
 function webDashLabels(): Record<string, WebDashLabel> {
   const { taskLabels, gitBranches, gitUpstreams, agents, sessions } = useAppStore.getState();
   const out: Record<string, WebDashLabel> = {};
@@ -68,15 +67,15 @@ function webDashLabels(): Record<string, WebDashLabel> {
     const goal = label?.goal ?? label?.goalFallback;
     const branch = cwd ? gitBranches[cwd] : undefined;
     const upstream = branch && cwd ? gitUpstreams[cwd] : undefined;
-    const usage = webDashUsage(agentId);
-    if (!goal && !cwd && !usage) continue;
+    const session = webDashSessionLabel(agentId);
+    if (!goal && !cwd && !session.usage && !session.model) continue;
     out[agentId] = {
       ...(goal ? { goal } : {}), ...(cwd ? { cwd } : {}), ...(branch ? { branch } : {}),
-      ...(upstream ? { upstream } : {}), ...(usage ? { usage } : {}),
+      ...(upstream ? { upstream } : {}), ...session,
     };
   }
-  const officeUsage = webDashUsage(OFFICE_AGENT_ID);
-  if (officeUsage) out[OFFICE_AGENT_ID] = { usage: officeUsage };
+  const office = webDashSessionLabel(OFFICE_AGENT_ID);
+  if (office.usage || office.model) out[OFFICE_AGENT_ID] = office;
   return out;
 }
 

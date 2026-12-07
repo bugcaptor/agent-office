@@ -243,8 +243,10 @@ button.b.opt.on { border-color: var(--accent); background: color-mix(in srgb, va
 /* 대화 로그 맨 위(최신)의 지금 상태: 생각 중은 점이 움직이고, 멈춤·입력 대기는 멈춘 표식. */
 .live { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 13px; color: var(--muted); }
 .live:empty { display: none; }
-.cost { margin: 6px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.cost:empty { display: none; }
+.session-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; font-size: 12px; }
+.session-meta:empty { display: none; }
+.session-model { padding: 2px 7px; border-radius: 6px; background: var(--chip); font-weight: 600; overflow-wrap: anywhere; }
+.cost { color: var(--muted); font-variant-numeric: tabular-nums; }
 .live.thinking { color: var(--ok); }
 .live.stalled, .live.human { color: var(--warn); }
 .live-dots { display: inline-flex; gap: 3px; }

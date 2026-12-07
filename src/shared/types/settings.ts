@@ -430,6 +430,8 @@ export interface WebDashLabel {
   branch?: string;
   /** 추적 브랜치(보통 `origin/<브랜치>`) 대비 앞섬·뒤처짐(마지막 fetch 기준). */
   upstream?: GitUpstream;
+  /** 지금 세션의 사용량에서 마지막으로 관측한 모델. 비용 표시 설정과는 독립이다. */
+  model?: { sessionId: string; name: string };
   /** 지금 세션의 토큰·추정 비용(설정 `sessionCostEnabled`가 켜져 있을 때만). 표기는 렌더러가 만든다. */
   usage?: WebDashUsage;
 }
