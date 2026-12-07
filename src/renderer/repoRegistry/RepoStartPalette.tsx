@@ -68,7 +68,7 @@ function PaletteBody() {
             onMouseEnter={() => setCursor(i)} onMouseDown={(e) => { e.preventDefault(); pick(repo.id); }}>
             <span className="repo-start-item-main">
               <strong>{repo.name}</strong>
-              <small>{repo.remoteUrl ?? repo.path}</small>
+              <small title={repo.path}>{repo.path}</small>
             </span>
             <button type="button" className="pixel-btn repo-start-term-btn" aria-label={t("group.terminal", { name: repo.name })} title={t("group.terminal", { name: repo.name })}
               onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); openTerm(repo); }}

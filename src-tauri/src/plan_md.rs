@@ -689,8 +689,12 @@ fn resolve_repo(value: &str, opts: &ResolveOpts) -> Result<Value, &'static str> 
 }
 
 /// 같은 저장소인가: 저장소 없음끼리, 또는 같은 key(브랜치·워크트리·하위 경로는 문서에 없어 비교하지 않는다).
-fn same_repo(item: Option<&Value>, wanted: Option<&Value>) -> bool {
-    let shape = |r: Option<&Value>| r.map(|r| (r.get("none").and_then(Value::as_bool) == Some(true), crate::repo_registry::repo_value_key(r)));
+fn same_repo(item: Option<&Value>, wanted: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) -> bool {
+    let shape = |r: Option<&Value>| r.map(|r| (
+        r.get("none").and_then(Value::as_bool) == Some(true),
+        crate::repo_registry::repo_value_key(r),
+        r["repoId"].as_str().map(str::to_owned).or_else(|| crate::repo_registry::entry_of_repo(repos, r).map(|e| e.id.clone())),
+    ));
     shape(item) == shape(wanted)
 }
 
@@ -728,14 +732,14 @@ struct Wanted {
     permission_wait_minutes: Option<u32>,
 }
 
-fn diff(item: &WorkItem, w: &Wanted) -> (Vec<String>, serde_json::Map<String, Value>) {
+fn diff(item: &WorkItem, w: &Wanted, repos: &[crate::repo_registry::RepoEntry]) -> (Vec<String>, serde_json::Map<String, Value>) {
     let mut fields = vec![];
     let mut patch = serde_json::Map::new();
     // 빈 제목 업무는 본문 첫 줄을 제목으로 내보낸다. 그대로 돌아오면 바뀐 것이 아니다.
     let shown = if item.title.trim().is_empty() { item.body.lines().next().unwrap_or("").trim() } else { item.title.trim() };
     if shown != w.title { fields.push("title".into()); patch.insert("title".into(), json!(w.title)); }
     if norm(&item.body) != norm(&w.body) { fields.push("body".into()); patch.insert("body".into(), json!(w.body)); }
-    if !same_repo(item.repo.as_ref(), w.repo.as_ref()) { fields.push("repo".into()); patch.insert("repo".into(), json!(w.repo)); }
+    if !same_repo(item.repo.as_ref(), w.repo.as_ref(), repos) { fields.push("repo".into()); patch.insert("repo".into(), json!(w.repo)); }
     if item.agent != w.agent { fields.push("cli".into()); patch.insert("agent".into(), json!(w.agent)); }
     let same_deps = item.depends_on.len() == w.depends_on.len() && item.depends_on.iter().all(|d| w.depends_on.contains(d));
     if !same_deps { fields.push("after".into()); patch.insert("dependsOn".into(), json!(w.depends_on)); }
@@ -875,7 +879,7 @@ pub fn resolve(doc: &PlanDoc, items: &[WorkItem], opts: &ResolveOpts) -> Result<
         let w = wanted(step, step_repos[n].clone(), deps[n].clone());
         match by_id.get(step_ids[n].as_str()) {
             Some(item) => {
-                let (fields, patch) = diff(item, &w);
+                let (fields, patch) = diff(item, &w, opts.repos);
                 if fields.is_empty() { change.unchanged += 1; continue; }
                 if running.as_deref() == Some(item.id.as_str()) {
                     issues.push(issue("current-step", Some(step.line), Some(&item.id)));
@@ -893,7 +897,7 @@ pub fn resolve(doc: &PlanDoc, items: &[WorkItem], opts: &ResolveOpts) -> Result<
     let w = wanted(&doc.root, root_repo, root_deps);
     match existing_root {
         Some(item) => {
-            let (fields, patch) = diff(item, &w);
+            let (fields, patch) = diff(item, &w, opts.repos);
             if fields.is_empty() { change.unchanged += 1; } else {
                 change.updates.insert(0, ItemUpdate { id: item.id.clone(), title: doc.root.title.clone(), fields, patch });
             }
@@ -944,11 +948,11 @@ fn repo_text(repo: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) ->
     let repo = repo?;
     if repo.get("none").and_then(Value::as_bool) == Some(true) { return Some("none".into()); }
     let key = crate::repo_registry::repo_value_key(repo)?;
-    let name = repos.iter().find(|r| r.key == key).map(|r| r.name.trim());
+    let name = crate::repo_registry::entry_of_repo(repos, repo).map(|r| r.name.trim());
     Some(match name {
         Some(name) if !name.is_empty() && !name.eq_ignore_ascii_case("none") && name != "." && !name.contains(['\n'])
             && repos.iter().filter(|r| r.name.trim().eq_ignore_ascii_case(name)).count() == 1 => name.to_string(),
-        _ => key,
+        _ => repo["repoId"].as_str().map(str::to_owned).unwrap_or(key),
     })
 }
 

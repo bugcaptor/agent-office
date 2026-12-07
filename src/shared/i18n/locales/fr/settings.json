@@ -414,6 +414,10 @@
       "repo-reorder-mismatch": "La liste a changé ailleurs. Réessayez.",
       "other": "Impossible de modifier le registre des dépôts : {{error}}"
     },
+    "defaultCheckout": {
+      "current": "Copie locale par défaut pour ce dépôt distant",
+      "set": "Définir par défaut"
+    },
     "worktreeDefault": {
       "title": "Façon de démarrer les tâches par défaut",
       "help": "Quand une tâche démarre dans un dépôt : créer un worktree git pour la tâche (dépôt/.worktrees/<tâche>) ou travailler directement dans le dépôt (en passant sur la branche de la tâche si elle est définie). Utilisé quand la tâche et son dépôt sont tous deux réglés sur « Par défaut ». Chaque dépôt peut le changer dans la liste ci-dessous, et la fenêtre de démarrage peut le changer pour un seul démarrage.",

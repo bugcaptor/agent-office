@@ -1,3 +1,4 @@
+import { workPlace } from "./workPlace";
 // src/renderer/repoRegistry/worktreeSweep.ts
 //
 // 업무 워크트리 주기 정리. 설정 → 저장소의 `worktreeSweepMode`·`worktreeSweepMinutes`를 따른다.
@@ -16,7 +17,7 @@ import { useAppStore } from "../store/appStore";
 import { useRepoRegistry } from "./repoRegistryStore";
 import { useWorktreeReviewStore, type WorktreeReviewRepo } from "./worktreeReviewStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
-import { inheritedRepo, repoKeyOf, worktreeOwner } from "../workpanels/workStart";
+import { inheritedRepo, worktreeOwner } from "../workpanels/workStart";
 import { scanLeftoverWorktrees } from "./worktreeLeftoverStore";
 
 const START_DELAY_MS = 60 * 1000;
@@ -143,8 +144,8 @@ export async function sweepWorktreeOf(itemId: string): Promise<void> {
   const item = items.find((i) => i.id === itemId);
   if (!item) return;
   const repos = useRepoRegistry.getState().repos;
-  const key = repoKeyOf(repos, inheritedRepo(item, items));
-  const entry = key ? repos.find((r) => r.key === key) : undefined;
+  const place = workPlace(repos, inheritedRepo(item, items));
+  const entry = place.kind === "dir" ? place.repo : undefined;
   if (!entry || entry.kind === "folder") return;
   if (mode === "auto") {
     await sweepRepoWorktrees(entry.id, worktreeOwner(item, items));

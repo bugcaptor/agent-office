@@ -28,7 +28,7 @@ fn board() -> Vec<WorkItem> {
 fn repos() -> Vec<crate::repo_registry::RepoEntry> {
     let entry = |id: &str, key: &str, name: &str| crate::repo_registry::RepoEntry {
         id: id.into(), key: key.into(), name: name.into(), path: format!("/w/{id}"), remote_url: None,
-        kind: crate::repo_registry::RepoKind::Remote, order: 0.0, last_used_at: None, worktree: None,
+        kind: crate::repo_registry::RepoKind::Remote, order: 0.0, last_used_at: None, worktree: None, alternate: false,
     };
     vec![entry("r-app", "github.com/acme/app", "app"), entry("r-site", "github.com/acme/site", "site"), entry("r-t1", "github.com/a/twin", "twin"), entry("r-t2", "github.com/b/twin", "twin")]
 }
@@ -60,7 +60,7 @@ fn template_parses_and_creates_a_plan() {
     for lang in ["ko", "en", "ja", "fr", "zh-Hans", "zh-Hant"] {
         let change = run_strict(&template(lang), &[], false).unwrap_or_else(|e| panic!("{lang}: {e:?}"));
         assert!(change.created_plan);
-        assert_eq!(change.creates.last().unwrap().repo, Some(json!({ "key": "github.com/acme/app" })), "repo: . 은 부른 폴더의 저장소");
+        assert_eq!(change.creates.last().unwrap().repo, Some(json!({ "key": "github.com/acme/app", "repoId": "r-app" })), "repo: . 은 부른 폴더의 저장소");
         assert_eq!(change.creates.len(), 4);
         let ids: Vec<&str> = change.creates.iter().map(|c| c.id.as_str()).collect();
         // 둘째 단계는 첫 단계, 셋째(갈래)도 첫 단계를 기다리고 루트는 끝 단계 둘을 기다린다.
@@ -145,9 +145,9 @@ fn repo_is_required_on_the_root_and_to_is_ignored() {
     // 이름·원격 주소·none. 단계 저장소는 선택(없으면 루트 것을 물려받는다). to는 경고만 남기고 무시한다.
     let text = text.replace("repo: nope", "repo: app").replace("repo: twin", "repo: git@github.com:acme/site.git");
     let change = run_strict(&format!("{text}\n## B\n"), &[], false).unwrap();
-    assert_eq!(change.creates[0].repo, Some(json!({ "key": "github.com/acme/site" })));
+    assert_eq!(change.creates[0].repo, Some(json!({ "key": "github.com/acme/site", "repoId": "r-site" })));
     assert_eq!(change.creates[1].repo, None);
-    assert_eq!(change.creates[2].repo, Some(json!({ "key": "github.com/acme/app" })));
+    assert_eq!(change.creates[2].repo, Some(json!({ "key": "github.com/acme/app", "repoId": "r-app" })));
     assert_eq!(codes(&change.warnings), vec!["to-ignored"]);
     assert!(summary_lines(&change).iter().any(|l| l.contains("to: Builder is ignored")));
     let change = run_strict("# P\n\n```plan\nrepo: none\n```\n\nm\n\n## A\n", &[], false).unwrap();
@@ -164,7 +164,7 @@ fn repo_is_required_on_the_root_and_to_is_ignored() {
     assert!(run_strict(&text, &items, false).unwrap().is_noop());
     let change = run_strict(&text.replace("repo: app", "repo: site"), &items, false).unwrap();
     let root = change.updates.iter().find(|u| u.id == "t-root").unwrap();
-    assert_eq!((root.fields.clone(), root.patch["repo"].clone()), (vec!["repo".to_string()], json!({ "key": "github.com/acme/site" })));
+    assert_eq!((root.fields.clone(), root.patch["repo"].clone()), (vec!["repo".to_string()], json!({ "key": "github.com/acme/site", "repoId": "r-site" })));
 }
 
 #[test]

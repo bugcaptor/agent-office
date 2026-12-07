@@ -67,12 +67,17 @@ pub struct RemoteCharacter {
     /// 타워 옆 건물에서 이 캐릭터가 앉을 층을 고른다.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo_key: Option<String>,
+    /// 등록부 체크아웃 id. 같은 Git 주소의 층을 나눠 보여 준다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_id: Option<String>,
 }
 
 /// 연동 머신 등록부의 층 하나(아래층부터). 경로는 오지 않는다.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteFloor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub key: String,
     pub name: String,
     /// `remote` | `local` | `folder`.
@@ -223,16 +228,22 @@ fn office_character(device_id: &str, online: bool, c: &Value) -> RemoteCharacter
             .flatten()
             .filter(|k| !k.is_empty() && k.len() <= 1024)
             .map(str::to_string),
+        repo_id: online
+            .then(|| c.pointer("/repo/id").and_then(Value::as_str))
+            .flatten()
+            .filter(|id| !id.is_empty() && id.len() <= 64)
+            .map(str::to_string),
     }
 }
 
-/// 받은 층 목록을 거른다: 객체이고 key가 있는 것만, 같은 key는 처음 것, 상한까지.
+/// 받은 층 목록을 거른다. 옛 머신은 원격 주소만 보냈다.
 fn parse_floors(list: &[Value]) -> Vec<RemoteFloor> {
     let mut seen = std::collections::HashSet::new();
     list.iter()
         .filter_map(|f| serde_json::from_value::<RemoteFloor>(f.clone()).ok())
         .filter(|f| !f.key.is_empty() && f.key.len() <= 1024 && f.name.len() <= 256 && f.kind.len() <= 16)
-        .filter(|f| seen.insert(f.key.clone()))
+        .filter(|f| f.id.as_ref().is_none_or(|id| !id.is_empty() && id.len() <= 64))
+        .filter(|f| seen.insert(f.id.as_ref().unwrap_or(&f.key).clone()))
         .take(MAX_FLOORS)
         .collect()
 }
@@ -761,23 +772,25 @@ mod tests {
                 { "key": "github.com/acme/app", "name": "app", "kind": "remote" },
                 { "key": "folder:m:/notes", "name": "notes", "kind": "folder" },
                 { "key": "github.com/acme/app", "name": "dup", "kind": "remote" },
+                { "id": "r-nightly", "key": "github.com/acme/app", "name": "nightly", "kind": "remote" },
                 { "name": "no key" },
             ],
         }));
         let m = &view.office_view().machines[0];
         let floors = m.floors.clone().unwrap();
-        assert_eq!(floors.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["app", "notes"], "아래층부터, 같은 key·key 없음은 버린다");
+        assert_eq!(floors.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["app", "notes", "nightly"]);
         let mut snap = snapshot();
         snap["characters"][0]["repo"] = json!({ "id": "r-1", "key": "folder:m:/notes", "name": "notes", "kind": "local" });
         view.ingest(&dev, KIND_AGENTS, &snap);
         let ser = serde_json::to_value(&view.office_view().machines[0]).unwrap();
         assert_eq!(ser["characters"][0]["repoKey"], json!("folder:m:/notes"));
+        assert_eq!(ser["characters"][0]["repoId"], json!("r-1"));
         assert_eq!(ser["floors"][1], json!({ "key": "folder:m:/notes", "name": "notes", "kind": "folder" }));
         // 끊겨도(앱을 다시 켜도) 층 목록은 남고, 세션 저장소는 비운다.
         host.set_test_connected(&dev, false);
         let again = RemoteView::new(host, Some(dir.join(FILE)));
         let m = &again.office_view().machines[0];
-        assert_eq!(m.floors.as_ref().map(Vec::len), Some(2));
+        assert_eq!(m.floors.as_ref().map(Vec::len), Some(3));
         assert_eq!(m.characters[0].repo_key, None);
         let _ = std::fs::remove_dir_all(&dir);
     }

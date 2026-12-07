@@ -20,7 +20,7 @@ pub async fn repo_list(app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>,
     blocking(move || RepoStore::new(&data).list()).await
 }
 
-/// 폴더가 든 저장소를 맨 위 층으로 더한다. 같은 저장소(key)가 있으면 `repo-exists`, git이 아니면 `repo-not-git`.
+/// 폴더가 든 저장소를 맨 위 층으로 더한다. 같은 체크아웃이 있으면 `repo-exists`, git이 아니면 `repo-not-git`.
 #[tauri::command]
 pub async fn repo_add(path: String, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
     let data = app_state.app_data_dir.clone();
@@ -45,9 +45,18 @@ pub async fn repo_set_worktree(id: String, worktree: Option<bool>, app_state: St
 }
 
 #[tauri::command]
-pub async fn repo_remove(id: String, app_state: State<'_, AppState>) -> Result<(), String> {
+pub async fn repo_set_default_checkout(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::remove(&data, &id)).await
+    blocking(move || repo_registry::set_default_checkout(&data, &id)).await
+}
+
+#[tauri::command]
+pub async fn repo_remove(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
+    let data = app_state.app_data_dir.clone();
+    blocking(move || {
+        repo_registry::remove(&data, &id)?;
+        RepoStore::new(&data).list()
+    }).await
 }
 
 /// `ids`: 아래층부터 모든 항목의 id.

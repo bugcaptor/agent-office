@@ -36,8 +36,8 @@ const USAGE: &str = "usage: office-task [--host | --local] <command> [args]
 Only add creates a task; any other first word that is not a command is an error, so a mistyped command
 never creates one. add prints the new task id. Pass it to --after to make a later task wait for this one.
 A task belongs to a repository and has no assignee: who works on it is chosen when it starts.
---repo <repo> is a registered repository's name, key or git remote URL, . (the repository of the folder you
-run this in) or none (no repository: it starts in the character's desk folder ~/AgentOffice/<name>). Without --repo, add uses the repository
+--repo <repo> accepts a registered checkout's name, ID or path, a remote URL (uses its default checkout),
+. (the checkout of the folder you run this in) or none (no repository: it starts in the character's desk folder ~/AgentOffice/<name>). Without --repo, add uses the repository
 of the folder you run it in, or none with a warning when that folder is not registered (repos list shows them;
 repos add <folder> registers one). Steps and queue requests inherit their plan's or queue's repository.
 start <id> --to <name> starts a task now: the app opens that character's session in the task's repository
@@ -375,7 +375,7 @@ fn add(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Write
             "--unassigned" if positional.is_empty() => return usage_error(err, &format!("--unassigned: {NO_ASSIGNEE}")),
             "--repo" if positional.is_empty() => match iter.next() {
                 Some(value) if !value.trim().is_empty() && !value.contains(['\n', '\r']) => repo_spec = Some(value.trim().to_string()),
-                _ => return usage_error(err, "--repo requires a repository name, key, remote URL, . or none"),
+                _ => return usage_error(err, "--repo requires a checkout name, ID, path, remote URL, . or none"),
             },
             "--start" if positional.is_empty() => start = true,
             "--restart" if positional.is_empty() => restart = true,
@@ -472,13 +472,13 @@ fn wait_picked_up(inbox: &Path, name: &str, wait_ms: u64) -> bool {
     }
 }
 
-/// `--repo` 값(없으면 부른 폴더의 저장소)을 수신함 `repo:` 값(등록부 key 또는 `none`)으로. 지정한 저장소를 찾지 못하면 1.
+/// `--repo` 값(없으면 부른 폴더의 저장소)을 수신함 `repo:` 값(등록부 체크아웃 참조 또는 `none`)으로. 지정한 저장소를 찾지 못하면 1.
 fn task_repo(env: &TaskEnv, spec: Option<&str>, err: &mut dyn Write) -> Result<String, i32> {
     use crate::repo_registry::{entry_for_dir, resolve_spec};
     let repos = env.repos();
     let Some(spec) = spec else {
         let found = repos.as_ref().ok().zip(env.cwd.as_deref()).and_then(|(repos, cwd)| entry_for_dir(repos, cwd));
-        if let Some(entry) = found { return Ok(entry.key.clone()); }
+        if let Some(entry) = found { return Ok(entry.inbox_ref()); }
         // 부른 폴더를 모르면(앱 안) 조용히 저장소 없음이다.
         if let Some(place) = env.cwd.as_deref() {
             let _ = writeln!(err, "office-task: warning: {} is not in a registered repository, so the task has no repository and starts in the character's desk folder ~/AgentOffice/<name>; set one with --repo <name> (office-task repos list)", place.display());
@@ -492,9 +492,9 @@ fn task_repo(env: &TaskEnv, spec: Option<&str>, err: &mut dyn Write) -> Result<S
 /// `resolve_spec` 오류 코드의 안내 문구.
 fn repo_spec_error(code: &str, spec: &str, cwd: Option<&Path>) -> String {
     match code {
-        "repo-ambiguous" => format!("--repo {spec:?}: several registered repositories have this name; use its key (office-task repos list)"),
+        "repo-ambiguous" => format!("--repo {spec:?}: several registered checkouts match; use a checkout ID or path (office-task repos list)"),
         "repo-cwd-unknown" => format!("--repo .: {} is not in a registered repository (office-task repos list); use --repo <name> or --repo none", cwd.map(|d| d.display().to_string()).unwrap_or_else(|| "this folder".into())),
-        _ => format!("--repo {spec:?}: no registered repository has this name, key or remote URL (office-task repos list shows them; office-task repos add <folder> registers one), or use --repo none"),
+        _ => format!("--repo {spec:?}: no registered checkout matches this name, ID, path or remote URL (office-task repos list shows them; office-task repos add <folder> registers one), or use --repo none"),
     }
 }
 
@@ -821,9 +821,15 @@ fn live_workers(env: &TaskEnv) -> Option<Vec<serde_json::Value>> {
     Some(v.get("workers")?.as_array()?.clone())
 }
 
-/// 그 저장소(key)에서 지금 일하는 캐릭터들 `이름 (상태)`.
-fn workers_in(workers: &[serde_json::Value], key: &str) -> Vec<String> {
-    workers.iter().filter(|w| w.get("repoKey").and_then(|k| k.as_str()) == Some(key)).map(|w| {
+/// 그 체크아웃에서 세션을 연 캐릭터. 다른 머신의 같은 원격 주소는 기본 체크아웃 줄에 표시한다.
+fn workers_in(workers: &[serde_json::Value], registry: &[crate::repo_registry::RepoEntry], entry: &crate::repo_registry::RepoEntry) -> Vec<String> {
+    let is_here = |worker: &&serde_json::Value| {
+        if let Some(cwd) = worker["cwd"].as_str() {
+            return crate::repo_registry::entry_for_dir(registry, Path::new(cwd)).is_some_and(|r| r.id == entry.id);
+        }
+        worker["repoKey"].as_str().and_then(|key| crate::repo_registry::default_entry(registry, key)).is_some_and(|r| r.id == entry.id)
+    };
+    workers.iter().filter(is_here).map(|w| {
         let name = w.get("name").and_then(|n| n.as_str()).unwrap_or("?");
         let state = match (w.get("phase").and_then(|p| p.as_str()), w.get("cli").and_then(|c| c.as_str())) {
             (Some("working"), _) => "working",
@@ -858,9 +864,9 @@ fn json_repo<'a>(items: &'a [serde_json::Value], item: &'a serde_json::Value) ->
     }).and_then(|root| get(root, "repo"))
 }
 
-/// 업무가 일하는 저장소 key. 저장소 없음이면 None.
-fn item_repo_key(items: &[serde_json::Value], item: &serde_json::Value) -> Option<String> {
-    json_repo(items, item).and_then(crate::repo_registry::repo_value_key)
+/// 업무가 지정한 체크아웃.
+fn item_checkout<'a>(registry: &'a [crate::repo_registry::RepoEntry], items: &[serde_json::Value], item: &serde_json::Value) -> Option<&'a crate::repo_registry::RepoEntry> {
+    json_repo(items, item).and_then(|repo| crate::repo_registry::entry_of_repo(registry, repo))
 }
 
 /// `repos list` / `repos show <repo>` / `repos add <folder>` / `repos remove <repo>`.
@@ -884,15 +890,16 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
             let workers = live_workers(env);
             // 타워처럼 맨 위층부터.
             for entry in list.iter().rev() {
-                let tasks = open.iter().filter(|i| item_repo_key(&items, i).as_deref() == Some(entry.key.as_str())).count();
-                let mut line = format!("{}  {}  tasks: {tasks}", entry.name, entry.path);
+                let tasks = open.iter().filter(|i| item_checkout(&list, &items, i).is_some_and(|e| e.id == entry.id)).count();
+                let mut line = format!("{}  {}  {}  tasks: {tasks}", entry.name, entry.id, entry.path);
+                if list.iter().any(|r| r.id != entry.id && r.key == entry.key) && !entry.alternate { line.push_str("  default checkout"); }
                 if let Some(workers) = &workers {
-                    let here = workers_in(workers, &entry.key);
+                    let here = workers_in(workers, &list, entry);
                     if !here.is_empty() { line.push_str(&format!("  working: {}", here.join(", "))); }
                 }
                 let _ = writeln!(out, "{}", escape_controls(&line));
             }
-            let homeless = open.iter().filter(|i| item_repo_key(&items, i).is_none()).count();
+            let homeless = open.iter().filter(|i| json_repo(&items, i).and_then(crate::repo_registry::repo_value_key).is_none()).count();
             if homeless > 0 { let _ = writeln!(out, "(no repository: {homeless} open task(s), started in the character's desk folder)"); }
             if workers.is_none() { let _ = writeln!(out, "(the app is not running, so who works where is unknown)"); }
             0
@@ -904,20 +911,20 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
                 Err(code) => return fail(err, &repo_spec_error(code, spec, env.cwd.as_deref()).replacen("--repo ", "", 1)),
             };
             let kind = match entry.kind { crate::repo_registry::RepoKind::Remote => "remote", crate::repo_registry::RepoKind::Local => "local", crate::repo_registry::RepoKind::Folder => "folder" };
-            let mut lines = vec![format!("name: {}", entry.name), format!("key: {}", entry.key), format!("kind: {kind}"), format!("path: {}", entry.path)];
+            let mut lines = vec![format!("name: {}", entry.name), format!("id: {}", entry.id), format!("key: {}", entry.key), format!("kind: {kind}"), format!("path: {}", entry.path)];
             if let Some(url) = &entry.remote_url { lines.push(format!("remote: {url}")); }
             if let Some(at) = entry.last_used_at.and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64)) {
                 lines.push(format!("last used: {}", at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M")));
             }
             lines.push(match live_workers(env) {
-                Some(workers) => match workers_in(&workers, &entry.key) {
+                Some(workers) => match workers_in(&workers, &list, entry) {
                     here if here.is_empty() => "working: nobody".into(),
                     here => format!("working: {}", here.join(", ")),
                 },
                 None => "working: unknown (the app is not running)".into(),
             });
             let names: std::collections::HashMap<String, String> = env.data_dir().and_then(|d| load_profiles(&d)).unwrap_or_default().into_iter().collect();
-            let here: Vec<&&serde_json::Value> = open.iter().filter(|i| item_repo_key(&items, i).as_deref() == Some(entry.key.as_str())).collect();
+            let here: Vec<&&serde_json::Value> = open.iter().filter(|i| item_checkout(&list, &items, i).is_some_and(|e| e.id == entry.id)).collect();
             lines.push(format!("open tasks: {}", here.len()));
             let text = |v: &serde_json::Value, key: &str| v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string();
             for item in here {
@@ -976,10 +983,10 @@ fn repos_remove(spec: &str, env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Wr
     let _ = writeln!(out, "{}", escape_controls(&format!("removed {} from the registry; the folder {} is untouched", entry.name, entry.path)));
     let items = Board::load(env, &mut std::io::sink()).map(|b| b.items).unwrap_or_default();
     let open = items.iter()
-        .filter(|i| i.get("status").and_then(|v| v.as_str()) != Some("done") && item_repo_key(&items, i).as_deref() == Some(entry.key.as_str()))
+        .filter(|i| i.get("status").and_then(|v| v.as_str()) != Some("done") && item_checkout(&list, &items, i).is_some_and(|e| e.id == entry.id))
         .count();
     if open > 0 {
-        let _ = writeln!(err, "office-task: {open} open task(s) still use {}; they cannot start on this machine until it is added again", escape_controls(&entry.name));
+        let _ = writeln!(err, "office-task: {open} open task(s) still use {}; choose a registered checkout for any task that still points to it", escape_controls(&entry.name));
     }
     0
 }
@@ -1094,7 +1101,7 @@ fn edit(args: &[String], env: &TaskEnv, stdin: &mut dyn Read, out: &mut dyn Writ
             "--to" | "--unassigned" => Err(usage_error(err, &format!("{arg}: {NO_ASSIGNEE}"))),
             "--repo" => match iter.next() {
                 Some(value) if !value.trim().is_empty() && !value.contains(['\n', '\r']) => { repo_spec = Some(value.trim().to_string()); Ok(()) }
-                _ => Err(usage_error(err, "--repo requires a repository name, key, remote URL, . or none")),
+                _ => Err(usage_error(err, "--repo requires a checkout name, ID, path, remote URL, . or none")),
             },
             "--status" => match iter.next() {
                 Some(value) if STATUSES.contains(&value.as_str()) => { status = Some(value.clone()); Ok(()) }
@@ -1338,8 +1345,8 @@ fn import(args: &[String], env: &TaskEnv, via_host: bool, stdin: &mut dyn Read, 
     let board = match Board::load(env, err) { Ok(board) => board, Err(code) => return code };
     let items = typed_items(&board);
     let repos = env.repos().unwrap_or_default();
-    // `repo: .`은 부른 폴더의 저장소다. 앱은 다시 맞출 때 폴더를 모르므로 key로 바꿔 쓴다.
-    let here = env.cwd.as_deref().and_then(|cwd| crate::repo_registry::entry_for_dir(&repos, cwd)).map(|e| e.key.clone());
+    // `repo: .`은 부른 폴더의 저장소다. 앱은 다시 맞출 때 폴더를 모르므로 id로 바꿔 쓴다.
+    let here = env.cwd.as_deref().and_then(|cwd| crate::repo_registry::entry_for_dir(&repos, cwd)).map(|e| e.id.clone());
     crate::plan_md::fill_dot_repo(&mut doc, here.as_deref());
     let pending: std::collections::HashSet<String> = board.pending.iter().cloned().collect();
     let new_ids = std::collections::HashSet::new();
@@ -1438,11 +1445,13 @@ fn repo_line(env: &TaskEnv, board: &Board, item: &serde_json::Value) -> String {
     let name = crate::repo_registry::repo_label(&registry, Some(repo)).unwrap_or_else(|| key.clone());
     let mut line = if name == key { key.clone() } else { format!("{name} ({key})") };
     if item.get("repo").is_none_or(|r| r.is_null()) { line.push_str(if item.get("queueRoot").and_then(|v| v.as_str()).is_some() { ", from its queue" } else { ", from its plan" }); }
-    if !registry.iter().any(|r| r.key == key) { line.push_str(" — not registered on this machine"); }
+    let entry = crate::repo_registry::entry_of_repo(&registry, repo);
+    if let Some(e) = entry { line.push_str(&format!(" — {}", e.path)); }
+    else { line.push_str(" — not registered on this machine"); }
     if let Some(sub) = repo.get("subpath").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", folder {sub}")); }
     if let Some(branch) = repo.get("branch").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", branch {branch}")); }
     let global = env.app_data.as_deref().is_none_or(crate::repo_registry::worktree_default);
-    let repo_default = registry.iter().find(|r| r.key == key).and_then(|r| r.worktree);
+    let repo_default = entry.and_then(|r| r.worktree);
     let default_worktree = repo_default.unwrap_or(global);
     let whose = if repo_default.is_some() { "repository default" } else { "default" };
     match repo.get("worktree").and_then(|v| v.as_bool()) {
@@ -1870,8 +1879,8 @@ mod tests {
         let repo_of = |out: &str| written(&inbox).into_iter().find(|(_, p)| p.id.as_deref() == Some(out.trim())).unwrap().1.repo;
         // 생략하면 부른 폴더의 저장소, 이름·원격 주소·.·none도 받는다.
         for (args, want) in [
-            (vec!["add", "Here"], "github.com/acme/app"), (vec!["add", "--repo", "docs", "D"], "local:m1:/w/docs"),
-            (vec!["add", "--repo", "git@github.com:acme/app.git", "U"], "github.com/acme/app"), (vec!["add", "--repo", ".", "Dot"], "github.com/acme/app"),
+            (vec!["add", "Here"], "checkout:r-app:github.com/acme/app"), (vec!["add", "--repo", "docs", "D"], "checkout:r-docs:local:m1:/w/docs"),
+            (vec!["add", "--repo", "git@github.com:acme/app.git", "U"], "checkout:r-app:github.com/acme/app"), (vec!["add", "--repo", ".", "Dot"], "checkout:r-app:github.com/acme/app"),
             (vec!["add", "--repo", "none", "Home"], "none"),
         ] {
             let (code, out, err) = call(&args, &env, "");
@@ -1896,7 +1905,7 @@ mod tests {
         ]"#).unwrap();
         std::fs::remove_dir_all(&inbox).unwrap();
         assert_eq!(call(&["edit", "w1", "--repo", "docs"], &env, "").0, 0);
-        assert_eq!(written(&inbox).remove(0).1.edit.unwrap().repo.as_deref(), Some("local:m1:/w/docs"));
+        assert_eq!(written(&inbox).remove(0).1.edit.unwrap().repo.as_deref(), Some("checkout:r-docs:local:m1:/w/docs"));
         let (code, _, err) = call(&["edit", "q1", "--repo", "none"], &env, "");
         assert!(code == 0 && err.contains("turns it off"), "{err}");
         let (code, _, err) = call(&["edit", "r1", "--repo", "docs"], &env, "");
@@ -1978,10 +1987,10 @@ mod tests {
         assert_eq!(code, 0);
         let docs = dir.path().join("w/docs").display().to_string();
         let app = dir.path().join("w/app").display().to_string();
-        assert_eq!(out, format!("docs  {docs}  tasks: 0\napp  {app}  tasks: 2\n(no repository: 1 open task(s), started in the character's desk folder)\n(the app is not running, so who works where is unknown)\n"));
+        assert_eq!(out, format!("docs  r-docs  {docs}  tasks: 0\napp  r-app  {app}  tasks: 2\n(no repository: 1 open task(s), started in the character's desk folder)\n(the app is not running, so who works where is unknown)\n"));
         let (code, out, _) = call(&["repos", "show", "."], &env, "");
         assert_eq!(code, 0);
-        assert!(out.contains("name: app\nkey: github.com/acme/app\nkind: remote\n"), "{out}");
+        assert!(out.contains("name: app\nid: r-app\nkey: github.com/acme/app\nkind: remote\n"), "{out}");
         assert!(out.contains("working: unknown (the app is not running)\nopen tasks: 2\n  w1  [todo]  last @둘  Fix\n  s1  [in_progress]  @하나  Step\n"), "{out}");
         assert!(out.contains("## Repository memo: app"), "{out}");
         // 앱이 켜져 있으면 그 저장소에서 일하는 캐릭터를 보인다.
@@ -2312,7 +2321,7 @@ mod tests {
         let empty = std::collections::HashSet::new();
         let new: std::collections::HashSet<String> = plan.new_ids.iter().cloned().collect();
         let repos = env.repos().unwrap();
-        assert!(plan.markdown.contains("repo: github.com/acme/app"), "`.`을 key로 바꿔 쓴다");
+        assert!(plan.markdown.contains("repo: r-app"), "`.`을 id로 바꿔 쓴다");
         let change = crate::plan_md::resolve(&doc, &[], &crate::plan_md::ResolveOpts { repos: &repos, force: false, new_ids: &new, pending: &empty }).unwrap();
         let items: Vec<serde_json::Value> = change.creates.iter().enumerate().map(|(n, c)| serde_json::json!({
             "id": c.id, "title": c.title, "body": c.body, "status": "todo", "order": n, "sessionIds": [], "dependsOn": c.depends_on,

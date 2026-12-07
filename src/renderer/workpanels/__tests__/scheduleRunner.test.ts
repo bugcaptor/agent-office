@@ -3,7 +3,7 @@ import type { AgentProfile, WorkItem, WorkSchedule, WorkSendTarget } from "@shar
 const { api, restart, create, reserve, flushProfile, notify } = vi.hoisted(() => ({
   api: {
     loadWorkItems: vi.fn(), saveWorkItems: vi.fn(), inspectWorkSendTarget: vi.fn(), sendWorkItem: vi.fn(),
-    sendWorkFollowUp: vi.fn(), workLastReply: vi.fn(), autoRunReport: vi.fn(), autoRunJudge: vi.fn(),
+    sendWorkFollowUp: vi.fn(), workLastReply: vi.fn(), autoRunReport: vi.fn(), autoRunJudge: vi.fn(), repoPrepareWork: vi.fn(),
   },
   restart: vi.fn(), create: vi.fn(), reserve: vi.fn(), flushProfile: vi.fn(), notify: vi.fn(),
 }));
@@ -14,6 +14,7 @@ vi.mock("../../store/persist", () => ({ flushPersistence: flushProfile }));
 vi.mock("../../ipc/osNotify", () => ({ maybeSendOsNotification: notify }));
 vi.mock("../sessionSummaryStore", async (original) => ({ ...await original<object>(), linkWorkSession: vi.fn() }));
 import { useAppStore } from "../../store/appStore";
+import { useRepoRegistry } from "../../repoRegistry/repoRegistryStore";
 import { useWorkItemStore } from "../workItemStore";
 import { startWork, settleWorkSends, useWorkSendStore } from "../workSendStore";
 import { useWorkMonitorStore } from "../workMonitor";
@@ -46,6 +47,7 @@ beforeEach(() => {
   useAppStore.setState(initialApp, true);
   useAppStore.setState({ agents: { a: profile }, agentOrder: ["a"], appSettings: { ...initialApp.appSettings, observerEnabled: true } });
   useWorkItemStore.setState({ ...initialWork, loaded: true }, true);
+  useRepoRegistry.setState({ repos: [] });
   useWorkSendStore.setState({ busy: {}, confirmation: null }); useWorkMonitorStore.setState({ sessions: {} });
 });
 afterEach(async () => { await settleWorkSends(); await useWorkItemStore.getState().flush(); });
@@ -63,6 +65,20 @@ describe("반복 예약", () => {
     const firstSave = api.saveWorkItems.mock.calls[0][0] as WorkItem[];
     expect(firstSave.find((i) => i.id === id)!.schedule!.nextAt).toBe(new Date(2026, 10, 20, 9).getTime());
     expect(notify).not.toHaveBeenCalled();
+  });
+  it("기본 체크아웃과 다른 경로를 고른 예약은 회차마다 지정한 체크아웃과 브랜치를 쓴다", async () => {
+    const key = "github.com/acme/app";
+    useRepoRegistry.setState({ repos: [
+      { key, id: "r-main", name: "app", path: "/dev/app", kind: "remote", order: 0 },
+      { key, id: "r-nightly", name: "app", path: "/nightly/app", kind: "remote", order: 1, alternate: true },
+    ] });
+    const repo = { key, repoId: "r-nightly", branch: "nightly", worktree: false };
+    const id = task("Daily check", { repo }, daily());
+    api.repoPrepareWork.mockResolvedValue("/nightly/app");
+    await checkSchedules(NOW);
+    expect(runsOf(id)[0]).toMatchObject({ repo, status: "in_progress" });
+    expect(api.inspectWorkSendTarget).toHaveBeenCalledWith("a", "/nightly/app");
+    expect(api.repoPrepareWork).toHaveBeenCalledWith(id, repo, "Daily check");
   });
   it("놓친 회차는 실행하지 않고 건너뛰어 알린다", async () => {
     const id = task("Daily check", {}, daily());

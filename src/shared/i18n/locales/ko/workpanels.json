@@ -432,6 +432,7 @@
     "skippedTitle": "예약 건너뜀: {{title}}"
   },
   "repo": {
+    "defaultCheckout": "기본 체크아웃 · {{name}}",
     "title": "저장소",
     "subpath": "하위 경로",
     "branch": "브랜치",

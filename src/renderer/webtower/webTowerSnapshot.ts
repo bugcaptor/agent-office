@@ -20,7 +20,7 @@ export interface WebChar {
   asks?: readonly unknown[] | null;
   /** 터미널에 지금 도는 에이전트 CLI(없으면 null). 키가 없으면 옛 앱 — 세션이 도는 동안으로 본다. */
   liveCli?: string | null;
-  repo?: { key?: string; name?: string; kind?: string } | null;
+  repo?: { id?: string; key?: string; name?: string; kind?: string } | null;
   appearance?: {
     archetype?: string | null;
     seed?: string | null;
@@ -45,7 +45,7 @@ export interface WebMachine {
   id: string;
   name?: string;
   online?: boolean;
-  floors?: readonly { key: string; name?: string; kind?: string }[] | null;
+  floors?: readonly { id?: string; key: string; name?: string; kind?: string }[] | null;
   /** 그 머신 풍경(없으면 옛 앱 — 사무실). */
   scene?: string | null;
 }
@@ -94,11 +94,11 @@ export function charProfile(c: WebChar): AgentProfile {
   };
 }
 
-function towerChar(c: WebChar, online = true): TowerCharacter {
+function towerChar(c: WebChar, online = true, repoKey: string | null | undefined = charRepoKey(c)): TowerCharacter {
   return {
     id: c.agentId,
     profile: charProfile(c),
-    repoKey: online ? charRepoKey(c) : undefined,
+    repoKey: online ? repoKey ?? undefined : undefined,
     atWork: online && charAtWork(c),
     waiting: online && charWaiting(c),
   };
@@ -107,7 +107,7 @@ function towerChar(c: WebChar, online = true): TowerCharacter {
 export function webTowerRepos(rows: readonly WebRepoRow[]): TowerRepo[] {
   return rows.map((r, i) => ({
     id: r.id,
-    key: r.key,
+    key: r.id,
     name: r.name,
     order: r.order ?? i,
     state: STATES.includes(r.state as TowerFloorState) ? (r.state as TowerFloorState) : "idle",
@@ -119,13 +119,18 @@ export function webTowerRepos(rows: readonly WebRepoRow[]): TowerRepo[] {
 /** 연동 머신 → 옆 건물(앱 `towerSnapshot.remoteBuilding`과 같은 기준: 답 대기 > 일함 > 쉼, 끊긴 머신은 아무도 일하지 않는다). */
 export function webBuilding(m: WebMachine, chars: readonly WebChar[]): TowerBuilding {
   const online = m.online !== false;
-  const characters = chars.filter((c) => c.machine?.id === m.id).map((c) => towerChar(c, online));
-  const floors = m.floors
+  const floors: NonNullable<WebMachine["floors"]> = m.floors
     ?? [...new Map(chars.filter((c) => c.machine?.id === m.id && c.repo?.key && c.repo.kind !== "none").map((c) => [c.repo!.key!, { key: c.repo!.key!, name: c.repo!.name }])).values()];
+  const characters = chars.filter((c) => c.machine?.id === m.id).map((c) => {
+    const key = charRepoKey(c);
+    const floor = key ? floors.find((f) => f.id && f.id === c.repo?.id) ?? floors.find((f) => f.key === key) : undefined;
+    return towerChar(c, online, floor?.id ?? key);
+  });
   const repos: TowerRepo[] = floors.map((f, i) => {
-    const here = characters.filter((c) => c.atWork && c.repoKey === f.key);
+    const id = f.id ?? f.key;
+    const here = characters.filter((c) => c.atWork && c.repoKey === id);
     const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
-    return { id: f.key, key: f.key, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
+    return { id, key: id, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
   });
   return { id: m.id, name: m.name || m.id, online, repos, characters, ...(m.scene ? { scene: m.scene } : {}) };
 }
@@ -135,7 +140,11 @@ export function buildWebTower(input: WebTowerInput): { repos: TowerRepo[]; chara
   const remote = input.chars.filter((c) => c.remote);
   return {
     repos: webTowerRepos(input.repos),
-    characters: local.map((c) => towerChar(c)),
+    characters: local.map((c) => {
+      const key = charRepoKey(c);
+      const id = key ? c.repo?.id ?? input.repos.find((r) => r.key === key)?.id : undefined;
+      return towerChar(c, true, id ?? null);
+    }),
     buildings: input.machines.map((m) => webBuilding(m, remote)),
   };
 }

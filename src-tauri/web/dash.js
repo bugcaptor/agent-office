@@ -1650,7 +1650,7 @@ function renderTaskActions(c) {
     d.sending = true; refreshTaskActions();
     try {
       // 다른 머신 캐릭터면 그 머신 보드에 만들고 그 머신이 보낸다(담당 `기기id:` 원격 id는 호스트가 그 머신 id로 바꾼다).
-      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart, ...(!c.remote && c.repo && c.repo.id ? { repo: { key: c.repo.key } } : {}) } });
+      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart, ...(!c.remote && c.repo && c.repo.id ? { repo: { key: c.repo.key, repoId: c.repo.id } } : {}) } });
       toast(S.done);
       drafts.delete(c.agentId);
       invalidateBoard(boardOfChar(c));

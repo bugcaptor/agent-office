@@ -432,6 +432,7 @@
     "skippedTitle": "已略過排程：{{title}}"
   },
   "repo": {
+    "defaultCheckout": "預設簽出目錄 · {{name}}",
     "title": "儲存庫",
     "subpath": "子資料夾",
     "branch": "分支",

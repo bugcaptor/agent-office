@@ -368,8 +368,9 @@ export interface AgentOfficeApi {
   repoRename(id: string, name: string): Promise<RepoEntry>;
   /** 저장소의 워크트리 기본값. null이면 설정 기본값을 따른다. */
   repoSetWorktree(id: string, worktree: boolean | null): Promise<RepoEntry>;
+  repoSetDefaultCheckout(id: string): Promise<RepoEntry[]>;
   /** 등록부에서만 뺀다(폴더·업무는 그대로). */
-  repoRemove(id: string): Promise<void>;
+  repoRemove(id: string): Promise<RepoEntry[]>;
   /** 층 순서. `ids`는 아래층부터 모든 항목의 id(`repo-reorder-mismatch`). */
   repoReorder(ids: string[]): Promise<RepoEntry[]>;
   /**

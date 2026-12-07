@@ -10,6 +10,7 @@ import { agentNotice } from "../store/selectors";
 import { officeBus } from "../ipc/sessionBridge";
 import { showAgentFloor } from "../link/localFloors";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { checkoutForSession, repoOptionLabel } from "../repoRegistry/workPlace";
 import { projectNameFromCwd } from "../labels/labelText";
 import { AgentFace } from "./AgentFace";
 import { useWorkItemStore } from "./workItemStore";
@@ -34,8 +35,12 @@ export function WorkingStrip() {
     items,
   });
   if (!rows.length) return null;
-  const placeOf = (row: (typeof rows)[number]) => row.repoKey ? registry.find((r) => r.key === row.repoKey)?.name ?? projectNameFromCwd(row.cwd ?? row.repoKey)
-    : row.home ? t("group.noRepo") : row.cwd ? projectNameFromCwd(row.cwd) : undefined;
+  const placeOf = (row: (typeof rows)[number]) => {
+    if (row.home) return t("group.noRepo");
+    const entry = checkoutForSession(registry, row);
+    const path = row.cwd ?? row.repoKey;
+    return entry ? repoOptionLabel(registry, entry) : path ? projectNameFromCwd(path) : undefined;
+  };
   return <section className="work-working-strip" aria-label={t("working.title")}>
     <h3>{t("working.title")}</h3>
     <ul>{rows.map((row) => {

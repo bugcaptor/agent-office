@@ -12,6 +12,7 @@ import { useEffect, useRef } from "react";
 import { useAppStore } from "../store/appStore";
 import type { LabelAnchor, OfficeBus } from "../office/bus";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { checkoutForSession } from "../repoRegistry/workPlace";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { deriveTaskLabelLines, effectiveCwd, projectCwd, projectLabel } from "./labelText";
 import { worktreeTitleResolver } from "./worktreeTitle";
@@ -30,8 +31,7 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
   // cwd→브랜치(gitBranchWatcher가 30초마다 채운다). 키가 있을 때만 line1의
   // 프로젝트명 뒤에 "(브랜치)"가 붙는다 — 비저장소/detached는 키가 없다.
   const gitBranches = useAppStore((s) => s.gitBranches);
-  // 타워에 층이 있는 저장소 key(그 층 책상에서 일하면 간판이 이름을 보여 준다).
-  const floorKeys = useRepoRegistry((s) => s.repos).map((r) => r.key);
+  const registry = useRepoRegistry((s) => s.repos);
   // 워크트리 이름 → 업무 제목(이름표에 `저장소 ⎇ 업무 제목`).
   const worktreeTitle = worktreeTitleResolver(useWorkItemStore((s) => s.items));
   const elems = useRef(new Map<string, HTMLDivElement>());
@@ -78,7 +78,7 @@ export function TaskLabelLayer({ bus }: { bus: OfficeBus }) {
     }
     // 두 줄 파생 규칙은 labelText.deriveTaskLabelLines로 일원화(이슈 #44 T1).
     // 표시 결과는 종전과 동일하되 터미널 요약 표시와 규칙을 공유한다.
-    const onFloor = !!dir && !dir.home && !!dir.repoKey && floorKeys.includes(dir.repoKey);
+    const onFloor = !!dir && !dir.home && !!checkoutForSession(registry, dir);
     const { line1, line2 } = deriveTaskLabelLines(label, dir, {
       goalMax: GOAL_FALLBACK_MAX,
       currentMax: CURRENT_FALLBACK_MAX,

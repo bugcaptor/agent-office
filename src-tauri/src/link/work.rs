@@ -5,7 +5,7 @@
 //
 // 클라이언트
 // - 이 머신의 저장소 보고(`Up::Live` 종류 `repos`, 붙을 때·등록부가 바뀔 때·5분마다): `repos`는 클론이 있는 원격 주소
-//   정규형(등록부의 원격 저장소 + 예전처럼 찾은 클론), `floors`는 등록부 층 목록(아래층부터 `{key, name, kind}` — 경로는
+//   정규형(등록부의 원격 저장소 + 예전처럼 찾은 클론), `floors`는 등록부 층 목록(아래층부터 `{id, key, name, kind}` — 경로는
 //   보내지 않는다), `scene`은 이 머신 풍경(렌더러가 올린 뒤에만). 호스트 타워의 옆 건물이 이 층 목록·풍경으로 선다(`repo_report`).
 // - 업무 작업 폴더(`work_dir`): 등록부의 그 원격 저장소 경로 → 예전에 찾은 클론 → 저장소 없음이면 홈.
 // - 호스트가 묻는 `work-send`(저장소로 작업 폴더를 정하고 렌더러에 넘겨 "받은 업무"로 보낸다 — 클론이 없으면
@@ -267,7 +267,7 @@ impl ClientWork {
         let worktree = {
             let global = ctl.settings.read().unwrap().work_worktree_default;
             let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
-            let default = crate::repo_registry::repo_worktree_default(&registry, &json!({ "key": key }), global);
+            let default = crate::repo_registry::entry_for_dir(&registry, &root).filter(|r| r.key == key).and_then(|r| r.worktree).unwrap_or(global);
             crate::repo_registry::uses_worktree(repo, default)
         };
         super::repos::prepare_named(&root, task_id, text("subpath"), text("branch"), worktree, &|| namer.slug()).map(|p| p.to_string_lossy().into_owned())
@@ -278,12 +278,13 @@ impl ClientWork {
 pub fn registry_root(repos: &[crate::repo_registry::RepoEntry], key: &str) -> Option<PathBuf> {
     repos
         .iter()
-        .find(|r| r.kind == crate::repo_registry::RepoKind::Remote && r.key == key && Path::new(&r.path).is_dir())
+        .filter(|r| r.kind == crate::repo_registry::RepoKind::Remote && r.key == key && Path::new(&r.path).is_dir())
+        .min_by_key(|r| (r.alternate, &r.id))
         .map(|r| PathBuf::from(&r.path))
 }
 
 /// 호스트에 올릴 저장소 보고(`repos`): 클론이 있는 원격 주소(등록부의 원격 저장소 + 찾은 클론, 정렬·중복 없음)와 등록부
-/// 층 목록(아래층부터 `{key, name, kind}`, 경로 없음), 이 머신 풍경(`scene`, 렌더러가 올리기 전이면 없음).
+/// 층 목록(아래층부터 `{id, key, name, kind}`, 경로 없음), 이 머신 풍경(`scene`, 렌더러가 올리기 전이면 없음).
 pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl IntoIterator<Item = String>, scene: Option<&str>) -> Value {
     let mut urls: std::collections::BTreeSet<String> = scanned.into_iter().collect();
     for r in registry.iter().filter(|r| r.kind == crate::repo_registry::RepoKind::Remote) {
@@ -291,7 +292,7 @@ pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl I
     }
     let mut floors: Vec<&crate::repo_registry::RepoEntry> = registry.iter().collect();
     floors.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.id.cmp(&b.id)));
-    let floors: Vec<Value> = floors.into_iter().map(|r| json!({ "key": r.key, "name": r.name, "kind": r.kind })).collect();
+    let floors: Vec<Value> = floors.into_iter().map(|r| json!({ "id": r.id, "key": r.key, "name": r.name, "kind": r.kind })).collect();
     let mut report = json!({ "repos": urls.into_iter().collect::<Vec<_>>(), "floors": floors });
     if let Some(scene) = scene {
         report["scene"] = json!(scene);
@@ -705,9 +706,9 @@ mod tests {
         assert_eq!(
             report["floors"],
             json!([
-                { "key": "folder:m:/x/notes", "name": "notes", "kind": "folder" },
-                { "key": "local:m:/x/solo", "name": "solo", "kind": "local" },
-                { "key": "github.com/acme/web", "name": "top", "kind": "remote" },
+                { "id": "notes", "key": "folder:m:/x/notes", "name": "notes", "kind": "folder" },
+                { "id": "solo", "key": "local:m:/x/solo", "name": "solo", "kind": "local" },
+                { "id": "top", "key": "github.com/acme/web", "name": "top", "kind": "remote" },
             ]),
             "아래층부터, 경로 없음"
         );

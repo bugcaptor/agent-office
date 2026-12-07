@@ -9,7 +9,7 @@ export default async ({ page, shot, harness }) => {
   await page.locator(".work-repo-group").first().waitFor();
   const heads = await page.locator(".work-repo-group > summary .work-group-name > strong").allTextContents();
   if (heads.slice(0, 3).join(",") !== "docs-site,kbm-server,agent-office") fail(`group order: ${heads}`);
-  if (!heads.includes("저장소 없음(홈)")) fail(`no-repo group missing: ${heads}`);
+  if (!heads.includes("저장소 없음")) fail(`no-repo group missing: ${heads}`);
   if (await page.getByRole("button", { name: "담당자별" }).count()) fail("assignee toggle is still shown");
   // p1·p2는 되찾은 세션이지만 턴이 없어 맡은 진행 중 업무가 있는 p1만 띠에 보인다.
   await page.evaluate(async () => {
@@ -29,8 +29,8 @@ export default async ({ page, shot, harness }) => {
   const editor = dialog("새 태스크");
   await editor.waitFor();
   if (await editor.getByLabel("담당 캐릭터").count()) fail("assignee select is still in the editor");
-  const picked = await editor.getByLabel("저장소").inputValue();
-  if (picked !== "github.com/acme/kbm-server") fail(`prefilled repo: ${picked}`);
+  const picked = await editor.getByLabel("저장소", { exact: true }).inputValue();
+  if (picked !== "r-kbm") fail(`prefilled repo: ${picked}`);
   await editor.getByLabel("본문").fill("Add a health check endpoint");
   await editor.getByLabel("브랜치").fill("health");
   await shot("repo-editor");
@@ -44,7 +44,7 @@ export default async ({ page, shot, harness }) => {
   await detail.getByRole("button", { name: "보내기" }).click();
   const start = dialog("보내기: Tidy session log filters");
   await start.waitFor();
-  const checked = await start.locator("input[type=radio]:checked").getAttribute("value");
+  const checked = await start.locator(".start-candidates input[type=radio]:checked").getAttribute("value");
   if (checked !== "p3") fail(`recommended pick: ${checked}`);
   await start.getByText("추천").waitFor();
   // p2(kbm-server 세션)를 고르면 다른 폴더라 재시작을 알리고, agent-office에서 일하는 p1이 같은 저장소 경고로 보인다.
@@ -90,4 +90,25 @@ export default async ({ page, shot, harness }) => {
   // ▲로 agent-office를 한 층 올린다.
   await page.getByRole("button", { name: "agent-office 한 층 위로" }).click();
   await page.waitForFunction(() => [...document.querySelectorAll(".repo-registry-name")].map((n) => n.textContent).join(",") === "docs-site,agent-office,kbm-server");
+
+  // 7) 같은 주소·이름의 클론을 경로로 구분하고, 기본값을 바꾼 뒤에도 두 곳을 따로 고른다.
+  const current = await page.evaluate(async () => (await import("/src/renderer/repoRegistry/repoRegistryStore.ts")).useRepoRegistry.getState().repos);
+  const original = current.find((repo) => repo.id === "r-ao");
+  const clone = { ...original, id: "r-nightly", path: "/Users/me/nightly/agent-office", order: 3, alternate: true };
+  await harness.call("replaceRepos", [...current, clone]);
+  const nightly = page.locator(".repo-registry-row").filter({ hasText: clone.path });
+  await nightly.getByRole("button", { name: "기본으로 지정" }).click();
+  await nightly.getByText("이 주소의 기본 체크아웃").waitFor();
+  await shot("repo-default-checkout");
+  await page.locator(".settings-dialog").getByRole("button", { name: "닫기", exact: true }).click();
+
+  await page.locator(".top-repo-start").click();
+  await search.getByRole("combobox").fill("agent-office");
+  const result = search.getByRole("option").filter({ hasText: clone.path });
+  await result.click();
+  const nightlyStart = dialog("저장소로 시작: agent-office");
+  await nightlyStart.getByText(`${clone.name} · ${clone.path}`, { exact: true }).waitFor();
+  await nightlyStart.getByLabel("브랜치").fill("nightly");
+  await shot("repo-duplicate-start");
+  await nightlyStart.getByRole("button", { name: "취소" }).click();
 };

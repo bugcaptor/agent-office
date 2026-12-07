@@ -124,32 +124,33 @@ pub fn plan(
         if same_dir(&cwd, home) {
             continue;
         }
-        let (key, subpath) = match resolve(&cwd) {
+        let (root, remote, subpath, is_folder) = match resolve(&cwd) {
             Found::Missing => {
                 summary.missing_folders += 1;
                 continue;
             }
-            Found::Repo { root, remote, subpath } => {
-                let (key, kind, remote_url) = entry_of(&root, remote.as_deref(), machine_id);
-                if !repos.iter().any(|r| r.key == key) {
-                    let order = next_order(&repos);
-                    repos.push(RepoEntry { id: make_id(), key: key.clone(), name: folder_name(&root), path: root, remote_url, kind, order, last_used_at: None, worktree: None });
-                    summary.repos_added += 1;
-                }
-                (key, subpath)
-            }
-            Found::Folder => {
-                let key = folder_key(machine_id, &cwd);
-                if !repos.iter().any(|r| r.key == key) {
-                    let order = next_order(&repos);
-                    repos.push(RepoEntry { id: make_id(), key: key.clone(), name: folder_name(&cwd), path: cwd.clone(), remote_url: None, kind: RepoKind::Folder, order, last_used_at: None, worktree: None });
-                    summary.repos_added += 1;
-                }
-                (key, String::new())
-            }
+            Found::Repo { root, remote, subpath } => (root, remote, subpath, false),
+            Found::Folder => (cwd, None, String::new(), true),
+        };
+        let index = if let Some(index) = repos.iter().position(|r| same_dir(&r.path, &root)) {
+            index
+        } else {
+            let (key, kind, remote_url) = if is_folder {
+                (folder_key(machine_id, &root), RepoKind::Folder, None)
+            } else {
+                entry_of(&root, remote.as_deref(), machine_id)
+            };
+            let alternate = repos.iter().any(|r| r.key == key);
+            let order = next_order(&repos);
+            repos.push(RepoEntry {
+                id: make_id(), key, name: folder_name(&root), path: root, remote_url,
+                kind, order, last_used_at: None, worktree: None, alternate,
+            });
+            summary.repos_added += 1;
+            repos.len() - 1
         };
         summary.characters += 1;
-        let mut r = json!({ "key": key });
+        let mut r = repos[index].work_ref();
         if !subpath.is_empty() {
             r["subpath"] = json!(subpath);
         }
@@ -386,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn characters_sharing_a_repo_merge_and_subfolders_keep_their_subpath() {
+    fn characters_sharing_a_checkout_merge_but_distinct_clones_stay_separate() {
         let agents = [
             agent("a", Some("/w/app")),
             agent("b", Some("/w/app/web")),
@@ -414,18 +415,19 @@ mod tests {
             keys,
             [
                 ("github.com/acme/app", "/w/app", RepoKind::Remote, 0.0),
-                ("local:m1:/w/loc", "/w/loc", RepoKind::Local, 1.0),
-                ("folder:m1:/w/plain", "/w/plain", RepoKind::Folder, 2.0),
+                ("github.com/acme/app", "/w/app2", RepoKind::Remote, 1.0),
+                ("local:m1:/w/loc", "/w/loc", RepoKind::Local, 2.0),
+                ("folder:m1:/w/plain", "/w/plain", RepoKind::Folder, 3.0),
             ],
-            "같은 원격의 다른 클론(/w/app2)은 먼저 나온 항목에 합친다"
+            "같은 원격의 다른 클론(/w/app2)은 별도로 등록한다"
         );
         assert_eq!(out.repos[0].name, "app");
         assert_eq!(out.repos[0].remote_url.as_deref(), Some("github.com/acme/app"));
-        assert_eq!(find(&out, "t-a").repo, Some(json!({ "key": "github.com/acme/app" })));
-        assert_eq!(find(&out, "t-b").repo, Some(json!({ "key": "github.com/acme/app", "subpath": "web" })));
-        assert_eq!(find(&out, "t-c").repo, Some(json!({ "key": "github.com/acme/app" })));
-        assert_eq!(find(&out, "t-d").repo, Some(json!({ "key": "local:m1:/w/loc" })));
-        assert_eq!(find(&out, "t-e").repo, Some(json!({ "key": "folder:m1:/w/plain" })));
+        assert_eq!(find(&out, "t-a").repo, Some(json!({ "repoId": "r-1", "key": "github.com/acme/app" })));
+        assert_eq!(find(&out, "t-b").repo, Some(json!({ "repoId": "r-1", "key": "github.com/acme/app", "subpath": "web" })));
+        assert_eq!(find(&out, "t-c").repo, Some(json!({ "repoId": "r-2", "key": "github.com/acme/app" })));
+        assert_eq!(find(&out, "t-d").repo, Some(json!({ "repoId": "r-3", "key": "local:m1:/w/loc" })));
+        assert_eq!(find(&out, "t-e").repo, Some(json!({ "repoId": "r-4", "key": "folder:m1:/w/plain" })));
         for id in ["t-f", "t-g", "t-h"] {
             assert_eq!(find(&out, id).repo, Some(json!({ "none": true })), "{id}: 홈·담당 없음·없는 폴더는 저장소 없음");
         }
@@ -439,7 +441,7 @@ mod tests {
         assert_eq!(find(&out, "t-c").last_assignee_agent_id.as_deref(), Some("c"));
         assert_eq!(
             out.summary,
-            Summary { repos_added: 3, characters: 5, missing_folders: 1, items_repo_filled: 8, items_unassigned: 6, assignees_kept: 1 }
+            Summary { repos_added: 4, characters: 5, missing_folders: 1, items_repo_filled: 8, items_unassigned: 6, assignees_kept: 1 }
         );
     }
 
@@ -485,8 +487,8 @@ mod tests {
         for id in ["q-off", "s-off"] {
             assert!(find(&out, id).assignee_agent_id.is_none(), "{id}: 꺼진 큐·예약은 지난 담당으로");
         }
-        assert_eq!(find(&out, "q-req").repo, Some(json!({ "key": "github.com/acme/app", "subpath": "web" })), "요청은 큐 루트 저장소");
-        assert_eq!(find(&out, "q-req2").repo, Some(json!({ "key": "local:m1:/w/loc" })), "자기 담당이 있으면 그 저장소");
+        assert_eq!(find(&out, "q-req").repo, Some(json!({ "repoId": "r-1", "key": "github.com/acme/app", "subpath": "web" })), "요청은 큐 루트 저장소");
+        assert_eq!(find(&out, "q-req2").repo, Some(json!({ "repoId": "r-2", "key": "local:m1:/w/loc" })), "자기 담당이 있으면 그 저장소");
     }
 
     #[test]
@@ -510,9 +512,9 @@ mod tests {
         assert_eq!(find(&out, "p-2").assignee_agent_id, None);
         assert_eq!(find(&out, "p-2").last_assignee_agent_id.as_deref(), Some("d"));
         // 단계 저장소: 자기 담당 → 없으면 루트 담당.
-        assert_eq!(find(&out, "p-2").repo, Some(json!({ "key": "local:m1:/w/loc" })));
-        assert_eq!(find(&out, "p-1").repo, Some(json!({ "key": "github.com/acme/app" })));
-        assert_eq!(find(&out, "p-3").repo, Some(json!({ "key": "github.com/acme/app" })));
+        assert_eq!(find(&out, "p-2").repo, Some(json!({ "repoId": "r-2", "key": "local:m1:/w/loc" })));
+        assert_eq!(find(&out, "p-1").repo, Some(json!({ "repoId": "r-1", "key": "github.com/acme/app" })));
+        assert_eq!(find(&out, "p-3").repo, Some(json!({ "repoId": "r-1", "key": "github.com/acme/app" })));
     }
 
     #[test]
@@ -536,7 +538,7 @@ mod tests {
         let repos = RepoStore::new(data.path()).list().unwrap();
         assert_eq!(repos.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["github.com/acme/app", "folder:m1:/w/plain"]);
         let items = work.load_work_items().unwrap();
-        assert_eq!(items[0].repo, Some(json!({ "key": "github.com/acme/app", "subpath": "web" })));
+        assert_eq!(items[0].repo, Some(json!({ "key": "github.com/acme/app", "repoId": repos[0].id, "subpath": "web" })));
         assert_eq!(items[0].last_assignee_agent_id.as_deref(), Some("a"));
 
         // 두 번째는 표시 파일을 보고 아무것도 하지 않는다.

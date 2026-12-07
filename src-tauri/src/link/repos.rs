@@ -238,6 +238,38 @@ fn branch_exists(root: &Path, branch: &str) -> bool {
     git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_some()
 }
 
+fn tracking_ref(root: &Path, branch: &str) -> Result<Option<String>, String> {
+    let refs = git(root, &["for-each-ref", "--format=%(refname)", "refs/remotes"]).unwrap_or_default();
+    let mut matches = refs.lines().filter(|r| {
+        r.strip_prefix("refs/remotes/").and_then(|r| r.split_once('/')).is_some_and(|(_, name)| name == branch)
+    });
+    if let Some(origin) = matches.clone().find(|r| r.starts_with("refs/remotes/origin/")) {
+        return Ok(Some(origin.to_string()));
+    }
+    let first = matches.next();
+    if matches.next().is_some() {
+        return Err(format!("link-checkout-failed: {branch}"));
+    }
+    Ok(first.map(str::to_string))
+}
+
+fn checkout_branch(root: &Path, branch: &str) -> Result<(), String> {
+    if git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).as_deref() == Some(branch) {
+        return Ok(());
+    }
+    if git(root, &["status", "--porcelain"]).is_none_or(|s| !s.is_empty()) {
+        return Err("link-repo-dirty".into());
+    }
+    let result = if branch_exists(root, branch) {
+        git(root, &["switch", branch])
+    } else if let Some(remote) = tracking_ref(root, branch)? {
+        git(root, &["switch", "--track", "-c", branch, &remote])
+    } else {
+        git(root, &["switch", "-c", branch])
+    };
+    result.map(|_| ()).ok_or_else(|| format!("link-checkout-failed: {branch}"))
+}
+
 /// 업무 id로 만든 워크트리 이름에 쓸 수 있는 글자만 남긴다.
 pub(crate) fn safe_component(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect()
@@ -358,7 +390,10 @@ pub fn prepare_named(
     let base = if worktree {
         exclude_worktrees(root);
         match find_worktree(root, task_id) {
-            Some(path) => path,
+            Some(path) => {
+                if let Some(b) = branch { checkout_branch(&path, b)?; }
+                path
+            }
             None => {
                 let id = safe_component(task_id);
                 let name = slug().map(|s| safe_component(&s)).filter(|s| !s.is_empty()).map_or_else(|| id.clone(), |s| format!("{s}-{id}"));
@@ -368,6 +403,7 @@ pub fn prepare_named(
                 // 예전 자리(저장소 옆)에 이 업무의 워크트리가 있으면 새 자리로 옮긴다(브랜치가 거기 체크아웃돼 있어 새로 만들 수 없다).
                 if let Some(old) = legacy_worktree_path(root, task_id).filter(|old| is_worktree_root(old)) {
                     if git(root, &["worktree", "move", &git_arg_path(&old), &target]).is_some() {
+                        if let Some(b) = branch { checkout_branch(&path, b)?; }
                         return finish(path, subpath);
                     }
                 }
@@ -375,7 +411,10 @@ pub fn prepare_named(
                 let legacy_branch = format!("office/{id}");
                 let default_branch = if branch_exists(root, &legacy_branch) { legacy_branch } else { format!("office/{name}") };
                 let b = branch.unwrap_or(&default_branch);
-                let args: Vec<&str> = if branch_exists(root, b) {
+                let remote = if branch.is_some() && !branch_exists(root, b) { tracking_ref(root, b)? } else { None };
+                let args: Vec<&str> = if let Some(remote) = remote.as_deref() {
+                    vec!["worktree", "add", "--track", "-b", b, &target, remote]
+                } else if branch_exists(root, b) {
                     vec!["worktree", "add", &target, b]
                 } else {
                     vec!["worktree", "add", "-b", b, &target]
@@ -388,18 +427,7 @@ pub fn prepare_named(
         }
     } else {
         if let Some(b) = branch {
-            let current = git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
-            if current != b {
-                // 사람이 하던 변경을 섞지 않는다. 깨끗할 때만 브랜치를 바꾼다.
-                let dirty = git(root, &["status", "--porcelain"]).map(|s| !s.is_empty()).unwrap_or(true);
-                if dirty {
-                    return Err("link-repo-dirty".into());
-                }
-                let ok = if branch_exists(root, b) { git(root, &["checkout", b]) } else { git(root, &["checkout", "-b", b]) };
-                if ok.is_none() {
-                    return Err(format!("link-checkout-failed: {b}"));
-                }
-            }
+            checkout_branch(root, b)?;
         }
         root.to_path_buf()
     };

@@ -12,7 +12,7 @@ import { inheritedRepo, repoKeyOf, sessionStep, worktreeOwner } from "./workStar
 import { endAutoRun, startAutoRun } from "./autoRun";
 import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
-import { plannedWorkDir } from "../repoRegistry/workPlace";
+import { plannedWorkDir, repoOptionLabel, workPlace } from "../repoRegistry/workPlace";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { isRemoteAgentId, remoteName, remoteSendBlocked } from "../link/remoteWork";
 import { useRemoteFloors } from "../link/remoteFloors";
@@ -95,8 +95,9 @@ export async function handleWorkStart(request: WebDashControlRequest): Promise<W
   if (item.status === "done") return { error: "start-done" };
   const repos = useRepoRegistry.getState().repos;
   const repo = inheritedRepo(item, all);
-  const repoKey = repoKeyOf(repos, repo);
-  const repoName = repoKey ? repos.find((r) => r.key === repoKey)?.name : undefined;
+  const checkout = workPlace(repos, repo);
+  const repoKey = checkout.kind === "dir" ? checkout.repo.id : repoKeyOf(repos, repo);
+  const repoName = checkout.kind === "dir" ? repoOptionLabel(repos, checkout.repo) : undefined;
   const restart = request.restartConfirmed === true;
   const concurrent = () => {
     const names = isRemoteAgentId(agentId) ? [] : concurrentWorkers(repoKey, agentId).map(agentName);

@@ -190,9 +190,9 @@ function canStart() { const a = D.access && D.access(); return !a || a.level ===
 function startRepo(r, opener, agentId) {
   if (!canStart()) { toast(T.viewOnly); return; }
   D.start.open({
-    title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId,
+    title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId, path: r.path, folder: r.folder,
     run: async (agentId, opts) => {
-      await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, keepAsTask: opts.keepAsTask } });
+      await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, branch: opts.branch, keepAsTask: opts.keepAsTask } });
       toast(T.started);
       const d = details.get(r.id); if (d) d.at = 0;
       D.invalidateChars(); D.refreshNow();
@@ -218,7 +218,7 @@ function renderHead(r, d) {
         el("div", { class: "sub", text: [T.state[r.state], gitText(r.git), countText(r.tasks)].filter(Boolean).join(" · ") }))),
     !home && el("div", { class: "btns" },
       el("button", { class: "b primary", type: "button", disabled: !canStart(), text: T.start, onclick: (e) => startRepo(r, e.currentTarget) }),
-      D.tasks && D.tasks.newInRepo && el("button", { class: "b", type: "button", text: T.newTask, onclick: () => D.tasks.newInRepo(r.key) }),
+      D.tasks && D.tasks.newInRepo && el("button", { class: "b", type: "button", text: T.newTask, onclick: () => D.tasks.newInRepo(r.id) }),
       memo && D.memo && el("button", { class: "b", type: "button", text: T.memo, onclick: (e) => D.memo.open(memo, e.currentTarget) })));
 }
 function workerChars(r) {

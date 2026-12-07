@@ -40,10 +40,12 @@ export function normalizeWorkRepo(raw: unknown): WorkRepo | undefined {
   const key = text("key");
   const url = text("url");
   if (!key && !(url && normalizeRepoUrl(url))) return undefined;
+  const repoId = text("repoId");
   const subpath = text("subpath").replace(/^\/+|\/+$/gu, "");
   const branch = text("branch");
   return {
     ...key ? { key } : { url },
+    ...repoId ? { repoId } : {},
     ...subpath ? { subpath } : {},
     ...branch ? { branch } : {},
     ...typeof value.worktree === "boolean" ? { worktree: value.worktree } : {},

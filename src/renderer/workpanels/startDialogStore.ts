@@ -25,6 +25,8 @@ export interface StartChoice {
   agentChanged?: boolean;
   /** repo: 첫 지시. */
   text?: string;
+  /** repo: 이번 시작에서 체크아웃할 Git 브랜치. */
+  branch?: string;
   /** repo: 첫 지시를 진행 중 업무 카드로도 남긴다. */
   keepAsTask?: boolean;
   /** work·repo(첫 지시가 있을 때): 이번 시작의 워크트리 여부(true 워크트리, false 저장소에서 바로). 업무에는 저장하지 않는다. */

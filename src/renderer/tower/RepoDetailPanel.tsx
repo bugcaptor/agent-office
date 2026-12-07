@@ -1,3 +1,4 @@
+import { checkoutForSession, repoOptionLabel, workRepoRef } from "../repoRegistry/workPlace";
 // src/renderer/tower/RepoDetailPanel.tsx
 //
 // 오른쪽 패널 저장소 탭: 타워 층 간판을 누르면 그 저장소 상세를 보인다. 웹 저장소 탭 상세와 같은 구역이다 — 머리(이름·
@@ -61,7 +62,7 @@ function RepoListView({ hint }: { hint: string }) {
     <h3 className="repo-detail-h">{t("repoDetail.listTitle")}</h3>
     {!top.length && <p className="work-muted">{t("repoDetail.emptyRegistry")}</p>}
     {top.length > 0 && <ul className="repo-detail-tasks">{top.map((r) => <li key={r.id} className="repo-detail-index-row">
-      <button type="button" className="repo-detail-task" title={r.path} onClick={() => openRepoDetail(r.id)}>{r.name}</button>
+      <button type="button" className="repo-detail-task" title={r.path} onClick={() => openRepoDetail(r.id)}>{repoOptionLabel(registry, r)}</button>
       <button type="button" className="pixel-btn repo-detail-index-term" aria-label={t("group.terminal", { name: r.name })} title={t("group.terminal", { name: r.name })}
         onClick={() => void openRepoTerminal({ cwd: r.path, label: r.name, repoId: r.id })}>›_</button>
     </li>)}</ul>}
@@ -109,12 +110,12 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
   if (!repoId) return <RepoListView hint={t("repoDetail.pickHint")} />;
   if (!home && !entry) return <RepoListView hint={t("repoDetail.missing")} />;
 
-  const key = entry?.key ?? "";
+  const key = entry ? entry.id : "";
   const pending = pendingAgentIds(notifications);
   const workers = agentOrder.filter((id) => {
     const s = sessions[id];
     if (!agents[id] || !s || (s.status !== "running" && s.status !== "starting")) return false;
-    return home ? s.home === true || !s.repoKey : !s.home && s.repoKey === key;
+    return home ? s.home === true || !s.repoKey : !s.home && checkoutForSession(registry, s)?.id === entry?.id;
   });
   const mine = items.filter((item) => itemRepoKey(item, items, registry) === key);
   const byStatus = (status: WorkStatus) => mine.filter((i) => i.status === status && !i.scheduledFrom).sort(compareWorkOrder);
@@ -147,7 +148,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
         {entry && <button type="button" className="pixel-btn" onClick={() => void startRepoWithPicker(entry.id)}>▶ {t("repoDetail.start")}</button>}
         {entry && <button type="button" className="pixel-btn repo-terminal-btn" title={t("repoDetail.terminalTitle")}
           onClick={() => void openRepoTerminal({ cwd: entry.path, label: entry.name, repoId: entry.id })}>›_ {t("repoDetail.terminal")}</button>}
-        <button type="button" className="pixel-btn" onClick={() => requestNewWork(entry ? { key: entry.key } : { none: true })}>＋ {t("repoDetail.newWork")}</button>
+        <button type="button" className="pixel-btn" onClick={() => requestNewWork(entry ? workRepoRef(entry) : { none: true })}>＋ {t("repoDetail.newWork")}</button>
         {memoRepo && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}
           onClick={() => useAppStore.getState().openModal({ kind: "repo-memo", repo: memoRepo })}>📝</button>}
         {entry && <button type="button" className="pixel-btn" aria-label={t("repoDetail.refresh")} title={t("repoDetail.refresh")} onClick={() => setReload((n) => n + 1)}>↻</button>}

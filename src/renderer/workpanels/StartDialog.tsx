@@ -13,7 +13,7 @@ import { tauriApi } from "../ipc/tauriApi";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { machineHasRepo, remoteSendBlocked } from "../link/remoteWork";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { plannedWorkDir, repoWorktreeDefault } from "../repoRegistry/workPlace";
+import { checkoutForSession, plannedWorkDir, repoOptionLabel, repoWorktreeDefault, workRepoRef } from "../repoRegistry/workPlace";
 import { AgentFace } from "./AgentFace";
 import { WorkAgentFields } from "./WorkAgentFields";
 import { useWorkItemStore } from "./workItemStore";
@@ -57,7 +57,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const target = useMemo((): Target | undefined => {
     if (mode === "repo") {
       const entry = registry.find((r) => r.id === request.repoId);
-      return entry ? { repo: { key: entry.key }, repoKey: entry.key, title: entry.name, place: entry.name, planned: entry.path } : undefined;
+      return entry ? { repo: workRepoRef(entry), repoKey: entry.id, title: entry.name, place: repoOptionLabel(registry, entry), planned: entry.path } : undefined;
     }
     const item = items.find((i) => i.id === request.itemId);
     if (!item) return undefined;
@@ -65,8 +65,8 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     const place = plannedWorkDir(registry, repo, "", false);
     const worktreeId = worktreeOwner(item, items);
     return {
-      item, repo, repoKey: repoKeyOf(registry, repo), title: workItemTitle(item),
-      place: place.kind === "dir" ? place.repo.name : !repo || repo.none ? t("group.noRepo") : t("start.unknownRepo"),
+      item, repo, repoKey: place.kind === "dir" ? place.repo.id : repoKeyOf(registry, repo), title: workItemTitle(item),
+      place: place.kind === "dir" ? repoOptionLabel(registry, place.repo) : !repo || repo.none ? t("group.noRepo") : t("start.unknownRepo"),
       planned: plannedCwd(registry, repo, worktreeId),
       missing: localRepoIssue(registry, repo),
       worktreeId,
@@ -84,9 +84,10 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       const phase = timeTracking[id]?.phase;
       const state = session?.status === "starting" ? "starting" : busyAgents.has(id) || autoRunRunner(id) ? "busy" : phase === "waiting" ? "waiting" : phase === "working" ? "working" : "idle";
       const blocked = mode === "plan" ? startBlockedReason(target.item!, items, agents, observerEnabled, id)
-        : mode === "queue" || mode === "schedule" ? autoSendDisabledReason(agent)
+        : mode === "queue" || mode === "schedule" ? target.missing ?? autoSendDisabledReason(agent)
         : target.missing ?? workSendDisabledReason(agent);
-      return [{ id, name: agent.name, state, sessionRepoKey: live ? session.repoKey ?? (session.home ? "~" : undefined) : undefined, blocked }];
+      const checkout = live && !session.home ? checkoutForSession(registry, session) : undefined;
+      return [{ id, name: agent.name, state, sessionRepoKey: live ? checkout?.id ?? session.repoKey ?? (session.home ? "~" : undefined) : undefined, blocked }];
     });
     // 다른 머신 캐릭터: 업무 보내기·플랜 진행자·예약 담당만(큐와 저장소로 시작은 이 머신에서 돈다). 그 저장소가 등록된
     // 머신의 캐릭터만 세운다(저장소 없음이면 모든 머신).
@@ -98,7 +99,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       blocked: mode === "plan" ? startBlockedReason(target.item!, items, agents, observerEnabled, c.id) : remoteSendBlocked({ assigneeAgentId: c.id, repo: target.repo }),
     })));
     return [...local, ...remote];
-  }, [target, agentOrder, agents, sessions, timeTracking, sendBusy, machines, mode, items, observerEnabled]);
+  }, [target, agentOrder, agents, sessions, timeTracking, sendBusy, machines, mode, items, observerEnabled, registry]);
   const recommended = target ? recommendForStart({
     item: target.item,
     eligible: (id) => candidates.some((row) => row.id === id && !row.blocked),
@@ -116,6 +117,9 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const withAgent = mode === "work" || mode === "repo";
   const [agent, setAgent] = useState<WorkAgent | undefined>(() => target?.item?.agent);
   const [text, setText] = useState("");
+  const [branch, setBranch] = useState("");
+  const [openingTerminal, setOpeningTerminal] = useState(false);
+  const [terminalError, setTerminalError] = useState<string>();
   const [keepAsTask, setKeepAsTask] = useState(false);
   // 워크트리/저장소에서 바로: 저장소를 정한 업무 보내기와, 첫 지시가 있는 저장소로 시작. 처음 값은 업무 설정, 없으면 설정
   // 기본값. 이번 시작에만 쓴다. 업무 없는 저장소로 시작은 새 워크트리 이름을 창에서 정해 미리 보고 그대로 쓴다.
@@ -128,7 +132,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
 
   // 고른 캐릭터의 지금 세션: 새로 여는지·그대로 보내는지·재시작하는지. 지금 보내는 시작(업무·저장소)만 본다.
   const [note, setNote] = useState<{ agentId: string; note: SessionNote; uncommitted: boolean } | undefined>();
-  const keepRunning = mode === "repo" && !text.trim();
+  const keepRunning = mode === "repo" && !text.trim() && !branch.trim();
   useEffect(() => {
     setNote(undefined);
     if (!picked || remotePick || !planned || (mode !== "work" && mode !== "repo")) return;
@@ -147,7 +151,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
 
   const repoEntry = mode === "repo" ? registry.find((r) => r.id === request.repoId) : undefined;
   const others = concurrentNames(rows, picked);
-  const canStart = !!pickedRow && !pickedRow.blocked;
+  const canStart = !!pickedRow && !pickedRow.blocked && !openingTerminal;
   const confirm = () => {
     if (!picked || !canStart) return;
     const changed = withAgent && JSON.stringify(agent ?? null) !== JSON.stringify(target.item?.agent ?? null);
@@ -155,11 +159,28 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       agentId: picked,
       ...withAgent ? { agent, agentChanged: mode === "work" ? changed : undefined } : {},
       ...mode === "repo" && text.trim() ? { text, keepAsTask } : {},
+      ...mode === "repo" && branch.trim() ? { branch: branch.trim() } : {},
       ...withWorktree ? { worktree } : {},
       ...withWorktree && mode === "repo" && worktree && !keepAsTask ? { worktreeId: repoWorktreeId } : {},
     });
   };
   const blockText = (code: string, agentId?: string) => (mode === "plan" ? blockedText(t, code, target.item!, items, agentId) : codeTextOf(t, code));
+  const openTerminal = async () => {
+    if (!repoEntry || openingTerminal) return;
+    setOpeningTerminal(true);
+    setTerminalError(undefined);
+    try {
+      const wanted = branch.trim();
+      const cwd = wanted ? await tauriApi.repoPrepareWork("", { ...workRepoRef(repoEntry), branch: wanted, worktree: false }) : repoEntry.path;
+      const error = await openRepoTerminal({ cwd, label: repoEntry.name, repoId: repoEntry.id });
+      if (error) setTerminalError(error);
+      else if (useStartDialog.getState().request === request) closeStartDialog(undefined);
+    } catch (error) {
+      setTerminalError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setOpeningTerminal(false);
+    }
+  };
 
   const worktreeField = withWorktree && <fieldset className="start-worktree work-plain-fieldset" role="radiogroup" aria-label={t("start.worktree.label")}>
     <legend className="form-label-text">{t("start.worktree.label")}</legend>
@@ -179,7 +200,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
         <input type="radio" name={titleId} value={row.id} checked={row.id === picked} disabled={!!row.blocked} onChange={() => setPicked(row.id)} />
         <span className="start-face"><AgentFace agentId={row.id} /></span>
         <span className="start-name"><strong>{row.name}</strong>
-          <small>{t(`start.state.${row.state}`)}{row.machine ? ` · ${row.machine}` : ""}{row.sessionRepoKey && row.sessionRepoKey !== "~" ? ` · ${registry.find((r) => r.key === row.sessionRepoKey)?.name ?? row.sessionRepoKey.split(/[/:]/u).pop()}` : ""}</small></span>
+          <small>{t(`start.state.${row.state}`)}{row.machine ? ` · ${row.machine}` : ""}{row.sessionRepoKey && row.sessionRepoKey !== "~" ? ` · ${registry.find((r) => r.id === row.sessionRepoKey)?.name ?? row.sessionRepoKey.split(/[/:]/u).pop()}` : ""}</small></span>
         {row.recommended && <span className="start-chip recommended">{t("start.recommended")}</span>}
         {row.sameRepo && <span className="start-chip same-repo">{t("start.sameRepo")}</span>}
       </label>)}
@@ -193,18 +214,17 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     {mode === "work" && worktreeField}
     {withAgent && <WorkAgentFields value={agent} inherited={picked ? agents[picked]?.defaultAgent : undefined} hideEffective={remotePick} onChange={setAgent} />}
     {mode === "repo" && <>
+      {repoEntry?.kind !== "folder" && <label className="start-text">{t("repo.branch")}<input value={branch} spellCheck={false} onChange={(e) => setBranch(e.target.value)} /></label>}
       <label className="start-text">{t("start.firstPrompt")}<textarea rows={3} value={text} placeholder={t("start.firstPromptPlaceholder")} onChange={(e) => setText(e.target.value)} /></label>
       <label className="work-plan-root-toggle"><input type="checkbox" checked={keepAsTask} disabled={!text.trim()} onChange={(e) => setKeepAsTask(e.target.checked)} />{t("start.keepAsTask")}</label>
       {/* 첫 지시를 쓰면 나타난다(지시 없는 열기는 저장소 폴더 그대로). */}
       {worktreeField}
     </>}
+    {terminalError && <p className="work-send-hint" role="alert">{codeTextOf(t, terminalError)}</p>}
     <div className="work-dialog-actions">
       <button type="button" className="pixel-btn" onClick={() => closeStartDialog(undefined)}>{t("cancel")}</button>
       <span className="work-dialog-spacer" />
-      {repoEntry && <button type="button" className="pixel-btn start-terminal-only" onClick={() => {
-        closeStartDialog(undefined);
-        void openRepoTerminal({ cwd: repoEntry.path, label: repoEntry.name, repoId: repoEntry.id });
-      }}>›_ {t("start.terminalOnly")}</button>}
+      {repoEntry && <button type="button" className="pixel-btn start-terminal-only" disabled={openingTerminal} onClick={() => void openTerminal()}>›_ {t("start.terminalOnly")}</button>}
       <button type="submit" className="pixel-btn primary start-confirm" disabled={!canStart}>{t(`start.confirm.${mode}`)}</button>
     </div>
   </Shell>;

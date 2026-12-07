@@ -106,10 +106,13 @@ export interface RemoteCharacter {
   repo?: RepoRef;
   /** 지금 세션의 저장소 key(그 머신 등록부 key). 세션이 없거나 홈·끊긴 머신이면 없다. 타워 옆 건물의 층을 고른다. */
   repoKey?: string;
+  /** 그 머신의 세션 체크아웃 id. */
+  repoId?: string;
 }
 
 /** 연동 머신 등록부의 층 하나(아래층부터 온다). 경로는 오지 않는다. Rust `link::remote::RemoteFloor`. */
 export interface RemoteFloor {
+  id?: string;
   key: string;
   name: string;
   kind: "remote" | "local" | "folder" | string;

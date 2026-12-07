@@ -585,17 +585,17 @@ it("저장소 묶음의 ＋는 그 저장소를 채운 새 태스크를 열고, 
   // ＋는 묶음을 접거나 펴지 않는다.
   expect(web.open).toBe(false);
   const dialog = screen.getByRole("dialog", { name: "새 태스크" });
-  expect((within(dialog).getByLabelText("저장소") as HTMLSelectElement).value).toBe("local:m:/dev/web");
+  expect((within(dialog).getByLabelText("저장소") as HTMLSelectElement).value).toBe("r-web");
   fireEvent.change(within(dialog).getByLabelText("본문"), { target: { value: "keep me" } });
   fireEvent.keyDown(within(dialog).getByLabelText("본문"), { key: "Escape" });
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "남기고 닫기" }));
   // 쓰던 초안은 살리고 저장소만 바꾼다.
   fireEvent.click(screen.getByRole("button", { name: "app에 새 태스크" }));
-  expect((screen.getByLabelText("저장소") as HTMLSelectElement).value).toBe("github.com/acme/app");
+  expect((screen.getByLabelText("저장소") as HTMLSelectElement).value).toBe("r-app");
   expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toBe("keep me");
   fireEvent.change(screen.getByLabelText("하위 경로"), { target: { value: "server" } });
   fireEvent.submit(screen.getByLabelText("본문").closest("form")!);
-  expect(useWorkItemStore.getState().items.find((i) => i.body === "keep me")?.repo).toEqual({ key: "github.com/acme/app", subpath: "server" });
+  expect(useWorkItemStore.getState().items.find((i) => i.body === "keep me")?.repo).toEqual({ key: "github.com/acme/app", repoId: "r-app", subpath: "server" });
   // ▶ 저장소로 시작: 후보(쉬는 캐릭터)와 첫 지시·업무로 남기기.
   fireEvent.click(screen.getByRole("button", { name: "app에서 시작" }));
   const start = await screen.findByRole("dialog", { name: "저장소로 시작: app" });

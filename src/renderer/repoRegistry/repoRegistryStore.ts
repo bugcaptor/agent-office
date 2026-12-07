@@ -10,6 +10,7 @@ import { Events } from "@shared/ipc";
 import { t } from "@renderer/i18n";
 import type { RepoEntry, RepoMigrationSummary } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
+import { defaultRepoEntry } from "./workPlace";
 import { maybeSendOsNotification } from "../ipc/osNotify";
 
 export interface RepoRegistryState {
@@ -23,6 +24,7 @@ export interface RepoRegistryState {
   rename(id: string, name: string): Promise<boolean>;
   /** 저장소의 워크트리 기본값(true 워크트리·false 저장소에서 바로·null 설정 기본값 따름). */
   setWorktree(id: string, worktree: boolean | null): Promise<boolean>;
+  setDefaultCheckout(id: string): Promise<boolean>;
   remove(id: string): Promise<boolean>;
   /** `ids`: 아래층부터 모든 항목의 id. */
   reorder(ids: string[]): Promise<boolean>;
@@ -37,7 +39,7 @@ export function sortRepos(repos: readonly RepoEntry[]): RepoEntry[] {
 
 /** 등록부에서 key로 찾는다. */
 export function repoByKey(repos: readonly RepoEntry[], key: string | undefined): RepoEntry | undefined {
-  return key ? repos.find((r) => r.key === key) : undefined;
+  return key ? defaultRepoEntry(repos, key) : undefined;
 }
 
 export const useRepoRegistry = create<RepoRegistryState>()((set, get) => {
@@ -72,8 +74,11 @@ export const useRepoRegistry = create<RepoRegistryState>()((set, get) => {
       const out = await attempt(() => tauriApi.repoSetWorktree(id, worktree), (entry) => get().repos.map((r) => (r.id === id ? entry : r)));
       return out !== undefined;
     },
+    async setDefaultCheckout(id) {
+      return (await attempt(() => tauriApi.repoSetDefaultCheckout(id), (repos) => repos)) !== undefined;
+    },
     async remove(id) {
-      const out = await attempt(async () => { await tauriApi.repoRemove(id); return true; }, () => get().repos.filter((r) => r.id !== id));
+      const out = await attempt(() => tauriApi.repoRemove(id), (repos) => repos);
       return out !== undefined;
     },
     async reorder(ids) {

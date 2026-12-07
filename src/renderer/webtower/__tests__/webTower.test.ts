@@ -39,8 +39,8 @@ describe("webTowerSnapshot", () => {
     expect(out.characters[0].profile).toMatchObject({ id: "a", name: "Ada", seed: "s-a", archetype: "elf", spriteUpdatedAt: 7 });
     expect(out.characters[2].profile.seed).toBe("c");
     expect(out.repos).toEqual([
-      { id: "r-1", key: app.key, name: "app", order: 0, state: "working", workers: 2, unread: 2 },
-      { id: "r-2", key: "k2", name: "two", order: 1, state: "idle", workers: 0, unread: 0 },
+      { id: "r-1", key: "r-1", name: "app", order: 0, state: "working", workers: 2, unread: 2 },
+      { id: "r-2", key: "r-2", name: "two", order: 1, state: "idle", workers: 0, unread: 0 },
     ]);
     expect(out.buildings).toHaveLength(1);
     const b = out.buildings[0];

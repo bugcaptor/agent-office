@@ -23,7 +23,7 @@ const T = {
     title: "제목", titlePh: "비우면 본문 첫 줄을 제목으로 씁니다", body: "내용", bodyPh: "업무 설명·목표·제약(선택)",
     assignee: "담당 캐릭터", statusLabel: "상태",
     repoHome: "저장소 없음", repoMissing: "이 머신에 없음", repoPick: "저장소를 고르세요…", repoRequired: "새 업무는 저장소를 골라야 합니다(폴더 없이 하려면 ‘저장소 없음’).",
-    repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoExtra: (t) => `하위 경로·브랜치: ${t} (저장소를 바꾸면 지워집니다)`,
+    repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoBranch: "브랜치", defaultCheckout: (name) => `기본 체크아웃 · ${name}`,
     sessionOpen: "눌러서 이 캐릭터의 터미널(대화 로그) 열기", sessionSub: "이 업무를 진행 중인 세션",
     workingTitle: "지금 일하는 중", workingHint: "눌러서 그 캐릭터 화면 열기", workingPhase: { working: "작업 중", human: "답을 기다림" },
     assigneeNow: "지금 담당", assigneeLast: "지난 담당", noOne: "없음", pickOnStart: "시작할 때 고름",
@@ -155,7 +155,7 @@ const T = {
     title: "Title", titlePh: "Leave blank to use the first line of the body", body: "Body", bodyPh: "Details, goals, constraints (optional)",
     assignee: "Assignee", statusLabel: "Status",
     repoHome: "No repository", repoMissing: "not on this machine", repoPick: "Pick a repository…", repoRequired: "A new task needs a repository (pick ‘No repository’ to work without one).",
-    repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoExtra: (t) => `Subfolder · branch: ${t} (cleared when you change the repository)`,
+    repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoBranch: "Branch", defaultCheckout: (name) => `Default checkout · ${name}`,
     sessionOpen: "Click to open this character's terminal (conversation log)", sessionSub: "Live session working on this task",
     workingTitle: "Working now", workingHint: "Click to open that character", workingPhase: { working: "Working", human: "Needs answer" },
     assigneeNow: "Current assignee", assigneeLast: "Last assignee", noOne: "none", pickOnStart: "picked when started",
@@ -374,23 +374,37 @@ function registryRepos() {
   }
   return sum && sum.repos ? [...sum.repos].sort((a, b) => (b.order || 0) - (a.order || 0)) : [];
 }
-function registryByKey(key) { return key ? registryRepos().find((r) => r.key === key) : null; }
-const HOME_KEY = "__none__";
-/** 편집기 저장소 칸 값: 등록부 key, 저장소 없음이면 HOME_KEY, 정하지 않은 새 업무면 "". */
-function repoChoice(value, isNew) {
-  const r = value.repo;
-  if (r && r.none) return HOME_KEY;
-  if (r && r.key) return r.key;
-  if (r && r.url && value.repoRef && value.repoRef.key) return value.repoRef.key;
-  if (!r && isNew) return "";
-  return value.repoRef && value.repoRef.key ? value.repoRef.key : HOME_KEY;
+function registryEntry(repo) {
+  if (!repo || repo.none) return null;
+  const reg = registryRepos();
+  if (repo.repoId) return reg.find((r) => r.id === repo.repoId && r.key === repo.key);
+  const matches = reg.filter((r) => r.key === repo.key);
+  return matches.find((r) => !r.alternate) || matches.sort((a, b) => a.id.localeCompare(b.id))[0];
 }
-/** 저장소 칸에서 고른 값 → 업무 repo. 같은 저장소면 하위 경로·브랜치·워크트리를 둔다. */
-function repoFromChoice(choice, cur, curKey) {
+function repoOptionLabel(reg, entry) {
+  return reg.some((r) => r.id !== entry.id && (r.key === entry.key || r.name === entry.name))
+    ? `${entry.name} · ${entry.path}` : entry.name;
+}
+const HOME_KEY = "__none__";
+const KEEP_KEY = "__keep__";
+const defaultChoice = (key) => "__default__:" + key;
+function repoChoice(value, isNew, current, defaults) {
+  const r = value.repo;
+  if (!r) return isNew ? "" : HOME_KEY;
+  if (r.none) return HOME_KEY;
+  if (!current) return KEEP_KEY;
+  return !r.repoId && defaults.some((e) => e.id === current.id) ? defaultChoice(current.key) : current.id;
+}
+function repoFromChoice(choice, cur) {
   if (choice === HOME_KEY) return { none: true };
-  if (!choice) return null;
-  const keep = cur && curKey === choice ? Object.fromEntries(["subpath", "branch", "worktree"].filter((k) => cur[k]).map((k) => [k, cur[k]])) : {};
-  return { key: choice, ...keep };
+  if (!choice || choice === KEEP_KEY) return cur;
+  const key = choice.startsWith("__default__:") ? choice.slice("__default__:".length) : "";
+  const entry = key ? registryEntry({ key }) : registryRepos().find((r) => r.id === choice);
+  if (!entry) return cur;
+  const keep = cur && (cur.key === entry.key) ? Object.fromEntries(
+    ["subpath", "branch", "worktree"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])
+  ) : {};
+  return { key: entry.key, ...(key ? {} : { repoId: entry.id }), ...keep };
 }
 /** 새 업무는 저장소가 있어야 한다(이 머신 보드). */
 function repoOk(value, isNew) { return !isNew || !localBoard() || !!value.repo; }
@@ -415,7 +429,7 @@ function itemRepo(item, cmap) {
   const c = item.assigneeAgentId && cmap.get(item.assigneeAgentId);
   return (c && D.repoOf(c)) || null;
 }
-function repoKey(item, cmap) { const r = itemRepo(item, cmap); return "repo:" + (r ? r.key : ""); }
+function repoKey(item, cmap) { const r = itemRepo(item, cmap); return "repo:" + (r ? r.id || r.key : ""); }
 /** 묶음 키: 담당자별이면 담당 캐릭터, 저장소별이면 `repo:<key>`. */
 function groupKeyOf(item, cmap) { return byRepo() ? repoKey(item, cmap) : assigneeKey(item, cmap); }
 function workItemTitle(item) {
@@ -784,9 +798,9 @@ function openStart(opts) {
 function startRepo(entry) {
   if (D.repos && D.repos.startRepo) return D.repos.startRepo(entry);
   openStart({
-    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo",
+    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo", path: entry.path,
     run: async (agentId, o) => {
-      await runTaskApi("repo:" + entry.id, () => api(`/repos/${encodeURIComponent(entry.id)}/start`, { method: "POST", body: { agentId, restart: !!o.restart, text: o.text || "", keepAsTask: !!o.keepAsTask } }), S.done, true);
+      await runTaskApi("repo:" + entry.id, () => api(`/repos/${encodeURIComponent(entry.id)}/start`, { method: "POST", body: { agentId, restart: !!o.restart, text: o.text || "", branch: o.branch, keepAsTask: !!o.keepAsTask } }), S.done, true);
     },
   });
 }
@@ -809,7 +823,7 @@ function emptyCreateDraft(assigneeAgentId, repo) {
 function boardDraft() { return createDraft && createDraft.board === boardId() ? createDraft : null; }
 /** 이 머신 보드: 그 저장소(등록부 key, 홈이면 HOME_KEY)를 미리 고른 새 업무. */
 function startCreateInRepo(key) {
-  const repo = repoFromChoice(key, null, null);
+  const repo = repoFromChoice(key, null);
   createDraft = boardDraft() ? { ...createDraft, repo } : emptyCreateDraft("", repo);
   creating = true;
   planMd = null;
@@ -893,13 +907,13 @@ function renderBoardList() {
     for (const it of items) {
       if (plans.claimed.has(it.id)) continue;
       const r = it.repoRef && it.repoRef.key ? it.repoRef : null;
-      const key = r ? r.key : "";
+      const key = r ? r.id || r.key : "";
       if (!byKey.has(key)) byKey.set(key, { repo: r, items: [] });
       byKey.get(key).items.push(it);
     }
     const reg = registryRepos();
-    groups = reg.map((e) => ({ key: "repo:" + e.key, entry: e, repo: { key: e.key, name: e.name, kind: e.kind }, char: null, name: e.name, kind: e.kind, items: (byKey.get(e.key) || {}).items || [] }));
-    const known = new Set(reg.map((e) => e.key));
+    groups = reg.map((e) => ({ key: "repo:" + e.id, entry: e, repo: { key: e.key, name: e.name, kind: e.kind }, char: null, name: repoOptionLabel(reg, e), kind: e.kind, items: (byKey.get(e.id) || {}).items || [] }));
+    const known = new Set(reg.map((e) => e.id));
     for (const [key, g] of byKey) {
       if (!key || known.has(key)) continue;
       groups.push({ key: "repo:" + key, repo: g.repo, char: null, name: g.repo.name || key, kind: g.repo.kind || "remote", missing: true, items: g.items });
@@ -912,7 +926,7 @@ function renderBoardList() {
     for (const it of items) {
       if (plans.claimed.has(it.id)) continue;
       const r = itemRepo(it, cmap);
-      const key = "repo:" + (r ? r.key : "");
+      const key = "repo:" + (r ? r.id || r.key : "");
       if (!map.has(key)) map.set(key, { key, repo: r, char: null, name: r ? r.name : T.repoNone, kind: r ? r.kind : "none", items: [] });
       map.get(key).items.push(it);
     }
@@ -1089,7 +1103,7 @@ function renderBoardList() {
       : el("strong", { text: g.name, title: g.repo ? g.repo.key : g.name });
     const localTools = localBoard() && !ro && (g.entry || g.home) ? [
       g.entry && el("button", { class: "tb-gbtn", type: "button", title: T.startRepo(g.name), text: T.repoStart, onclick: stop(() => startRepo(g.entry)) }),
-      el("button", { class: "tb-gbtn", type: "button", title: `${g.name} · ${T.newWork}`, text: T.repoNew, onclick: stop(() => startCreateInRepo(g.home ? HOME_KEY : g.entry.key)) }),
+      el("button", { class: "tb-gbtn", type: "button", title: `${g.name} · ${T.newWork}`, text: T.repoNew, onclick: stop(() => startCreateInRepo(g.home ? HOME_KEY : g.entry.id)) }),
     ] : [];
     const summary = el("summary", { class: repoMode ? "repo " + g.kind : null },
       g.char && avatar(g.char),
@@ -1241,20 +1255,23 @@ function renderEditorForm(opts) {
 
   if (localBoard()) {
     // 이 머신 보드: 담당 칸 대신 저장소 칸(등록부 위층부터 + 저장소 없음). 담당은 시작할 때 정한다.
-    const choice = repoChoice(value, isNew);
-    const curKey = repoChoice(itemId ? (itemById(itemId) || value) : value, isNew);
     const reg = registryRepos();
-    const repoSel = el("select", { id: "tb-repo-sel", onchange: (e) => onChange({ repo: repoFromChoice(e.target.value, value.repo, curKey) }, true) },
+    const current = registryEntry(value.repo) || (value.repo?.url && value.repoRef && reg.find((r) => r.id === value.repoRef.id));
+    const defaults = reg.filter((r) => reg.some((other) => other.id !== r.id && other.key === r.key) && registryEntry(r)?.id === r.id);
+    const choice = repoChoice(value, isNew, current, defaults);
+    const repoSel = el("select", { id: "tb-repo-sel", onchange: (e) => onChange({ repo: repoFromChoice(e.target.value, value.repo) }, true) },
       !choice && el("option", { value: "", text: T.repoPick, selected: true, disabled: true }),
-      ...reg.map((r) => el("option", { value: r.key, text: r.name, selected: choice === r.key })),
-      choice && choice !== HOME_KEY && !reg.some((r) => r.key === choice) && el("option", { value: choice, text: `${(value.repoRef && value.repoRef.name) || choice} (${T.repoMissing})`, selected: true }),
+      ...defaults.map((r) => el("option", { value: defaultChoice(r.key), text: T.defaultCheckout(repoOptionLabel(reg, r)), selected: choice === defaultChoice(r.key) })),
+      ...reg.map((r) => el("option", { value: r.id, text: repoOptionLabel(reg, r), selected: choice === r.id })),
+      choice === KEEP_KEY && el("option", { value: KEEP_KEY, text: `${value.repo?.key || value.repo?.url} (${T.repoMissing})`, selected: true }),
       el("option", { value: HOME_KEY, text: T.repoHome, selected: choice === HOME_KEY }));
     form.append(el("div", { class: "tb-grid2" },
       el("div", null, el("label", { class: "f", text: T.repoField }), repoSel),
       el("div", null, el("label", { class: "f", text: T.statusLabel }), statusSel)));
     const r = value.repo || {};
-    const extra = [r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · ");
-    if (extra) form.append(el("div", { class: "tb-hint", text: T.repoExtra(extra) }));
+    if (current && !current.folder) form.append(
+      el("label", { class: "f", for: "tb-repo-branch", text: T.repoBranch }),
+      el("input", { id: "tb-repo-branch", type: "text", value: r.branch || "", spellcheck: false, oninput: (e) => onChange({ repo: { ...value.repo, ...(!value.repo.key ? { key: current.key, url: undefined } : {}), branch: e.target.value } }) }));
     if (!repoOk(value, isNew)) form.append(el("div", { class: "tb-hint err", id: "tb-repo-req", text: T.repoRequired }));
   } else {
     form.append(el("div", { class: "tb-grid2" },
@@ -1923,7 +1940,7 @@ function renderCreatePanel() {
     card.append(el("div", { class: "btns" }, el("span", { class: "tb-spacer" }),
       el("button", { class: "b", type: "button", id: "tb-create-send", disabled: !can || busyOps.has("create"), text: T.createSend, onclick: () => {
         const draft = createDraft;
-        const entry = draft.repo && draft.repo.key ? registryByKey(draft.repo.key) : null;
+        const entry = registryEntry(draft.repo);
         openStart({
           title: T.startSend(workItemTitle(draft)), ...(entry ? { repoId: entry.id } : {}), mode: "send",
           run: async (agentId, o) => {

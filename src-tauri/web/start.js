@@ -19,6 +19,7 @@ const T = {
     human: "사람 입력이 남아 있어 지금은 시작할 수 없습니다",
     concurrent: (n) => `같은 저장소에서 ${n}도 일하는 중입니다(막지는 않습니다)`,
     remote: "다른 머신",
+    branch: "브랜치",
     text: "첫 지시(비워 두면 터미널만 엽니다)", keep: "업무로 남기기(진행 중 카드로)",
     go: { send: "보내기", plan: "진행 시작", schedule: "켜기", repo: "시작" }, goRestart: "재시작하고 시작", cancel: "취소",
     failed: "시작하지 못했습니다",
@@ -31,6 +32,7 @@ const T = {
     human: "Human input is pending, so it can't start now",
     concurrent: (n) => `${n} is also working in this repository (allowed)`,
     remote: "Other machine",
+    branch: "Branch",
     text: "First instruction (leave empty to just open the terminal)", keep: "Keep as a task (in-progress card)",
     go: { send: "Send", plan: "Start run", schedule: "Turn on", repo: "Start" }, goRestart: "Restart and start", cancel: "Cancel",
     failed: "Couldn't start",
@@ -98,6 +100,9 @@ function paint() {
     }
   }
   if (cur.mode === "repo") {
+    if (cur.path) parts.push(el("p", { class: "st-note", text: cur.path }));
+    if (!cur.folder) parts.push(el("label", { class: "f", for: "st-branch", text: T.branch }),
+      el("input", { id: "st-branch", type: "text", value: cur.branch, spellcheck: false, oninput: (e) => { cur.branch = e.target.value; } }));
     parts.push(el("label", { class: "f", for: "st-text", text: T.text }),
       el("textarea", { id: "st-text", rows: "3", value: cur.text, oninput: (e) => { cur.text = e.target.value; syncKeep(); paintFoot(); } }),
       el("label", { class: "st-keep" + (cur.text.trim() ? "" : " off") },
@@ -141,7 +146,7 @@ async function go() {
   const me = cur;
   try {
     const opts = { restart };
-    if (cur.mode === "repo") { opts.text = cur.text.trim() || undefined; opts.keepAsTask = !!(cur.keep && cur.text.trim()); }
+    if (cur.mode === "repo") { opts.text = cur.text.trim() || undefined; opts.branch = cur.branch.trim() || undefined; opts.keepAsTask = !!(cur.keep && cur.text.trim()); }
     await cur.run(s.agentId, opts);
     if (cur === me) close();
   } catch (e) {
@@ -178,7 +183,7 @@ function open(opts) {
   cur = {
     title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
     confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
-    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", keep: false,
+    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, folder: opts.folder, keep: false,
     previewAgentId: null, previewEl: null,
   };
   const layer = el("div", { class: "st-layer", id: "st-layer", onclick: (e) => { if (e.target === e.currentTarget && !cur.busy) close(); } },

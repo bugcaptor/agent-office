@@ -844,8 +844,8 @@ impl SessionManager {
             _ => desk_dir(&profile.name, &req.agent_id),
         };
         let repo = if req.task_chat || crate::types::is_side_session_id(&req.agent_id) { None } else { self.session_repo(&cwd) };
-        if let (Some(repo), Some(data)) = (&repo, self.app_data_dir.as_deref()) {
-            if let Err(e) = crate::repo_registry::touch(data, &repo.key, now_ms()) {
+        if let (Some(_), Some(data)) = (&repo, self.app_data_dir.as_deref()) {
+            if let Err(e) = crate::repo_registry::touch(data, std::path::Path::new(&cwd), now_ms()) {
                 eprintln!("agent-office: repo last-used update failed: {e}");
             }
         }

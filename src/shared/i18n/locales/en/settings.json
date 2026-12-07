@@ -414,6 +414,10 @@
       "repo-reorder-mismatch": "The list changed elsewhere. Try again.",
       "other": "Could not update the repository registry: {{error}}"
     },
+    "defaultCheckout": {
+      "current": "Default checkout for this remote",
+      "set": "Set as default"
+    },
     "worktreeDefault": {
       "title": "Default way to start tasks",
       "help": "When a task starts in a repository, either create a git worktree for the task (repo/.worktrees/<task>) or work in the repository directly (switching to the task's branch if set). Used when both the task and its repository are set to “Default”. Each repository can override it in the list below, and the start dialog can override it for one start.",

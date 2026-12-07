@@ -7,12 +7,13 @@ import { receiveDiscussionInbox, receiveRoleInbox } from "../discussion/discussi
 import { resolvePlanMarkdown } from "./planMarkdown";
 
 /**
- * 수신함 `repo:` 값을 업무 저장소로. `office-task`는 이름을 등록부 key로 풀어 쓰므로 key 또는 `none`만 온다.
- * 이 머신 등록부에 없는 key도 그대로 둔다(보낼 때 `work-repo-missing`으로 알린다).
+ * 수신함 `repo:` 값을 업무 저장소로. 체크아웃 참조와 기존 key 형식을 둘 다 읽는다.
  */
 export function inboxRepo(raw: string | undefined): WorkRepo | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
+  const checkout = /^checkout:([\w-]+):(.+)$/u.exec(value);
+  if (checkout) return { repoId: checkout[1], key: checkout[2] };
   return value.toLowerCase() === "none" ? { none: true } : { key: value };
 }
 

@@ -1,7 +1,7 @@
 // src/shared/types/repoRegistry.ts
 //
 // 저장소 등록부(Rust `repo_registry`, `<app_data>/repos.json`). 이 머신에서 일하는 저장소 목록이고 캐릭터와 상관없다.
-// 업무는 `WorkRepo.key`로 등록부 항목을 가리킨다. 머신 사이에서는 원격 주소(key)로 맞춘다.
+// 업무는 `WorkRepo.repoId`로 등록부 항목을 가리킨다. 머신 사이에서는 원격 주소(key)로 맞춘다.
 
 /** `remote`: 원격이 있는 git 저장소, `local`: 원격 없는 git 저장소, `folder`: git이 아닌 폴더(이주에서만 생긴다). */
 export type RepoKind = "remote" | "local" | "folder";
@@ -24,6 +24,8 @@ export interface RepoEntry {
   lastUsedAt?: number;
   /** 이 저장소 업무의 워크트리 기본값(true 워크트리·false 저장소에서 바로). 없으면 설정 `workWorktreeDefault`를 따른다. */
   worktree?: boolean;
+  /** 같은 key가 있는 다른 체크아웃을 기본값으로 쓴다. */
+  alternate?: boolean;
 }
 
 /** 저장소 상세 중 스토어에 없는 칸(Rust `repo_routes::detail_extra`, 웹 `/api/repos/:id`와 같은 모양). */

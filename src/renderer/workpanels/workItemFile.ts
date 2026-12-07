@@ -1,7 +1,8 @@
-import type { WorkAgent, WorkItem, WorkStatus } from "@shared/types";
+import type { WorkAgent, WorkItem, WorkRepo, WorkStatus } from "@shared/types";
 import { WORK_STATUS_ORDER } from "./workItemStore";
 import { validLimit } from "./autoRunLimits";
 import { hasWorkContent } from "./workItemDraft";
+import { normalizeWorkRepo } from "./workStart";
 
 /** 내보내기 파일 계약. */
 export const WORK_ITEMS_FILE_FORMAT = "agent-office-work-items";
@@ -16,6 +17,7 @@ interface ExportedWorkItem {
   /** 내보낸 때의 담당 캐릭터 이름. 다른 컴퓨터에서 없는 캐릭터를 바꿀 때 보여주는 참고 값이다. */
   assigneeName?: string;
   agent?: WorkAgent;
+  repo?: WorkRepo;
   dependsOn?: string[];
   plan?: boolean;
   maxFollowUps?: number;
@@ -29,7 +31,7 @@ interface ExportedWorkItem {
 }
 
 /** 가져올 때 쓰는 필드. id는 새로 만들고 파일 안 선행 작업 참조를 다시 잇는 데만 쓴다. */
-export type ImportedWorkItem = Pick<WorkItem, "title" | "body" | "status" | "assigneeAgentId" | "agent" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes" | "createdAt"> & { sourceId?: string; assigneeName?: string };
+export type ImportedWorkItem = Pick<WorkItem, "title" | "body" | "status" | "assigneeAgentId" | "agent" | "repo" | "dependsOn" | "plan" | "maxFollowUps" | "permissionWaitMinutes" | "createdAt"> & { sourceId?: string; assigneeName?: string };
 export type WorkItemsFileError = "invalid" | "format" | "version" | "empty";
 export type WorkItemsFileParse = { ok: true; items: ImportedWorkItem[]; skipped: number } | { ok: false; error: WorkItemsFileError };
 
@@ -54,6 +56,7 @@ export function serializeWorkItems(items: WorkItem[], statuses: readonly WorkSta
     assigneeAgentId: item.assigneeAgentId,
     assigneeName: item.assigneeAgentId ? names[item.assigneeAgentId] : undefined,
     agent: item.agent,
+    repo: item.repo,
     dependsOn: item.dependsOn,
     plan: item.plan || undefined,
     maxFollowUps: item.maxFollowUps,
@@ -109,6 +112,7 @@ function parseItem(raw: unknown): ImportedWorkItem | undefined {
     assigneeAgentId: text(value.assigneeAgentId)?.trim() || undefined,
     assigneeName: text(value.assigneeName)?.trim() || undefined,
     agent: parseAgent(value.agent),
+    repo: normalizeWorkRepo(value.repo),
     dependsOn: dependsOn?.length ? dependsOn : undefined,
     plan: value.plan === true || undefined,
     maxFollowUps: validLimit("maxFollowUps", value.maxFollowUps) ? value.maxFollowUps : undefined,

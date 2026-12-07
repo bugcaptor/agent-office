@@ -432,6 +432,7 @@
     "skippedTitle": "Planification sautée : {{title}}"
   },
   "repo": {
+    "defaultCheckout": "Copie locale par défaut · {{name}}",
     "title": "Dépôt",
     "subpath": "Sous-dossier",
     "branch": "Branche",

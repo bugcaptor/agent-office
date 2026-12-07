@@ -2,18 +2,19 @@
 //
 // 앱 스토어 → 타워 스냅샷(순수). 층 상태는 웹 저장소 목록(Rust `repo_routes::summarize`)과 같은 기준이다:
 // 그 저장소에 세션을 띄운 캐릭터 중 답을 기다리면 답 대기, 턴이 돌면 작업 중, 아니면 검토할 업무가 있으면 안 읽음, 그 밖은 쉼.
-import type { AgentProfile, RemoteMachine, RepoEntry, WorkItem } from "@shared/types";
+import type { AgentProfile, RemoteFloor, RemoteMachine, RepoEntry, WorkItem } from "@shared/types";
 import type { AgentProfile as OfficeProfile } from "../office/types";
 import type { TowerFloorState } from "../office/tower/towerLayout";
 import type { TowerBuilding, TowerCharacter, TowerRepo } from "../office/tower/towerTypes";
 import { remoteAtWork, remoteProfile } from "../link/remoteFloors";
 import { inheritedRepo } from "../workpanels/workStart";
 import { repoRefOfWork } from "../workpanels/repoGroups";
+import { checkoutForSession } from "../repoRegistry/workPlace";
 
 export interface AppTowerInput {
   agentOrder: readonly string[];
   agents: Readonly<Record<string, AgentProfile | undefined>>;
-  sessions: Readonly<Record<string, { status?: string; repoKey?: string; home?: boolean } | undefined>>;
+  sessions: Readonly<Record<string, { status?: string; repoKey?: string; cwd?: string; home?: boolean } | undefined>>;
   agentClis: Readonly<Record<string, string | undefined>>;
   /** 답을 기다리는 캐릭터(알림이 남아 있다). */
   pending: ReadonlySet<string>;
@@ -28,7 +29,8 @@ const live = (status: string | undefined) => status === "running" || status === 
 /** 업무 → 저장소 key(자기 것 → 큐 루트 → 플랜 루트). 저장소 없음·정하지 않음·모르는 저장소는 "" (홈). */
 export function itemRepoKey(item: WorkItem, items: readonly WorkItem[], registry: readonly RepoEntry[]): string {
   const ref = repoRefOfWork(inheritedRepo(item, items), registry, []);
-  return ref?.key ?? "";
+  const entry = ref?.id ? registry.find((r) => r.id === ref.id) : undefined;
+  return entry ? entry.id : ref?.id ?? ref?.key ?? "";
 }
 
 /** 저장소 key → 검토할(안 읽은) 업무 수. 완료·플랜 루트·큐 루트·큐 요청·예약 템플릿은 세지 않는다. */
@@ -53,7 +55,8 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
     const alive = live(session?.status);
     const waiting = s.pending.has(id);
     // 세션이 끝났어도 답을 기다리는 동안은 그 세션 저장소 층 책상을 지킨다(알림을 지우면 로비로).
-    const repoKey = (alive || waiting) && !session?.home ? session?.repoKey : undefined;
+    const checkout = (alive || waiting) && session && !session.home ? checkoutForSession(s.registry, session) : undefined;
+    const repoKey = checkout ? checkout.id : undefined;
     characters.push({
       id,
       profile: p as unknown as OfficeProfile,
@@ -68,11 +71,12 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
   }
   const reviews = reviewCounts(s.items, s.registry);
   const repos: TowerRepo[] = s.registry.map((e) => {
-    const workers = workersOf.get(e.key) ?? [];
-    const unread = reviews.get(e.key) ?? 0;
+    const key = e.id;
+    const workers = workersOf.get(key) ?? [];
+    const unread = reviews.get(key) ?? 0;
     const phases = workers.map((id) => phaseOf.get(id));
     const state: TowerFloorState = phases.includes("human") ? "human" : phases.includes("working") ? "working" : unread > 0 ? "unread" : "idle";
-    return { id: e.id, key: e.key, name: e.name, order: e.order, state, workers: workers.length, unread };
+    return { id: e.id, key, name: e.name, order: e.order, state, workers: workers.length, unread };
   });
   return { repos, characters };
 }
@@ -83,21 +87,24 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
  * 끊긴 머신은 캐릭터 명단만 서고 아무도 일하지 않는다.
  */
 export function remoteBuilding(m: RemoteMachine): TowerBuilding {
+  const floors: readonly RemoteFloor[] = m.floors ?? [...new Map(m.characters.filter((c) => c.repo?.key).map((c) => [c.repo!.key, { key: c.repo!.key, name: c.repo!.name, kind: c.repo!.kind }])).values()];
   const characters: TowerCharacter[] = m.characters.map((c) => {
     const atWork = m.online && remoteAtWork(c);
+    const repoKey = c.repoKey ?? c.repo?.key;
+    const floor = floors.find((f) => f.id && f.id === c.repoId) ?? floors.find((f) => f.key === repoKey);
     return {
       id: c.id,
       profile: remoteProfile(c),
-      repoKey: m.online ? c.repoKey ?? c.repo?.key : undefined,
+      repoKey: m.online ? floor?.id ?? repoKey : undefined,
       atWork,
       waiting: m.online && c.needsHuman,
     };
   });
-  const floors = m.floors ?? [...new Map(m.characters.filter((c) => c.repo?.key).map((c) => [c.repo!.key, { key: c.repo!.key, name: c.repo!.name, kind: c.repo!.kind }])).values()];
   const repos: TowerRepo[] = floors.map((f, i) => {
-    const here = characters.filter((c) => c.atWork && c.repoKey === f.key);
+    const id = f.id ?? f.key;
+    const here = characters.filter((c) => c.atWork && c.repoKey === id);
     const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
-    return { id: f.key, key: f.key, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
+    return { id, key: id, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
   });
   return { id: m.deviceId, name: m.name, online: m.online, repos, characters, ...(m.scene ? { scene: m.scene } : {}) };
 }

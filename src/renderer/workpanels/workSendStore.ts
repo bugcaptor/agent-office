@@ -12,7 +12,7 @@ import { reconcileWorkMonitor } from "./workMonitor";
 import { linkWorkSession } from "./sessionSummaryStore";
 import { pendingPrerequisites } from "./workDependencies";
 import { scheduleTemplateOf } from "./workSchedule";
-import { plannedWorkDir, repoWorktreeDefault } from "../repoRegistry/workPlace";
+import { checkoutForSession, plannedWorkDir, repoOptionLabel, repoWorktreeDefault, workPlace, workRepoRef } from "../repoRegistry/workPlace";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { remoteAtWork } from "../link/remoteFloors";
 import { isRemoteAgentId, remoteAssignee, repoIssue, sendRemoteWork } from "../link/remoteWork";
@@ -75,7 +75,10 @@ export function startCandidates(): StartCandidate[] {
 /** 지금 세션을 띄운 캐릭터들의 저장소(같은 저장소 동시 작업 경고용). */
 function liveSessions(): { agentId: string; repoKey?: string; active: boolean }[] {
   const sessions = useAppStore.getState().sessions;
-  return Object.values(sessions).map((s) => ({ agentId: s.agentId, repoKey: s.repoKey, active: s.status === "running" || s.status === "starting" }));
+  const registry = useRepoRegistry.getState().repos;
+  return Object.values(sessions).map((s) => ({
+    agentId: s.agentId, repoKey: checkoutForSession(registry, s)?.id ?? s.repoKey, active: s.status === "running" || s.status === "starting",
+  }));
 }
 /** 시작 담당 추천. 원격은 기존처럼 지난 담당만 후보에 넣되, 턴 상태를 알 수 없는 CLI 세션은 추천하지 않는다. */
 export function recommendForStart({ item, eligible }: { item?: WorkItem; eligible?: (id: string) => boolean } = {}): StartPick | undefined {
@@ -146,7 +149,7 @@ export function plannedCwd(repos: readonly RepoEntry[], repo: WorkRepo | undefin
 /** 확인창에 적을 옮겨 갈 곳. */
 function placeName(repos: readonly RepoEntry[], repo: WorkRepo | undefined, cwd: string | undefined): string {
   const place = plannedWorkDir(repos, repo, "", false);
-  if (place.kind === "dir") return place.repo.name;
+  if (place.kind === "dir") return repoOptionLabel(repos, place.repo);
   return cwd && cwd !== "~" ? cwd : "~";
 }
 /**
@@ -161,7 +164,7 @@ async function preparedCwd(repo: WorkRepo | undefined, worktreeId: string, plann
 /** 세션을 정한 폴더에 맞추고(필요하면 열거나 재시작) 보낼 세션을 돌려준다. 취소면 undefined. */
 async function sessionFor(agent: AgentProfile, job: {
   itemId: string; title: string; planned: string; place: string; prepare(): Promise<string | undefined>;
-  options: StartWorkOptions & { fresh?: boolean; keepRunning?: boolean }; unchanged(): void;
+  options: StartWorkOptions & { fresh?: boolean; keepRunning?: boolean; branch?: string }; unchanged(): void;
 }): Promise<{ target: WorkSendTarget; freshSession: boolean } | undefined> {
   const { options, unchanged } = job;
   let target = await tauriApi.inspectWorkSendTarget(agent.id, job.planned);
@@ -170,7 +173,13 @@ async function sessionFor(agent: AgentProfile, job: {
   if (options.keepRunning && target.sessionId && !target.cwdMismatch) return { target, freshSession: false };
   const step = sessionStep(target, { auto: options.auto, restart: options.restart, overHumanInput: options.overHumanInput, fresh: options.fresh, noPrompt: options.noPrompt });
   if (step.kind === "error") throw new Error(step.code);
-  if (step.kind === "send") return { target, freshSession: false };
+  if (step.kind === "send") {
+    if (options.branch) {
+      await job.prepare();
+      unchanged();
+    }
+    return { target, freshSession: false };
+  }
   if (step.kind === "confirm") {
     // 다른 캐릭터의 확인창도 하나씩만 연다. 사용자가 다시 눌러 진행할 수 있다.
     if (decide) throw new Error("work-send-busy");
@@ -250,7 +259,9 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
   if (!agentId) return fail(localRepoIssue(useRepoRegistry.getState().repos, inheritedRepo(item, all)) ?? "work-send-agent-missing");
   // 워크트리 여부는 여기서 정해 저장소 값에 박는다(시작 창 덮어쓰기 → 업무 값 → 저장소 기본값 → 설정 기본값). 받는 머신도 이 값을 따른다.
   const baseRepo = options.repo ?? inheritedRepo(item, all);
-  const repo = resolveWorktree(baseRepo, options.worktree, worktreeDefaultFor(baseRepo));
+  const checkout = workPlace(useRepoRegistry.getState().repos, baseRepo);
+  const boundRepo = baseRepo && checkout.kind === "dir" ? { ...baseRepo, repoId: checkout.repo.id } : baseRepo;
+  const repo = resolveWorktree(boundRepo, options.worktree, worktreeDefaultFor(boundRepo));
   const worktreeId = worktreeOwner(item, all);
   // 새 워크트리 이름(`<슬러그>-<id>`)을 지을 글: 워크트리 주인(플랜·큐 루트, 반복 템플릿) 업무의 제목.
   const worktreeLabel = workItemTitle(all.find((i) => i.id === worktreeId) ?? item);
@@ -285,7 +296,7 @@ export function startWork(itemId: string, options: StartWorkOptions = {}): Promi
       const session = await sessionFor(agent, {
         itemId, title: workItemTitle(assigned), planned, place: placeName(repos, repo, planned), unchanged,
         prepare: () => options.cwd ? Promise.resolve(options.cwd) : preparedCwd(repo, worktreeId, planned, worktreeLabel),
-        options: { ...options, fresh: !!options.cwd },
+        options: { ...options, fresh: !!options.cwd, branch: repo?.branch },
       });
       if (!session) return { agentId: agent.id, cancelled: true };
       const { target, freshSession } = session;
@@ -314,6 +325,8 @@ export interface RepoSessionOptions {
   agentId?: string;
   /** 첫 지시. 있으면 그 폴더의 세션에서 CLI를 띄워 보낸다. */
   text?: string;
+  /** 이번 시작에서 체크아웃할 Git 브랜치. 업무로 남길 때 함께 저장한다. */
+  branch?: string;
   /** 첫 지시를 진행 중 업무 카드로도 남긴다(그 저장소의 업무로 만들어 `startWork`로 보낸다). */
   keepAsTask?: boolean;
   /** 첫 지시를 보낼 CLI(시작 창의 CLI 덮어쓰기). 없으면 캐릭터 기본값. */
@@ -341,8 +354,10 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
   const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
   if (!entry) return Promise.resolve({ error: "work-repo-missing" });
   const text = options.text?.trim() ? options.text : undefined;
+  const branch = options.branch?.trim() || undefined;
+  const selectedRepo = { ...workRepoRef(entry), ...(branch ? { branch } : {}) };
   if (text && options.keepAsTask) {
-    const id = useWorkItemStore.getState().add({ title: "", body: text, status: "todo", repo: { key: entry.key }, ...options.agent ? { agent: options.agent } : {} });
+    const id = useWorkItemStore.getState().add({ title: "", body: text, status: "todo", repo: selectedRepo, ...options.agent ? { agent: options.agent } : {} });
     if (!id) return Promise.resolve({ error: "work-send-save-failed" });
     // 만들기가 고른 카드를 열지 않게 한다(터미널이 열린다).
     useWorkItemStore.getState().select(null);
@@ -355,7 +370,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
   if (active.has(agent.id)) return Promise.resolve({ agentId, error: "work-send-busy" });
   const key = `repo:${repoId}`;
   // 첫 지시가 있으면 워크트리 설정을 따른다(지시 없는 열기는 저장소 폴더 그대로).
-  const repo = resolveWorktree({ key: entry.key }, options.worktree, entry.worktree ?? useAppStore.getState().appSettings.workWorktreeDefault);
+  const repo = resolveWorktree(selectedRepo, text ? options.worktree : false, entry.worktree ?? useAppStore.getState().appSettings.workWorktreeDefault);
   const worktreeId = text && repo?.worktree ? options.worktreeId?.trim() || newRepoWorktreeId() : "";
   const planned = worktreeId ? plannedCwd(useRepoRegistry.getState().repos, repo, worktreeId) ?? entry.path : entry.path;
   const unchanged = () => { if (!useAppStore.getState().agents[agent.id] || !useRepoRegistry.getState().repos.some((r) => r.id === repoId)) throw new Error("work-send-session-changed"); };
@@ -364,8 +379,8 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       const session = await sessionFor(agent, {
         itemId: key, title: entry.name, planned, place: entry.name, unchanged,
-        prepare: () => worktreeId ? preparedCwd(repo, worktreeId, planned, text ?? "") : Promise.resolve(entry.path),
-        options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text },
+        prepare: () => preparedCwd(repo, worktreeId, planned, text ?? ""),
+        options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text && !branch, branch },
       });
       if (!session) return { agentId: agent.id, cancelled: true };
       useAppStore.getState().openTerminal(agent.id);

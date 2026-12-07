@@ -7,12 +7,13 @@ export interface WorkAgent {
 }
 export type WorkStatus = "todo" | "in_progress" | "review" | "done";
 /**
- * 업무의 저장소. 셋 중 하나로 가리킨다: `key`(이 머신 등록부 항목의 key, `RepoEntry.key`), `url`(git 원격 주소, 머신 연동에서
- * 정규화해 비교), `none: true`(저장소 없음 = 홈에서 일한다). 나머지는 업무마다 정한다.
+ * 업무의 저장소. `key` 또는 `url`은 저장소의 주소이고, `repoId`는 이 머신에서 고른 체크아웃이다.
+ * `none: true`이면 홈에서 일한다.
  */
 export interface WorkRepo {
   url?: string;
   key?: string;
+  repoId?: string;
   none?: true;
   /** 저장소 최상위에서 들어갈 하위 폴더. */
   subpath?: string;

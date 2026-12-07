@@ -44,7 +44,7 @@ describe("repoRegistryStore", () => {
     expect(await useRepoRegistry.getState().reorder(["c", "a", "b"])).toBe(true);
     expect(useRepoRegistry.getState().repos.map((r) => r.id)).toEqual(["c", "a", "b"]);
 
-    api.repoRemove.mockResolvedValue(undefined);
+    api.repoRemove.mockResolvedValue([entry("c", 0), entry("b", 2)]);
     expect(await useRepoRegistry.getState().remove("a")).toBe(true);
     expect(useRepoRegistry.getState().repos.map((r) => r.id)).toEqual(["c", "b"]);
     expect(repoByKey(useRepoRegistry.getState().repos, "k-b")?.id).toBe("b");

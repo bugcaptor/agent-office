@@ -36,7 +36,7 @@ export async function startRepoWithPicker(repoId: string, agentId?: string): Pro
   if (!pick) return undefined;
   const name = useRepoRegistry.getState().repos.find((r) => r.id === repoId)?.name ?? repoId;
   useStartDialog.setState({ error: null });
-  const result = await startRepoSession(repoId, { agentId: pick.agentId, text: pick.text, keepAsTask: pick.keepAsTask, agent: pick.agent, worktree: pick.worktree, worktreeId: pick.worktreeId });
+  const result = await startRepoSession(repoId, { agentId: pick.agentId, text: pick.text, branch: pick.branch, keepAsTask: pick.keepAsTask, agent: pick.agent, worktree: pick.worktree, worktreeId: pick.worktreeId });
   // 업무로 남긴 시작은 실패가 카드에 남는다. 카드 없는 시작만 패널 위에 알린다.
   if (result.error && !(pick.keepAsTask && pick.text)) useStartDialog.setState({ error: { name, code: result.error } });
   return result;

@@ -13,7 +13,7 @@ import { renderMarkdown } from "../markdown/renderMarkdown";
 import { openMarkdownLink } from "../discussion/DiscussionTranscript";
 import { workAgentLabel } from "../profile/generate";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { repoWorktreeDefault, workPlace } from "../repoRegistry/workPlace";
+import { defaultRepoEntry, repoOptionLabel, repoWorktreeDefault, workPlace, workRepoRef } from "../repoRegistry/workPlace";
 import { inheritedRepo, normalizeWorkRepo } from "./workStart";
 
 /** 다른 머신 보드를 고칠 때: 선행 후보는 그 보드 업무, 담당 후보는 그 머신 캐릭터(그 머신 id). 원격 배정 저장소 칸은 없다. */
@@ -189,13 +189,14 @@ export function repoLabel(t: TFn, registry: readonly RepoEntry[], repo: WorkRepo
   if (!repo) return inherited ? t("repo.inherits", { name: repoLabel(t, registry, inherited) }) : t("repo.unset");
   if (repo.none) return t("group.noRepo");
   const place = workPlace(registry, repo);
-  if (place.kind === "dir") return place.repo.name;
+  if (place.kind === "dir") return repoOptionLabel(registry, place.repo);
   return t("repo.notRegistered", { name: repo.url || repo.key || "?" });
 }
 
-/** select 값: 저장소 없음, 등록부 key, 등록부에 없는 저장소(옛 원격 배정 주소·지운 항목)는 그대로 둔다. */
+/** 등록된 체크아웃의 id, 저장소 없음, 또는 편집 중인 기존 값. */
 const NONE_VALUE = "@none";
 const KEEP_VALUE = "@keep";
+const defaultValue = (key: string) => `@default:${key}`;
 
 /**
  * 업무 저장소 칸: 등록부(위층부터) + 저장소 없음. 저장소를 고르면 하위 경로·브랜치·워크트리를 함께 정한다.
@@ -210,15 +211,21 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
   const { t } = useTranslation("workpanels");
   const globalWorktree = useAppStore((s) => s.appSettings.workWorktreeDefault);
   const entries = [...registry].sort((a, b) => b.order - a.order);
+  const defaults = entries.filter((r) => entries.some((other) => other.id !== r.id && other.key === r.key)
+    && defaultRepoEntry(registry, r.key)?.id === r.id);
   const place = value && !value.none ? workPlace(registry, value) : undefined;
-  const selected = !value ? "" : value.none ? NONE_VALUE : place?.kind === "dir" ? place.repo.key : KEEP_VALUE;
+  const entry = place?.kind === "dir" ? place.repo : undefined;
+  const followsDefault = entry && !value?.repoId && defaults.some((r) => r.id === entry.id);
+  const selected = !value ? "" : value.none ? NONE_VALUE : !entry ? KEEP_VALUE : followsDefault ? defaultValue(entry.key) : entry.id;
   const pick = (next: string) => {
     if (next === "") onChange(undefined);
     else if (next === NONE_VALUE) onChange({ none: true });
-    else if (next !== KEEP_VALUE) {
-      // 등록부에서 고르면 key로 가리킨다. 같은 저장소 안의 하위 경로·브랜치·워크트리는 그대로 둔다.
+    else {
+      const picked = entries.find((r) => r.id === next);
+      const preferred = defaults.find((r) => defaultValue(r.key) === next);
       const { subpath, branch, worktree } = value && !value.none ? value : {};
-      onChange({ key: next, ...subpath ? { subpath } : {}, ...branch ? { branch } : {}, ...worktree !== undefined ? { worktree } : {} });
+      if (picked) onChange({ ...workRepoRef(picked), subpath, branch, worktree });
+      else if (preferred) onChange({ key: preferred.key, subpath, branch, worktree });
     }
   };
   const set = (patch: Partial<WorkRepo>) => {
@@ -231,15 +238,16 @@ function WorkRepoSelect({ value, inherited, legacy, registry, onChange }: {
   };
   const missing = !value && !inherited && !legacy;
   return <fieldset className="work-repo-fields work-repo-select work-plain-fieldset">
-    <label><span className="form-label-text">{t("repo.pick")}</span><select value={selected} aria-invalid={missing || undefined} onChange={(e) => pick(e.target.value)}>
+    <label><span className="form-label-text">{t("repo.pick")}</span><select value={selected} aria-label={t("repo.pick")} aria-invalid={missing || undefined} onChange={(e) => pick(e.target.value)}>
       {(missing || inherited || legacy) && <option value="">{inherited ? t("repo.inherits", { name: repoLabel(t, registry, inherited) }) : legacy ? t("repo.unset") : t("repo.choose")}</option>}
-      {entries.map((r) => <option key={r.id} value={r.key}>{r.name}</option>)}
+      {defaults.map((r) => <option key={defaultValue(r.key)} value={defaultValue(r.key)}>{t("repo.defaultCheckout", { name: repoOptionLabel(registry, r) })}</option>)}
+      {entries.map((r) => <option key={r.id} value={r.id}>{repoOptionLabel(registry, r)}</option>)}
       <option value={NONE_VALUE}>{t("group.noRepo")}</option>
       {selected === KEEP_VALUE && <option value={KEEP_VALUE}>{repoLabel(t, registry, value)}</option>}
     </select></label>
     {missing && <p className="work-send-hint" role="alert">{t(entries.length ? "repo.required" : "repo.requiredEmpty")}</p>}
     {value?.none && <p className="work-muted">{t("repo.noneHint")}</p>}
-    {selected === KEEP_VALUE && <p className="work-send-hint">{t("repo.notRegisteredHint")}</p>}
+    {selected === KEEP_VALUE && !entry && <p className="work-send-hint">{t("repo.notRegisteredHint")}</p>}
     {value && !value.none && <>
       <label>{t("repo.subpath")}<input value={value.subpath ?? ""} spellCheck={false} onChange={(e) => set({ subpath: e.target.value })} /></label>
       <label>{t("repo.branch")}<input value={value.branch ?? ""} spellCheck={false} onChange={(e) => set({ branch: e.target.value })} /></label>

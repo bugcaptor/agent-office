@@ -26,7 +26,7 @@ use super::board::{check_start, entry_kind, repo_cwd, starter};
 use super::routes::{activity, bridged, profile, remote_of, with_rev, Dash};
 use crate::control::turns::TurnPhase;
 use crate::httpapi::{fail, ok, session_state_str};
-use crate::repo_registry::{RepoEntry, RepoStore};
+use crate::repo_registry::{entry_for_dir, entry_of_repo, inherited_repo, repo_value_key, RepoEntry, RepoStore};
 use crate::types::{WorkItem, WorkStatus};
 
 type Ctx = State<Arc<Dash>>;
@@ -67,13 +67,16 @@ pub(crate) struct Live {
     pub name: String,
     /// 세션 저장소 key(등록부·git). 홈에서 뜬 세션은 None.
     pub repo_key: Option<String>,
+    pub repo_id: Option<String>,
     /// `human`(답 대기) | `working` | `idle`.
     pub phase: &'static str,
 }
 
-/// 업무의 저장소 key(자기 것 → 큐 루트 → 플랜 루트). 저장소 없음·정하지 않음은 None(홈).
-fn item_repo_key(items: &[WorkItem], item: &WorkItem) -> Option<String> {
-    crate::repo_registry::inherited_repo(items, item).and_then(crate::repo_registry::repo_value_key)
+/// 업무의 체크아웃 id(자기 것 → 큐 루트 → 플랜 루트). 모르는 저장소는 주소로 구분한다.
+fn item_checkout(repos: &[RepoEntry], items: &[WorkItem], item: &WorkItem) -> Option<String> {
+    let repo = inherited_repo(items, item)?;
+    entry_of_repo(repos, repo).map(|e| e.id.clone())
+        .or_else(|| repo_value_key(repo))
 }
 
 #[derive(Default)]
@@ -99,10 +102,10 @@ fn state_of(workers: &[&Live], c: &Counts) -> &'static str {
 }
 
 /// 저장소 key → 업무 수·마지막 담당.
-fn count_items(items: &[WorkItem]) -> HashMap<Option<String>, Counts> {
+fn count_items(repos: &[RepoEntry], items: &[WorkItem]) -> HashMap<Option<String>, Counts> {
     let mut out: HashMap<Option<String>, Counts> = HashMap::new();
     for item in items {
-        let key = item_repo_key(items, item);
+        let key = item_checkout(repos, items, item);
         let c = out.entry(key).or_default();
         if let Some(agent) = item.assignee_agent_id.as_ref().or(item.last_assignee_agent_id.as_ref()).filter(|_| !item.session_ids.is_empty()) {
             if c.last.as_ref().map_or(true, |(_, at)| item.updated_at > *at) {
@@ -149,13 +152,13 @@ pub(crate) fn summarize(
     names: &HashMap<String, String>,
     git: &dyn Fn(&RepoEntry) -> Value,
 ) -> Value {
-    let counts = count_items(items);
+    let counts = count_items(repos, items);
     let empty = Counts::default();
     let rows: Vec<Value> = repos
         .iter()
         .map(|e| {
-            let workers: Vec<&Live> = live.iter().filter(|l| l.repo_key.as_deref() == Some(e.key.as_str())).collect();
-            let c = counts.get(&Some(e.key.clone())).unwrap_or(&empty);
+            let workers: Vec<&Live> = live.iter().filter(|l| l.repo_id.as_deref() == Some(e.id.as_str())).collect();
+            let c = counts.get(&Some(e.id.clone())).unwrap_or(&empty);
             json!({
                 "id": e.id,
                 "key": e.key,
@@ -164,6 +167,7 @@ pub(crate) fn summarize(
                 "folder": e.kind == crate::repo_registry::RepoKind::Folder,
                 "path": e.path,
                 "remoteUrl": e.remote_url,
+                "alternate": e.alternate,
                 "order": e.order,
                 "lastUsedAt": e.last_used_at,
                 "state": state_of(&workers, c),
@@ -174,7 +178,7 @@ pub(crate) fn summarize(
             })
         })
         .collect();
-    let home_workers: Vec<&Live> = live.iter().filter(|l| l.repo_key.is_none()).collect();
+    let home_workers: Vec<&Live> = live.iter().filter(|l| l.repo_key.is_none() && l.repo_id.is_none()).collect();
     let home = counts.get(&None).unwrap_or(&empty);
     json!({
         "repos": rows,
@@ -194,7 +198,7 @@ pub(crate) fn summarize(
 // ── 모으기(블로킹) ───────────────────────────────────────────────────
 
 /// 이 머신 캐릭터들의 살아 있는 세션(일반 에이전트·머신 셸 제외).
-fn live_sessions(ctx: &Dash) -> Vec<Live> {
+fn live_sessions(ctx: &Dash, repos: &[RepoEntry]) -> Vec<Live> {
     let profiles = ctx.ctl.store.load().agents;
     let mut out = Vec::new();
     for (sid, agent, st) in ctx.ctl.registry.snapshot() {
@@ -210,9 +214,10 @@ fn live_sessions(ctx: &Dash) -> Vec<Live> {
             Some(TurnPhase::Working) => "working",
             _ => "idle",
         };
-        let home = ctx.ctl.gate.sink().cwd_of(&agent).map_or(true, |c| crate::session::manager::is_no_repo_dir(&c));
-        let repo_key = if home { None } else { ctx.ctl.manager.repo_key_of(&agent) };
-        out.push(Live { agent_id: agent, name: p.name.clone(), repo_key, phase });
+        let cwd = ctx.ctl.gate.sink().cwd_of(&agent).filter(|c| !crate::session::manager::is_no_repo_dir(c));
+        let repo_key = cwd.as_ref().and_then(|_| ctx.ctl.manager.repo_key_of(&agent));
+        let repo_id = cwd.as_deref().and_then(|c| entry_for_dir(repos, std::path::Path::new(c))).map(|e| e.id.clone());
+        out.push(Live { agent_id: agent, name: p.name.clone(), repo_key, repo_id, phase });
     }
     out.sort_by(|a, b| profiles.iter().position(|p| p.id == a.agent_id).cmp(&profiles.iter().position(|p| p.id == b.agent_id)));
     out
@@ -270,7 +275,7 @@ fn names_of(ctx: &Dash) -> HashMap<String, String> {
 fn summary_blocking(ctx: &Dash) -> Value {
     let repos = registry(ctx);
     let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
-    let live = live_sessions(ctx);
+    let live = live_sessions(ctx, &repos);
     with_rev(summarize(&repos, &items, &live, &names_of(ctx), &branch_of))
 }
 
@@ -343,10 +348,13 @@ async fn detail(State(ctx): Ctx, Path(id): Path<String>, Query(q): Query<RevQuer
     }
 }
 
-/// 보드 행 가운데 이 저장소(key, 홈이면 "") 업무.
-fn rows_for(board: &Value, key: &str) -> Value {
+/// 보드 행 가운데 이 체크아웃(id, 홈이면 "") 업무.
+fn rows_for(board: &Value, id: &str) -> Value {
     let pick = |k: &str| -> Vec<Value> {
-        board[k].as_array().map(|rows| rows.iter().filter(|r| r["repoRef"]["key"].as_str().unwrap_or("") == key).cloned().collect()).unwrap_or_default()
+        board[k].as_array().map(|rows| rows.iter().filter(|r| {
+            let repo = &r["repoRef"];
+            if id.is_empty() { repo["kind"] == "none" } else { repo["id"] == id && repo["missing"] != true }
+        }).cloned().collect()).unwrap_or_default()
     };
     json!({ "open": pick("open"), "done": pick("done") })
 }
@@ -354,7 +362,7 @@ fn rows_for(board: &Value, key: &str) -> Value {
 fn detail_blocking(ctx: &Dash, id: &str) -> Result<Value, String> {
     let repos = registry(ctx);
     let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
-    let live = live_sessions(ctx);
+    let live = live_sessions(ctx, &repos);
     let names = names_of(ctx);
     let all = summarize(&repos, &items, &live, &names, &branch_of);
     let board = super::board::with_body_html(super::board::list_here(ctx, false, false)?);
@@ -366,10 +374,10 @@ fn detail_blocking(ctx: &Dash, id: &str) -> Result<Value, String> {
     let git = git_detail(entry);
     Ok(with_rev(json!({
         "repo": summary,
-        "tasks": rows_for(&board, &entry.key),
+        "tasks": rows_for(&board, &entry.id),
         "memo": memo_index(ctx, entry),
         "scripts": scripts_summary(ctx, entry),
-        "triggers": triggers_for(ctx, &items, entry),
+        "triggers": triggers_for(ctx, &repos, &items, entry),
         "sessions": recent_sessions(ctx, entry, &names),
         "git": git,
     })))
@@ -408,11 +416,11 @@ fn scripts_summary_at(app_data: &std::path::Path, e: &RepoEntry) -> Value {
 }
 
 /// 이 저장소 큐 루트의 트리거 요약.
-fn triggers_for(ctx: &Dash, items: &[WorkItem], e: &RepoEntry) -> Value {
+fn triggers_for(ctx: &Dash, repos: &[RepoEntry], items: &[WorkItem], e: &RepoEntry) -> Value {
     let views = crate::queue_trigger::list(&ctx.ctl.app_data_dir).unwrap_or_default();
     let rows: Vec<Value> = views
         .iter()
-        .filter(|v| items.iter().find(|i| i.id == v.trigger.root).and_then(|root| item_repo_key(items, root)).as_deref() == Some(e.key.as_str()))
+        .filter(|v| items.iter().find(|i| i.id == v.trigger.root).and_then(|root| item_checkout(repos, items, root)).as_deref() == Some(e.id.as_str()))
         .map(|v| {
             let mut s = super::board::trigger_summary(v);
             s["root"] = json!(v.trigger.root);
@@ -501,6 +509,8 @@ struct StartBody {
     #[serde(default)]
     text: Option<String>,
     #[serde(default)]
+    branch: Option<String>,
+    #[serde(default)]
     keep_as_task: bool,
     #[serde(default)]
     restart: bool,
@@ -520,6 +530,10 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
     if let Some(t) = text.as_deref() {
         super::board::check_task_text(t, START_TEXT_MAX)?;
     }
+    let branch = b.branch.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(branch) = branch {
+        super::board::check_task_text(branch, 1024)?;
+    }
     let agent = starter(ctx, b.agent_id, json!({ "repoId": id })).await?;
     // 저장소로 시작은 이 머신 캐릭터만(앱 시작 창과 같다).
     if remote_of(ctx, &agent).is_some() {
@@ -533,14 +547,15 @@ async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String>
     // 이름(`r-…`)의 워크트리. 점검도 그 자리로 한다(지시 없는 열기는 저장소 폴더 그대로).
     let worktree = text.is_some() && entry.worktree.unwrap_or_else(|| ctx.ctl.settings.read().unwrap().work_worktree_default);
     let worktree_id = if worktree { format!("r-{}", &uuid::Uuid::new_v4().simple().to_string()[..10]) } else { String::new() };
-    let want = repo_cwd(ctx, Some(&json!({ "key": entry.key })), &worktree_id);
+    let want = repo_cwd(ctx, Some(&entry.work_ref()), &worktree_id);
     let target = ctx.ctl.work_send.inspect_at(&ctx.ctl.gate, &agent, want.as_deref())?;
     // 첫 지시 없이 같은 폴더 세션이면 그대로 둔다(앱도 터미널만 연다). 다른 폴더면 재시작 확인이 필요하다.
-    check_start(&target, b.restart)?;
-    let v = bridged(
-        ctx,
-        json!({ "op": "repo-start", "repoId": id, "agentId": agent, "text": text, "keepAsTask": b.keep_as_task && text.is_some(), "restartConfirmed": b.restart,
+    let keep_running = text.is_none() && branch.is_none() && target.session_id.is_some() && !target.cwd_mismatch;
+    if !keep_running { check_start(&target, b.restart)?; }
+    let v = ctx.dash.bridge.send_with_timeout(
+        json!({ "op": "repo-start", "repoId": id, "agentId": agent, "text": text, "branch": branch, "keepAsTask": b.keep_as_task && text.is_some(), "restartConfirmed": b.restart,
                "worktreeId": (!worktree_id.is_empty()).then_some(&worktree_id) }),
+        crate::task_control::START_TIMEOUT,
     )
     .await?;
     activity(ctx, "repo-start", Some(&agent), Some(&entry.name));
@@ -594,7 +609,7 @@ async fn start_options(State(ctx): Ctx, Query(q): Query<OptionsQuery>) -> Json<V
             None => return fail("task-not-found"),
         },
         (None, Some(rid)) => match registry(&ctx).into_iter().find(|e| &e.id == rid) {
-            Some(e) => repo_cwd(&ctx, Some(&json!({ "key": e.key })), ""),
+            Some(e) => repo_cwd(&ctx, Some(&e.work_ref()), ""),
             None => return fail("repo-not-found"),
         },
         _ => None,
@@ -695,6 +710,7 @@ mod tests {
             order,
             last_used_at: None,
             worktree: None,
+            alternate: false,
         }
     }
 
@@ -716,9 +732,9 @@ mod tests {
             { "id": "d", "title": "done", "body": "", "status": "done", "order": 6, "sessionIds": [], "createdAt": 1, "updatedAt": 1, "repo": { "key": "github.com/x/a" } },
         ]));
         let live = vec![
-            Live { agent_id: "a1".into(), name: "Ada".into(), repo_key: Some("github.com/x/a".into()), phase: "human" },
-            Live { agent_id: "a3".into(), name: "Cy".into(), repo_key: Some("github.com/x/c".into()), phase: "working" },
-            Live { agent_id: "a4".into(), name: "Di".into(), repo_key: None, phase: "idle" },
+            Live { agent_id: "a1".into(), name: "Ada".into(), repo_key: Some("github.com/x/a".into()), repo_id: Some("r-a".into()), phase: "human" },
+            Live { agent_id: "a3".into(), name: "Cy".into(), repo_key: Some("github.com/x/c".into()), repo_id: Some("r-c".into()), phase: "working" },
+            Live { agent_id: "a4".into(), name: "Di".into(), repo_key: None, repo_id: None, phase: "idle" },
         ];
         let names = HashMap::from([("a2".to_string(), "Bo".to_string())]);
         let v = summarize(&repos, &list, &live, &names, &|_| json!({ "branch": "main" }));
@@ -739,9 +755,9 @@ mod tests {
     }
 
     #[test]
-    fn rows_for_picks_rows_by_repo_ref_key() {
-        let board = json!({ "open": [{ "id": "a", "repoRef": { "key": "k" } }, { "id": "b", "repoRef": { "key": "" } }], "done": [{ "id": "c", "repoRef": { "key": "k" } }] });
-        let k = rows_for(&board, "k");
+    fn rows_for_picks_rows_by_checkout_id() {
+        let board = json!({ "open": [{ "id": "a", "repoRef": { "id": "r-1", "key": "k" } }, { "id": "b", "repoRef": { "kind": "none" } }, { "id": "d", "repoRef": { "id": "r-2", "key": "k" } }], "done": [{ "id": "c", "repoRef": { "id": "r-1", "key": "k" } }] });
+        let k = rows_for(&board, "r-1");
         assert_eq!(k["open"].as_array().unwrap().len(), 1);
         assert_eq!(k["done"][0]["id"], "c");
         assert_eq!(rows_for(&board, "")["open"][0]["id"], "b");

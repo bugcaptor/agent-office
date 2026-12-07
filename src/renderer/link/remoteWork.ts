@@ -116,7 +116,7 @@ function repoForLink(repo: WorkRepo | undefined): WorkRepo | undefined {
   if (repo.none) return { none: true };
   const url = remoteRepoUrl(repo);
   if (!url) return repo;
-  const { key: _key, ...rest } = repo;
+  const { key: _key, repoId: _repoId, ...rest } = repo;
   return { ...rest, url };
 }
 

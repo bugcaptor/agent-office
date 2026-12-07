@@ -432,6 +432,7 @@
     "skippedTitle": "Schedule skipped: {{title}}"
   },
   "repo": {
+    "defaultCheckout": "Default checkout · {{name}}",
     "title": "Repository",
     "subpath": "Subfolder",
     "branch": "Branch",

@@ -5,7 +5,7 @@
 // 이 머신 보드는 등록부 층 순서(위층부터, 빈 저장소도)로(`repoGroupsOf`), 다른 머신 보드는 이름 순으로(`groupByRepo`) 묶는다.
 // 플랜 단계는 루트 묶음에 둔다(부르는 쪽이 `planLayout`을 키 없이 부른다).
 import type { RepoEntry, RepoRef, WorkItem, WorkRepo } from "@shared/types";
-import { workPlace } from "../repoRegistry/workPlace";
+import { defaultRepoEntry, repoOptionLabel, workPlace } from "../repoRegistry/workPlace";
 
 /** "저장소 없음" 묶음 키(저장소 키와 겹치지 않는다). */
 export const NO_REPO = "@no-repo";
@@ -25,7 +25,7 @@ export function groupByRepo(items: WorkItem[], repoOf: (item: WorkItem) => RepoR
   for (const item of items) {
     const repo = repoOf(item);
     const real = repo && repo.kind !== "none" && repo.key ? repo : undefined;
-    const key = real?.key ?? NO_REPO;
+    const key = real?.id ?? real?.key ?? NO_REPO;
     let g = groups.get(key);
     if (!g) groups.set(key, g = { key, name: real?.name ?? "", repo: real, items: [] });
     g.items.push(item);
@@ -41,11 +41,17 @@ export interface RegistryRepoGroup extends RepoGroup { entry?: RepoEntry }
  * 저장소 없음(업무가 있을 때만).
  */
 export function repoGroupsOf(items: WorkItem[], repoOf: (item: WorkItem) => RepoRef | undefined, registry: readonly RepoEntry[]): RegistryRepoGroup[] {
-  const byKey = new Map(groupByRepo(items, repoOf).map((g) => [g.key, g]));
+  const byKey = new Map(groupByRepo(items, (item) => {
+    const repo = repoOf(item);
+    const id = repo && !repo.id ? defaultRepoEntry(registry, repo.key)?.id : undefined;
+    return repo && id ? { ...repo, id } : repo;
+  }).map((g) => [g.key, g]));
   const out: RegistryRepoGroup[] = [...registry].sort((a, b) => b.order - a.order).map((entry) => {
-    const found = byKey.get(entry.key);
-    byKey.delete(entry.key);
-    return { key: entry.key, name: entry.name, repo: { key: entry.key, name: entry.name, kind: entry.kind === "remote" ? "remote" : "local" }, items: found?.items ?? [], entry };
+    const found = byKey.get(entry.id);
+    byKey.delete(entry.id);
+    const name = repoOptionLabel(registry, entry);
+    const key = registry.some((r) => r.id !== entry.id && r.key === entry.key) ? entry.id : entry.key;
+    return { key, name, repo: { id: entry.id, key: entry.key, name, kind: entry.kind === "remote" ? "remote" : "local" }, items: found?.items ?? [], entry };
   });
   // groupByRepo 순서(이름 순, 저장소 없음은 끝)를 그대로 잇는다.
   return [...out, ...byKey.values()];
@@ -67,7 +73,11 @@ export function repoRefOfWork(repo: WorkRepo | undefined, registry: readonly Rep
   if (!repo) return undefined;
   if (repo.none) return null;
   const place = workPlace(registry, repo);
-  if (place.kind === "dir") return { key: place.repo.key, name: place.repo.name, kind: place.repo.kind === "remote" ? "remote" : "local" };
+  if (place.kind === "dir") return { id: place.repo.id, key: place.repo.key, name: repoOptionLabel(registry, place.repo), kind: place.repo.kind === "remote" ? "remote" : "local" };
+  if (repo.repoId && (repo.key || repo.url)) {
+    const key = repo.key || repo.url!;
+    return { id: repo.repoId, key, name: key.split(/[/:]/u).pop() || key, kind: key.startsWith("local:") || key.startsWith("folder:") ? "local" : "remote" };
+  }
   const url = repo.url ?? (repo.key && !repo.key.startsWith("local:") && !repo.key.startsWith("folder:") ? repo.key : undefined);
   return repoOfUrl(url, known) ?? (url ? { key: url, name: url.split("/").pop() || url, kind: "remote" } : null);
 }

@@ -1,3 +1,4 @@
+import { workPlace } from "../repoRegistry/workPlace";
 // src/renderer/webdash/webDashControl.ts
 //
 // 웹 상태판(브라우저)의 쓰기 요청을 받는다. 백엔드가 `web-dash-control` 이벤트로 넘기고, 여기서
@@ -204,7 +205,9 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (request.itemId && !item) return { error: "task-not-found" };
       const entry = request.repoId ? repos.find((r) => r.id === request.repoId) : undefined;
       if (request.repoId && !entry) return { error: "repo-not-found" };
-      const repoKey = entry?.key ?? (item ? repoKeyOf(repos, inheritedRepo(item, items)) : undefined);
+      const repo = item ? inheritedRepo(item, items) : undefined;
+      const place = workPlace(repos, repo);
+      const repoKey = entry?.id ?? (place.kind === "dir" ? place.repo.id : repoKeyOf(repos, repo));
       const pick = recommendForStart({ item });
       const data: WebDashStartOptions = {
         recommended: pick ?? null,
@@ -223,12 +226,13 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (!agentId || !app.agents[agentId]) return { error: "unknown-agent" };
       const blocked = workSendDisabledReason(app.agents[agentId]);
       if (blocked) return { error: blocked };
-      // 다리는 5초만 기다린다 — 세션을 여는 것은 시작만 하고 답한다. 재시작 확인은 웹이 이미 받았다(noPrompt).
-      fireAndForget("repo start", startRepoSession(entry.id, {
-        agentId, text: request.text, keepAsTask: request.keepAsTask === true, restart: request.restartConfirmed === true, noPrompt: true,
+      const result = await startRepoSession(entry.id, {
+        agentId, text: request.text, branch: request.branch, keepAsTask: request.keepAsTask === true, restart: request.restartConfirmed === true, noPrompt: true,
         worktreeId: request.worktreeId ?? undefined,
-      }).then((r) => { if (r.error) console.warn("web dash: repo start failed", r.error); }));
-      return {};
+      });
+      if (result.error === "work-send-restart-required") return { error: "restart-required" };
+      if (result.error || result.cancelled) return { error: result.error ?? "work-send-cancelled" };
+      return { data: { sessionId: result.sessionId } };
     }
     case "repo-reorder": {
       const registry = useRepoRegistry.getState();

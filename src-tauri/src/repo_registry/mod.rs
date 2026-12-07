@@ -1,8 +1,8 @@
 // src-tauri/src/repo_registry/mod.rs
 //
 // 저장소 등록부: 이 머신에서 일하는 저장소 목록(`<app_data>/repos.json`). 캐릭터와 상관없이 사람이 등록하고,
-// 업무는 등록부 항목의 `key`(`link/repos.rs` RepoId.key)로 저장소를 가리킨다. 머신마다 따로 두고, 머신 사이에서는
-// 원격 주소(key)로 맞춘다. TS 미러는 `src/shared/types/repoRegistry.ts`.
+// 업무는 이 머신의 체크아웃을 id로, 머신 사이의 저장소를 원격 주소(key)로 가리킨다.
+// TS 미러는 `src/shared/types/repoRegistry.ts`.
 //
 // - `key`: 원격이 있으면 원격 정규형(`github.com/acme/app`), 없으면 `local:<machineId>:<최상위>`,
 //   git이 아닌 폴더(이주에서만 생김)는 `folder:<machineId>:<경로>`.
@@ -58,6 +58,20 @@ pub struct RepoEntry {
     /// 따른다. 업무에 고른 값이 있으면 그것이 먼저다(`uses_worktree`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<bool>,
+    /// 같은 key가 있는 다른 체크아웃을 기본값으로 쓴다.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alternate: bool,
+}
+
+impl RepoEntry {
+    pub fn work_ref(&self) -> serde_json::Value {
+        serde_json::json!({ "key": self.key, "repoId": self.id })
+    }
+
+    /// 수신함의 repo: 줄에 쓰는 값. 등록이 없어져도 원격 key와 선택한 id를 보존한다.
+    pub fn inbox_ref(&self) -> String {
+        format!("checkout:{}:{}", self.id, self.key)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -152,7 +166,7 @@ pub fn entry_of(root: &str, remote: Option<&str>, machine_id: &str) -> (String, 
     (id.key, kind, remote.map(str::to_string))
 }
 
-/// 폴더를 등록부에 더한다(블로킹 — git을 부른다). 폴더가 든 저장소의 최상위를 등록하고, 같은 key가 있으면 거절한다.
+/// 폴더를 등록부에 더한다(블로킹 — git을 부른다). 같은 체크아웃 경로의 중복 등록을 거절한다.
 pub fn add(app_data: &Path, dir: &str, machine_id: &str) -> Result<RepoEntry, String> {
     let dir = crate::session::manager::expand_tilde(dir.trim().to_string());
     if dir.is_empty() || !Path::new(&dir).is_dir() {
@@ -162,11 +176,12 @@ pub fn add(app_data: &Path, dir: &str, machine_id: &str) -> Result<RepoEntry, St
     let root = root.to_string_lossy().into_owned();
     let (key, kind, remote_url) = entry_of(&root, remote.as_deref(), machine_id);
     RepoStore::new(app_data).update(|repos| {
-        if repos.iter().any(|r| r.key == key) {
+        if repos.iter().any(|r| same_dir(&r.path, &root)) {
             return Err("repo-exists".into());
         }
         let entry = RepoEntry {
             id: new_id(),
+            alternate: repos.iter().any(|r| r.key == key),
             key,
             name: folder_name(&root),
             path: root,
@@ -202,13 +217,26 @@ pub fn set_worktree(app_data: &Path, id: &str, worktree: Option<bool>) -> Result
     })
 }
 
+/// 원격 주소만 지정한 업무가 이 머신에서 사용할 체크아웃을 정한다.
+pub fn set_default_checkout(app_data: &Path, id: &str) -> Result<Vec<RepoEntry>, String> {
+    RepoStore::new(app_data).update(|repos| {
+        let key = repos.iter().find(|r| r.id == id).ok_or("repo-not-found")?.key.clone();
+        for entry in repos.iter_mut().filter(|r| r.key == key) {
+            entry.alternate = entry.id != id;
+        }
+        Ok(repos.clone())
+    })
+}
+
 /// 등록부에서만 뺀다(폴더·업무는 그대로).
 pub fn remove(app_data: &Path, id: &str) -> Result<(), String> {
     RepoStore::new(app_data).update(|repos| {
-        let before = repos.len();
-        repos.retain(|r| r.id != id);
-        if repos.len() == before {
-            return Err("repo-not-found".into());
+        let index = repos.iter().position(|r| r.id == id).ok_or("repo-not-found")?;
+        let removed = repos.remove(index);
+        if !removed.alternate {
+            if let Some(next) = repos.iter_mut().filter(|r| r.key == removed.key).min_by(|a, b| a.id.cmp(&b.id)) {
+                next.alternate = false;
+            }
         }
         Ok(())
     })
@@ -262,14 +290,15 @@ pub fn session_repo(app_data: &Path, dir: &Path, home: &Path) -> Option<RepoId> 
     (id.kind != "none").then_some(id)
 }
 
-/// 그 저장소를 방금 썼다고 적는다(`last_used_at`). 등록부에 없으면 아무것도 쓰지 않는다.
-pub fn touch(app_data: &Path, key: &str, at_ms: u64) -> Result<(), String> {
+/// 세션을 연 체크아웃을 방금 썼다고 적는다(`last_used_at`).
+pub fn touch(app_data: &Path, dir: &Path, at_ms: u64) -> Result<(), String> {
     let store = RepoStore::new(app_data);
-    if !store.list()?.iter().any(|r| r.key == key) {
+    let repos = store.list()?;
+    let Some(id) = entry_for_dir(&repos, dir).map(|r| &r.id) else {
         return Ok(());
-    }
+    };
     store.update(|repos| {
-        for r in repos.iter_mut().filter(|r| r.key == key) {
+        if let Some(r) = repos.iter_mut().find(|r| &r.id == id) {
             r.last_used_at = Some(at_ms);
         }
         Ok(())
@@ -287,20 +316,22 @@ pub enum WorkPlace {
     Unknown,
 }
 
-/// 업무 `repo` 값이 가리키는 등록부 항목. `Err(())`는 저장소 없음(`{none:true}`), `Ok(None)`은 모르는 저장소.
-fn entry_of_repo<'a>(repos: &'a [RepoEntry], repo: &serde_json::Value) -> Result<Option<&'a RepoEntry>, ()> {
-    if repo.get("none").and_then(|v| v.as_bool()) == Some(true) {
-        return Err(());
+/// 주소만 저장된 기존 업무에 사용할 체크아웃.
+pub fn default_entry<'a>(repos: &'a [RepoEntry], key: &str) -> Option<&'a RepoEntry> {
+    repos.iter().filter(|r| r.key == key).min_by_key(|r| (r.alternate, &r.id))
+}
+
+/// 명시적으로 고른 체크아웃이 사라지면 같은 원격의 다른 경로로 실행하지 않는다.
+pub fn entry_of_repo<'a>(repos: &'a [RepoEntry], repo: &serde_json::Value) -> Option<&'a RepoEntry> {
+    let key = repo_value_key(repo)?;
+    match repo.get("repoId") {
+        Some(id) => repos.iter().find(|r| id.as_str() == Some(r.id.as_str()) && r.key == key),
+        None => default_entry(repos, &key),
     }
-    let key = match (repo.get("key").and_then(|v| v.as_str()), repo.get("url").and_then(|v| v.as_str())) {
-        (Some(k), _) if !k.is_empty() => k.to_string(),
-        (_, Some(url)) => match repos::normalize_remote(url) {
-            Some(k) => k,
-            None => return Ok(None),
-        },
-        _ => return Ok(None),
-    };
-    Ok(repos.iter().find(|r| r.key == key))
+}
+
+fn no_repo(repo: &serde_json::Value) -> bool {
+    repo.get("none").and_then(|v| v.as_bool()) == Some(true)
 }
 
 /// `base`에 업무 하위 경로를 붙인다. 저장소 안 상대 경로만(`..`·절대 경로는 버린다).
@@ -316,10 +347,10 @@ fn with_subpath(mut dir: PathBuf, repo: &serde_json::Value) -> PathBuf {
 
 /// 업무 `repo` 값 → 이 머신 폴더(순수). `{url}`은 원격 정규형으로 등록부 key와 맞춘다.
 pub fn work_place(repos: &[RepoEntry], repo: &serde_json::Value) -> WorkPlace {
+    if no_repo(repo) { return WorkPlace::Home; }
     match entry_of_repo(repos, repo) {
-        Err(()) => WorkPlace::Home,
-        Ok(None) => WorkPlace::Unknown,
-        Ok(Some(entry)) => WorkPlace::Dir(with_subpath(PathBuf::from(&entry.path), repo)),
+        None => WorkPlace::Unknown,
+        Some(entry) => WorkPlace::Dir(with_subpath(PathBuf::from(&entry.path), repo)),
     }
 }
 
@@ -335,7 +366,7 @@ pub fn worktree_default(app_data: &Path) -> bool {
 /// 업무 저장소 값의 워크트리 기본값(순수): 등록부 항목의 `worktree`, 없으면(모르는 저장소 포함) 머신 기본값 `global`.
 /// TS `workPlace.ts` `repoWorktreeDefault`와 같은 규칙이다.
 pub fn repo_worktree_default(repos: &[RepoEntry], repo: &serde_json::Value, global: bool) -> bool {
-    entry_of_repo(repos, repo).ok().flatten().and_then(|e| e.worktree).unwrap_or(global)
+    entry_of_repo(repos, repo).and_then(|e| e.worktree).unwrap_or(global)
 }
 
 /// 업무 저장소가 워크트리에서 일하는지(순수): 업무 저장소의 `worktree`(true 워크트리·false 저장소에서 바로), 없으면 기본값
@@ -349,10 +380,10 @@ pub fn uses_worktree(repo: &serde_json::Value, default: bool) -> bool {
 /// 워크트리 이름(`worktree_owner`)이고, 비면(업무 없이 저장소로 시작) 워크트리를 쓰지 않는다. 브랜치를 바꾸거나 워크트리를 만드는 일은 `prepare_work_dir`가 한다. `repo`가 없으면 홈.
 pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, worktree_id: &str, default_worktree: bool) -> WorkPlace {
     let Some(repo) = repo else { return WorkPlace::Home };
+    if no_repo(repo) { return WorkPlace::Home; }
     match entry_of_repo(repos, repo) {
-        Err(()) => WorkPlace::Home,
-        Ok(None) => WorkPlace::Unknown,
-        Ok(Some(entry)) => {
+        None => WorkPlace::Unknown,
+        Some(entry) => {
             let root = PathBuf::from(&entry.path);
             // 워크트리가 이미 있으면 그 실제 폴더(사람 읽기용 이름 `<슬러그>-<id>`), 없으면 id 자리.
             let base = if !worktree_id.is_empty() && uses_worktree(repo, entry.worktree.unwrap_or(default_worktree)) {
@@ -376,12 +407,9 @@ pub fn prepare_work_dir(
     namer: &worktree_name::WorktreeNamer,
 ) -> Result<String, String> {
     let Some(repo) = repo else { return Ok(home.to_string()) };
+    if no_repo(repo) { return Ok(home.to_string()); }
     let list = RepoStore::new(app_data).list()?;
-    let entry = match entry_of_repo(&list, repo) {
-        Err(()) => return Ok(home.to_string()),
-        Ok(None) => return Err("work-repo-missing".into()),
-        Ok(Some(e)) => e,
-    };
+    let entry = entry_of_repo(&list, repo).ok_or("work-repo-missing")?;
     let text = |k: &str| repo.get(k).and_then(|v| v.as_str());
     let worktree = !worktree_id.is_empty() && uses_worktree(repo, entry.worktree.unwrap_or_else(|| worktree_default(app_data)));
     repos::prepare_named(Path::new(&entry.path), worktree_id, text("subpath"), text("branch"), worktree, &|| namer.slug())
@@ -449,14 +477,14 @@ impl RepoSpec<'_> {
     /// 업무 `repo` 값: `{key}` 또는 `{none:true}`.
     pub fn value(&self) -> serde_json::Value {
         match self {
-            Self::Entry(e) => serde_json::json!({ "key": e.key }),
+            Self::Entry(e) => e.work_ref(),
             Self::None => serde_json::json!({ "none": true }),
         }
     }
     /// 수신함·문서에 쓰는 값: key 또는 `none`.
     pub fn wire(&self) -> String {
         match self {
-            Self::Entry(e) => e.key.clone(),
+            Self::Entry(e) => e.inbox_ref(),
             Self::None => "none".into(),
         }
     }
@@ -476,7 +504,10 @@ pub fn resolve_spec<'a>(repos: &'a [RepoEntry], spec: &str, cwd: Option<&Path>) 
     if spec == "." {
         return cwd.and_then(|dir| entry_for_dir(repos, dir)).map(RepoSpec::Entry).ok_or("repo-cwd-unknown");
     }
-    if let Some(e) = repos.iter().find(|r| r.id == spec || r.key == spec) {
+    if let Some(e) = repos.iter().find(|r| r.id == spec) {
+        return Ok(RepoSpec::Entry(e));
+    }
+    if let Some(e) = default_entry(repos, spec) {
         return Ok(RepoSpec::Entry(e));
     }
     let named = |exact: bool| -> Vec<&'a RepoEntry> {
@@ -490,7 +521,7 @@ pub fn resolve_spec<'a>(repos: &'a [RepoEntry], spec: &str, cwd: Option<&Path>) 
         }
     }
     if let Some(key) = repos::normalize_remote(spec) {
-        if let Some(e) = repos.iter().find(|r| r.key == key || r.remote_url.as_deref() == Some(key.as_str())) {
+        if let Some(e) = default_entry(repos, &key) {
             return Ok(RepoSpec::Entry(e));
         }
     }
@@ -506,7 +537,7 @@ pub fn resolve_spec<'a>(repos: &'a [RepoEntry], spec: &str, cwd: Option<&Path>) 
 
 /// 업무 `repo` 값이 가리키는 key(`{key}` 또는 `{url}`의 정규형). 저장소 없음·모양이 다르면 None.
 pub fn repo_value_key(repo: &serde_json::Value) -> Option<String> {
-    if repo.get("none").and_then(|v| v.as_bool()) == Some(true) {
+    if no_repo(repo) {
         return None;
     }
     match (repo.get("key").and_then(|v| v.as_str()), repo.get("url").and_then(|v| v.as_str())) {
@@ -518,8 +549,9 @@ pub fn repo_value_key(repo: &serde_json::Value) -> Option<String> {
 
 /// 사람에게 보일 저장소 이름: 등록부 이름, 없으면 key의 짧은 이름. 저장소 없음은 None(`{none:true}`·값 없음).
 pub fn repo_label(repos: &[RepoEntry], repo: Option<&serde_json::Value>) -> Option<String> {
-    let key = repo_value_key(repo?)?;
-    Some(match repos.iter().find(|r| r.key == key) {
+    let repo = repo?;
+    let key = repo_value_key(repo)?;
+    Some(match entry_of_repo(repos, repo) {
         Some(e) => e.name.clone(),
         None if key.starts_with("local:") || key.starts_with("folder:") => folder_name(key.rsplit(':').next().unwrap_or(&key)),
         None => repos::remote_name(&key),
@@ -582,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn add_registers_the_toplevel_rejects_same_key_and_non_git() {
+    fn add_registers_the_toplevel_rejects_same_path_and_non_git() {
         let data = tempfile::tempdir().unwrap();
         let work = tempfile::tempdir().unwrap();
         let app = work.path().join("app");
@@ -614,8 +646,55 @@ mod tests {
         assert_eq!(RepoStore::new(data.path()).list().unwrap().len(), 2);
     }
 
+    #[test]
+    fn duplicate_checkouts_keep_an_explicit_target_and_a_configurable_default() {
+        let data = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let register = |name: &str| {
+            let root = work.path().join(name);
+            std::fs::create_dir(&root).unwrap();
+            git(&root, &["init", "-q", "-b", "main"]);
+            git(&root, &["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base", "--allow-empty"]);
+            git(&root, &["remote", "add", "origin", "https://github.com/acme/app.git"]);
+            add(data.path(), root.to_str().unwrap(), "m1").unwrap()
+        };
+        let first = register("app");
+        let second = register("app-nightly");
+        let legacy = serde_json::json!({ "key": first.key });
+        let ordered = reorder(data.path(), &[second.id.clone(), first.id.clone()]).unwrap();
+        assert_eq!(entry_of_repo(&ordered, &legacy).unwrap().id, first.id);
+        assert_eq!(entry_of_repo(&ordered, &second.work_ref()).unwrap().id, second.id);
+        touch(data.path(), Path::new(&second.path), 42).unwrap();
+        let updated = set_default_checkout(data.path(), &second.id).unwrap();
+        assert_eq!(entry_of_repo(&updated, &legacy).unwrap().id, second.id);
+        assert_eq!(entry_of_repo(&updated, &first.work_ref()).unwrap().id, first.id);
+        assert_eq!(entry_of_repo(&updated, &legacy).unwrap().last_used_at, Some(42));
+        assert_eq!(entry_of_repo(&updated, &first.work_ref()).unwrap().last_used_at, None);
+        assert_eq!(resolve_spec(&updated, "git@github.com:acme/app.git", None), Ok(RepoSpec::Entry(&updated[0])));
+
+        let nightly_root = Path::new(&second.path);
+        git(nightly_root, &["branch", "report-source"]);
+        git(nightly_root, &["switch", "report-source"]);
+        git(nightly_root, &["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "report", "--allow-empty"]);
+        git(nightly_root, &["update-ref", "refs/remotes/origin/report", "HEAD"]);
+        git(nightly_root, &["switch", "main"]);
+        let mut nightly = second.work_ref();
+        nightly["branch"] = serde_json::json!("report");
+        nightly["worktree"] = serde_json::json!(true);
+        let namer = worktree_name::WorktreeNamer::plain("");
+        let path = prepare_work_dir(data.path(), Some(&nightly), "scheduled-template", "", &namer).unwrap();
+        assert!(Path::new(&path).starts_with(nightly_root));
+        assert_eq!(repos::git(Path::new(&path), &["rev-parse", "HEAD"]), repos::git(nightly_root, &["rev-parse", "refs/remotes/origin/report"]));
+        assert_eq!(repos::git(Path::new(&first.path), &["branch", "--show-current"]).as_deref(), Some("main"));
+
+        remove(data.path(), &second.id).unwrap();
+        let remaining = RepoStore::new(data.path()).list().unwrap();
+        assert_eq!(entry_of_repo(&remaining, &legacy).unwrap().id, first.id);
+        assert_eq!(prepare_work_dir(data.path(), Some(&nightly), "scheduled-template", "", &namer).unwrap_err(), "work-repo-missing");
+    }
+
     fn entry(id: &str, key: &str, path: &str, kind: RepoKind) -> RepoEntry {
-        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None, worktree: None }
+        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None, worktree: None, alternate: false }
     }
 
     #[test]
@@ -644,7 +723,7 @@ mod tests {
         let mut dup = repos.clone();
         dup[2].name = "Docs".into();
         assert_eq!(id(resolve_spec(&dup, "Docs", None)), "repo-ambiguous");
-        assert_eq!(RepoSpec::Entry(&repos[0]).value(), serde_json::json!({ "key": "github.com/acme/app" }));
+        assert_eq!(RepoSpec::Entry(&repos[0]).value(), serde_json::json!({ "key": "github.com/acme/app", "repoId": "r-app00001" }));
         assert_eq!(RepoSpec::None.wire(), "none");
         assert_eq!(repo_label(&repos, Some(&serde_json::json!({ "url": "git@github.com:acme/app.git" }))).as_deref(), Some("app"));
         assert_eq!(repo_label(&repos, Some(&serde_json::json!({ "key": "github.com/other/site" }))).as_deref(), Some("other/site"));
@@ -677,8 +756,8 @@ mod tests {
             .unwrap();
         let got = session_repo(data.path(), &plain.join("sub"), work.path()).unwrap();
         assert_eq!((got.key.as_str(), got.name.as_str(), got.kind), (key.as_str(), "평범", "folder"));
-        touch(data.path(), &key, 42).unwrap();
-        touch(data.path(), "no-such", 43).unwrap();
+        touch(data.path(), &plain, 42).unwrap();
+        touch(data.path(), Path::new("no-such"), 43).unwrap();
         assert_eq!(RepoStore::new(data.path()).list().unwrap()[0].last_used_at, Some(42));
     }
 
@@ -812,6 +891,7 @@ mod tests {
                         order: i as f64,
                         last_used_at: None,
                         worktree: None,
+                        alternate: false,
                     });
                 }
                 Ok(())

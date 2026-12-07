@@ -5,6 +5,8 @@
 
 /** 저장소 이름. `remote`: 원격 정규형 key, `local`: `local:<machineId>:<최상위>`(그 머신 안에서만), `none`: git이 아니다. */
 export interface RepoRef {
+  /** 등록부에 있는 로컬 체크아웃의 id. */
+  id?: string;
   key: string;
   name: string;
   kind: "remote" | "local" | "none";

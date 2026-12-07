@@ -49,6 +49,11 @@ describe("work items file", () => {
     const parsed = parseWorkItemsFile(json);
     expect(parsed.ok && parsed.items.map((i) => i.assigneeName)).toEqual([undefined, "Ada"]);
   });
+  it("선택한 체크아웃과 브랜치를 업무 파일에 보존한다", () => {
+    const repo = { key: "github.com/acme/app", repoId: "r-nightly", branch: "nightly", worktree: false };
+    const { json } = serializeWorkItems([{ ...items[0], repo }], [items[0].status], 0);
+    expect(parseWorkItemsFile(json)).toMatchObject({ ok: true, items: [{ repo }] });
+  });
   it("담당 키는 미배정·있는 캐릭터·없는 캐릭터 묶음으로 나눈다", () => {
     const known = { a1: {} };
     expect([undefined, "a1", "gone"].map((assigneeAgentId) => assigneeKey({ assigneeAgentId }, known))).toEqual(["", "a1", MISSING_ASSIGNEE]);

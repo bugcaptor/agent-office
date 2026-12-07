@@ -364,6 +364,8 @@ export interface WebDashControlRequest {
   repoId?: string;
   /** repo-start: 첫 지시를 진행 중 업무 카드로도 남긴다. */
   keepAsTask?: boolean;
+  /** repo-start: 이번 시작에서 체크아웃할 Git 브랜치. */
+  branch?: string;
   /** repo-start: 업무로 남기지 않는 워크트리 시작의 워크트리 이름(네이티브가 재시작 점검에 쓴 자리). 워크트리 여부는 설정 기본값. */
   worktreeId?: string | null;
   /** work-create: 업무 저장소. */

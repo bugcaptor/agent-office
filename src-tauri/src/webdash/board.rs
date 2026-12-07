@@ -387,12 +387,16 @@ pub(crate) fn repo_ref(repo: Option<&Value>, repos: &[crate::repo_registry::Repo
     let none = || json!({ "name": "", "key": "", "kind": "none" });
     let Some(repo) = repo else { return none() };
     let Some(key) = crate::repo_registry::repo_value_key(repo) else { return none() };
-    if let Some(e) = repos.iter().find(|e| e.key == key) {
+    if let Some(e) = crate::repo_registry::entry_of_repo(repos, repo) {
         return json!({ "id": e.id, "name": e.name, "key": e.key, "kind": entry_kind(e) });
     }
     let kind = if key.starts_with("local:") || key.starts_with("folder:") { "local" } else { "remote" };
     let name = crate::repo_registry::repo_label(repos, Some(repo)).unwrap_or_default();
-    json!({ "name": name, "key": key, "kind": kind, "missing": true })
+    let mut reference = json!({ "name": name, "key": key, "kind": kind, "missing": true });
+    if let Some(id) = repo.get("repoId") {
+        reference["id"] = id.clone();
+    }
+    reference
 }
 
 /// 등록부 항목의 웹 `kind`(git이 아닌 폴더도 원격 없는 저장소처럼 local로 보인다).
@@ -500,11 +504,12 @@ fn check_repo(ctx: &Dash, v: &Value) -> Result<Value, String> {
     }
     let key = obj.get("key").and_then(Value::as_str).map(str::trim).filter(|k| !k.is_empty()).ok_or_else(bad)?;
     let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
-    if !repos.iter().any(|r| r.key == key) {
-        return Err("work-repo-missing".into());
-    }
     let mut out = serde_json::Map::new();
     out.insert("key".into(), json!(key));
+    if let Some(id) = obj.get("repoId") {
+        let id = id.as_str().map(str::trim).filter(|id| !id.is_empty()).ok_or_else(bad)?;
+        out.insert("repoId".into(), json!(id));
+    }
     for field in ["subpath", "branch"] {
         if let Some(text) = obj.get(field).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) {
             check_task_text(text, 1024)?;
@@ -518,7 +523,9 @@ fn check_repo(ctx: &Dash, v: &Value) -> Result<Value, String> {
     if let Some(worktree) = obj.get("worktree").and_then(Value::as_bool) {
         out.insert("worktree".into(), json!(worktree));
     }
-    Ok(Value::Object(out))
+    let repo = Value::Object(out);
+    crate::repo_registry::entry_of_repo(&repos, &repo).ok_or("work-repo-missing")?;
+    Ok(repo)
 }
 
 fn find_item(ctx: &Dash, id: &str) -> Result<WorkItem, String> {
@@ -697,8 +704,9 @@ async fn create(ctx: &Dash, t: NewTask) -> Result<Value, String> {
     // 담당은 시작할 때 정한다: 고른 캐릭터 → 옛 웹이 보낸 담당 → 그 저장소 기준 추천.
     let starter = if t.send {
         let picked = t.agent_id.clone().or_else(|| assignee.clone());
-        let repo_id = repo.as_ref().and_then(|r| r["key"].as_str()).and_then(|k| {
-            crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default().into_iter().find(|e| e.key == k).map(|e| e.id)
+        let repo_id = repo.as_ref().and_then(|r| {
+            let repos = crate::repo_registry::RepoStore::new(&ctx.ctl.app_data_dir).list().unwrap_or_default();
+            crate::repo_registry::entry_of_repo(&repos, r).map(|e| e.id.clone())
         });
         Some(starter(ctx, picked, json!({ "repoId": repo_id })).await?)
     } else {
@@ -1057,7 +1065,7 @@ mod tests {
         assert_eq!(repo_ref(Some(&json!({ "key": "github.com/Acme/App" })), &[])["key"], json!("github.com/Acme/App"));
         let registry = vec![crate::repo_registry::RepoEntry {
             id: "r-1".into(), key: "local:m:/w/app".into(), name: "앱".into(), path: "/w/app".into(), remote_url: None,
-            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None, worktree: None,
+            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None, worktree: None, alternate: false,
         }];
         let local = repo_ref(Some(&json!({ "key": "local:m:/w/app" })), &registry);
         assert_eq!((local["name"].clone(), local["kind"].clone(), local["id"].clone()), (json!("앱"), json!("local"), json!("r-1")));

@@ -432,6 +432,7 @@
     "skippedTitle": "予約をスキップ: {{title}}"
   },
   "repo": {
+    "defaultCheckout": "既定のチェックアウト · {{name}}",
     "title": "リポジトリ",
     "subpath": "サブフォルダー",
     "branch": "ブランチ",

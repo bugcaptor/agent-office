@@ -164,7 +164,7 @@ describe("업무 보내기", () => {
     };
     const lone = item();
     useWorkItemStore.getState().edit(lone, { repo: { key: "github.com/acme/app" } });
-    expect(await send(lone)).toEqual({ planned: `/repo/app/.worktrees/${lone}`, prepared: [lone, { key: "github.com/acme/app", worktree: true }, "Task"], cwd: `/repo/app/.worktrees/${lone}` });
+    expect(await send(lone)).toEqual({ planned: `/repo/app/.worktrees/${lone}`, prepared: [lone, { key: "github.com/acme/app", repoId: "r-1", worktree: true }, "Task"], cwd: `/repo/app/.worktrees/${lone}` });
     // 이번 시작만 저장소에서 바로: 업무 값은 그대로다.
     expect(await send(lone, { worktree: false })).toEqual({ planned: "/repo/app", prepared: undefined, cwd: "/repo/app" });
     expect(useWorkItemStore.getState().items.find((i) => i.id === lone)?.repo).toEqual({ key: "github.com/acme/app" });
@@ -202,7 +202,7 @@ describe("업무 보내기", () => {
       return { error: result.error, planned: api.inspectWorkSendTarget.mock.calls[0]?.[1], prepared: prepare.mock.calls[0], cwd: restart.mock.calls[0]?.[1]?.cwd };
     };
     // 업무 없이 지시: 시작 창이 정한 이름의 새 워크트리.
-    expect(await start({ text: "go", worktreeId: "r-abc" })).toEqual({ error: undefined, planned: "/repo/app/.worktrees/r-abc", prepared: ["r-abc", { key: "github.com/acme/app", worktree: true }, "go"], cwd: "/repo/app/.worktrees/r-abc" });
+    expect(await start({ text: "go", worktreeId: "r-abc" })).toEqual({ error: undefined, planned: "/repo/app/.worktrees/r-abc", prepared: ["r-abc", { key: "github.com/acme/app", repoId: "r-1", worktree: true }, "go"], cwd: "/repo/app/.worktrees/r-abc" });
     // 이름이 없으면 새로 만든다.
     expect((await start({ text: "go" })).prepared?.[0]).toMatch(/^r-[A-Za-z0-9]{10}$/u);
     // 이번만 저장소에서 바로.
@@ -218,8 +218,8 @@ describe("업무 보내기", () => {
     // 업무로 남기기: 그 업무 id의 워크트리(업무 저장소 값은 그대로).
     const kept = await start({ text: "go", keepAsTask: true, worktreeId: "r-abc" });
     const task = useWorkItemStore.getState().items[useWorkItemStore.getState().items.length - 1];
-    expect(kept.prepared).toEqual([task.id, { key: "github.com/acme/app", worktree: true }, "go"]);
-    expect(task.repo).toEqual({ key: "github.com/acme/app" });
+    expect(kept.prepared).toEqual([task.id, { key: "github.com/acme/app", repoId: "r-1", worktree: true }, "go"]);
+    expect(task.repo).toEqual({ key: "github.com/acme/app", repoId: "r-1" });
     // 지시 없는 열기: 저장소 폴더.
     expect((await start({})).planned).toBe("/repo/app");
     expect(prepare).not.toHaveBeenCalled();

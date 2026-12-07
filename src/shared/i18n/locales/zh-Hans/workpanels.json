@@ -432,6 +432,7 @@
     "skippedTitle": "已跳过计划：{{title}}"
   },
   "repo": {
+    "defaultCheckout": "默认检出目录 · {{name}}",
     "title": "仓库",
     "subpath": "子文件夹",
     "branch": "分支",

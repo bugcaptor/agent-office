@@ -1,3 +1,4 @@
+import { workRepoRef } from "../repoRegistry/workPlace";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -344,7 +345,7 @@ export function WorkItemsPanel() {
           {entry && <button type="button" className="pixel-btn work-group-terminal" aria-label={t("group.terminal", { name })} title={t("group.terminal", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openRepoTerminal({ cwd: entry.path, label: entry.name, repoId: entry.id }); }}>›_</button>}
           {(entry || key === NO_REPO) && <button type="button" className="pixel-btn work-group-add" disabled={!loaded} aria-label={t("group.add", { name })} title={t("group.add", { name })}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(entry ? { key: entry.key } : { none: true }); }}>＋</button>}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(entry ? workRepoRef(entry) : { none: true }); }}>＋</button>}
           {repo && repo.kind !== "none" && <button type="button" className="pixel-btn work-group-memo" aria-label={t("group.memo", { name })} title={t("group.memo", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); useAppStore.getState().openModal({ kind: "repo-memo", repo }); }}>📝</button>}</summary>
         {open.map((item) => plans.members.has(item.id) ? planBlock(item) : item.queue ? queueBlock(item) : card(item))}

@@ -13,11 +13,42 @@ export type WorkPlace =
   /** 이 머신 등록부에 없는 저장소(또는 저장소를 정하지 않은 업무). */
   | { kind: "unknown" };
 
+export function workRepoRef(entry: RepoEntry): WorkRepo {
+  return { key: entry.key, repoId: entry.id };
+}
+
+export function repoOptionLabel(repos: readonly RepoEntry[], entry: RepoEntry): string {
+  return repos.some((r) => r.id !== entry.id && (r.key === entry.key || r.name === entry.name))
+    ? `${entry.name} · ${entry.path}` : entry.name;
+}
+
+export function defaultRepoEntry(repos: readonly RepoEntry[], key: string): RepoEntry | undefined {
+  return repos.reduce<RepoEntry | undefined>((best, entry) => {
+    if (entry.key !== key) return best;
+    if (!best || Number(!!entry.alternate) < Number(!!best.alternate)
+      || (!!entry.alternate === !!best.alternate && entry.id < best.id)) return entry;
+    return best;
+  }, undefined);
+}
+
+export function checkoutForSession(repos: readonly RepoEntry[], session: { cwd?: string; repoKey?: string }): RepoEntry | undefined {
+  if (!session.cwd) return session.repoKey ? defaultRepoEntry(repos, session.repoKey) : undefined;
+  const normalized = (path: string) => path.replace(/\\/gu, "/").replace(/\/+$/u, "");
+  const cwd = normalized(session.cwd);
+  let closest: RepoEntry | undefined;
+  for (const entry of repos) {
+    const root = normalized(entry.path);
+    if (root && (cwd === root || cwd.startsWith(`${root}/`)) && (!closest || root.length > normalized(closest.path).length)) closest = entry;
+  }
+  return closest;
+}
+
 export function workPlace(repos: readonly RepoEntry[], repo: WorkRepo | undefined): WorkPlace {
   if (!repo) return { kind: "unknown" };
   if (repo.none) return { kind: "home" };
   const key = repo.key || (repo.url ? normalizeRepoUrl(repo.url) : null);
-  const entry = key ? repos.find((r) => r.key === key) : undefined;
+  const entry = !key ? undefined : repo.repoId === undefined ? defaultRepoEntry(repos, key)
+    : repos.find((r) => r.id === repo.repoId && r.key === key);
   if (!entry) return { kind: "unknown" };
   const sub = (repo.subpath ?? "").trim().replace(/^\/+|\/+$/gu, "");
   const inside = sub && !/^[A-Za-z]:/u.test(sub) && !sub.split(/[/\\]+/u).some((p) => p === ".." || p === "");

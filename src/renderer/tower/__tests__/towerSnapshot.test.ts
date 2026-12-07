@@ -37,15 +37,15 @@ describe("buildTowerSnapshot", () => {
 
   it("캐릭터: 살아 있는 세션의 저장소, CLI 없이 셸만 열면 책상에 앉지 않는다", () => {
     const chars = Object.fromEntries(buildTowerSnapshot(base).characters.map((c) => [c.id, c]));
-    expect(chars.p1).toMatchObject({ repoKey: "github.com/x/a", atWork: true, waiting: false });
-    expect(chars.p2).toMatchObject({ repoKey: "github.com/x/b", atWork: true, waiting: true });
+    expect(chars.p1).toMatchObject({ repoKey: "r-a", atWork: true, waiting: false });
+    expect(chars.p2).toMatchObject({ repoKey: "r-b", atWork: true, waiting: true });
     expect(chars.p3.repoKey).toBeUndefined();
     expect(chars.p4.atWork).toBe(false);
   });
 
   it("세션이 끝났어도 답을 기다리면 그 세션 저장소 층을 지킨다(알림이 지워지면 없다)", () => {
     const waiting = buildTowerSnapshot({ ...base, pending: new Set(["p2", "p3"]) }).characters.find((c) => c.id === "p3")!;
-    expect(waiting).toMatchObject({ repoKey: "github.com/x/c", atWork: false, waiting: true });
+    expect(waiting).toMatchObject({ repoKey: "r-c", atWork: false, waiting: true });
     expect(buildTowerSnapshot(base).characters.find((c) => c.id === "p3")!.repoKey).toBeUndefined();
   });
 
@@ -64,7 +64,7 @@ describe("reviewCounts", () => {
       item("w4", "done", "github.com/x/a"),
     ];
     const c = reviewCounts(items, REG);
-    expect(c.get("github.com/x/a")).toBe(1);
+    expect(c.get("r-a")).toBe(1);
     expect(c.get("")).toBe(1);
   });
 });

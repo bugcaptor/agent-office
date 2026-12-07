@@ -96,7 +96,7 @@ pub fn guide(g: &Guide) -> Option<String> {
             r#"
 ## Task board rules
 - Leave a task only when the user asks you to note something for later, or for follow-up work outside the current scope; not for work you finish in this turn. One follow-up per task, written so someone without this conversation can act on it. Tell the user in one line.
-- A task belongs to a repository, not a person: `add` uses the repository of the folder you run it in; give another with `--repo <name>` (or `--repo none`). Nobody works on it until it is started: `office-task start <id> --to <character>` (`--restart` to replace a running CLI session).
+- A task belongs to a repository, not a person: `add` uses the repository of the folder you run it in; give another with `--repo <name|checkout ID|path>` (or `--repo none`). A remote URL uses the machine's default checkout. Nobody works on it until it is started: `office-task start <id> --to <character>` (`--restart` to replace a running CLI session).
 - `done` and `delete` only on the user's instruction.
 "#,
         );

@@ -93,8 +93,8 @@ pub(crate) fn repo_json(found: Option<&FoundRepo>, machine_id: &str, machine_nam
 }
 
 /// 세션 저장소(`SessionManager::repo_key_of`)가 등록부에 있으면 그 항목의 이름으로, 아니면 git으로 찾은 것으로.
-fn session_repo_json(registry: &[crate::repo_registry::RepoEntry], key: Option<&str>, found: Option<&FoundRepo>, machine_id: &str, machine_name: &str) -> Value {
-    match key.and_then(|k| registry.iter().find(|r| r.key == k)) {
+fn session_repo_json(entry: Option<&crate::repo_registry::RepoEntry>, found: Option<&FoundRepo>, machine_id: &str, machine_name: &str) -> Value {
+    match entry {
         // 등록부 항목이면 그 id(웹 저장소 탭 `#repo-<id>` 링크·캐릭터 화면 업무의 저장소).
         Some(e) => json!({ "id": e.id, "key": e.key, "name": e.name, "kind": super::board::entry_kind(e) }),
         None => repo_json(found, machine_id, machine_name),
@@ -102,12 +102,12 @@ fn session_repo_json(registry: &[crate::repo_registry::RepoEntry], key: Option<&
 }
 
 /// 저장소를 볼 폴더: 지금 세션의 시작 폴더와 그 저장소 key. 세션이 없거나 홈에서 뜬 캐릭터는 빠진다(저장소 없음).
-fn repo_dirs(ctl: &ControlContext, agents: &[crate::types::AgentProfile]) -> Vec<(String, String, Option<String>)> {
+fn repo_dirs(ctl: &ControlContext, agents: &[crate::types::AgentProfile]) -> Vec<(String, String)> {
     agents
         .iter()
         .filter_map(|a| {
             let cwd = ctl.gate.sink().cwd_of(&a.id).filter(|c| !c.trim().is_empty() && !crate::session::manager::is_no_repo_dir(c))?;
-            Some((a.id.clone(), cwd, ctl.manager.repo_key_of(&a.id)))
+            Some((a.id.clone(), cwd))
         })
         .collect()
 }
@@ -123,7 +123,7 @@ pub(crate) async fn character_repos(ctl: &Arc<ControlContext>, dash: &Arc<WebDas
         let machine_id = crate::link::files::current().map(|f| f.machine_id.clone()).unwrap_or_default();
         let machine_name = super::computer_name();
         cwds.into_iter()
-            .filter_map(|(agent, cwd, _)| {
+            .filter_map(|(agent, cwd)| {
                 // 메모는 git 저장소만 있다(등록부의 folder 항목은 빼고 git으로 본다).
                 let found = dash2.repos.get(&cwd);
                 let id = crate::link::repos::RepoId::from_found(found.as_ref().map(|(r, u)| (r.as_str(), u.as_deref())), &machine_id, &machine_name);
@@ -172,10 +172,11 @@ pub(crate) async fn local_view(ctl: &Arc<ControlContext>, dash: &Arc<WebDashStat
             let registry = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
             let repos: HashMap<String, Value> = cwds
                 .into_iter()
-                .map(|(agent, cwd, key)| {
+                .map(|(agent, cwd)| {
                     // 등록부에 있으면 git을 부르지 않는다.
-                    let found = if key.as_deref().is_some_and(|k| registry.iter().any(|r| r.key == k)) { None } else { dash.repos.get(&cwd) };
-                    (agent, session_repo_json(&registry, key.as_deref(), found.as_ref(), &machine_id, &machine_name))
+                    let entry = crate::repo_registry::entry_for_dir(&registry, std::path::Path::new(&cwd));
+                    let found = if entry.is_some() { None } else { dash.repos.get(&cwd) };
+                    (agent, session_repo_json(entry, found.as_ref(), &machine_id, &machine_name))
                 })
                 .collect();
             (probes, repos)

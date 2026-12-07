@@ -13,6 +13,7 @@ import { useAppStore } from "../store/appStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { repoUsage, reorderedIds } from "./repoRegistryTabModel";
 import { useRepoRegistry } from "./repoRegistryStore";
+import { defaultRepoEntry } from "./workPlace";
 import { SWEEP_MAX_MINUTES, SWEEP_MIN_MINUTES, sweepIntervalMs } from "./worktreeSweep";
 
 const DRAG_TYPE = "application/x-agent-office-repo";
@@ -59,6 +60,8 @@ export function RepoRegistryTab() {
     <ol className="repo-registry-list">
       {top.map((repo, index) => {
         const usage = repoUsage(repo, repos, items);
+        const hasAlternates = repos.some((other) => other.id !== repo.id && other.key === repo.key);
+        const isDefault = hasAlternates && defaultRepoEntry(repos, repo.key)?.id === repo.id;
         return <li key={repo.id} className={`repo-registry-row${dragOver === repo.id ? " drag-over" : ""}`} draggable={renaming?.id !== repo.id}
           onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, repo.id); e.dataTransfer.effectAllowed = "move"; }}
           onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setDragOver(repo.id); } }}
@@ -80,6 +83,7 @@ export function RepoRegistryTab() {
               : <strong className="repo-registry-name">{repo.name}</strong>}
             <small className="repo-registry-meta">{kindText(t, repo)}</small>
             <small className="repo-registry-path" title={repo.path}>{repo.path}</small>
+            {isDefault && <small className="repo-registry-meta">{t("repos.defaultCheckout.current")}</small>}
             {(usage.open > 0 || usage.all > 0) && <small className="repo-registry-usage">{t("repos.usage", { open: usage.open, all: usage.all })}</small>}
             <label className="repo-registry-worktree">
               <small>{t("repos.worktree.label")}</small>
@@ -92,6 +96,8 @@ export function RepoRegistryTab() {
             </label>
           </span>
           <span className="repo-registry-buttons">
+            {hasAlternates && !isDefault && <button type="button" className="pixel-btn" title={repo.path}
+              onClick={() => void store().setDefaultCheckout(repo.id)}>{t("repos.defaultCheckout.set")}</button>}
             <button type="button" className="pixel-btn" disabled={index === 0} aria-label={t("repos.up", { name: repo.name })} title={t("repos.up", { name: repo.name })}
               onClick={() => move(repo.id, top[index - 1].id, false)}>▲</button>
             <button type="button" className="pixel-btn" disabled={index === top.length - 1} aria-label={t("repos.down", { name: repo.name })} title={t("repos.down", { name: repo.name })}

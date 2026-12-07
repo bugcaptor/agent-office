@@ -796,7 +796,21 @@ const impl: Partial<AgentOfficeApi> = {
     if (worktree === null) delete r.worktree; else r.worktree = worktree;
     return { ...r };
   },
-  async repoRemove(id) { repoState = repoState.filter((r) => r.id !== id); },
+  async repoSetDefaultCheckout(id) {
+    const entry = repoState.find((r) => r.id === id);
+    if (!entry) throw "repo-not-found";
+    for (const r of repoState.filter((r) => r.key === entry.key)) r.alternate = r.id !== id;
+    return repoState.map((r) => ({ ...r }));
+  },
+  async repoRemove(id) {
+    const removed = repoState.find((r) => r.id === id);
+    repoState = repoState.filter((r) => r.id !== id);
+    if (removed && !removed.alternate) {
+      const next = repoState.filter((r) => r.key === removed.key).sort((a, b) => a.id.localeCompare(b.id))[0];
+      if (next) next.alternate = false;
+    }
+    return repoState.map((r) => ({ ...r }));
+  },
   async repoReorder(ids) {
     for (const r of repoState) r.order = ids.indexOf(r.id);
     repoState.sort((a, b) => a.order - b.order);
@@ -836,7 +850,7 @@ const impl: Partial<AgentOfficeApi> = {
   },
   async repoPrepareWork(_taskId, repo) {
     if (!repo || repo.none) return "/Users/fake";
-    const entry = repoState.find((r) => r.key === repo.key);
+    const entry = repoState.find((r) => r.key === repo.key && (repo.repoId ? r.id === repo.repoId : !r.alternate));
     if (!entry) throw "work-repo-missing";
     return repo.subpath ? `${entry.path}/${repo.subpath}` : entry.path;
   },
