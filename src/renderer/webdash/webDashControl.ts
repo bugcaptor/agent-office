@@ -65,16 +65,23 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
     }
     // 터미널이 없는 캐릭터의 세션을 연다(에이전트끼리 대화가 세션 없는 상대에게 일을 맡길 때). 화면 탭은 바꾸지 않는다.
     // 다리는 5초만 기다리므로 시작만 하고 답한다 — 백엔드가 세션이 뜰 때까지 기다린다.
+    // `cwd`가 있으면(대화가 지정한 저장소) 그 폴더에서만 연다. `replaceSessionId`는 셸 프롬프트만 있는 다른 폴더의
+    // 터미널을 그 폴더의 새 터미널로 바꾼다(스폰이 실패하면 기존 터미널이 남는다).
     case "open-session": {
       const agentId = request.agentId ?? "";
       const agent = app.agents[agentId];
       if (!agent) return { error: "unknown-agent" };
+      const cwd = request.cwd ?? undefined;
+      const replaceSessionId = request.replaceSessionId;
       const status = app.sessions[agentId]?.status ?? "idle";
-      if (status === "starting" || status === "running") return {};
+      if (!replaceSessionId && (status === "starting" || status === "running")) return {};
       const release = reserveSessionReplacement(agentId);
       if (!release) return { error: "work-send-busy" };
-      app.setSessionState({ agentId, status: "starting" });
-      fireAndForget("open session", runGuardedCreateSession(agentId).finally(release));
+      if (!replaceSessionId) app.setSessionState({ agentId, status: "starting" });
+      const created = cwd
+        ? runGuardedCreateSession(agentId, { cwd }, { strictCwd: true, ...(replaceSessionId ? { replaceSessionId } : {}) })
+        : runGuardedCreateSession(agentId);
+      fireAndForget("open session", created.finally(release));
       return {};
     }
     case "work-create": {

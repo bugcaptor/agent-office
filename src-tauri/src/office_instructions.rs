@@ -64,7 +64,7 @@ pub fn guide(g: &Guide) -> Option<String> {
     }
     out.push_str("\n\n## What you want → command\n");
     if g.peer.is_some() {
-        out.push_str("- Have another character (here or on a linked machine) do work now, or ask it something → `office-peer ask <character> \"<message>\"`. It works even when that character has no session running. Write the message so it stands alone; add `--no-wait` for work longer than a quick answer.\n");
+        out.push_str("- Have another character (here or on a linked machine) do work now, or ask it something → `office-peer ask <character> --repo <repo> \"<message>\"`. It works even when that character has no session running: its terminal opens in that repository (default: the repository of the folder you run it in; `--repo none` only for work that needs none, which starts in the character's desk folder). Write the message so it stands alone; add `--no-wait` for work longer than a quick answer.\n");
     }
     if g.memo.is_some() {
         out.push_str("- Facts this git repository's code and history do not show (environment, conventions, pitfalls, current situation, handoff), shared with every machine and character in it → `office-memo`.\n");

@@ -97,6 +97,7 @@ fn session_state_event_exit_matches_fixture() {
         cwd: None,
         repo_key: None,
         home: None,
+        not_kept_on_exit: None,
     };
     assert_value_eq(fixture_json, serde_json::to_value(&value).unwrap());
 }
@@ -827,6 +828,7 @@ fn link_remote_serializes_to_fixture() {
                     live_cli: Some(None),
                     repo: None,
                     repo_key: None,
+                    repo_id: None,
                 }],
                 repos: vec![],
                 floors: None,
@@ -861,6 +863,7 @@ fn link_remote_serializes_to_fixture() {
                             kind: "remote".into(),
                         }),
                         repo_key: Some("github.com/acme/app".into()),
+                        repo_id: None,
                     },
                     RemoteCharacter {
                         id: "d-1a2b3c4d:agent-b".into(),
@@ -876,12 +879,13 @@ fn link_remote_serializes_to_fixture() {
                         live_cli: None,
                         repo: None,
                         repo_key: None,
+                        repo_id: None,
                     },
                 ],
                 repos: vec!["github.com/acme/app".into()],
                 floors: Some(vec![
-                    RemoteFloor { key: "folder:d-1a2b3c4d:/home/u/notes".into(), name: "notes".into(), kind: "folder".into() },
-                    RemoteFloor { key: "github.com/acme/app".into(), name: "app".into(), kind: "remote".into() },
+                    RemoteFloor { id: None, key: "folder:d-1a2b3c4d:/home/u/notes".into(), name: "notes".into(), kind: "folder".into() },
+                    RemoteFloor { id: None, key: "github.com/acme/app".into(), name: "app".into(), kind: "remote".into() },
                 ]),
                 scene: Some("beach".into()),
             },

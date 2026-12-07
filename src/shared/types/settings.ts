@@ -400,9 +400,11 @@ export interface WebDashControlRequest {
   action?: "set" | "enable" | "disable" | "remove";
   rule?: WorkScheduleRule | null;
   text?: string;
-  /** office-agent-open: 첫 프롬프트와 작업 폴더. */
+  /** office-agent-open: 첫 프롬프트와 작업 폴더. open-session: 이 폴더에서만 연다(에이전트끼리 대화가 지정한 저장소). */
   prompt?: string;
   cwd?: string | null;
+  /** open-session: 셸 프롬프트만 있는 이 세션을 `cwd`의 새 세션으로 바꾼다. */
+  replaceSessionId?: string;
   /** link-work-receive: 자동 진행이 보낸 것인가, 호스트 이름, 호스트가 붙인 보내기 번호. */
   auto?: boolean;
   hostName?: string;

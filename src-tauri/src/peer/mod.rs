@@ -94,6 +94,26 @@ pub struct Thread {
     /// 받은 에이전트가 이 머신에 있다.
     #[serde(default)]
     pub incoming: bool,
+    /// 상대에게 터미널을 새로 열 때 쓸 저장소: 등록부 참조 `{key, repoId}` 또는 `{none: true}`(책상 폴더).
+    /// 없으면(옛 머신·지정 안 함) 예전처럼 책상 폴더에서 연다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<Value>,
+}
+
+/// 받은 대화의 저장소를 이 머신 등록부에서 찾아 터미널을 열 폴더로 바꾼다. 지정이 없거나 `none`이면 None(책상 폴더).
+/// 보낸 머신의 체크아웃 id가 여기 없으면 같은 원격 주소의 기본 체크아웃을 쓴다.
+fn repo_dir(repos: &[crate::repo_registry::RepoEntry], repo: Option<&Value>) -> Result<Option<String>, String> {
+    let Some(repo) = repo.filter(|r| r.get("none").and_then(Value::as_bool) != Some(true)) else {
+        return Ok(None);
+    };
+    let key = crate::repo_registry::repo_value_key(repo).ok_or("peer-repo-unknown")?;
+    let entry = crate::repo_registry::entry_of_repo(repos, repo)
+        .or_else(|| crate::repo_registry::default_entry(repos, &key))
+        .ok_or_else(|| format!("peer-repo-unknown: {key}"))?;
+    if !std::path::Path::new(&entry.path).is_dir() {
+        return Err(format!("peer-repo-missing: {}", entry.name));
+    }
+    Ok(Some(entry.path.clone()))
 }
 
 pub struct PeerState {
@@ -430,6 +450,7 @@ impl PeerState {
                             now: false,
                             quiet: true,
                             open: false,
+                            cwd: None,
                         };
                         crate::webdash::agent_op(ctl.clone(), dash.clone(), &agent, op, body).await.map(|v| if v.is_null() { json!({}) } else { v })
                     }
@@ -454,8 +475,23 @@ impl PeerState {
         self.upsert(t.clone());
         let text = arrival_message(&t, &cli::shim_path());
         let (ctl, dash) = self.ctx()?;
-        // 상대에게 터미널이 없으면 열고, CLI가 없으면 띄워 이 글을 첫 프롬프트로 넣는다.
-        let body = crate::webdash::AgentCommandBody { cli: None, text: Some(text), id: None, now: false, quiet: true, open: true };
+        let cwd = match t.repo.as_ref() {
+            None => None,
+            Some(repo) => {
+                let repos = crate::repo_registry::RepoStore::new(&ctl.app_data_dir).list().unwrap_or_default();
+                match repo_dir(&repos, Some(repo)) {
+                    Ok(dir) => dir,
+                    Err(e) => {
+                        if !existed {
+                            self.remove_role(&t.id, true);
+                        }
+                        return Err(e);
+                    }
+                }
+            }
+        };
+        // 상대에게 터미널이 없으면 (지정한 저장소에서) 열고, CLI가 없으면 띄워 이 글을 첫 프롬프트로 넣는다.
+        let body = crate::webdash::AgentCommandBody { text: Some(text), quiet: true, open: true, cwd, ..Default::default() };
         match crate::webdash::agent_op(ctl.clone(), dash.clone(), &agent, "message", body).await {
             Ok(v) => Ok(json!({ "outcome": v.get("outcome").cloned().unwrap_or(Value::Null) })),
             Err(e) => {
@@ -521,7 +557,7 @@ impl PeerState {
     async fn local_queue_report(&self, agent: &str, text: &str) -> Result<Value, String> {
         crate::chat_queue::check_text(text)?;
         let (ctl, dash) = self.ctx()?;
-        let body = crate::webdash::AgentCommandBody { cli: None, text: Some(text.to_string()), id: None, now: false, quiet: true, open: true };
+        let body = crate::webdash::AgentCommandBody { text: Some(text.to_string()), quiet: true, open: true, ..Default::default() };
         let v = crate::webdash::agent_op(ctl.clone(), dash.clone(), agent, "message", body).await?;
         Ok(json!({ "outcome": v.get("outcome").cloned().unwrap_or(Value::Null) }))
     }
@@ -639,6 +675,7 @@ impl PeerState {
                     depth,
                     outgoing: true,
                     incoming: false,
+                    repo: body.get("repo").filter(|r| r.is_object()).cloned(),
                 };
                 // 받는 머신에는 글 전체를 보낸다(기록만 자른다).
                 let mut wire = serde_json::to_value(&thread).map_err(|e| e.to_string())?;

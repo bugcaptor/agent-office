@@ -870,6 +870,9 @@ pub(crate) struct AgentCommandBody {
     /// `message`: 터미널이 없는 캐릭터면 먼저 연다(에이전트끼리 대화가 세션 없는 상대에게 일을 맡길 때).
     #[serde(skip)]
     pub open: bool,
+    /// `open`으로 열 때의 시작 폴더(대화가 지정한 저장소). 셸 프롬프트만 있는 터미널이 다른 폴더면 이 폴더로 바꿔 연다.
+    #[serde(skip)]
+    pub cwd: Option<String>,
 }
 
 /// 원격 조작이 오래 걸릴 수 있는 것(CLI를 띄워 첫 프롬프트를 넣는 데 수십 초가 걸린다)까지 기다릴 시간.
@@ -920,7 +923,7 @@ async fn run_agent_op(ctx: &Dash, agent: &str, op: &str, body: AgentCommandBody)
         "message" => {
             let text = body.text.as_deref().unwrap_or("");
             if body.open {
-                ensure_open(ctx, &profile).await?;
+                ensure_open(ctx, &profile, body.cwd.as_deref()).await?;
             }
             // 셸 프롬프트만 있는 터미널(새 세션 등)이면 업무 보내기처럼 CLI를 띄워 첫 프롬프트로 넣는다.
             if let Some(result) = launch_with_prompt(ctx, &profile, body.cli.as_deref(), text).await {
@@ -932,7 +935,7 @@ async fn run_agent_op(ctx: &Dash, agent: &str, op: &str, body: AgentCommandBody)
         }
         // 세션을 띄우고 첫 프롬프트로 안내를 넣는다. 턴이 한 번 돌아야 훅이 상태(대기·작업 중)를 알린다.
         "start" => {
-            ensure_open(ctx, &profile).await?;
+            ensure_open(ctx, &profile, None).await?;
             let text = body.text.as_deref().unwrap_or("");
             let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id)?;
             if target.restart_required {
@@ -960,17 +963,33 @@ async fn run_agent_op(ctx: &Dash, agent: &str, op: &str, body: AgentCommandBody)
 
 /// 터미널이 없는 캐릭터면 렌더러에 열게 하고(업무 보내기와 같은 세션 만들기) 셸이 뜰 때까지 기다린다.
 /// 시작 명령이 CLI를 띄우는 캐릭터는 셸 프롬프트가 오지 않으므로 잠깐 기다린 뒤 그대로 넘긴다.
-async fn ensure_open(ctx: &Dash, profile: &AgentProfile) -> Result<(), String> {
+/// `cwd`(대화가 지정한 저장소)가 있으면 그 폴더에서 열고, 셸 프롬프트만 있는 터미널이 다른 폴더면 그 폴더로 바꿔 연다.
+/// CLI가 돌고 있거나 사람이 입력 중인 터미널은 그대로 둔다(글은 도는 CLI에 들어간다).
+async fn ensure_open(ctx: &Dash, profile: &AgentProfile, cwd: Option<&str>) -> Result<(), String> {
     use std::time::{Duration, Instant};
-    if ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id)?.session_id.is_some() {
-        return Ok(());
+    let target = ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id)?;
+    let mut request = json!({ "op": "open-session", "agentId": profile.id });
+    if let Some(cwd) = cwd {
+        request["cwd"] = json!(cwd);
     }
-    bridged(ctx, json!({ "op": "open-session", "agentId": profile.id })).await?;
+    let replaced = target.session_id.clone();
+    if let Some(session_id) = &replaced {
+        let Some(want) = cwd else { return Ok(()) };
+        let here = ctx.ctl.gate.sink().cwd_of(&profile.id);
+        if target.restart_required || target.has_uncommitted || here.is_some_and(|h| std::path::Path::new(&h) == std::path::Path::new(want)) {
+            return Ok(());
+        }
+        request["replaceSessionId"] = json!(session_id);
+    }
+    bridged(ctx, request).await?;
     let start = Instant::now();
     loop {
         tokio::time::sleep(Duration::from_millis(300)).await;
         if let Ok(target) = ctx.ctl.work_send.inspect(&ctx.ctl.gate, &profile.id) {
-            if target.session_id.is_some() && (!target.restart_required || start.elapsed() > Duration::from_secs(8)) {
+            if target.session_id.is_some()
+                && target.session_id != replaced
+                && (!target.restart_required || start.elapsed() > Duration::from_secs(8))
+            {
                 return Ok(());
             }
         }

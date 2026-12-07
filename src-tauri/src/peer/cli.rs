@@ -17,7 +17,7 @@ use super::{PeerState, Thread, REPLIES_DIR, REQUESTS_DIR, THREADS_FILE};
 const USAGE: &str = "usage: office-peer agents [--json]
        office-peer status <character> [--json]
        office-peer log <character> [--turns <n>] [--json]
-       office-peer ask <character> <message...|-> [--wait <seconds>] [--no-wait] [--json]
+       office-peer ask <character> [--repo <repo>] <message...|-> [--wait <seconds>] [--no-wait] [--json]
        office-peer reply <id> <answer...|->
        office-peer threads [--json]
        office-peer launch <character> [--cli <name>]
@@ -30,6 +30,11 @@ Looks up and talks to other Agent Office characters on this machine and on linke
 --wait up to 600; raise your shell timeout to match). Without a reply in time it exits with code 8 and
 the reply is put into your session when it arrives; `threads` also shows it. A message you receive that
 starts with `[Agent Office · message <id> from ...]` waits for one `reply <id>`; do not ask the sender back.
+If that character has no terminal open (or only a shell prompt elsewhere), `ask` opens it in the repository the
+work is about: --repo <name | checkout ID | path | remote URL>, by default the repository of the folder you run
+it in (`office-task repos list`). On another machine the same remote URL picks that machine's default checkout.
+Name the repository whenever the message is about one; use --repo none only for work that needs no repository
+(it then starts in the character's desk folder ~/AgentOffice/<name>).
 `agents` lists every character and its state; `status` and `log` show one, `threads` your conversations.
 `ask`, `launch` and `resume` are fine on your own judgment; `interrupt` and `unqueue` only when the user or
 the task asks. Hourly and depth limits apply to asks.
@@ -50,6 +55,8 @@ pub struct PeerEnv {
     pub app_data: Option<PathBuf>,
     pub agent_id: Option<String>,
     pub in_session: bool,
+    /// 부른 폴더. `ask`가 `--repo`를 안 주면 이 폴더의 등록 저장소를 싣는다.
+    pub cwd: Option<PathBuf>,
 }
 
 impl PeerEnv {
@@ -59,6 +66,7 @@ impl PeerEnv {
             app_data: var("AGENT_OFFICE_APP_DATA").map(PathBuf::from).or_else(crate::control::client::default_app_data),
             agent_id: var("AGENT_OFFICE_AGENT_ID").map(|v| v.to_string_lossy().into_owned()),
             in_session: var("AGENT_OFFICE_SESSION").is_some(),
+            cwd: std::env::current_dir().ok(),
         }
     }
 }
@@ -90,6 +98,7 @@ struct Opts {
     wait: Option<u64>,
     turns: Option<u64>,
     cli: Option<String>,
+    repo: Option<String>,
     positional: Vec<String>,
 }
 
@@ -103,6 +112,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--wait" => o.wait = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--wait needs seconds")?),
             "--turns" => o.turns = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--turns needs a number")?),
             "--cli" => o.cli = Some(it.next().ok_or("--cli needs a value")?.clone()),
+            "--repo" => o.repo = Some(it.next().ok_or("--repo needs a repository (office-task repos list) or none")?.clone()),
             "--" => o.positional.extend(it.by_ref().cloned()),
             f if f.starts_with("--") => return Err(format!("unknown option {f}")),
             _ => o.positional.push(a.clone()),
@@ -171,8 +181,15 @@ pub fn run_with(args: &[String], env: &PeerEnv, stdin: &str, out: &mut dyn Write
             if !env.in_session || env.agent_id.is_none() {
                 return fail(err, "ask works only inside an Agent Office character session");
             }
+            let repo = match ask_repo(data, env.cwd.as_deref(), o.repo.as_deref(), target, err) {
+                Ok(repo) => repo,
+                Err(code) => return code,
+            };
             let id = super::new_thread_id();
-            let body = json!({ "op": "ask", "id": id, "target": target, "text": text, "fromAgent": env.agent_id });
+            let mut body = json!({ "op": "ask", "id": id, "target": target, "text": text, "fromAgent": env.agent_id });
+            if let Some(repo) = repo {
+                body["repo"] = repo;
+            }
             let answer = match call(data, body, timing) {
                 Ok(v) => v,
                 Err(e) => return fail(err, &e),
@@ -236,6 +253,35 @@ fn fail(err: &mut dyn Write, msg: &str) -> i32 {
 }
 
 /// 앱 오류 코드에 할 일을 붙인다.
+/// `ask`가 대화에 실을 저장소: `--repo` 값, 없으면 부른 폴더의 등록 저장소. 등록부 참조 `{key, repoId}` 또는
+/// `{none: true}`. 이 머신 등록부에 없는 원격 주소는 `{key}`만 보내 받는 머신의 기본 체크아웃에 맡긴다.
+/// 지정한 저장소를 못 찾으면 1. 저장소 밖에서 지정 없이 부르면 경고하고 싣지 않는다(받는 쪽은 책상 폴더).
+fn ask_repo(data: &Path, cwd: Option<&Path>, spec: Option<&str>, target: &str, err: &mut dyn Write) -> Result<Option<Value>, i32> {
+    use crate::repo_registry::{entry_for_dir, resolve_spec, RepoStore};
+    let repos = RepoStore::new(data).list();
+    let Some(spec) = spec else {
+        if let Some(entry) = repos.as_ref().ok().zip(cwd).and_then(|(repos, cwd)| entry_for_dir(repos, cwd)) {
+            return Ok(Some(entry.work_ref()));
+        }
+        let place = cwd.map(|d| d.display().to_string()).unwrap_or_else(|| "this folder".into());
+        let _ = writeln!(
+            err,
+            "office-peer: warning: {place} is not in a registered repository, so if {target} has no terminal open it starts in its desk folder ~/AgentOffice/<name>; name the repository the message is about with --repo <name> (office-task repos list), or --repo none when it needs none"
+        );
+        return Ok(None);
+    };
+    let repos = repos.map_err(|e| fail(err, &format!("--repo: cannot read the repository registry: {e}")))?;
+    match resolve_spec(&repos, spec, cwd) {
+        Ok(found) => Ok(Some(found.value())),
+        Err("repo-unknown") => match crate::link::repos::normalize_remote(spec) {
+            Some(key) => Ok(Some(json!({ "key": key }))),
+            None => Err(fail(err, &format!("--repo {spec:?}: no registered checkout matches this name, ID, path or remote URL (office-task repos list); for a repository only the other machine has, give its remote URL, or use --repo none"))),
+        },
+        Err("repo-ambiguous") => Err(fail(err, &format!("--repo {spec:?}: several registered checkouts match; use a checkout ID, path or remote URL (office-task repos list)"))),
+        Err(_) => Err(fail(err, &format!("--repo {spec:?}: this folder is not in a registered repository; use --repo <name> or --repo none"))),
+    }
+}
+
 fn explain(code: &str) -> String {
     let (key, detail) = code.split_once(": ").unwrap_or((code, ""));
     let hint = match key {
@@ -256,6 +302,9 @@ fn explain(code: &str) -> String {
         "not-running" => "that character has no running session (try `office-peer launch <character>`)".into(),
         "chat-view-no-cli" => "that character's terminal has no agent CLI running (try `office-peer launch <character>`)".into(),
         "session-open-timeout" => "the character's terminal did not open in time; try again".into(),
+        "peer-repo-unknown" => format!("that machine has no registered checkout of {detail}; register one there (office-task repos add) or ask with --repo none"),
+        "peer-repo-missing" => format!("the {detail} checkout on that machine is missing its folder"),
+        k if k.starts_with("work-send-cli-exited") => "the agent CLI quit right after it started (a start-up dialog such as the folder trust check may have taken the message); open that terminal to see why".into(),
         "human-input-pending" | "work-send-human-input" => "a person is typing in that terminal; try later".into(),
         "queue-gone" => "that queued message is already gone".into(),
         "peer-timeout" | "link-request-timeout" => "the other machine did not answer in time".into(),
@@ -525,7 +574,7 @@ mod tests {
     #[test]
     fn usage_and_session_checks() {
         let tmp = tempfile::tempdir().unwrap();
-        let outside = PeerEnv { app_data: Some(tmp.path().into()), agent_id: None, in_session: false };
+        let outside = PeerEnv { app_data: Some(tmp.path().into()), agent_id: None, in_session: false, cwd: None };
         assert_eq!(call_cli(&[], &outside, "").0, 2);
         assert_eq!(call_cli(&["bogus"], &outside, "").0, 2);
         assert_eq!(call_cli(&["ask", "dori"], &outside, "").0, 2);
@@ -541,7 +590,7 @@ mod tests {
     #[test]
     fn gives_up_and_cleans_up_without_the_app() {
         let tmp = tempfile::tempdir().unwrap();
-        let env = PeerEnv { app_data: Some(tmp.path().into()), agent_id: Some("a1".into()), in_session: true };
+        let env = PeerEnv { app_data: Some(tmp.path().into()), agent_id: Some("a1".into()), in_session: true, cwd: None };
         let (code, _, err) = call_cli(&["ask", "dori", "-"], &env, "hello\nthere");
         assert_eq!(code, 1);
         assert!(err.contains("did not pick up"), "{err}");
@@ -578,12 +627,60 @@ mod tests {
                 }
             })
         };
-        let env = PeerEnv { app_data: Some(data.clone()), agent_id: Some("a1".into()), in_session: true };
+        let env = PeerEnv { app_data: Some(data.clone()), agent_id: Some("a1".into()), in_session: true, cwd: None };
         let (code, out, err) = call_cli(&["ask", "dori", "hello", "there", "--wait", "5"], &env, "");
         app.join().unwrap();
         assert_eq!(code, 0, "{err}");
         assert!(out.contains("from dori@pc") && out.contains("sure"), "{out}");
         assert_eq!(std::fs::read_dir(data.join(REPLIES_DIR)).unwrap().count(), 0, "가져간 답 파일은 지운다");
+    }
+
+    fn remote_repo(id: &str, path: &Path, alternate: bool) -> crate::repo_registry::RepoEntry {
+        crate::repo_registry::RepoEntry {
+            id: id.into(),
+            key: "github.com/acme/app".into(),
+            name: "app".into(),
+            path: path.to_string_lossy().into_owned(),
+            remote_url: None,
+            kind: crate::repo_registry::RepoKind::Remote,
+            order: 0.0,
+            last_used_at: None,
+            worktree: None,
+            alternate,
+        }
+    }
+
+    #[test]
+    fn ask_carries_the_repository_of_the_folder_or_the_one_named() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let repo = tmp.path().join("app");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        crate::repo_registry::RepoStore::new(&data)
+            .update(|list| {
+                list.push(remote_repo("r-1", &repo, false));
+                Ok(())
+            })
+            .unwrap();
+        let ask = |cwd: Option<&Path>, spec: Option<&str>| {
+            let mut err = Vec::new();
+            let got = ask_repo(&data, cwd, spec, "dori", &mut err);
+            (got, String::from_utf8(err).unwrap())
+        };
+        let work_ref = json!({ "key": "github.com/acme/app", "repoId": "r-1" });
+        // 지정이 없으면 부른 폴더(하위 폴더 포함)의 등록 저장소.
+        assert_eq!(ask(Some(&repo.join("src")), None).0, Ok(Some(work_ref.clone())));
+        // 저장소 밖이면 경고하고 싣지 않는다(받는 쪽은 책상 폴더).
+        let (got, err) = ask(Some(tmp.path()), None);
+        assert_eq!(got, Ok(None));
+        assert!(err.contains("--repo <name>"), "{err}");
+        assert_eq!(ask(Some(tmp.path()), Some("app")).0, Ok(Some(work_ref)));
+        assert_eq!(ask(Some(&repo), Some("none")).0, Ok(Some(json!({ "none": true }))));
+        // 이 머신에 없는 원격 주소는 key만 보내 받는 머신이 고른다.
+        assert_eq!(ask(None, Some("https://github.com/acme/other.git")).0, Ok(Some(json!({ "key": "github.com/acme/other" }))));
+        let (got, err) = ask(None, Some("nope"));
+        assert_eq!(got, Err(EXIT_FAIL));
+        assert!(err.contains("office-task repos list"), "{err}");
     }
 
     #[test]
@@ -608,9 +705,10 @@ mod tests {
             depth: 1,
             outgoing: true,
             incoming: false,
+            repo: None,
         };
         std::fs::write(tmp.path().join(THREADS_FILE), json!({ "threads": [t] }).to_string()).unwrap();
-        let env = PeerEnv { app_data: Some(tmp.path().into()), agent_id: None, in_session: false };
+        let env = PeerEnv { app_data: Some(tmp.path().into()), agent_id: None, in_session: false, cwd: None };
         let (code, out, _) = call_cli(&["threads"], &env, "");
         assert_eq!(code, 0);
         assert!(out.contains("hana@mac → dori@pc") && out.contains("replied") && out.contains("reply: green"), "{out}");

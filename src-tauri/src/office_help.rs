@@ -124,7 +124,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
     let timing = crate::peer::cli::Timing { pickup: Duration::from_secs(6), answer: Duration::from_secs(20) };
     let code = crate::peer::cli::run_with(&["agents".to_string()], env, "", out, err, timing);
     if code == 0 {
-        let _ = writeln!(out, "\n\"no session\" or \"shell prompt\" is fine for `office-peer ask`: it opens the terminal and starts the CLI. An offline machine cannot be reached.");
+        let _ = writeln!(out, "\n\"no session\" or \"shell prompt\" is fine for `office-peer ask`: it opens the terminal in the repository you name with --repo (default: the one you run it in) and starts the CLI. An offline machine cannot be reached.");
     }
     code
 }
@@ -134,7 +134,7 @@ mod tests {
     use super::*;
 
     fn call(args: &[&str], data: Option<&Path>) -> (i32, String, String) {
-        let env = crate::peer::cli::PeerEnv { app_data: data.map(Path::to_path_buf), agent_id: None, in_session: false };
+        let env = crate::peer::cli::PeerEnv { app_data: data.map(Path::to_path_buf), agent_id: None, in_session: false, cwd: None };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let cwd = tempfile::tempdir().unwrap();

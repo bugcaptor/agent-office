@@ -5,7 +5,7 @@ fn party(m: &str, a: &str) -> Party {
 }
 
 fn thread(id: &str, from: Party, to: Party, at: u64, outgoing: bool, incoming: bool) -> Thread {
-    Thread { id: id.into(), from, to, text: "q".into(), reply: None, created_at: at, replied_at: None, depth: 1, outgoing, incoming }
+    Thread { id: id.into(), from, to, text: "q".into(), reply: None, created_at: at, replied_at: None, depth: 1, outgoing, incoming, repo: None }
 }
 
 fn state() -> Arc<PeerState> {
@@ -140,4 +140,38 @@ async fn queue_reports_do_not_need_peer_talk_but_check_the_request() {
     assert_eq!(p.exec_local(QUEUE_REPORT_OP, json!({ "agentId": "a" })).await, Err("bad-request".into()));
     // 빈 글은 넣지 않는다.
     assert!(p.deliver_queue_report("a", "  ").await.is_err());
+}
+
+#[test]
+fn received_repo_opens_in_this_machines_checkout() {
+    use crate::repo_registry::{RepoEntry, RepoKind};
+    let tmp = tempfile::tempdir().unwrap();
+    let (main, alt) = (tmp.path().join("app"), tmp.path().join("app-2"));
+    std::fs::create_dir_all(&main).unwrap();
+    std::fs::create_dir_all(&alt).unwrap();
+    let entry = |id: &str, path: &std::path::Path, alternate: bool| RepoEntry {
+        id: id.into(),
+        key: "github.com/acme/app".into(),
+        name: id.into(),
+        path: path.to_string_lossy().into_owned(),
+        remote_url: None,
+        kind: RepoKind::Remote,
+        order: 0.0,
+        last_used_at: None,
+        worktree: None,
+        alternate,
+    };
+    let repos = vec![entry("r-main", &main, false), entry("r-alt", &alt, true)];
+    let dir = |repo: Value| repo_dir(&repos, Some(&repo));
+    let path = |p: &std::path::Path| Ok(Some(p.to_string_lossy().into_owned()));
+    // 지정 없음·none은 책상 폴더.
+    assert_eq!(repo_dir(&repos, None), Ok(None));
+    assert_eq!(dir(json!({ "none": true })), Ok(None));
+    // 같은 머신이 고른 체크아웃은 그대로, 다른 머신의 id·key만이면 기본 체크아웃.
+    assert_eq!(dir(json!({ "key": "github.com/acme/app", "repoId": "r-alt" })), path(&alt));
+    assert_eq!(dir(json!({ "key": "github.com/acme/app", "repoId": "r-elsewhere" })), path(&main));
+    assert_eq!(dir(json!({ "key": "github.com/acme/app" })), path(&main));
+    assert_eq!(dir(json!({ "key": "github.com/acme/other" })), Err("peer-repo-unknown: github.com/acme/other".into()));
+    std::fs::remove_dir_all(&main).unwrap();
+    assert_eq!(dir(json!({ "key": "github.com/acme/app" })), Err("peer-repo-missing: r-main".into()));
 }
