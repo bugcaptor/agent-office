@@ -246,6 +246,7 @@ where
         Some("discuss") => discussion_cli::run,
         Some("file") => files::cli::run,
         Some("peer") => peer::cli::run,
+        Some("output") => peer::cli::run_output,
         Some("help") => office_help::run,
         Some("memo") => repo_memo::cli::run,
         Some("script") => repo_scripts::cli::run,
@@ -523,6 +524,7 @@ pub fn run() {
                     (discussion_cli::shim_path(), "discuss"),
                     (files::cli::shim_path(), "file"),
                     (peer::cli::shim_path(), "peer"),
+                    (peer::cli::output_shim_path(), "output"),
                     (office_help::shim_path(), "help"),
                     (repo_memo::cli::shim_path(), "memo"),
                     (repo_scripts::cli::shim_path(), "script"),
@@ -634,6 +636,7 @@ pub fn run() {
                     shims.push(crate::files::cli::shim_path());
                     if crate::peer::current().is_some_and(|p| p.config().enabled) {
                         shims.push(crate::peer::cli::shim_path());
+                        shims.push(crate::peer::cli::output_shim_path());
                     }
                     if settings.read().unwrap().repo_memo_enabled {
                         shims.push(crate::repo_memo::cli::shim_path());
@@ -1469,6 +1472,7 @@ mod tests {
         assert_eq!(maybe_run_cli(["agent-office", "task", "--help"]), Some(0));
         assert_eq!(maybe_run_cli(["agent-office", "discuss", "--help"]), Some(0));
         assert_eq!(maybe_run_cli(["agent-office", "character", "--help"]), Some(0));
+        assert_eq!(maybe_run_cli(["agent-office", "output", "--help"]), Some(0));
     }
 
     #[cfg(unix)]

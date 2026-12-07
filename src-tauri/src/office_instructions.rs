@@ -105,7 +105,6 @@ pub fn guide(g: &Guide) -> Option<String> {
         out.push_str(
             r#"
 ## Agent talk rules
-- A message starting with `[Agent Office · message <id> from <character>@<machine>]` is waiting for you: answer it once with `office-peer reply <id> "<answer>"`, even if only to say you cannot help, and do not ask the sender back.
 - `interrupt` and `unqueue` another character only when the user or the task asks.
 - `office-peer ask` starts the character's agent CLI (its default, or `--cli <name>`) when its terminal is closed or at a shell prompt. If it answers restart-required (the terminal is busy with another program), tell the user and send again with `--restart` only after they confirm.
 "#,
@@ -304,7 +303,10 @@ mod tests {
         // 일 맡기기는 peer, 파일 보내기는 일 지시가 아님을 목차에서 못박는다.
         assert!(all.contains("even when that character has no session"));
         assert!(all.contains("to give work, use `office-peer ask`"));
-        assert!(all.contains("office-peer reply <id>"));
+        assert!(!all.contains("office-peer reply"));
+        assert!(!all.contains("office-output"));
+        assert!(!all.contains("[Agent Office · message"));
+        assert!(!all.contains("from <character>@<machine>"));
         assert!(!all.contains("not the user"));
         assert!(!all.contains("another agent"));
         assert!(all.contains("`done` and `delete` only on the user's instruction") && all.contains("`office-task add`"));

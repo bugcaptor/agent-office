@@ -143,6 +143,8 @@ pub struct SessionManager {
     file_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// `office-peer` shim 경로와 실행할 앱 바이너리.
     peer_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// `office-output` shim 경로와 실행할 앱 바이너리(받는 세션의 중립 결과 출력 명령).
+    output_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     help_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
     /// `office-memo` shim 경로와 실행할 앱 바이너리. None이면 저장소 메모 안내를 싣지 않는다 -- 테스트 기본값이다.
     memo_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
@@ -195,6 +197,7 @@ impl SessionManager {
             discuss_cli: None,
             file_cli: None,
             peer_cli: None,
+            output_cli: None,
             help_cli: None,
             memo_cli: None,
             script_cli: None,
@@ -281,6 +284,7 @@ impl SessionManager {
         self.discuss_cli = Some((crate::discussion_cli::shim_path(), exe.clone()));
         self.file_cli = Some((crate::files::cli::shim_path(), exe.clone()));
         self.peer_cli = Some((crate::peer::cli::shim_path(), exe.clone()));
+        self.output_cli = Some((crate::peer::cli::output_shim_path(), exe.clone()));
         self.help_cli = Some((crate::office_help::shim_path(), exe.clone()));
         self.memo_cli = Some((crate::repo_memo::cli::shim_path(), exe.clone()));
         self.script_cli = Some((crate::repo_scripts::cli::shim_path(), exe.clone()));
@@ -507,6 +511,9 @@ impl SessionManager {
         // 에이전트끼리 대화 안내는 이 머신이 켰을 때만(토의·태스크 대화·일반 에이전트·머신 셸 세션은 빼고 — 캐릭터만 말한다).
         let peer_on = !discussion && !task_chat && !crate::types::is_characterless_id(agent_id) && self.app_data_dir.as_deref().is_some_and(crate::peer::instructions_wanted);
         let peer_shim = if peer_on { ensure(&self.peer_cli, "peer") } else { None };
+        if peer_on {
+            let _ = ensure(&self.output_cli, "output");
+        }
         let peer_requests = self.app_data_dir.as_ref().map(|dir| dir.join(crate::peer::REQUESTS_DIR)).filter(|_| peer_shim.is_some());
         if let Some(dir) = peer_requests.as_deref() {
             let _ = std::fs::create_dir_all(dir);

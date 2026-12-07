@@ -84,28 +84,33 @@ fn replies_are_checked_against_the_thread() {
 }
 
 #[test]
-fn messages_name_the_sender_and_the_reply_command() {
+fn messages_provide_only_the_output_command_without_agent_or_reply_framing() {
     let t = thread("p-1", party("m1", "hana"), party("m2", "dori"), 0, true, false);
-    let text = arrival_message(&t, std::path::Path::new("/tmp/bin/office-peer"));
-    assert!(text.contains("[Agent Office · message p-1 from hana@m1-name]"));
-    assert!(text.contains("/tmp/bin/office-peer reply p-1"));
-    assert!(!text.contains("another agent"));
-    assert!(!text.contains("not from the user"));
-    let launch = launch_message(Some(&t.from));
-    assert!(launch.contains("[Agent Office · session started by hana@m1-name]"));
-    assert!(!launch.to_ascii_lowercase().contains("another agent"));
+    let text = arrival_message(&t, std::path::Path::new("/tmp/bin/office-output"));
+    assert!(text.starts_with("q\n\n"), "{text}");
+    assert!(text.contains("Write your final result once with `/tmp/bin/office-output p-1"), "{text}");
+    let lower = text.to_ascii_lowercase();
+    for forbidden in ["agent office", "hana", "m1-name", "from ", "office-peer", "another agent", "not from the user", "reply", "sender"] {
+        assert!(!lower.contains(forbidden), "should not contain {forbidden:?}: {text}");
+    }
+    let launch = launch_message();
+    assert!(!launch.contains("Agent Office"), "{launch}");
+    assert!(!launch.contains(" by "), "{launch}");
+    assert!(!launch.to_ascii_lowercase().contains("another agent"), "{launch}");
     assert!(late_reply_message(&t, "ok").contains("from dori@m2-name]\nok"));
 }
 
-/// Windows의 `.cmd`는 인자를 첫 줄에서 자른다 — 여러 줄 답이 첫 줄만 도착했다. 표준 입력으로 받게 안내한다.
+/// Windows의 `.cmd`는 인자를 첫 줄에서 자른다 — 여러 줄 결과가 첫 줄만 도착했다. 표준 입력으로 받게 안내한다.
 #[test]
-fn on_windows_the_reply_goes_through_stdin() {
+fn on_windows_the_output_goes_through_stdin() {
     let t = thread("p-1", party("m1", "hana"), party("m2", "dori"), 0, true, false);
-    let shim = std::path::Path::new("C:\\tmp\\office-peer.cmd");
+    let shim = std::path::Path::new("C:\\tmp\\office-output.cmd");
     let win = super::arrival_message_for(&t, shim, true);
-    assert!(win.contains("office-peer.cmd reply p-1 -` with the answer on stdin"));
-    assert!(!win.contains("\"<answer>\""));
-    assert!(super::arrival_message_for(&t, shim, false).contains("reply p-1 \"<answer>\""));
+    assert!(win.contains("office-output.cmd p-1 -` passing the result on stdin"), "{win}");
+    assert!(!win.contains("\"<result>\""), "{win}");
+    assert!(!win.to_ascii_lowercase().contains("reply"), "{win}");
+    assert!(!win.contains("hana"), "{win}");
+    assert!(super::arrival_message_for(&t, shim, false).contains("office-output.cmd p-1 \"<result>\""));
 }
 
 #[test]

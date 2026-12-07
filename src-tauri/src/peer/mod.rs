@@ -6,8 +6,8 @@
 //
 // - 머신마다 **에이전트끼리 대화**를 켜야 한다(`peer.json`, 기본 꺼짐). 꺼진 머신은 이 기능으로 닿지 않고, 그
 //   머신 세션에는 안내도 실리지 않는다.
-// - 대화: `ask`가 상대 세션 보낼 대기열(파일 알림과 같은 길)에 글과 대화 id를 넣는다. 답은 받은 에이전트가
-//   `office-peer reply <id> "…"`를 실행해야 성립한다(전사로 짐작하지 않는다). 보낸 CLI는 답을 기다리다가 상한을
+// - 대화: `ask`가 상대 세션 보낼 대기열(파일 알림과 같은 길)에 본문과 결과 출력 명령(`office-output`)만 넣는다.
+//   받은 쪽이 `office-output <id> "…"`(또는 `office-peer reply <id> "…"`)를 실행하면 답이 성립한다(전사로 짐작하지 않는다). 보낸 CLI는 답을 기다리다가 상한을
 //   넘기면 끝나고, 늦게 온 답은 보낸 세션 대기열에 넣는다(`REPLIES_DIR` 파일을 CLI가 몇 초 안에 안 가져가면).
 // - 폭주 막기: 에이전트마다 시간당 보내기 수, 같은 상대에게 시간당 보내기 수, 답하는 중에 되묻는 깊이를 막고,
 //   나에게 답을 기다리는 상대에게는 묻지 말고 답하라고 돌려보낸다(서로 기다리는 교착 방지).
@@ -439,10 +439,7 @@ impl PeerState {
                         let (ctl, dash) = self.ctx()?;
                         // 띄우기는 터미널이 없으면 열고, 첫 프롬프트로 안내를 넣는다(턴이 돌아야 상태가 보인다).
                         let (op, text) = match op {
-                            "launch" => {
-                                let from = data.get("from").cloned().and_then(|v| serde_json::from_value::<Party>(v).ok());
-                                ("start", Some(launch_message(from.as_ref())))
-                            }
+                            "launch" => ("start", Some(launch_message())),
                             other => (other, None),
                         };
                         let body = crate::webdash::AgentCommandBody {
@@ -476,7 +473,7 @@ impl PeerState {
         // 같은 id를 두 번 받으면(다시 보내기) 앞 기록을 지우지 않는다.
         let existed = self.threads.lock().unwrap().iter().any(|x| x.id == t.id && x.incoming);
         self.upsert(t.clone());
-        let text = arrival_message(&t, &cli::shim_path());
+        let text = arrival_message(&t, &cli::output_shim_path());
         let (ctl, dash) = self.ctx()?;
         let cwd = match t.repo.as_ref() {
             None => None,
@@ -783,27 +780,24 @@ fn summary(c: &Value, detail: bool) -> Value {
     out
 }
 
-/// 받은 세션에 넣을 글.
-pub fn arrival_message(t: &Thread, shim: &std::path::Path) -> String {
-    arrival_message_for(t, shim, cfg!(windows))
+/// 받은 세션에 넣을 글. 보낸 캐릭터·머신이나 에이전트·답변 프레임 없이 본문과 결과 출력 수단만 싣는다.
+pub fn arrival_message(t: &Thread, output_shim: &std::path::Path) -> String {
+    arrival_message_for(t, output_shim, cfg!(windows))
 }
 
-/// Windows의 `.cmd`는 인자를 첫 줄에서 자르므로 답을 표준 입력으로 받게 안내한다.
-fn arrival_message_for(t: &Thread, shim: &std::path::Path, windows: bool) -> String {
+/// Windows의 `.cmd`는 인자를 첫 줄에서 자르므로 결과를 표준 입력으로 받게 안내한다.
+fn arrival_message_for(t: &Thread, output_shim: &std::path::Path, windows: bool) -> String {
     let how = if windows {
-        format!("`{cli} reply {id} -` with the answer on stdin (an argument ends at its first line break here)", cli = shim.display(), id = t.id)
+        format!("`{cli} {id} -` passing the result on stdin (an argument ends at its first line break here)", cli = output_shim.display(), id = t.id)
     } else {
-        format!("`{cli} reply {id} \"<answer>\"`", cli = shim.display(), id = t.id)
+        format!("`{cli} {id} \"<result>\"`", cli = output_shim.display(), id = t.id)
     };
-    format!("[Agent Office · message {id} from {from}]\n{text}\n\nReply once with {how}.", id = t.id, from = t.from.label(), text = t.text)
+    format!("{text}\n\nWrite your final result once with {how}.", text = t.text)
 }
 
-/// `launch`로 띄운 세션에 넣는 첫 프롬프트. 한 턴이 돌아야 앱·웹·보낸 에이전트가 켜진 걸 안다.
-pub fn launch_message(from: Option<&Party>) -> String {
-    let by = from.map(|p| format!(" by {}", p.label())).unwrap_or_default();
-    format!(
-        "[Agent Office · session started{by}]\nSession ready check. Answer with one short line that you are ready, then wait for the next message."
-    )
+/// `launch`로 띄운 세션에 넣는 첫 프롬프트. 한 턴이 돌아야 앱·웹·보낸 쪽이 켜진 걸 안다.
+pub fn launch_message() -> String {
+    "Session ready check. Answer with one short line that you are ready, then wait for the next message.".to_string()
 }
 
 /// 보낸 CLI가 기다리지 않을 때 보낸 세션에 넣을 늦은 답.

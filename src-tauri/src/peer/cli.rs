@@ -26,10 +26,9 @@ const USAGE: &str = "usage: office-peer agents [--json]
        office-peer unqueue <character> <queue-id>
 Looks up and talks to other Agent Office characters on this machine and on linked machines.
 <character> is a character name or <character>@<machine> (see `agents`). `-` reads the text from stdin.
-`ask` puts the message into that character's session and waits for its `reply` (default 100 s,
+`ask` puts the message into that character's session and waits for its reply (default 100 s,
 --wait up to 600; raise your shell timeout to match). Without a reply in time it exits with code 8 and
-the reply is put into your session when it arrives; `threads` also shows it. A message you receive that
-starts with `[Agent Office · message <id> from ...]` waits for one `reply <id>`; do not ask the sender back.
+the reply is put into your session when it arrives; `threads` also shows it.
 If that character has no terminal open (or only a shell prompt elsewhere), `ask` opens it in the repository the
 work is about: --repo <name | checkout ID | path | remote URL>, by default the repository of the folder you run
 it in (`office-task repos list`). On another machine the same remote URL picks that machine's default checkout.
@@ -43,6 +42,10 @@ program and starts the agent CLI in a new terminal. A person's unsent input in t
 `agents` lists every character and its state; `status` and `log` show one, `threads` your conversations.
 `ask`, `launch` and `resume` are fine on your own judgment; `interrupt` and `unqueue` only when the user or
 the task asks, and `ask --restart` only after the user confirms. Hourly and depth limits apply to asks.
+";
+
+const OUTPUT_USAGE: &str = "usage: office-output <id> <text...|->
+Writes the final output for the given id. `-` reads the text from stdin.
 ";
 
 const EXIT_FAIL: i32 = 1;
@@ -90,6 +93,79 @@ pub fn run(args: Vec<String>) -> i32 {
 
 pub fn shim_path() -> PathBuf {
     crate::work_inbox_cli::office_shim_path("office-peer")
+}
+
+/// 받는 세션이 결과만 기록할 때 쓰는 중립 shim(`office-output` → `agent-office output`).
+/// `office-peer` 이름이나 보낸 캐릭터·답변 프레임을 드러내지 않는다.
+pub fn output_shim_path() -> PathBuf {
+    crate::work_inbox_cli::office_shim_path("office-output")
+}
+
+pub fn run_output(args: Vec<String>) -> i32 {
+    let mut stdin = String::new();
+    let reads_stdin = args.iter().skip(1).any(|a| a == "-");
+    if reads_stdin {
+        let _ = std::io::stdin().read_to_string(&mut stdin);
+    }
+    let timing = Timing { pickup: PICKUP, answer: ANSWER };
+    run_output_with(&args, &PeerEnv::from_process(), &stdin, &mut std::io::stdout(), &mut std::io::stderr(), timing)
+}
+
+pub fn run_output_with(args: &[String], env: &PeerEnv, stdin: &str, out: &mut dyn Write, err: &mut dyn Write, timing: Timing) -> i32 {
+    let Some(first) = args.first().map(String::as_str) else {
+        let _ = write!(err, "{OUTPUT_USAGE}");
+        return EXIT_USAGE;
+    };
+    if matches!(first, "-h" | "--help" | "help") {
+        let _ = write!(out, "{OUTPUT_USAGE}");
+        return 0;
+    }
+    let Some(data) = env.app_data.as_deref() else {
+        let _ = writeln!(err, "office-output: data folder not found (AGENT_OFFICE_APP_DATA is not set)");
+        return EXIT_FAIL;
+    };
+    let rest = match args[1..].first().map(String::as_str) {
+        Some("--") => &args[2..],
+        _ => &args[1..],
+    };
+    let text = if rest.len() == 1 && rest[0] == "-" {
+        stdin.trim().to_string()
+    } else {
+        rest.join(" ").trim().to_string()
+    };
+    if text.is_empty() {
+        let _ = writeln!(err, "office-output: text is required\n{OUTPUT_USAGE}");
+        return EXIT_USAGE;
+    }
+    if !env.in_session || env.agent_id.is_none() {
+        let _ = writeln!(err, "office-output: this works only inside an active session");
+        return EXIT_FAIL;
+    }
+    match call(data, json!({ "op": "reply", "id": first, "text": text, "fromAgent": env.agent_id }), timing) {
+        Ok(_) => {
+            let _ = writeln!(out, "saved ({first})");
+            0
+        }
+        Err(e) => {
+            let _ = writeln!(err, "office-output: {}", explain_output(&e));
+            EXIT_FAIL
+        }
+    }
+}
+
+fn explain_output(code: &str) -> String {
+    let (key, detail) = code.split_once(": ").unwrap_or((code, ""));
+    match key {
+        "peer-off" => format!("output is turned off on {detail}"),
+        "peer-machine-offline" => format!("{detail} is not connected right now"),
+        "peer-machine-unknown" => "the destination is not connected".into(),
+        "peer-thread-unknown" => "no open output slot with that id".into(),
+        "peer-thread-not-yours" => "that output id belongs to another session".into(),
+        "peer-already-replied" => "output for that id was already written".into(),
+        "peer-not-in-session" | "peer-not-a-character" => "this works only inside an active session".into(),
+        "peer-timeout" | "link-request-timeout" => "writing output timed out".into(),
+        _ => code.to_string(),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -248,9 +324,8 @@ pub fn run_with(args: &[String], env: &PeerEnv, stdin: &str, out: &mut dyn Write
                 return fail(err, "reply works only inside an Agent Office character session");
             }
             match call(data, json!({ "op": "reply", "id": id, "text": text, "fromAgent": env.agent_id }), timing) {
-                Ok(v) => {
-                    let label = serde_json::from_value::<crate::files::model::Party>(v["to"].clone()).map(|p| p.label()).unwrap_or_default();
-                    let _ = writeln!(out, "replied to {label} ({id})");
+                Ok(_) => {
+                    let _ = writeln!(out, "reply sent ({id})");
                     0
                 }
                 Err(e) => fail(err, &e),
@@ -719,6 +794,66 @@ mod tests {
         assert!(o.restart);
         assert_eq!(o.positional, vec!["dori".to_string(), "hi".to_string()]);
         assert!(ASK_CLIS.contains(&"pi") && !ASK_CLIS.contains(&"opencode"));
+    }
+
+    fn call_output_cli(args: &[&str], env: &PeerEnv, stdin: &str) -> (i32, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let timing = Timing { pickup: Duration::from_millis(300), answer: Duration::from_millis(300) };
+        let code = run_output_with(&args, env, stdin, &mut out, &mut err, timing);
+        (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    }
+
+    #[test]
+    fn output_shim_writes_result_without_exposing_sender_or_reply_framing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().to_path_buf();
+        let env = PeerEnv { app_data: Some(data.clone()), agent_id: Some("b".into()), in_session: true, cwd: None };
+
+        let (code, out, _) = call_output_cli(&["--help"], &env, "");
+        assert_eq!(code, 0);
+        assert!(out.contains("office-output <id>"), "{out}");
+        for forbidden in ["peer", "character", "agent", "reply", "sender"] {
+            assert!(!out.to_ascii_lowercase().contains(forbidden), "help should not contain {forbidden:?}: {out}");
+        }
+
+        let app = {
+            let data = data.clone();
+            std::thread::spawn(move || {
+                let dir = data.join(REQUESTS_DIR);
+                for _ in 0..200 {
+                    std::thread::sleep(Duration::from_millis(20));
+                    let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+                    for e in entries.filter_map(Result::ok) {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        let Some(stem) = name.strip_suffix(".json").filter(|s| !s.ends_with(".result")) else { continue };
+                        let body: Value = serde_json::from_slice(&std::fs::read(e.path()).unwrap()).unwrap();
+                        std::fs::remove_file(e.path()).unwrap();
+                        assert_eq!(body["op"], "reply");
+                        assert_eq!(body["id"], "p-9");
+                        assert_eq!(body["fromAgent"], "b");
+                        assert_eq!(body["text"], "line1\nline2");
+                        let to = json!({ "machineId": "m1", "machineName": "mac", "agentId": "a1", "agentName": "hana" });
+                        std::fs::write(dir.join(format!("{stem}.result.json")), json!({ "to": to }).to_string()).unwrap();
+                        return;
+                    }
+                }
+            })
+        };
+        let (code, out, err) = call_output_cli(&["p-9", "-"], &env, "line1\nline2\n");
+        app.join().unwrap();
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(out.trim(), "saved (p-9)");
+        for forbidden in ["hana", "mac", "reply", "replied"] {
+            assert!(!out.to_ascii_lowercase().contains(forbidden), "{out}");
+        }
+
+        for code_str in ["peer-already-replied", "peer-thread-not-yours", "peer-thread-unknown", "peer-off: pc"] {
+            let msg = explain_output(code_str).to_ascii_lowercase();
+            for forbidden in ["peer", "character", "agent", "reply", "sender"] {
+                assert!(!msg.contains(forbidden), "{code_str} -> {msg}");
+            }
+        }
     }
 
     #[test]
