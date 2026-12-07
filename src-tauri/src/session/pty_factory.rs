@@ -155,7 +155,14 @@ impl PtyControl for RealControl {
             .map_err(|e| io::Error::other(e.to_string()))
     }
     fn kill(&self) -> io::Result<()> {
-        self.killer.lock().kill()
+        let result = self.killer.lock().kill();
+        // portable-pty 0.8.1의 WinChildKiller는 TerminateProcess가 성공하면
+        // 오히려 Err(os error 0)를 돌려준다. 성공으로 바로잡는다.
+        #[cfg(windows)]
+        if result.as_ref().is_err_and(|e| e.raw_os_error() == Some(0)) {
+            return Ok(());
+        }
+        result
     }
     fn process_id(&self) -> Option<u32> {
         self.pid

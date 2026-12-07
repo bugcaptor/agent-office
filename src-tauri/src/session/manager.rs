@@ -921,7 +921,14 @@ impl SessionManager {
                 rows: opts.rows,
                 pid: None,
             };
-            Client::connect_or_start(dir).and_then(|client| client.spawn(info, opts))
+            match Client::connect_or_start(dir) {
+                Ok(client) => client.spawn(info, opts),
+                // 호스트를 못 띄워도 터미널은 연다. 이 세션만 앱 종료 때 유지되지 않는다.
+                Err(error) => {
+                    eprintln!("agent-office: Windows session host unavailable, spawning in-process: {error}");
+                    self.factory.spawn(opts)
+                }
+            }
         } else {
             self.factory.spawn(opts)
         };

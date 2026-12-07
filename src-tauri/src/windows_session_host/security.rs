@@ -57,7 +57,9 @@ pub(super) fn publish_endpoint(path: &Path, bytes: &[u8]) -> io::Result<()> {
 fn create_private_file(path: &Path) -> io::Result<File> {
     // 소유 사용자와 SYSTEM에게만 읽기/쓰기 권한을 주고 Lower IL 프로세스의
     // 읽기도 차단한다. 일반 파일의 기본 무결성 규칙은 쓰기만 차단한다.
-    let sddl: Vec<_> = "D:P(A;;GA;;;OW)(A;;GA;;;SY)S:P(ML;;NWNR;;;ME)"
+    // SACL에 보호(P) 플래그를 달면 SeSecurityPrivilege가 필요해 일반 사용자는
+    // ERROR_PRIVILEGE_NOT_HELD(1314)로 실패한다. 레이블 ACE만은 특권 없이 설정된다.
+    let sddl: Vec<_> = "D:P(A;;GA;;;OW)(A;;GA;;;SY)S:(ML;;NWNR;;;ME)"
         .encode_utf16()
         .chain([0])
         .collect();
