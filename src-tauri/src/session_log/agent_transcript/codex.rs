@@ -17,7 +17,7 @@
 // 실질적으로 드물고, 대신 세션 ID 추적 배선 없이 동작한다.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
@@ -107,6 +107,7 @@ impl CodexSource {
     }
 
     fn newest_for(&mut self, cwd: &str, now: SystemTime) -> Option<PathBuf> {
+        let cwd = Path::new(cwd);
         let mut best: Option<(SystemTime, PathBuf)> = None;
         for dir in self.day_dirs(now) {
             let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -128,7 +129,8 @@ impl CodexSource {
                 {
                     continue;
                 }
-                if self.probe(&path).as_deref() != Some(cwd) {
+                // Windows에서 앱과 Codex가 cwd에 서로 다른 경로 구분자를 쓸 수 있다.
+                if self.probe(&path).as_deref().map(Path::new) != Some(cwd) {
                     continue;
                 }
                 if best.as_ref().is_none_or(|(t, _)| modified > *t) {

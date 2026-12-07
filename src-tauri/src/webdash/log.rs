@@ -549,6 +549,29 @@ mod tests {
         assert!(cache.file("a", page.epoch, seq, 0).is_none());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn codex_web_log_attaches_when_windows_path_separators_differ() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = dir.path().join("sessions");
+        let day = sessions.join(chrono::Local::now().format("%Y/%m/%d").to_string());
+        std::fs::create_dir_all(&day).unwrap();
+        let log = day.join("rollout-main.jsonl");
+        append(&log, &serde_json::json!({
+            "type": "session_meta",
+            "payload": { "cwd": r"C:\Users\agent-office\work", "thread_source": "user" }
+        }).to_string());
+        append(&log, r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","phase":"final_answer","content":[{"type":"Text","text":"웹 채팅 테스트"}]}}}"#);
+
+        let cache = LogCache::new(Arc::new(move || {
+            vec![Box::new(agent_transcript::codex::CodexSource::new(sessions.clone()))]
+        }), true);
+        let target = LogTarget::cwd("C:/Users/agent-office/work");
+        let page = cache.read("agent", &target, None, None);
+        assert!(page.attached);
+        assert_eq!(page.items[0].item.text, "웹 채팅 테스트");
+    }
+
     #[test]
     fn codex_reply_image_links_are_previewed_in_web_and_app_logs() {
         let dir = tempfile::tempdir().unwrap();
