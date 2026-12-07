@@ -67,7 +67,8 @@ fn invalid(why: &str) -> io::Error {
 }
 
 /// tmp→rename 원자 쓰기. 원래 파일의 권한(agy는 0600으로 만든다)을 그대로 둔다. 새 파일도 0600.
-fn write_atomic_keeping_mode(file: &Path, bytes: &[u8], existed: bool) -> io::Result<()> {
+/// claude_trust도 쓴다.
+pub(crate) fn write_atomic_keeping_mode(file: &Path, bytes: &[u8], existed: bool) -> io::Result<()> {
     let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("settings.json");
     let tmp = file.with_file_name(format!("{name}.tmp-{}", uuid::Uuid::new_v4()));
     std::fs::write(&tmp, bytes)?;

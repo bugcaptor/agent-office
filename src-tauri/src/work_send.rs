@@ -270,6 +270,18 @@ impl WorkSendRuntime {
                 }
             }
         }
+        // claude도 처음 여는 폴더면 폴더 신뢰 확인이 첫 프롬프트를 받아 "종료"로 닫힌다
+        // (`session/claude_trust.rs`). agy와 같은 규칙으로 미리 넣는다.
+        if let WorkCli::Claude = request.agent.cli {
+            if cfg!(not(test)) {
+                if let Some(cwd) = sink.cwd_of(&request.agent_id).filter(|c| !crate::session::manager::is_home(c)) {
+                    let file = crate::session::claude_trust::default_config_file();
+                    if let Err(e) = crate::session::claude_trust::ensure_trusted(&file, &cwd) {
+                        eprintln!("agent-office: claude 폴더 신뢰 등록 실패({cwd}): {e}");
+                    }
+                }
+            }
+        }
         check()?;
         let transition = CliTransition::new(root);
         let run_id = uuid::Uuid::new_v4().to_string();
