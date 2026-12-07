@@ -64,8 +64,7 @@ pub(super) struct Session {
     pub(super) size: Mutex<(u16, u16)>, // (cols, rows)
     /// 세션 핸드오프. true면 on_exit/dispose가 즉시 return —
     /// 이 세션의 실제 수명은 sessiond가 넘겨받았다(또는 넘겨받는 중이다).
-    /// 필드 자체는 크로스플랫폼으로 둬 cfg 분기를 최소화한다(Windows/Fake는
-    /// 항상 false로 남는 no-op).
+    /// Windows에서는 기존 호스트의 ConPTY를 앱 종료 후에도 유지한다.
     pub(super) handed_off: AtomicBool,
     /// unix 전용: 핸드오프 시 리더 스레드를 확정적으로 멈추는 스위치와,
     /// sessiond에 넘길 마스터 fd/pid/pgid. `create_with_profile`(팩토리
@@ -114,7 +113,7 @@ pub struct SessionManager {
     pub(super) sessions: Mutex<HashMap<AgentId, Arc<Session>>>,
     /// create·dispose·on_exit를 한 줄로 세운다 — 옛 PTY의 마지막 상태 이벤트가
     /// 같은 캐릭터의 새 세션 Running보다 뒤에 도착하지 않게 한다.
-    lifecycle: Mutex<()>,
+    pub(super) lifecycle: Mutex<()>,
     /// agentId별 출력 sink — 세션 수명과 독립. subscribe 이전 pending attach와
     /// 세션 재생성 시 채널 재사용을 위해 세션이 아니라 여기에 보관한다.
     sinks: Mutex<HashMap<AgentId, Arc<OutputSink>>>,
@@ -129,6 +128,8 @@ pub struct SessionManager {
     /// 그대로 통과해야 하므로 기본값은 None).
     /// pub(super): 핸드오프/입양 형제 모듈이 소켓/로그 경로 계산에 직접 읽는다.
     pub(super) app_data_dir: Option<std::path::PathBuf>,
+    #[cfg(windows)]
+    pub(super) windows_session_host: Option<std::path::PathBuf>,
     /// `office-task` shim 경로와 shim이 실행할 앱 바이너리.
     /// None이면 shim과 `AGENT_OFFICE_TASK`를 생략한다 -- 테스트 기본값이다.
     task_cli: Option<(std::path::PathBuf, std::path::PathBuf)>,
@@ -187,6 +188,8 @@ impl SessionManager {
             last_cwds: Mutex::new(HashMap::new()),
             shell_resolver: Arc::new(shells::resolve_observed),
             app_data_dir: None,
+            #[cfg(windows)]
+            windows_session_host: None,
             task_cli: None,
             md_cli: None,
             discuss_cli: None,
@@ -254,6 +257,21 @@ impl SessionManager {
     pub fn with_app_data_dir(mut self, dir: std::path::PathBuf) -> Self {
         self.app_data_dir = Some(dir);
         self
+    }
+
+    #[cfg(windows)]
+    pub fn with_windows_session_host(mut self, dir: Option<std::path::PathBuf>) -> Self {
+        if crate::windows_session_host::can_host_sessions() {
+            self.windows_session_host = dir.map(|dir| dir.join(crate::windows_session_host::DIR));
+        }
+        self
+    }
+
+    pub fn handoff_supported(&self) -> bool {
+        #[cfg(windows)]
+        return self.windows_session_host.is_some();
+        #[cfg(not(windows))]
+        cfg!(unix)
     }
 
     /// 세션 준비마다 `office-task`·`office-md` shim을 이 바이너리로 (재)작성하고 경로를 env로 싣는다.
@@ -875,18 +893,42 @@ impl SessionManager {
         let marks_shell = actual_shell.clone();
         let actual_cwd = cwd.clone();
 
-        let spawned = match self.factory.spawn(PtySpawnOptions {
+        let opts = PtySpawnOptions {
             shell: resolved.program,
             args: resolved.args,
             cols: req.cols.unwrap_or(80),
             rows: req.rows.unwrap_or(24),
             cwd,
             env,
-        }) {
-            Ok(s) => s,
-            // spawn 실패: observer_plan_guard가 설정 파일을 정리한다.
-            Err(e) => return Err(e.to_string()),
         };
+        #[cfg(windows)]
+        let hosted = self
+            .windows_session_host
+            .as_deref()
+            .filter(|_| !is_side_session_id(&req.agent_id));
+        #[cfg(windows)]
+        let spawned = if let Some(dir) = hosted {
+            use crate::windows_session_host::{Client, SessionInfo};
+            let info = SessionInfo {
+                agent_id: req.agent_id.clone(),
+                session_id: session_id.clone(),
+                cwd: opts.cwd.clone(),
+                cleanup_paths: plan_cleanup_paths
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect(),
+                cols: opts.cols,
+                rows: opts.rows,
+                pid: None,
+            };
+            Client::connect_or_start(dir).and_then(|client| client.spawn(info, opts))
+        } else {
+            self.factory.spawn(opts)
+        };
+        #[cfg(not(windows))]
+        let spawned = self.factory.spawn(opts);
+        // spawn 실패: observer_plan_guard가 설정 파일을 정리한다.
+        let spawned = spawned.map_err(|e| e.to_string())?;
 
         // Keep the old PTY and its output intact until the replacement has spawned.
         if let Some(old) = &replaced {
@@ -1382,11 +1424,7 @@ impl SessionManager {
         Ok(())
     }
 
-    /// 앱 quit: 모든 PTY kill + settings 정리(동기, 빠름). 브로커 모드에서도
-    /// 세션별 `dispose`가 각자의 control로 죽인다 -- 브로커 세션은 Kill RPC
-    /// (데몬이 SIGKILL+테이블 제거+cleanup)로, 데몬 접속 실패 시 폴백 스폰된
-    /// 세션은 in-process kill로. 그래서 KillAll 특수 분기 없이 v1과 동일한
-    /// 루프면 폴백 세션 누수 없이 전부 정리된다.
+    /// 앱 종료 시 남은 세션을 각자의 control로 종료하고 설정 파일을 정리한다.
     pub fn dispose_all(&self) {
         let ids: Vec<AgentId> = self.sessions.lock().keys().cloned().collect();
         for a in ids {

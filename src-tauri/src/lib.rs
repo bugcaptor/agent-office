@@ -60,6 +60,8 @@ mod shell_export;
 mod shell_assist;
 #[cfg(unix)]
 mod sessiond;
+#[cfg(any(windows, test))]
+mod windows_session_host;
 mod state;
 mod summarizer;
 mod terminal;
@@ -197,8 +199,24 @@ where
     )))
 }
 
-/// Windows/기타: 세션 핸드오프는 unix 전용 기능이라 데몬 모드 자체가 없다.
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn maybe_run_sessiond<I, S>(args: I) -> Option<i32>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
+    let mut args = args.into_iter().skip(1);
+    if args.next()?.as_ref() != std::ffi::OsStr::new("--windows-session-host") {
+        return None;
+    }
+    let dir = args.next().map(|arg| std::path::PathBuf::from(arg.as_ref()));
+    let (Some(dir), None) = (dir, args.next()) else {
+        return Some(usage_error("--windows-session-host 인자가 올바르지 않습니다"));
+    };
+    Some(windows_session_host::run(&dir))
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn maybe_run_sessiond<I, S>(_args: I) -> Option<i32>
 where
     I: IntoIterator<Item = S>,
@@ -702,31 +720,28 @@ pub fn run() {
             ));
             crate::session_log::spawn_gc(session_log_root.clone());
 
-            let manager = Arc::new(
-                SessionManager::new(
-                    Arc::new(PortablePtyFactory),
-                    observer.clone(),
-                    registry.clone(),
-                    events.clone(),
-                    hub.clone(),
-                    get_observer_url,
-                )
-                // 세션 핸드오프(unix 전용) 소켓/로그
-                // 경로와 AGENT_OFFICE_APP_DATA env 주입의 근거.
-                .with_app_data_dir(data_dir.clone())
-                // 업무 수신함 `office-task`와 문서 뷰어
-                // `office-md` shim.
-                .with_office_cli(forwarder_executable_path())
-                // 사무실 shim 권한 전용 설정(관찰 OFF 세션).
-                .with_office_settings(office_settings_provider)
-                // 태스크 대화 세션의 훅 없는 권한 설정.
-                .with_task_chat_settings(task_chat_settings_provider)
-                // 터미널 전사 상시 기록(30일·2GB 자율 보존).
-                .with_session_log(session_log_root.clone(), session_log_enabled.clone())
-                // 대체 화면(Claude Code)에서 도는 대화는 PTY로 안 보인다 --
-                // 리줌 스토어의 세션 ID로 Claude 자체 JSONL 전사를 찾아 붙인다.
-                .with_agent_session_lookup(claude_resume_store.clone()),
-            );
+            let manager = SessionManager::new(
+                Arc::new(PortablePtyFactory),
+                observer.clone(),
+                registry.clone(),
+                events.clone(),
+                hub.clone(),
+                get_observer_url,
+            )
+            // 세션 핸드오프(Unix) 소켓·로그와 AGENT_OFFICE_APP_DATA 환경변수의 근거.
+            .with_app_data_dir(data_dir.clone())
+            // 업무 수신함 `office-task`와 문서 뷰어 `office-md` shim.
+            .with_office_cli(forwarder_executable_path())
+            .with_office_settings(office_settings_provider)
+            .with_task_chat_settings(task_chat_settings_provider)
+            // 터미널 전사 상시 기록(30일·2GB 자율 보존).
+            .with_session_log(session_log_root.clone(), session_log_enabled.clone())
+            // 대체 화면(Claude Code)에서 도는 대화는 PTY로 안 보인다 --
+            // 리줌 스토어의 세션 ID로 Claude 자체 JSONL 전사를 찾아 붙인다.
+            .with_agent_session_lookup(claude_resume_store.clone());
+            #[cfg(windows)]
+            let manager = manager.with_windows_session_host(app.path().app_local_data_dir().ok());
+            let manager = Arc::new(manager);
 
             // 자동 입력 관문(kbm #2t9 Phase 2): 자동 입력 생산자 간 배타 및 입력 조율.
             let inject_sink = Arc::new(crate::session::inject::ManagerSink::new(manager.clone()));

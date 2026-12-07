@@ -160,22 +160,14 @@ pub async fn dispose_session(
     Ok(())
 }
 
-/// 세션 핸드오프 기능 지원 여부. unix
-/// 전용 -- Windows는 항상 false(모달은 기존 2버튼 유지).
+/// 이 앱에서 캐릭터 터미널을 유지하고 종료할 수 있는지 확인한다.
 #[tauri::command(rename_all = "camelCase")]
-pub async fn handoff_supported() -> Result<bool, String> {
-    Ok(cfg!(unix))
+pub async fn handoff_supported(app_state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(app_state.manager.handoff_supported())
 }
 
-/// 앱 종료 확인 모달에서 "터미널 유지하고 종료" 선택 시 호출. Running
-/// 세션들을 sessiond로 넘기고 넘긴 개수를 반환한다 -- 프론트는 이 수와
-/// 무관하게 창을 닫고 종료를 진행한다. 비unix에서는
-/// `SessionManager::handoff_all`이 항상 0을 반환하는 no-op이다.
-///
-/// `snapshots`(agentId -> 직렬화된 xterm 화면)는 실증에서 발견된 빈틈 수정:
-/// 데몬은 핸드오프 *이후* 출력만 링버퍼에 담으므로, 종료 직전 화면(예: ls
-/// 결과)은 프론트가 xterm SerializeAddon으로 직렬화해 실어 보내지 않으면
-/// 재입양 후 사라진다.
+/// "터미널 유지하고 종료"에서 유지할 세션 수를 반환한다. Unix는 화면
+/// 스냅샷과 PTY를 넘기고, Windows는 호스트의 PTY를 종료 대상에서 뺀다.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn handoff_sessions(
     app_state: State<'_, AppState>,
@@ -206,7 +198,6 @@ pub(crate) fn adoption_known_agent_ids(
 /// 영속 프로필에 없는 agentId는 데몬에 Kill 지시되고 반환되지 않는다.
 /// 프로필 파일을 읽지 못하면 아무것도 입양·Kill하지 않는다 — 세션은 데몬에
 /// 남아 파일이 복구된 뒤의 입양을 기다린다.
-/// 비unix에서는 `SessionManager::adopt_detached`가 항상 빈 벡터를 반환한다.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn adopt_detached_sessions(
     app_state: State<'_, AppState>,

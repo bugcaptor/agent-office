@@ -100,6 +100,11 @@ pub trait PtyControl: Send + Sync {
     fn process_id(&self) -> Option<u32> {
         None
     }
+
+    #[cfg(windows)]
+    fn survives_app_exit(&self) -> bool {
+        false
+    }
 }
 
 pub trait PtyWaiter: Send {
@@ -113,6 +118,7 @@ pub struct ExitOutcome {
     pub signal: Option<i32>,
 }
 
+#[cfg_attr(any(windows, test), derive(serde::Serialize, serde::Deserialize))]
 pub struct PtySpawnOptions {
     pub shell: String,
     pub args: Vec<String>,
@@ -186,6 +192,29 @@ impl PtyWaiter for RealWaiter {
 
 impl PtyFactory for PortablePtyFactory {
     fn spawn(&self, o: PtySpawnOptions) -> io::Result<SpawnedPty> {
+        self.spawn_inner(
+            o,
+            #[cfg(windows)]
+            None,
+        )
+    }
+}
+
+impl PortablePtyFactory {
+    #[cfg(windows)]
+    pub(crate) fn spawn_with_parent_env(
+        &self,
+        opts: PtySpawnOptions,
+        env: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    ) -> io::Result<SpawnedPty> {
+        self.spawn_inner(opts, Some(Box::new(env)))
+    }
+
+    fn spawn_inner(
+        &self,
+        o: PtySpawnOptions,
+        #[cfg(windows)] parent_env: Option<Box<dyn Iterator<Item = (std::ffi::OsString, std::ffi::OsString)> + '_>>,
+    ) -> io::Result<SpawnedPty> {
         // portable-pty는 cwd가 디렉터리가 아니면 말없이 홈에서 셸을 띄운다. 그러면
         // 지워진 작업 폴더를 이어받은 세션이 홈에서 CLI를 기동해 신뢰 확인에서
         // 꺼진다(2026-11-22 실사고). 홈으로 떨어지지 않고 이유를 돌려준다.
@@ -206,8 +235,18 @@ impl PtyFactory for PortablePtyFactory {
         // process-only overrides such as PATH. Re-apply the actual parent env
         // so live parent values win just as they do for ordinary child processes.
         #[cfg(windows)]
-        for (key, value) in std::env::vars_os() {
-            cmd.env(key, value);
+        {
+            let env = match parent_env {
+                Some(env) => {
+                    // 호스트가 먼저 실행된 앱의 환경을 들고 있어도 새 앱의 환경만 상속한다.
+                    cmd.env_clear();
+                    env
+                }
+                None => Box::new(std::env::vars_os()),
+            };
+            for (key, value) in env {
+                cmd.env(key, value);
+            }
         }
         for a in &o.args {
             cmd.arg(a);

@@ -1,8 +1,9 @@
 // src-tauri/src/session/handoff_v1.rs
 //
-// 세션 핸드오프 v1 경로: 앱이 종료할 때 마스터 fd
-// 자체를 sessiond에 넘겨 세션을 살려 둔다.
+// 앱 종료와 시작 시 캐릭터 터미널을 유지하고 되찾는 경로.
+// Unix는 PTY 마스터 fd를 전달하고 Windows는 호스트의 ConPTY에 다시 연결한다.
 
+#[cfg(any(unix, windows))]
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -62,7 +63,26 @@ impl SessionManager {
             .count()
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    pub fn handoff_all(
+        &self,
+        _snapshots: &std::collections::HashMap<String, String>,
+    ) -> usize {
+        self.discard_task_chats();
+        let _lifecycle = self.lifecycle.lock();
+        self.sessions
+            .lock()
+            .values()
+            .filter(|session| {
+                session.control.survives_app_exit()
+                    && *session.state.lock() == SessionState::Running
+                    && !session.kill_requested.load(Ordering::SeqCst)
+                    && !session.handed_off.swap(true, Ordering::SeqCst)
+            })
+            .count()
+    }
+
+    #[cfg(not(any(unix, windows)))]
     pub fn handoff_all(
         &self,
         _snapshots: &std::collections::HashMap<String, String>,
@@ -205,7 +225,76 @@ impl SessionManager {
         adopted
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    pub fn adopt_detached(
+        self: &Arc<Self>,
+        known_agent_ids: &std::collections::HashSet<String>,
+    ) -> Vec<AdoptedSessionInfo> {
+        use crate::windows_session_host::Client;
+
+        let Some(dir) = &self.windows_session_host else {
+            return Vec::new();
+        };
+        let Ok(client) = Client::open(dir) else {
+            return Vec::new();
+        };
+        let Ok(sessions) = client.list() else {
+            return Vec::new();
+        };
+        let _lifecycle = self.lifecycle.lock();
+        let mut adopted = Vec::new();
+        for info in sessions {
+            if !known_agent_ids.contains(&info.agent_id) {
+                let _ = client.kill(&info.session_id);
+                continue;
+            }
+            if let Some(existing) = self.find(&info.agent_id) {
+                // GUI가 생성한 셸이나 이 목록에서 먼저 되찾은 최신 셸을 유지한다.
+                if existing.session_id != info.session_id {
+                    let _ = client.kill(&info.session_id);
+                }
+                continue;
+            }
+            let (info, spawned, history) = match client.attach(&info.session_id) {
+                Ok(attached) => attached,
+                Err(error) => {
+                    eprintln!("agent-office: Windows session attach failed for {}: {error}", info.session_id);
+                    continue;
+                }
+            };
+            let cleanup_paths = info
+                .cleanup_paths
+                .iter()
+                .map(std::path::PathBuf::from)
+                .collect::<Vec<_>>();
+            self.observer.restore_session_artifacts(&info.session_id, &cleanup_paths);
+            let repo_key = self.session_repo(&info.cwd).map(|repo| repo.key);
+            let (session, _) = self.install_session(
+                info.session_id,
+                info.agent_id.clone(),
+                cleanup_paths,
+                info.cwd,
+                repo_key,
+                (info.cols, info.rows),
+                spawned,
+                None,
+                Some(history),
+                false,
+            );
+            adopted.push(AdoptedSessionInfo {
+                agent_id: info.agent_id,
+                session_id: session.session_id.clone(),
+                rows: info.rows,
+                cols: info.cols,
+                cwd: Some(session.cwd.clone()),
+                repo_key: session.repo_key.clone(),
+                home: super::manager::is_no_repo_dir(&session.cwd).then_some(true),
+            });
+        }
+        adopted
+    }
+
+    #[cfg(not(any(unix, windows)))]
     pub fn adopt_detached(
         self: &Arc<Self>,
         _known_agent_ids: &std::collections::HashSet<String>,

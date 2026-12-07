@@ -30,7 +30,7 @@
 | 앱 진입·서브커맨드 분기(`ctl`·`task`·`md`·`discuss`·`file`·`peer`·`character`·`help`·`memo`·`script`·`--observer-forward`·`--sessiond`)·부팅 배선 | `main.rs`, `lib.rs` |
 | 앱 상태·공용 실행기·HTTP 봉투·레거시 정리 | `state.rs`, `proc_runner.rs`, `httpapi.rs`, `legacy_cleanup.rs`, `i18n.rs` |
 | PTY 세션·셸 래퍼·CLI별 훅 주입(Claude·Codex·agy·pi·kilo)·데이터 루트 | `session/` (`manager.rs`가 중심, `agy_hook.rs`·`agy_trust.rs`·`pi_extension.rs`·`kilo_plugin.rs`, 터미널에서 도는 에이전트 CLI 감시(`agent-cli` 이벤트·`get_agent_clis`) `agent_cli.rs`), `agent_paths.rs` |
-| 앱 종료 후 세션 존속(Unix fd 핸드오프) | `session/handoff_v1.rs`, `sessiond/` |
+| 앱 종료 후 캐릭터 세션 존속(Unix fd 핸드오프, Windows ConPTY 호스트) | `session/handoff_v1.rs`, `sessiond/`, `windows_session_host/` |
 | CLI 훅 수신·작업 상태 판정·권한/질문 중계 | `observer/` (`server.rs`, `claude.rs`, `codex.rs`, `event.rs`, `forwarder.rs`, `permission.rs`) |
 | 알림·턴 사용량 | `notification/hub.rs` |
 | 대화 입력·보낼 메시지 대기열·Stop 훅 누락 Claude 턴 정산(idle_prompt 포함) | `chat_queue.rs`, `turn_halt.rs` (펌프는 `lib.rs`에서 기동) |
