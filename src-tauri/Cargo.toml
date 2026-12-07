@@ -1,6 +1,6 @@
 [package]
 name = "agent-office"
-version = "0.10.3"
+version = "0.10.4"
 description = "Agent Office"
 authors = ["bugcaptor"]
 license = "MIT"
