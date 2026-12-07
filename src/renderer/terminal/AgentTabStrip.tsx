@@ -140,8 +140,10 @@ export function AgentTabStrip() {
         // 응답 대기·완료(아직 확인 안 한 알림)면 이름 옆에 빨간 점. 보고 있는 탭에는 띄우지 않는다.
         const notice = id === activeId ? undefined : agentNotice(id, notifications, timeTracking[id]?.phase);
         const noticeText = notice ? t(`tab.notice.${notice}`) : undefined;
-        const title = [...titleLines, noticeText].filter(Boolean).join("\n") || undefined;
-        return { id, name: agent?.name ?? id, thumb, title, notice, noticeText };
+        // 세션 호스트 없이 앱 안에서 연 터미널: "터미널 유지하고 종료"로도 남지 않는다.
+        const notKeptText = live && sessions[id]?.notKeptOnExit ? t("tab.notKeptOnExit") : undefined;
+        const title = [...titleLines, noticeText, notKeptText].filter(Boolean).join("\n") || undefined;
+        return { id, name: agent?.name ?? id, thumb, title, notice, noticeText, notKeptText };
       });
     },
     [
@@ -543,6 +545,9 @@ export function AgentTabStrip() {
                   role="img"
                   aria-label={tab.noticeText}
                 />
+              )}
+              {tab.notKeptText && (
+                <span className="agent-tab-not-kept" role="img" aria-label={tab.notKeptText} />
               )}
             </button>
           ))}

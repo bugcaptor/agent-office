@@ -37,6 +37,7 @@
       "title": "Confirmer la fermeture",
       "handoffBody": "Des terminaux tournent encore. Vous pouvez quitter en les laissant ouverts.",
       "keepTerminals": "Quitter, garder les terminaux",
+      "notKeptNotice": "Ces terminaux ont été ouverts sans l'hôte de session et se fermeront à la fermeture de l'application : {{names}}",
       "closeAll": "Tout fermer et quitter",
       "body": "Des sessions de terminal sont encore en cours. Quitter maintenant les arrête toutes.",
       "confirm": "Quitter",

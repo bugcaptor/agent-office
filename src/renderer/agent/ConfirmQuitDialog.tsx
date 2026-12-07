@@ -17,6 +17,7 @@ import { hasPendingWorkPanelWrites, flushWorkPanelWrites } from "../workpanels/l
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "../store/appStore";
 import { isLiveStatus } from "../terminal/sideTabs";
 import { tauriApi } from "../ipc/tauriApi";
@@ -38,8 +39,17 @@ export function ConfirmQuitDialog() {
   const [saveFailed, setSaveFailed] = useState(false);
   const modal = useAppStore((s) => s.modal);
   const closeModal = useAppStore((s) => s.closeModal);
-  const hasRunningSession = useAppStore((s) =>
-    s.agentOrder.some((id) => s.sessions[id]?.status === "running")
+  // "유지"로 남길 수 있는 터미널이 하나라도 있다.
+  const hasKeepableSession = useAppStore((s) =>
+    s.agentOrder.some((id) => s.sessions[id]?.status === "running" && !s.sessions[id]?.notKeptOnExit)
+  );
+  // 세션 호스트 없이 앱 안에서 열려 종료와 함께 끝나는 터미널의 캐릭터 이름.
+  const notKeptNames = useAppStore(
+    useShallow((s) =>
+      s.agentOrder
+        .filter((id) => s.sessions[id]?.status === "running" && s.sessions[id]?.notKeptOnExit)
+        .map((id) => s.agents[id]?.name ?? id)
+    )
   );
   // 터미널 세션이 하나라도 살아 있다(시작 중 포함).
   const anyOnDuty = useAppStore((s) =>
@@ -55,8 +65,13 @@ export function ConfirmQuitDialog() {
   );
   // 일반 에이전트도 핸드오프하지 않는다.
   const liveOfficeAgent = useOfficeAgentStore((s) => s.order.some((id) => isLiveStatus(s.sessions[id]?.status)));
-  const chatNotice = (liveChats > 0 || liveDiscussionSessions > 0 || liveOfficeAgent) && (
+  const chatNotice = (liveChats > 0 || liveDiscussionSessions > 0 || liveOfficeAgent || notKeptNames.length > 0) && (
     <>
+      {notKeptNames.length > 0 && (
+        <p className="confirm-quit-task-chats">
+          {t("confirm.quit.notKeptNotice", { names: notKeptNames.join(", "), count: notKeptNames.length })}
+        </p>
+      )}
       {liveChats > 0 && (
         <p className="confirm-quit-task-chats">{t("workpanels:taskChat.quitNotice", { count: liveChats })}</p>
       )}
@@ -78,7 +93,8 @@ export function ConfirmQuitDialog() {
 
   if (modal.kind !== "confirm-quit") return null;
 
-  const showHandoffOptions = isHandoffSupported() && hasRunningSession;
+  // 남길 수 있는 터미널이 없으면 "유지" 버튼을 보이지 않는다.
+  const showHandoffOptions = isHandoffSupported() && hasKeepableSession;
 
   const destroyWindow = () => {
     if (destroyedRef.current) return;

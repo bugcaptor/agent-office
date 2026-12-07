@@ -337,6 +337,8 @@ export function installSessionBridge(): () => void {
       agentId: e.agentId,
       status: e.state === "disposed" ? "exited" : e.state,
       ...(e.cwd ? { dir: { cwd: e.cwd, repoKey: e.repoKey, home: e.home === true } } : {}),
+      // 백엔드 상태 이벤트마다 실린다(유지되는 세션은 필드가 빠진다).
+      notKeptOnExit: e.notKeptOnExit === true,
     });
     // 시간 추적: 세션 종료(exited/disposed) 시 열린 턴 강제 정산(백엔드 e.at 사용).
     useAppStore.getState().applySessionTiming(e.agentId, e.state, e.at);

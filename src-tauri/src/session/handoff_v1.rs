@@ -258,7 +258,10 @@ impl SessionManager {
             let (info, spawned, history) = match client.attach(&info.session_id) {
                 Ok(attached) => attached,
                 Err(error) => {
-                    eprintln!("agent-office: Windows session attach failed for {}: {error}", info.session_id);
+                    crate::windows_session_host::log(
+                        dir,
+                        &format!("session attach failed for {}: {error}", info.session_id),
+                    );
                     continue;
                 }
             };

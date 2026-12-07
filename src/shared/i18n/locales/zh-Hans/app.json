@@ -37,6 +37,7 @@
       "title": "确认退出",
       "handoffBody": "有终端正在运行。可以保留终端再退出。",
       "keepTerminals": "保留终端并退出",
+      "notKeptNotice": "以下终端未通过会话主机打开，退出时将一并关闭：{{names}}",
       "closeAll": "全部关闭并退出",
       "body": "仍有正在运行的终端会话。现在退出会中断所有正在运行的会话。",
       "confirm": "退出",

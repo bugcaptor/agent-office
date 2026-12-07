@@ -1,6 +1,7 @@
 {
   "tab": {
     "notice": { "waiting": "Waiting for you", "done": "Done — not checked yet" },
+    "notKeptOnExit": "Not kept when quitting — opened without the session host (see host.log)",
     "scrollPrev": "Scroll tabs left",
     "scrollNext": "Scroll tabs right",
     "toolsAria": "Terminal tools",

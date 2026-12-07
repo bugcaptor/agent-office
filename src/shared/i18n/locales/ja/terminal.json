@@ -1,6 +1,7 @@
 {
   "tab": {
     "notice": { "waiting": "応答待ち", "done": "完了 — まだ確認していません" },
+    "notKeptOnExit": "終了時に残りません — セッションホストなしで開かれました（host.log を参照）",
     "scrollPrev": "前のタブへスクロール",
     "scrollNext": "次のタブへスクロール",
     "toolsAria": "ターミナルツール",

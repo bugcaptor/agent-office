@@ -180,6 +180,20 @@ describe("tab rendering", () => {
     act(() => useAppStore.getState().openTerminal("a2"));
     expect(getAllByRole("tab").some((tab) => tab.querySelector(".agent-tab-notice"))).toBe(false);
   });
+
+  it("종료 때 유지되지 않는 실행 중 터미널 탭에만 표시와 툴팁을 단다", () => {
+    seedThreeTabs();
+    const s = useAppStore.getState();
+    s.setSessionState({ agentId: "a1", status: "running", notKeptOnExit: true });
+    s.setSessionState({ agentId: "a2", status: "running", notKeptOnExit: false });
+    s.setSessionState({ agentId: "a3", status: "exited", notKeptOnExit: true });
+    const { getAllByRole } = render(<AgentTabStrip />);
+    const tabs = getAllByRole("tab");
+    expect(tabs[0].querySelector(".agent-tab-not-kept")).not.toBeNull();
+    expect(tabs[0].getAttribute("title")).toContain("종료하면 유지되지 않음");
+    expect(tabs[1].querySelector(".agent-tab-not-kept")).toBeNull();
+    expect(tabs[2].querySelector(".agent-tab-not-kept")).toBeNull();
+  });
 });
 
 describe("캐릭터 탭 overflow 스크롤", () => {

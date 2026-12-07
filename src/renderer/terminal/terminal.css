@@ -115,6 +115,16 @@
   border: 1px solid var(--border-dark);
 }
 
+/* 앱을 끄면 같이 끝나는 터미널(세션 호스트 없이 연 것): 속 빈 주황 네모.
+ * 알림 점(속 찬 빨강)과 모양으로도 구분한다. */
+.agent-tab-not-kept {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid var(--accent-warn);
+}
+
 /* 태스크 대화 탭: 캐릭터 탭 뒤에 간격을 두고 묶는다.
  * 탭 자체는 div이고 안에 열기 버튼과 닫기(×) 버튼을 둔다(버튼 중첩 금지). */
 .agent-tab-chat {

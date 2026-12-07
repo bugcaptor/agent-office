@@ -41,6 +41,8 @@ export interface SessionRuntime {
   repoKey?: string;
   /** 시작 폴더가 홈이다(이름표·업무 패널에 프로젝트 이름을 보이지 않는다). */
   home?: boolean;
+  /** 이 터미널은 "터미널 유지하고 종료"를 골라도 앱과 함께 끝난다(Windows 세션 호스트를 못 띄운 경우). */
+  notKeptOnExit?: boolean;
 }
 
 /**

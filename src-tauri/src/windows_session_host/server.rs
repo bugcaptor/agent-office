@@ -24,13 +24,13 @@ const CHUNK_SIZE: usize = 8192;
 #[cfg(windows)]
 pub(crate) fn run(dir: &Path) -> i32 {
     if !super::can_host_sessions() {
-        eprintln!("agent-office: Windows session host requires a standard user token");
+        eprint!("{}", super::stamped("Windows session host requires a standard user token"));
         return 1;
     }
     match serve(dir, Duration::from_secs(30)) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("agent-office: Windows session host: {error}");
+            eprint!("{}", super::stamped(&format!("Windows session host: {error}")));
             1
         }
     }

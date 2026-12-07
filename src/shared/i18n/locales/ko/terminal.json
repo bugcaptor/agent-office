@@ -1,6 +1,7 @@
 {
   "tab": {
     "notice": { "waiting": "응답 대기", "done": "완료 — 아직 확인하지 않음" },
+    "notKeptOnExit": "종료하면 유지되지 않음 — 세션 호스트 없이 열림(host.log 참고)",
     "scrollPrev": "이전 캐릭터 탭 보기",
     "scrollNext": "다음 캐릭터 탭 보기",
     "toolsAria": "터미널 도구",

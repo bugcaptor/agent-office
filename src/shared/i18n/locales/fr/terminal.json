@@ -1,6 +1,7 @@
 {
   "tab": {
     "notice": { "waiting": "En attente de vous", "done": "Terminé — pas encore vu" },
+    "notKeptOnExit": "Non conservé à la fermeture — ouvert sans l'hôte de session (voir host.log)",
     "scrollPrev": "Onglets vers la gauche",
     "scrollNext": "Onglets vers la droite",
     "toolsAria": "Outils du terminal",

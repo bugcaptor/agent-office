@@ -184,6 +184,35 @@ describe("3버튼 분기 (핸드오프 지원 + Running 세션)", () => {
     expect(screen.queryByRole("button", { name: "터미널 유지하고 종료" })).toBeNull();
   });
 
+  it("앱 안에서 연 터미널만 있으면 '유지' 버튼 없이 함께 닫힌다고 알린다", () => {
+    isHandoffSupportedMock.mockReturnValue(true);
+    useAppStore.setState({
+      agentOrder: ["a1"],
+      sessions: { a1: { ...mkRunningSession("a1"), notKeptOnExit: true } },
+    });
+    useAppStore.getState().openModal({ kind: "confirm-quit" });
+
+    render(<ConfirmQuitDialog />);
+
+    expect(screen.getByRole("button", { name: "종료" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "터미널 유지하고 종료" })).toBeNull();
+    expect(screen.getByText(/세션 호스트 없이 열려 종료하면 함께 닫힙니다: a1/)).toBeTruthy();
+  });
+
+  it("유지되는 터미널과 섞여 있으면 '유지' 버튼을 두고 유지되지 않는 터미널만 알린다", () => {
+    isHandoffSupportedMock.mockReturnValue(true);
+    useAppStore.setState({
+      agentOrder: ["a1", "a2"],
+      sessions: { a1: mkRunningSession("a1"), a2: { ...mkRunningSession("a2"), notKeptOnExit: true } },
+    });
+    useAppStore.getState().openModal({ kind: "confirm-quit" });
+
+    render(<ConfirmQuitDialog />);
+
+    expect(screen.getByRole("button", { name: "터미널 유지하고 종료" })).toBeTruthy();
+    expect(screen.getByText(/함께 닫힙니다: a2$/)).toBeTruthy();
+  });
+
   it("지원 + Running 세션이 있으면 3버튼(유지/모두 종료/취소)을 표시한다", () => {
     isHandoffSupportedMock.mockReturnValue(true);
     useAppStore.setState({

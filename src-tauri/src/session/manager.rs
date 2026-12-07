@@ -925,7 +925,10 @@ impl SessionManager {
                 Ok(client) => client.spawn(info, opts),
                 // 호스트를 못 띄워도 터미널은 연다. 이 세션만 앱 종료 때 유지되지 않는다.
                 Err(error) => {
-                    eprintln!("agent-office: Windows session host unavailable, spawning in-process: {error}");
+                    crate::windows_session_host::log(
+                        dir,
+                        &format!("session host unavailable, {} opened in-process and will not be kept on exit: {error}", req.agent_id),
+                    );
                     self.factory.spawn(opts)
                 }
             }
@@ -1585,7 +1588,20 @@ impl SessionManager {
             cwd: Some(sess.cwd.clone()),
             repo_key: sess.repo_key.clone(),
             home: is_no_repo_dir(&sess.cwd).then_some(true),
+            not_kept_on_exit: self.not_kept_on_exit(sess).then_some(true),
         });
+    }
+
+    /// 핸드오프를 지원하는데 이 세션만은 앱 종료와 함께 끝나는가. Windows에서 세션 호스트를
+    /// 못 띄워 앱 프로세스 안에서 연 터미널이 그렇다.
+    fn not_kept_on_exit(&self, sess: &Session) -> bool {
+        #[cfg(windows)]
+        return self.windows_session_host.is_some() && !sess.control.survives_app_exit();
+        #[cfg(not(windows))]
+        {
+            let _ = sess;
+            false
+        }
     }
 }
 

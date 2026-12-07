@@ -1,6 +1,7 @@
 {
   "tab": {
     "notice": { "waiting": "等待回覆", "done": "已完成 — 尚未查看" },
+    "notKeptOnExit": "結束時不會保留 — 未透過工作階段主機開啟（見 host.log）",
     "scrollPrev": "上一個角色分頁",
     "scrollNext": "下一個角色分頁",
     "toolsAria": "終端機工具",

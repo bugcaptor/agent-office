@@ -117,6 +117,10 @@ pub struct SessionStateEvent {
     /// 시작 폴더가 홈이면 true(이름표에 프로젝트 이름을 보이지 않는다).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<bool>,
+    /// "터미널 유지하고 종료"를 골라도 앱과 함께 끝나는 세션이면 true. Windows에서 세션 호스트를
+    /// 못 띄워 앱 프로세스 안에서 연 터미널이 그렇다. 유지되는 세션은 None이라 직렬화에서 빠진다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_kept_on_exit: Option<bool>,
 }
 
 /// 한 턴이 소비한 토큰 사용량. TS `SessionModelTokens`와 동일(camelCase).
@@ -1032,6 +1036,7 @@ mod tests {
             cwd: None,
             repo_key: None,
             home: None,
+            not_kept_on_exit: None,
         };
         let json = serde_json::to_string(&ev).unwrap();
         assert_eq!(
@@ -1055,6 +1060,7 @@ mod tests {
             cwd: None,
             repo_key: None,
             home: None,
+            not_kept_on_exit: None,
         };
         let json = serde_json::to_string(&ev).unwrap();
         assert_eq!(

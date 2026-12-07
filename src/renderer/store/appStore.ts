@@ -298,8 +298,13 @@ interface AppState {
   removeMinimiPreview(agentId: string): void;
 
   // ---- session actions ----
-  /** `dir`(백엔드 상태 이벤트가 실은 세션 시작 폴더)이 있으면 함께 바꾼다. 없으면 지난 값을 둔다. */
-  setSessionState(e: { agentId: string; status: SessionStatus; dir?: { cwd: string; repoKey?: string; home?: boolean } }): void;
+  /** `dir`(백엔드 상태 이벤트가 실은 세션 시작 폴더)·`notKeptOnExit`가 있으면 함께 바꾼다. 없으면 지난 값을 둔다. */
+  setSessionState(e: {
+    agentId: string;
+    status: SessionStatus;
+    dir?: { cwd: string; repoKey?: string; home?: boolean };
+    notKeptOnExit?: boolean;
+  }): void;
   setSessionSize(agentId: string, cols: number, rows: number): void;
   touchTerminal(agentId: string): void;
   /** 에이전트 CLI가 떴다(이름)·내려갔다(null). */
@@ -580,7 +585,7 @@ export const useAppStore = create<AppState>()(
         return { agentClis };
       }),
 
-    setSessionState: ({ agentId, status, dir }) =>
+    setSessionState: ({ agentId, status, dir, notKeptOnExit }) =>
       set((s) => {
         const prev = s.sessions[agentId];
         if (!prev) return s;
@@ -592,6 +597,7 @@ export const useAppStore = create<AppState>()(
               status,
               lastActivityAt: Date.now(),
               ...(dir ? { cwd: dir.cwd, repoKey: dir.repoKey, home: dir.home } : {}),
+              ...(notKeptOnExit === undefined ? {} : { notKeptOnExit }),
             },
           },
         };

@@ -37,6 +37,7 @@
       "title": "Confirm quit",
       "handoffBody": "Terminals are running. You can quit and leave them running.",
       "keepTerminals": "Quit, keep terminals",
+      "notKeptNotice": "These terminals were opened without the session host and will close when you quit: {{names}}",
       "closeAll": "Close all and quit",
       "body": "Some terminal sessions are still running. Quitting now stops them all.",
       "confirm": "Quit",

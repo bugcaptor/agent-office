@@ -50,7 +50,7 @@ impl Client {
         let log = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(dir.join("host.log"))?;
+            .open(dir.join(super::LOG))?;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         let mut child = Command::new(&exe)
             .arg("--windows-session-host")

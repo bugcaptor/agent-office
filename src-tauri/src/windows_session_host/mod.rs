@@ -26,6 +26,9 @@ pub(crate) use server::run;
 #[cfg(windows)]
 pub(crate) const DIR: &str = "windows-session-host";
 const ENDPOINT: &str = "endpoint.json";
+/// 호스트의 stderr와 앱 쪽 실패 기록이 함께 쌓인다.
+#[cfg(windows)]
+const LOG: &str = "host.log";
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_FRAME: usize = 8 * 1024 * 1024;
 // 버전 접두사가 설치 버전과 독립적이어야 업데이트 뒤에도 연결할 수 있다.
@@ -78,6 +81,30 @@ impl Endpoint {
         hash.update(client);
         hash.update(server);
         hash.finalize().into()
+    }
+}
+
+#[cfg(windows)]
+fn stamped(message: &str) -> String {
+    format!(
+        "{} agent-office: {message}\n",
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S%:z")
+    )
+}
+
+/// 호스트 폴더의 host.log에 한 줄 남긴다. GUI 앱의 stderr는 아무도 보지 않으므로
+/// 호스트를 못 쓴 이유는 여기서 찾는다. 기록에 실패해도 호출자를 막지 않는다.
+#[cfg(windows)]
+pub(crate) fn log(dir: &Path, message: &str) {
+    let line = stamped(message);
+    eprint!("{line}");
+    let _ = std::fs::create_dir_all(dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(LOG))
+    {
+        let _ = file.write_all(line.as_bytes());
     }
 }
 

@@ -250,6 +250,7 @@ mod tests {
             cwd: None,
             repo_key: None,
             home: None,
+            not_kept_on_exit: None,
         });
         for (offset, source) in [NotificationSource::Bell, NotificationSource::Stop]
             .into_iter()
@@ -402,6 +403,7 @@ mod tests {
                 cwd: None,
                 repo_key: None,
                 home: None,
+                not_kept_on_exit: None,
             });
         }
         assert_eq!(
