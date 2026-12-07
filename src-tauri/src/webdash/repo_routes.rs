@@ -168,6 +168,8 @@ pub(crate) fn summarize(
                 "path": e.path,
                 "remoteUrl": e.remote_url,
                 "alternate": e.alternate,
+                // 저장소별 워크트리 기본값(없으면 null — 요약의 `worktreeDefault`를 따른다).
+                "worktree": e.worktree,
                 "order": e.order,
                 "lastUsedAt": e.last_used_at,
                 "state": state_of(&workers, c),
@@ -276,7 +278,10 @@ fn summary_blocking(ctx: &Dash) -> Value {
     let repos = registry(ctx);
     let items = ctx.ctl.work_panels.load_work_items().unwrap_or_default();
     let live = live_sessions(ctx, &repos);
-    with_rev(summarize(&repos, &items, &live, &names_of(ctx), &branch_of))
+    let mut v = summarize(&repos, &items, &live, &names_of(ctx), &branch_of);
+    // 저장소 기본값이 없을 때 따르는 이 머신 옵션(업무 편집기의 '기본값 따름' 표시용).
+    v["worktreeDefault"] = json!(ctx.ctl.settings.read().unwrap().work_worktree_default);
+    with_rev(v)
 }
 
 async fn summary(ctx: &Arc<Dash>) -> Value {

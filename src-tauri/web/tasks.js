@@ -23,7 +23,9 @@ const T = {
     title: "제목", titlePh: "비우면 본문 첫 줄을 제목으로 씁니다", body: "내용", bodyPh: "업무 설명·목표·제약(선택)",
     assignee: "담당 캐릭터", statusLabel: "상태",
     repoHome: "저장소 없음", repoMissing: "이 머신에 없음", repoPick: "저장소를 고르세요…", repoRequired: "새 업무는 저장소를 골라야 합니다(폴더 없이 하려면 ‘저장소 없음’).",
-    repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoBranch: "브랜치", defaultCheckout: (name) => `기본 체크아웃 · ${name}`,
+    repoStart: "▶ 저장소로 시작", repoNew: "＋ 새 업무", repoOpenHint: "저장소 탭에서 이 저장소 보기", repoBranch: "브랜치",
+    worktreeMode: "시작 방식", worktreeFollow: (m) => `기본값 따름 (${m})`, worktreeOn: "업무용 워크트리 만들기", worktreeOff: "저장소에서 바로",
+    worktreeHint: "기본값은 저장소 설정(앱 설정 → 저장소 목록), 없으면 앱 옵션을 따릅니다.", defaultCheckout: (name) => `기본 체크아웃 · ${name}`,
     sessionOpen: "눌러서 이 캐릭터의 터미널(대화 로그) 열기", sessionSub: "이 업무를 진행 중인 세션",
     workingTitle: "지금 일하는 중", workingHint: "눌러서 그 캐릭터 화면 열기", workingPhase: { working: "작업 중", human: "답을 기다림" },
     assigneeNow: "지금 담당", assigneeLast: "지난 담당", noOne: "없음", pickOnStart: "시작할 때 고름",
@@ -122,7 +124,7 @@ const T = {
     oldApp: (m) => `${m}의 Agent Office가 옛 버전이라 업무 보드를 볼 수 없습니다. 그 머신의 앱을 업데이트하세요.`,
     boardFailed: (m, e) => `${m} 보드를 불러오지 못했습니다: ${e}`,
     groupAssignee: "담당자별", groupRepo: "저장소별", groupHint: "업무를 담당자별로 묶거나 저장소별로 묶어 봅니다(캐릭터 목록의 머신별 | 저장소별과 함께 바뀝니다)",
-    repoNone: "저장소 없음", repoField: "저장소", worktree: "워크트리",
+    repoNone: "저장소 없음", repoField: "저장소", worktree: "워크트리", worktreeDirect: "저장소에서 바로",
     repoFieldHint: "다른 머신 캐릭터에게 맡길 때 그 머신의 이 저장소 클론에서 일합니다(앱 업무 패널에서 정합니다).",
     pmButton: "M↓ 마크다운 플랜", pmButtonHint: "마크다운 문서로 플랜 만들기·고치기",
     pmTitle: "마크다운 플랜 가져오기", pmEditTitle: "플랜을 마크다운으로 고치기",
@@ -155,7 +157,9 @@ const T = {
     title: "Title", titlePh: "Leave blank to use the first line of the body", body: "Body", bodyPh: "Details, goals, constraints (optional)",
     assignee: "Assignee", statusLabel: "Status",
     repoHome: "No repository", repoMissing: "not on this machine", repoPick: "Pick a repository…", repoRequired: "A new task needs a repository (pick ‘No repository’ to work without one).",
-    repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoBranch: "Branch", defaultCheckout: (name) => `Default checkout · ${name}`,
+    repoStart: "▶ Start in repo", repoNew: "＋ New task", repoOpenHint: "Open this repository in the Repositories tab", repoBranch: "Branch",
+    worktreeMode: "Start in", worktreeFollow: (m) => `Default (${m})`, worktreeOn: "A task worktree", worktreeOff: "The repository directly",
+    worktreeHint: "The default comes from the repository's setting (app Settings → repository list), or else the app option.", defaultCheckout: (name) => `Default checkout · ${name}`,
     sessionOpen: "Click to open this character's terminal (conversation log)", sessionSub: "Live session working on this task",
     workingTitle: "Working now", workingHint: "Click to open that character", workingPhase: { working: "Working", human: "Needs answer" },
     assigneeNow: "Current assignee", assigneeLast: "Last assignee", noOne: "none", pickOnStart: "picked when started",
@@ -251,7 +255,7 @@ const T = {
     oldApp: (m) => `${m} runs an older Agent Office that can't share its task board. Update the app on that machine.`,
     boardFailed: (m, e) => `Couldn't load the board of ${m}: ${e}`,
     groupAssignee: "By assignee", groupRepo: "By repository", groupHint: "Group tasks by assignee or by repository (switches together with the character list's By machine | By repository)",
-    repoNone: "No repository", repoField: "Repository", worktree: "worktree",
+    repoNone: "No repository", repoField: "Repository", worktree: "worktree", worktreeDirect: "in the repository",
     repoFieldHint: "When given to a character on another machine, the work happens in that machine's clone of this repository (set in the app's task panel).",
     pmButton: "M↓ Markdown plan", pmButtonHint: "Create or edit a plan from a Markdown document",
     pmTitle: "Import Markdown plan", pmEditTitle: "Edit plan as Markdown",
@@ -381,6 +385,14 @@ function registryEntry(repo) {
   const matches = reg.filter((r) => r.key === repo.key);
   return matches.find((r) => !r.alternate) || matches.sort((a, b) => a.id.localeCompare(b.id))[0];
 }
+/** 업무가 워크트리를 정하지 않았을 때 따르는 값: 저장소 기본값 → 이 머신 옵션(없으면 워크트리). */
+function repoWorktreeDefault(entry) {
+  if (entry && typeof entry.worktree === "boolean") return entry.worktree;
+  const sum = D.repos && D.repos.summary ? D.repos.summary() : null;
+  return !sum || sum.worktreeDefault !== false;
+}
+/** 업무 저장소의 워크트리 표시(정하지 않았으면 빈 문자열). */
+function worktreeText(r) { return r.worktree === true ? T.worktree : r.worktree === false ? T.worktreeDirect : ""; }
 function repoOptionLabel(reg, entry) {
   return reg.some((r) => r.id !== entry.id && (r.key === entry.key || r.name === entry.name))
     ? `${entry.name} · ${entry.path}` : entry.name;
@@ -1181,7 +1193,7 @@ function renderTaskView(item, onEdit) {
   if (localBoard()) {
     row(T.repoField, item.repoRef && item.repoRef.key ? item.repoRef.name + (item.repoRef.missing ? ` (${T.repoMissing})` : "") : T.repoHome);
     const r = item.repo || {};
-    const extra = [r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · ");
+    const extra = [r.subpath, r.branch && "⎇ " + r.branch, worktreeText(r)].filter(Boolean).join(" · ");
     if (extra) row("", extra, "mono");
     row(T.assigneeNow, item.assigneeAgentId ? nameOfId(item.assigneeAgentId) : T.noOne);
     if (item.lastAssigneeAgentId && item.lastAssigneeAgentId !== item.assigneeAgentId) row(T.assigneeLast, nameOfId(item.lastAssigneeAgentId));
@@ -1191,7 +1203,7 @@ function renderTaskView(item, onEdit) {
   if (item.agent && item.agent.cli) row(T.agentOverride, workAgentLabel(item.agent));
   if (!localBoard() && item.repo && item.repo.url) {
     const r = item.repo;
-    row(T.repoField, [(item.repoRef && item.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, r.worktree && T.worktree].filter(Boolean).join(" · "), "mono");
+    row(T.repoField, [(item.repoRef && item.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, worktreeText(r)].filter(Boolean).join(" · "), "mono");
   }
   if (item.maxFollowUps != null || item.permissionWaitMinutes != null) row(T.limitsTitle, T.viewLimits(item.maxFollowUps, item.permissionWaitMinutes));
   box.append(meta);
@@ -1269,9 +1281,26 @@ function renderEditorForm(opts) {
       el("div", null, el("label", { class: "f", text: T.repoField }), repoSel),
       el("div", null, el("label", { class: "f", text: T.statusLabel }), statusSel)));
     const r = value.repo || {};
-    if (current && !current.folder) form.append(
-      el("label", { class: "f", for: "tb-repo-branch", text: T.repoBranch }),
-      el("input", { id: "tb-repo-branch", type: "text", value: r.branch || "", spellcheck: false, oninput: (e) => onChange({ repo: { ...value.repo, ...(!value.repo.key ? { key: current.key, url: undefined } : {}), branch: e.target.value } }) }));
+    if (current && !current.folder) {
+      const keyFix = !value.repo.key ? { key: current.key, url: undefined } : {};
+      // 브랜치 입력은 다시 그리지 않으므로 마지막 값을 따로 들고 있다가 시작 방식을 바꿀 때 함께 쓴다.
+      let latest = value.repo;
+      // 시작 방식: 기본값 따름(값 없음) / 워크트리 / 저장소에서 바로. 앱 업무 편집기와 같은 셋.
+      const setWorktree = (v) => {
+        const next = { ...latest, ...keyFix, worktree: v };
+        if (v === undefined) delete next.worktree;
+        onChange({ repo: next }, true);
+      };
+      const followMode = repoWorktreeDefault(current) ? T.worktreeOn : T.worktreeOff;
+      const wtSel = el("select", { id: "tb-repo-worktree", title: T.worktreeHint, onchange: (e) => setWorktree(e.target.value === "" ? undefined : e.target.value === "on") },
+        el("option", { value: "", text: T.worktreeFollow(followMode), selected: r.worktree === undefined }),
+        el("option", { value: "on", text: T.worktreeOn, selected: r.worktree === true }),
+        el("option", { value: "off", text: T.worktreeOff, selected: r.worktree === false }));
+      form.append(el("div", { class: "tb-grid2" },
+        el("div", null, el("label", { class: "f", for: "tb-repo-worktree", text: T.worktreeMode }), wtSel),
+        el("div", null, el("label", { class: "f", for: "tb-repo-branch", text: T.repoBranch }),
+          el("input", { id: "tb-repo-branch", type: "text", value: r.branch || "", spellcheck: false, oninput: (e) => { latest = { ...latest, ...keyFix, branch: e.target.value }; onChange({ repo: latest }); } }))));
+    }
     if (!repoOk(value, isNew)) form.append(el("div", { class: "tb-hint err", id: "tb-repo-req", text: T.repoRequired }));
   } else {
     form.append(el("div", { class: "tb-grid2" },
