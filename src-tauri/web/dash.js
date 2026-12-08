@@ -18,6 +18,8 @@ const S = {
     sentTasks: "보낸 업무", taskState: { in_progress: "진행 중", review: "끝남 · 확인 대기" }, markDone: "완료", markedDone: "완료로 옮겼습니다",
     workNow: "업무 진행 중", workStep: (n, total) => `단계 ${n}/${total}`, workDone: (d, total) => `${d}/${total} 완료`, workAuto: { running: "자동 진행", paused: "자동 진행 멈춤" }, workOpen: "눌러서 업무 탭에서 이 업무 보기",
     sendTask: "업무 보내기", titlePh: "할 일(제목)", bodyPh: "자세한 내용(선택)", cli: "CLI", send: "보내기", restartSend: "재시작하고 보내기",
+    taskRepo: "저장소", taskRepoNone: "저장소 없음", taskRepoLoading: "저장소 목록을 불러오는 중…", taskWt: "시작 방식", taskWtFollow: (m) => `기본값 따름 (${m})`, taskWtOn: "업무용 워크트리 만들기", taskWtOff: "저장소에서 바로",
+    taskWtHint: "기본값은 저장소 설정(앱 설정 → 저장소 목록), 없으면 앱 옵션을 따릅니다.",
     office: "일반 에이전트", officeSub: "캐릭터 없음", officeHelp: "캐릭터 없이 Agent Office 안내가 다 들어간 에이전트입니다. 업무·토의를 만들거나 앱을 다루는 일을 맡길 수 있습니다.",
     instruct: "지시하기", instructPh: "에이전트에게 시킬 일", folder: "작업 폴더", home: "홈",
     followUp: "이어서 보내기", newSession: "새 세션으로 보내기", newWarn: "새 세션으로 보내면 지금 세션은 끊기고 고른 작업 폴더에서 새로 엽니다.",
@@ -101,6 +103,8 @@ const S = {
     sentTasks: "Sent tasks", taskState: { in_progress: "In progress", review: "Finished · to review" }, markDone: "Done", markedDone: "Marked done",
     workNow: "Working on task", workStep: (n, total) => `Step ${n}/${total}`, workDone: (d, total) => `${d}/${total} done`, workAuto: { running: "Auto-run", paused: "Auto-run paused" }, workOpen: "Click to open this task in the Tasks tab",
     sendTask: "Send a task", titlePh: "Task (title)", bodyPh: "Details (optional)", cli: "CLI", send: "Send", restartSend: "Restart and send",
+    taskRepo: "Repository", taskRepoNone: "No repository", taskRepoLoading: "Loading repositories…", taskWt: "Start in", taskWtFollow: (m) => `Default (${m})`, taskWtOn: "A task worktree", taskWtOff: "The repository directly",
+    taskWtHint: "The default comes from the repository's setting (app Settings → repository list), or else the app option.",
     office: "General agent", officeSub: "No character", officeHelp: "An agent without a character that still gets all Agent Office instructions. Ask it to create tasks or discussions, or to operate the app.",
     instruct: "Instruct", instructPh: "What should the agent do?", folder: "Folder", home: "Home",
     followUp: "Send follow-up", newSession: "Send in a new session", newWarn: "Sending in a new session ends the current one and opens a new one in the chosen folder.",
@@ -1619,11 +1623,78 @@ function refreshSent() {
 }
 
 // ── 캐릭터별 업무 보내기 ──
+// 이 머신 캐릭터는 저장소(등록부 · 저장소 없음)와 시작 방식(기본값 따름 · 워크트리 · 저장소에서 바로)을 고른다. 처음 값은 그 캐릭터의
+// 지금 세션 저장소(없으면 저장소 없음)와 기본값 따름. 다른 머신 캐릭터는 그 머신 등록부를 모르므로 고르지 않는다(앱처럼 그 머신이 정한다).
 const drafts = new Map();
 function draftOf(c) {
   let d = drafts.get(c.agentId);
-  if (!d) { d = { title: "", body: "", cli: c.cli || c.defaultCli || "claude", needRestart: false, sending: false, open: false }; drafts.set(c.agentId, d); }
+  if (!d) { d = { title: "", body: "", cli: c.cli || c.defaultCli || "claude", repoId: undefined, worktree: "", needRestart: false, sending: false, open: false }; drafts.set(c.agentId, d); }
   return d;
+}
+let taskRepoFetch = "";
+/**
+ * 이 머신 저장소 등록부(위층부터). 아직 없으면 불러오고 다 오면 업무 보내기 칸을 다시 그린다. null이면 불러오는 중,
+ * undefined면 고를 수 없음(저장소 탭 스크립트가 없거나 불러오지 못함 — 예전처럼 지금 세션 저장소로 보낸다).
+ */
+function taskRepos() {
+  const R = window.Dash && window.Dash.repos;
+  if (!R || !R.summary) return undefined;
+  const sum = window.Dash.repos.summary();
+  if (sum) return [...(sum.repos || [])].sort((a, b) => (b.order || 0) - (a.order || 0));
+  if (taskRepoFetch === "failed" || !window.Dash.repos.ensure) return undefined;
+  if (!taskRepoFetch) {
+    taskRepoFetch = "loading";
+    Promise.resolve(window.Dash.repos.ensure()).catch(() => {}).finally(() => {
+      taskRepoFetch = window.Dash.repos.summary() ? "" : "failed";
+      const c = currentChar();
+      if (c && !c.office) redrawTaskForm(c);
+    });
+  }
+  return null;
+}
+/** 업무 보내기 칸을 다시 그린다(펼침·쓴 글은 그대로). */
+function redrawTaskForm(c) {
+  const form = document.getElementById("taskform");
+  if (!form) return;
+  draftOf(c).open = form.open;
+  form.replaceWith(renderTaskForm(c));
+}
+/** 고른 저장소 id(""는 저장소 없음). 처음에는 지금 세션 저장소가 등록부에 있으면 그것. */
+function taskRepoChoice(c, d, reg) {
+  if (d.repoId !== undefined) return reg.some((r) => r.id === d.repoId) ? d.repoId : "";
+  const id = c.repo && c.repo.id;
+  return id && reg.some((r) => r.id === id) ? id : "";
+}
+function taskRepoFields(c, d) {
+  const reg = taskRepos();
+  if (reg === undefined) return [];
+  if (!reg) return [el("div", { class: "sub", style: "margin-top:6px", text: S.taskRepoLoading })];
+  const choice = taskRepoChoice(c, d, reg);
+  const label = (r) => reg.some((o) => o.id !== r.id && (o.key === r.key || o.name === r.name)) ? `${r.name} · ${r.path}` : r.name;
+  const repoSel = el("select", { id: "tf-repo", onchange: (e) => { d.repoId = e.target.value; redrawTaskForm(c); } },
+    ...reg.map((r) => el("option", { value: r.id, text: label(r), selected: choice === r.id })),
+    el("option", { value: "", text: S.taskRepoNone, selected: choice === "" }));
+  const out = [el("div", { class: "row", style: "margin-top:6px" }, el("label", { class: "sub", for: "tf-repo", text: S.taskRepo }), el("div", { class: "grow" }, repoSel))];
+  const entry = reg.find((r) => r.id === choice);
+  if (entry && !entry.folder) {
+    const sum = window.Dash.repos.summary();
+    const follow = typeof entry.worktree === "boolean" ? entry.worktree : !sum || sum.worktreeDefault !== false;
+    out.push(el("div", { class: "row", style: "margin-top:6px" }, el("label", { class: "sub", for: "tf-worktree", text: S.taskWt }),
+      el("div", { class: "grow" }, el("select", { id: "tf-worktree", title: S.taskWtHint, onchange: (e) => { d.worktree = e.target.value; } },
+        el("option", { value: "", text: S.taskWtFollow(follow ? S.taskWtOn : S.taskWtOff), selected: d.worktree === "" }),
+        el("option", { value: "on", text: S.taskWtOn, selected: d.worktree === "on" }),
+        el("option", { value: "off", text: S.taskWtOff, selected: d.worktree === "off" })))));
+  }
+  return out;
+}
+/** 보낼 업무 저장소 값: 고른 등록부 항목(+시작 방식) 또는 저장소 없음. 다른 머신 캐릭터는 넘기지 않는다. */
+function taskRepoValue(c, d) {
+  if (c.remote) return undefined;
+  const reg = taskRepos();
+  if (!reg) return c.repo && c.repo.id ? { key: c.repo.key, repoId: c.repo.id } : undefined;
+  const entry = reg.find((r) => r.id === taskRepoChoice(c, d, reg));
+  if (!entry) return { none: true };
+  return { key: entry.key, repoId: entry.id, ...(!entry.folder && d.worktree ? { worktree: d.worktree === "on" } : {}) };
 }
 function renderTaskForm(c) {
   const d = draftOf(c);
@@ -1636,6 +1707,7 @@ function renderTaskForm(c) {
     el("summary", null, S.sendTask, el("span", { class: "sub", text: S.taskHelp })),
     el("input", { value: d.title, style: "margin-top:8px", placeholder: S.titlePh, oninput: (e) => { d.title = e.target.value; } }),
     el("textarea", { placeholder: S.bodyPh, style: "margin-top:6px", oninput: (e) => { d.body = e.target.value; } }, d.body),
+    ...(c.remote ? [] : taskRepoFields(c, d)),
     el("div", { class: "row", style: "margin-top:6px" }, el("label", { class: "sub", text: S.cli }), el("div", { style: "width:130px" }, cli)),
     renderTaskActions(c));
 }
@@ -1650,7 +1722,8 @@ function renderTaskActions(c) {
     d.sending = true; refreshTaskActions();
     try {
       // 다른 머신 캐릭터면 그 머신 보드에 만들고 그 머신이 보낸다(담당 `기기id:` 원격 id는 호스트가 그 머신 id로 바꾼다).
-      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart, ...(!c.remote && c.repo && c.repo.id ? { repo: { key: c.repo.key, repoId: c.repo.id } } : {}) } });
+      const repo = taskRepoValue(c, d);
+      await api("/tasks" + boardQs(boardOfChar(c)), { method: "POST", body: { title: d.title, body: d.body, assigneeAgentId: c.agentId, cli: d.cli, send: true, restart, ...(repo ? { repo } : {}) } });
       toast(S.done);
       drafts.delete(c.agentId);
       invalidateBoard(boardOfChar(c));

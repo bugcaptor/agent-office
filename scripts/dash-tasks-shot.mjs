@@ -387,7 +387,7 @@ assert.equal(await pressed(), "💻 old-mac");
 await seg.getByRole("button", { name: "🏠 맥미니" }).click();
 await p.locator(".tb-card", { hasText: "로그인 화면 고치기" }).waitFor();
 assert.equal(await appG.locator(".tb-plan-members .tb-card-title").textContent(), "결제 API 붙이기");
-assert.deepEqual(await appG.locator(".tb-pill.who").allTextContents(), ["👤 에이다", "👤 에이다", "👤 보리"]);
+assert.deepEqual(await appG.locator(".tb-pill.who").allTextContents(), ["👤 에이다", "👤 보리", "👤 에이다"], "최신순: 플랜 루트(그 단계 포함) → 먼저 만든 업무");
 await appG.locator(".group-memo", { hasText: "📝 메모 3" }).waitFor({ timeout: 12000 });
 await appG.locator(".group-memo").click();
 await p.locator(".memo-sheet").waitFor();
@@ -445,6 +445,36 @@ await p.locator("#sent .sent-row", { hasText: "폰에서 보낸 일" }).getByRol
 await p.locator("#sent .sent-row", { hasText: "폰에서 보낸 일" }).waitFor({ state: "detached" });
 assert.equal(lastPost().machine, ST);
 assert.ok(lastPost().path.endsWith("/done"));
+
+// 10.1 이 머신 캐릭터 화면의 업무 보내기: 저장소(처음은 지금 세션 저장소)와 시작 방식을 고른다. 다른 머신 캐릭터는 묻지 않는다.
+assert.equal(await tf.locator("#tf-repo").count(), 0, "다른 머신 캐릭터는 저장소를 고르지 않는다");
+await p.getByRole("button", { name: "캐릭터" }).click();
+await p.locator(".card.clickable:visible .name", { hasText: "도토리" }).first().click();
+await p.locator("#head .name", { hasText: "도토리" }).waitFor();
+const tfc = p.locator("#taskform");
+if (!(await tfc.evaluate((d) => d.open))) await tfc.locator("summary").click();
+await tfc.locator("#tf-repo").waitFor();
+assert.equal(await tfc.locator("#tf-repo").inputValue(), "rp-app", "처음 값은 지금 세션 저장소");
+assert.match(await tfc.locator("#tf-worktree option").first().textContent(), /기본값 따름 \(업무용 워크트리 만들기\)/);
+await p.getByRole("button", { name: "캐릭터" }).click();
+await p.locator(".card.clickable:visible .name", { hasText: "보리" }).first().click();
+await p.locator("#head .name", { hasText: "보리" }).waitFor();
+const tfb = p.locator("#taskform");
+if (!(await tfb.evaluate((d) => d.open))) await tfb.locator("summary").click();
+await tfb.locator("#tf-repo").waitFor();
+assert.equal(await tfb.locator("#tf-repo").inputValue(), "", "세션 저장소가 없으면 저장소 없음");
+assert.equal(await tfb.locator("#tf-worktree").count(), 0, "저장소 없음이면 시작 방식을 묻지 않는다");
+await tfb.locator("input").first().fill("문서 링크 고치기");
+await tfb.locator("#tf-repo").selectOption("rp-docs");
+await tfb.locator("#tf-worktree").waitFor();
+assert.equal(await tfb.locator("input").first().inputValue(), "문서 링크 고치기", "저장소를 바꿔도 쓴 글은 남는다");
+assert.match(await tfb.locator("#tf-worktree option").first().textContent(), /기본값 따름 \(저장소에서 바로\)/, "docs 저장소 기본값은 저장소에서 바로");
+await tfb.locator("#tf-worktree").selectOption("on");
+await p.screenshot({ path: `${outDir}/agent-local-send.png`, fullPage: true });
+await tfb.getByRole("button", { name: "보내기", exact: true }).click();
+await p.waitForFunction(() => !document.querySelector("#taskform input")?.value);
+assert.deepEqual({ path: lastPost().path, repo: lastPost().body.repo, assignee: lastPost().body.assigneeAgentId },
+  { path: "/api/tasks", repo: { key: DOCS.key, repoId: "rp-docs", worktree: true }, assignee: "b" });
 
 // 10.5 마크다운 플랜: 템플릿 → 검사(미리보기) → 적용, 문제는 줄 번호와 함께, 플랜 루트의 마크다운으로 고치기.
 await p.getByRole("button", { name: "업무", exact: true }).click();
