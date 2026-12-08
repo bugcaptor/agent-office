@@ -326,6 +326,7 @@ main.wide { max-width: none; }
 .pane-head .avatar { width: 36px; height: 36px; border-radius: 9px; }
 .pane-head .goal { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .wait { margin-top: 6px; }
+.pane-cost { margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head button.b { flex: none; padding: 4px 9px; cursor: pointer; }
 .pane .live { flex: none; margin: 6px 10px 0; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 10px 10px; }

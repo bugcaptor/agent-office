@@ -7,7 +7,7 @@
 // 대화 로그 속 이미지(썸네일·확대), 사람 쪽 말의 CLI 감싸기 태그 카드·알림 줄과 주소 링크(도토리 로그), 권한 요청·선택지 카드(AskUserQuestion 답·Bash 허용),
 // 텍스트·이미지 클립보드 복사와 이미지·파일 다운로드, 하단 사용량 바, 생각 중·멈춤 상태 줄,
 // 직접 입력과 보낼 대기열(쌓기·빼기·중단하고 바로 보내기), 로그 위 모델·이 세션 추정 사용량, 스크롤하면 상단에 붙는 이름·위치·비용 한 줄 바(누르면 맨 위로), 화면 테마 토글(브라우저에 저장),
-// 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·완료로 내리기·사이드 패널),
+// 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·칸 머리 세션 추정 사용량·완료로 내리기·사이드 패널),
 // 목록·상세·스플릿 칸의 진행 중 업무 표시와 플랜 진행도, 머신 연동 호스트의 머신별 구역(끊긴 머신 흐림)과
 // 다른 머신 캐릭터 화면(보기만 — 입력·조작 단추 없음, 권한 요청은 그 머신에서 답하라는 카드),
 // 머신별 | 저장소별 묶기 토글(목록·스플릿 칸 순서·사이드 패널, 구역 머리 `📝 메모 n`·칸 머리 저장소 칩)과 사이드 패널 스크롤바 여백(넓은·좁은 화면, 다크·라이트).
@@ -528,6 +528,12 @@ await p.locator('#panes .pane[data-agent="b"] .chip.idle').waitFor();
 // 칸 머리에도 진행 중인 업무와 진행도(좁은 칸이라 플랜 제목은 빼고 막대·완료 수만).
 assert.equal(await p.locator('#panes .pane[data-agent="e"] .pane-head .work-p > b').textContent(), "2/5 완료");
 assert.equal(await p.locator('#panes .pane[data-agent="a"] .pane-head .work-t').textContent(), "토큰 갱신 버튼 문구 바꾸기");
+// 칸 머리에 이 세션 추정 사용량(USD·턴). 세션이 바뀌어 옛 세션 사용량이면 숨기고, 새 세션 사용량이 오면 보인다.
+assert.equal(await p.locator('#panes .pane[data-agent="a"] .pane-cost').count(), 0);
+characters[0].label.usage = { ...characters[0].label.usage, sessionId: "s1b" }; rev++;
+await p.locator('#panes .pane[data-agent="a"] .pane-cost', { hasText: "추정 사용량 ~$3.45 · 12턴" }).waitFor();
+assert.match(await p.locator('#panes .pane[data-agent="a"] .pane-cost').getAttribute("title"), /토큰 11\.7K CH\(1\.7M\)[\s\S]*공개 API 요율/);
+assert.equal(await p.locator('#panes .pane[data-agent="e"] .pane-cost').count(), 0);
 await p.screenshot({ path: `${outDir}/split-phone.png` });
 await p.getByRole("button", { name: /다른 캐릭터 3/ }).click();
 await p.locator("#split.side-open #side .card", { hasText: "도토리" }).waitFor();

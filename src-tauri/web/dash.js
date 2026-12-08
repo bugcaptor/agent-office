@@ -9,7 +9,7 @@ const S = {
     attn: { label: "답·입력을 기다리는 에이전트", human: "답을 기다림", idle: "입력 대기", fresh: "안 본 사이 끝남" },
     phase: { working: "작업 중", "needs-human": "답을 기다림", idle: "입력 대기", ended: "종료됨", starting: "시작 중", off: "꺼짐", running: "켜짐" },
     back: "← 목록", log: "대화 로그", noLog: "이 터미널에는 읽을 대화 로그가 없습니다(Claude·Codex·Antigravity 전사가 없는 세션).", noItems: "아직 대화가 없습니다.",
-    restart: "터미널 재시작", resume: "이어하기", terminate: "종료", interrupt: "작업 중단(Esc)", ctrlc: "Ctrl-C", launch: "CLI 실행", launchCli: "띄울 CLI", headOpen: "제어 펼치기", headClose: "제어 접기", toTop: "눌러서 맨 위로", miniCost: (cost, turns) => `${cost} · ${turns}턴`,
+    restart: "터미널 재시작", resume: "이어하기", terminate: "종료", interrupt: "작업 중단(Esc)", ctrlc: "Ctrl-C", launch: "CLI 실행", launchCli: "띄울 CLI", headOpen: "제어 펼치기", headClose: "제어 접기", toTop: "눌러서 맨 위로", miniCost: (cost, turns) => `${cost} · ${turns}턴`, paneCost: (cost, turns) => `추정 사용량 ${cost} · ${turns}턴`,
     again: "한 번 더 눌러 확인", done: "보냈습니다", saved: "저장했습니다", deleted: "삭제했습니다", result: "결과", lines: "줄",
     tag: { pasted_content: "붙여 넣은 글", command: "명령", "bash-input": "셸 명령", "bash-stdout": "셸 출력", "bash-stderr": "셸 오류 출력",
       "local-command-stdout": "명령 출력", "local-command-stderr": "명령 오류 출력", "task-notification": "백그라운드 작업 알림",
@@ -94,7 +94,7 @@ const S = {
     attn: { label: "Agents waiting for you", human: "waiting for an answer", idle: "waiting for input", fresh: "finished while you were away" },
     phase: { working: "Working", "needs-human": "Waiting for answer", idle: "Waiting for input", ended: "Ended", starting: "Starting", off: "Off", running: "On" },
     back: "← List", log: "Conversation", noLog: "No conversation log for this terminal (no Claude/Codex/Antigravity transcript).", noItems: "No messages yet.",
-    restart: "Restart terminal", resume: "Resume", terminate: "Terminate", interrupt: "Interrupt (Esc)", ctrlc: "Ctrl-C", launch: "Run CLI", launchCli: "CLI to run", headOpen: "Show controls", headClose: "Hide controls", toTop: "Tap to go to the top", miniCost: (cost, turns) => `${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`,
+    restart: "Restart terminal", resume: "Resume", terminate: "Terminate", interrupt: "Interrupt (Esc)", ctrlc: "Ctrl-C", launch: "Run CLI", launchCli: "CLI to run", headOpen: "Show controls", headClose: "Hide controls", toTop: "Tap to go to the top", miniCost: (cost, turns) => `${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, paneCost: (cost, turns) => `Est. usage ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`,
     again: "Tap again to confirm", done: "Sent", saved: "Saved", deleted: "Deleted", result: "Result", lines: "lines",
     tag: { pasted_content: "Pasted text", command: "Command", "bash-input": "Shell command", "bash-stdout": "Shell output", "bash-stderr": "Shell error output",
       "local-command-stdout": "Command output", "local-command-stderr": "Command error output", "task-notification": "Background task",
@@ -1094,6 +1094,13 @@ function repoChip(c) {
   const r = repoOf(c);
   return el("span", { class: "repo-chip" + (r ? "" : " none"), title: r ? r.key : "", text: r ? r.name : S.repoNone });
 }
+/** 스플릿 칸 머리의 이 세션 추정 사용량(USD·턴). 자세한 토큰 수와 안내는 풍선 도움말로. */
+function paneCost(c) {
+  const full = costText(c);
+  if (!full) return null;
+  const u = c.label.usage;
+  return el("div", { class: "pane-cost", title: full + "\n" + S.costHint, text: S.paneCost(u.cost, u.turns) });
+}
 function renderPaneHead(c) {
   const [cls] = phaseOf(c);
   const wait = cls === "human" ? waitText(c) : null;
@@ -1101,7 +1108,7 @@ function renderPaneHead(c) {
   return el("div", { class: "pane-head" },
     el("div", { class: "row" },
       el("div", { class: "row grow clickable", onclick: () => openAgent(c.agentId) }, avatar(c),
-        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), repoChip(c)), placeLine(c, sub.filter(Boolean).join(" · "), !c.office))),
+        el("div", { class: "grow" }, el("div", { class: "name" }, c.name, machineTag(c), repoChip(c)), placeLine(c, sub.filter(Boolean).join(" · "), !c.office), paneCost(c))),
       chips(c),
       el("button", { class: "b", type: "button", title: S.paneDoneHint, text: S.paneDone, onclick: () => dismissPane(c.agentId) })),
     !c.office && goalOf(c) && el("div", { class: "goal", title: goalOf(c), text: goalOf(c) }),
