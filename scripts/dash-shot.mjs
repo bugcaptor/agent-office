@@ -742,6 +742,17 @@ await p.locator("#side .group-h .machine-dot").first().waitFor();
 assert.equal(await p.locator("#side .group-h.repo").count(), 0);
 await p.screenshot({ path: `${outDir}/split-machines-wide.png` });
 await p.evaluate(() => localStorage.removeItem("agent-office-web-dash-theme"));
+// 사용량 탭: 초기화 시각 옆에 남은 시간(매초 고쳐 씀).
+await p.locator("#usagebar").click();
+const resets = p.locator(".usage-reset");
+await resets.first().waitFor();
+const resetTexts = await resets.allTextContents();
+assert.equal(resetTexts.length, 2);
+assert.match(resetTexts[0], /^초기화 .+ · (59분|1시간 0분) 남음$/);
+assert.match(resetTexts[1], /^초기화 .+ · 2일 23시간 남음$/);
+await p.evaluate(() => { const n = document.querySelector(".usage-reset"); n.dataset.reset = String(Date.now() - 1000); });
+await p.waitForFunction(() => document.querySelector(".usage-reset").textContent.endsWith("초기화 대기 중"));
+await p.screenshot({ path: `${outDir}/usage-tab.png` });
 
 console.log(JSON.stringify(posts));
 await browser.close();

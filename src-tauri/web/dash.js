@@ -65,7 +65,7 @@ const S = {
     start: "시작", answer: "답하기", answerPh: "사회자에게 보낼 답", noTalks: "토의가 없습니다.", question: "사회자 질문",
     win: { session: "5시간", weekly: "주간", session_model: "5시간", weekly_model: "주간", monthly: "월간", unknown: "기타" },
     winShort: { session: "5h", weekly: "주", monthly: "월" },
-    usageNone: "사용량 정보가 없습니다.", resets: "초기화", login: "등록되지 않은 기기입니다", loginHelp: "앱 설정 › 제어 › 웹 상태판에서 접속 주소를 복사해 이 기기에서 열면 등록을 요청합니다. 앱에서 허용하면 들어올 수 있습니다.",
+    usageNone: "사용량 정보가 없습니다.", resets: "초기화", resetPending: "초기화 대기 중", resetLeft: (d, h, m) => `${d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`} 남음`, login: "등록되지 않은 기기입니다", loginHelp: "앱 설정 › 제어 › 웹 상태판에서 접속 주소를 복사해 이 기기에서 열면 등록을 요청합니다. 앱에서 허용하면 들어올 수 있습니다.",
     unauthorized: "이 기기는 다시 등록해야 합니다", offline: "앱에 연결할 수 없습니다",
     auth: {
       pairing: "앱에서 이 기기를 허용해 주세요", pairingHelp: "앱 화면에 뜬 등록 요청의 확인 코드가 아래와 같은지 보고 등급을 골라 허용하세요. 5분 안에 허용하지 않으면 요청이 사라집니다.", code: "확인 코드",
@@ -150,7 +150,7 @@ const S = {
     start: "Start", answer: "Answer", answerPh: "Your answer to the moderator", noTalks: "No discussions.", question: "Moderator question",
     win: { session: "5 hours", weekly: "Weekly", session_model: "5 hours", weekly_model: "Weekly", monthly: "Monthly", unknown: "Other" },
     winShort: { session: "5h", weekly: "wk", monthly: "mo" },
-    usageNone: "No usage data.", resets: "resets", login: "This device is not registered", loginHelp: "Copy the address from the app (Settings › Control › Web dashboard) and open it on this device to request registration. Once you allow it in the app, you're in.",
+    usageNone: "No usage data.", resets: "resets", resetPending: "awaiting reset", resetLeft: (d, h, m) => `${d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`} left`, login: "This device is not registered", loginHelp: "Copy the address from the app (Settings › Control › Web dashboard) and open it on this device to request registration. Once you allow it in the app, you're in.",
     unauthorized: "This device must be registered again", offline: "Cannot reach the app",
     auth: {
       pairing: "Allow this device in the app", pairingHelp: "Check that the code on the registration request in the app matches the one below, pick a level and allow it. The request disappears after 5 minutes.", code: "Confirmation code",
@@ -1493,6 +1493,7 @@ function refreshLive() {
   const box = document.getElementById("live");
   if (box) fillLive(box, currentChar());
   for (const live of document.querySelectorAll("#panes .live[data-agent]")) fillLive(live, charOf(live.dataset.agent));
+  refreshResetCountdowns();
 }
 setInterval(refreshLive, 1000);
 
@@ -2075,10 +2076,27 @@ function renderUsage() {
       return el("div", { style: "margin: 6px 0" },
         el("div", { class: "row" }, el("div", { class: "grow sub", text: [S.win[w.kind] || w.kind, w.label].filter(Boolean).join(" · ") }), el("div", { text: pct + "%" })),
         el("div", { class: "meter" + (pct >= 95 ? " full" : pct >= 75 ? " hot" : "") }, el("div", { style: `width:${pct}%` })),
-        w.resetsAtMs && el("div", { class: "sub", text: `${S.resets} ${fmtTime(w.resetsAtMs)}` }));
+        w.resetsAtMs && el("div", { class: "sub usage-reset", "data-reset": String(w.resetsAtMs), text: resetText(w.resetsAtMs) }));
     })));
   }
   return out.length ? out : [el("div", { class: "empty", text: S.usageNone })];
+}
+
+// 초기화 시각과 남은 시간. 남은 시간은 매초 refreshLive가 고쳐 쓴다.
+function resetLeftText(resetsAtMs, now = Date.now()) {
+  const diff = resetsAtMs - now;
+  if (diff <= 0) return S.resetPending;
+  const totalMin = Math.floor(diff / 60000);
+  return S.resetLeft(Math.floor(totalMin / 1440), Math.floor((totalMin % 1440) / 60), totalMin % 60);
+}
+function resetText(resetsAtMs) {
+  return `${S.resets} ${fmtTime(resetsAtMs)} · ${resetLeftText(resetsAtMs)}`;
+}
+function refreshResetCountdowns() {
+  for (const n of document.querySelectorAll(".usage-reset[data-reset]")) {
+    const text = resetText(Number(n.dataset.reset));
+    if (n.textContent !== text) n.textContent = text;
+  }
 }
 
 // ── 하단 사용량 바 ──
@@ -2108,7 +2126,7 @@ function renderUsageBar() {
     groups.push(el("span", { class: "ub-p" }, el("b", { text: USAGE_NAMES[key] }),
       ...barWindows(p).map((w) => {
         const pct = Math.max(0, Math.min(100, Math.round(w.usedPercent)));
-        return el("span", { class: "ub-w" + (pct >= 95 ? " full" : pct >= 75 ? " hot" : ""), title: [S.win[w.kind] || w.kind, w.resetsAtMs && `${S.resets} ${fmtTime(w.resetsAtMs)}`].filter(Boolean).join(" · ") },
+        return el("span", { class: "ub-w" + (pct >= 95 ? " full" : pct >= 75 ? " hot" : ""), title: [S.win[w.kind] || w.kind, w.resetsAtMs && resetText(w.resetsAtMs)].filter(Boolean).join(" · ") },
           S.winShort[w.kind.replace("_model", "")] || S.win[w.kind] || w.kind, el("span", { class: "ub-m" }, el("i", { style: `width:${pct}%` })), pct + "%");
       })));
   }
