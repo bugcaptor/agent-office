@@ -926,7 +926,11 @@
     "empty": "Aucun dépôt enregistré.",
     "openSettings": "Ajouter dans Réglages → Dépôts",
     "noMatch": "Aucun dépôt correspondant.",
-    "hint": "Entrée : démarrer avec un personnage · Maj+Entrée : terminal seul"
+    "hint": "Entrée : démarrer avec un personnage · Maj+Entrée : terminal seul",
+    "add": "Ajouter un dépôt…",
+    "addFailed": "Impossible d'ajouter le dépôt : {{error}}",
+    "forAgent": "Choisissez un dépôt pour {{name}}",
+    "agentTerminal": "Ouvrir seulement le terminal"
   },
   "rightTabs": {
     "aria": "Panneau droit",

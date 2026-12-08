@@ -926,7 +926,11 @@
     "empty": "没有已登记的仓库。",
     "openSettings": "在 设置 → 仓库 中添加",
     "noMatch": "没有匹配的仓库。",
-    "hint": "Enter：由角色开始 · Shift+Enter：仅打开终端"
+    "hint": "Enter：由角色开始 · Shift+Enter：仅打开终端",
+    "add": "添加仓库…",
+    "addFailed": "无法添加仓库：{{error}}",
+    "forAgent": "为 {{name}} 选择仓库",
+    "agentTerminal": "仅打开终端"
   },
   "rightTabs": {
     "aria": "右侧面板",

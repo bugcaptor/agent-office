@@ -926,7 +926,11 @@
     "empty": "沒有已登記的儲存庫。",
     "openSettings": "在 設定 → 儲存庫 中新增",
     "noMatch": "沒有符合的儲存庫。",
-    "hint": "Enter：由角色開始 · Shift+Enter：僅開啟終端機"
+    "hint": "Enter：由角色開始 · Shift+Enter：僅開啟終端機",
+    "add": "新增儲存庫…",
+    "addFailed": "無法新增儲存庫：{{error}}",
+    "forAgent": "為 {{name}} 選擇儲存庫",
+    "agentTerminal": "僅開啟終端機"
   },
   "rightTabs": {
     "aria": "右側面板",

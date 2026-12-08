@@ -1,20 +1,26 @@
 // src/renderer/repoRegistry/RepoStartPalette.tsx
 //
 // 앱 상단 ‘저장소로 시작’ 검색: 등록부 저장소를 퍼지로 찾아 고르면 시작 창(저장소로 시작)을 연다. 상단 바 버튼과
-// 설정의 단축키(`repoStartShortcut`)로 연다. ↑↓로 고르고 Enter로 시작, Esc로 닫는다. 등록부가 비면 설정 → 저장소로 안내한다.
+// 설정의 단축키(`repoStartShortcut`), 타워 오른쪽 아래 캐릭터 목록의 쉬는 캐릭터(그 캐릭터를 골라 둔 채)로 연다. ↑↓로 고르고
+// Enter로 시작, Esc로 닫는다. ‘＋ 저장소 추가’로 폴더를 골라 등록부에 넣고 바로 그 저장소로 시작한다(설정을 몰라도 되게).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { useAppStore } from "../store/appStore";
+import { tauriApi } from "../ipc/tauriApi";
+import { officeBus } from "../ipc/sessionBridge";
 import { openRepoTerminalWithPicker, startRepoWithPicker } from "../workpanels/startActions";
 import { useRepoRegistry } from "./repoRegistryStore";
 import { rankRepos } from "./repoSearch";
 import type { RepoEntry } from "@shared/types";
 
-export const useRepoStartPalette = create<{ open: boolean }>(() => ({ open: false }));
-export function openRepoStartPalette(): void { useRepoStartPalette.setState({ open: true }); }
-function close(): void { useRepoStartPalette.setState({ open: false }); }
+/** `agentId`: 이 캐릭터를 골라 둔 채 시작 창을 연다(타워 캐릭터 목록에서 쉬는 캐릭터를 눌렀을 때). */
+export const useRepoStartPalette = create<{ open: boolean; agentId?: string }>(() => ({ open: false }));
+export function openRepoStartPalette(agentId?: string): void {
+  useRepoStartPalette.setState({ open: true, agentId: typeof agentId === "string" ? agentId : undefined });
+}
+function close(): void { useRepoStartPalette.setState({ open: false, agentId: undefined }); }
 
 export function RepoStartPalette() {
   const open = useRepoStartPalette((s) => s.open);
@@ -23,7 +29,12 @@ export function RepoStartPalette() {
 
 function PaletteBody() {
   const { t } = useTranslation("workpanels");
+  const { t: ts } = useTranslation("settings");
   const repos = useRepoRegistry((s) => s.repos);
+  const agentId = useRepoStartPalette((s) => s.agentId);
+  const agentName = useAppStore((s) => (agentId ? s.agents[agentId]?.name : undefined));
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string>();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -33,13 +44,31 @@ function PaletteBody() {
   const pick = (id: string | undefined) => {
     if (!id) return;
     close();
-    void startRepoWithPicker(id);
+    void startRepoWithPicker(id, agentId);
   };
   const openTerm = (repo: RepoEntry | undefined) => {
     if (!repo) return;
     close();
-    void openRepoTerminalWithPicker(repo.id);
+    void openRepoTerminalWithPicker(repo.id, agentId ? { agentId } : {});
   };
+  // 새 저장소: 폴더를 골라 등록부에 넣고 그 저장소로 시작한다. 폴더 고르기를 취소하면 그대로 둔다.
+  const addRepo = async () => {
+    if (adding) return;
+    setAdding(true);
+    setAddError(undefined);
+    try {
+      const path = await tauriApi.pickDirectory().catch(() => null);
+      if (!path) return;
+      const entry = await useRepoRegistry.getState().add(path);
+      if (entry) pick(entry.id);
+      else setAddError(useRepoRegistry.getState().error ?? "other");
+    } finally {
+      setAdding(false);
+    }
+  };
+  const addErrorText = addError ? ts(`repos.errors.${addError}`, { defaultValue: ts("repos.errors.other", { error: addError }) }) : undefined;
+  const addButton = <button type="button" className="pixel-btn repo-start-add" disabled={adding} onClick={() => void addRepo()}>＋ {t("repoStart.add")}</button>;
+  const agentTerminal = () => { if (!agentId) return; close(); officeBus.emitAgentClicked(agentId); };
   return createPortal(<div className="modal-backdrop repo-start-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
     <section className="pixel-panel repo-start-palette" role="dialog" aria-modal="true" aria-label={t("repoStart.title")}
       onKeyDown={(e) => {
@@ -54,11 +83,16 @@ function PaletteBody() {
           else pick(ranked[cursor]?.id);
         }
       }}>
+      {agentId && <div className="repo-start-agent">
+        <span>{t("repoStart.forAgent", { name: agentName ?? agentId })}</span>
+        <button type="button" className="pixel-btn repo-start-agent-term" onClick={agentTerminal}>›_ {t("repoStart.agentTerminal")}</button>
+      </div>}
       <input ref={input} className="repo-start-input" value={query} placeholder={t("repoStart.placeholder")} aria-label={t("repoStart.title")}
         role="combobox" aria-expanded="true" aria-controls="repo-start-list" aria-activedescendant={ranked[cursor] ? `repo-start-${ranked[cursor].id}` : undefined}
         onChange={(e) => setQuery(e.target.value)} />
       {repos.length === 0 ? <div className="repo-start-empty">
         <p className="work-muted">{t("repoStart.empty")}</p>
+        {addButton}
         <button type="button" className="pixel-btn" onClick={() => { close(); useAppStore.getState().openModal({ kind: "settings", initialTab: "repos" }); }}>{t("repoStart.openSettings")}</button>
       </div> : <>
         <ul id="repo-start-list" className="repo-start-list" role="listbox">
@@ -74,8 +108,12 @@ function PaletteBody() {
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>›_</button>
           </li>)}
         </ul>
-        <p className="work-muted repo-start-hint">{t("repoStart.hint")}</p>
+        <div className="repo-start-foot">
+          <p className="work-muted repo-start-hint">{t("repoStart.hint")}</p>
+          {addButton}
+        </div>
       </>}
+      {addErrorText && <p className="work-send-hint" role="alert">{t("repoStart.addFailed", { error: addErrorText })}</p>}
     </section>
   </div>, document.body);
 }

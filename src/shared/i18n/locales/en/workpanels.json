@@ -926,7 +926,11 @@
     "empty": "No repositories are registered.",
     "openSettings": "Add in Settings → Repositories",
     "noMatch": "No matching repository.",
-    "hint": "Enter: start with character · Shift+Enter: open terminal only"
+    "hint": "Enter: start with character · Shift+Enter: open terminal only",
+    "add": "Add repository…",
+    "addFailed": "Couldn't add the repository: {{error}}",
+    "forAgent": "Pick a repository for {{name}}",
+    "agentTerminal": "Just open the terminal"
   },
   "rightTabs": {
     "aria": "Right panel",

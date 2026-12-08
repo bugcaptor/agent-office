@@ -3,7 +3,8 @@
 // 타워 위에 붙는 씬 밖 캐릭터 고르기(DOM). 캐릭터가 로비에 몰려 겹치면 씬에서 누르기 어려워 둘을 둔다.
 // - 캐릭터 목록(`TowerRoster`): 오른쪽 아래에 크게 보는 건물의 모든 캐릭터 얼굴·이름을 답 대기 → 일하는 중 → 쉬는 중으로 묶어
 //   세로로 보인다. 얼굴은 씬이 실제로 그리는 앞모습(`TowerScene.drawFace`)이라 올린 시트·다른 머신 캐릭터도 같다. 누르면
-//   그 층으로 카메라를 옮기고 씬에서 누른 것과 같이 연다(`tapAgent`). 쉬는 캐릭터는 마우스로 층에 끌어 놓으면 그 저장소에서
+//   그 층으로 카메라를 옮기고 씬에서 누른 것과 같이 연다(`tapAgent`). 쉬는 캐릭터를 마우스로 누르면 호스트가 그 캐릭터로 시작할
+//   저장소를 고르게 한다(`startCharacter`, 앱은 저장소로 시작 검색). 쉬는 캐릭터는 마우스로 층에 끌어 놓으면 그 저장소에서
 //   시작하고, 터치로 누르면 씬처럼 고른다(층을 누르면 시작). 마우스를 올리면 호스트 hover 카드를 띄우고 씬에서 앞으로 올린다.
 //   아래 단추로 접고 편다(창 localStorage에 기억). 좁은 화면이면 이름을 빼고 얼굴만.
 // - 겹침 고르기(`CrowdPicker`): 씬에서 누른 자리에 캐릭터가 여럿 겹쳐 있으면 그 자리에 작은 얼굴·이름 목록을 띄운다.
@@ -283,15 +284,22 @@ export class TowerRoster {
     // 키보드(Enter·Space)는 pointerdown 없이 click만 온다 — 마우스처럼 연다.
     const pointerType = ev.detail === 0 ? "mouse" : this.lastPointerType;
     this.lastPointerType = "mouse";
-    activateAgent(this.scene, id, pointerType);
+    activateAgent(this.scene, this.host, id, pointerType);
   };
 }
 
-/** 목록·겹침 고르기에서 캐릭터를 골랐다: 터치로 이 머신의 쉬는 캐릭터면 씬처럼 고르고, 아니면 그 층으로 옮겨 연다. */
-function activateAgent(scene: TowerScene, id: string, pointerType: string): void {
+/**
+ * 목록에서 캐릭터를 골랐다: 터치로 이 머신의 쉬는 캐릭터면 씬처럼 고르고(층을 누르면 시작), 마우스·키보드로 쉬는 캐릭터면 호스트가
+ * 그 캐릭터로 시작할 저장소를 고르게 하고(`startCharacter`), 아니면 그 층으로 옮겨 연다.
+ */
+function activateAgent(scene: TowerScene, host: TowerHost, id: string, pointerType: string): void {
   const c = scene.characters().find((x) => x.id === id);
   if (pointerType === "touch" && scene.isHere && c && !c.atWork) {
     scene.tapAgent(id, pointerType);
+    return;
+  }
+  if (scene.isHere && c && rosterState(c) === "idle" && host.startCharacter) {
+    host.startCharacter(id);
     return;
   }
   scene.focusAgent(id);

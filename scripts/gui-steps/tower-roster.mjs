@@ -1,7 +1,7 @@
 // 타워 캐릭터 목록(오른쪽 아래)과 겹침 고르기: 12명이 로비에 몰린 장면에서
 // - 목록에 12명이 답 대기 → 일하는 중 → 쉬는 중 순서로 얼굴과 함께 보이고,
 // - 씬에서 겹친 캐릭터를 누르면 그 자리에 고르기 창이 뜨고(Esc로 닫힘), 고르면 그 캐릭터 터미널이 열리고,
-// - 목록 항목을 누르면 그 캐릭터 터미널이 열리고,
+// - 일하는 중 항목을 누르면 그 캐릭터 터미널이 열리고, 쉬는 캐릭터 항목을 누르면 그 캐릭터를 골라 둔 ‘저장소로 시작’ 검색이 뜨고,
 // - 쉬는 캐릭터 항목을 저장소 층으로 끌어 놓으면 그 저장소·그 캐릭터로 시작 창이 뜨고,
 // - 접기 단추로 목록을 접는다.
 //   npm run gui:shot -- --scenario crowd --script scripts/gui-steps/tower-roster.mjs
@@ -107,8 +107,24 @@ export default async ({ page, shot }) => {
   await closeTerminal();
   await page.waitForTimeout(300);
 
-  // 쉬는 캐릭터를 저장소 층(간판)으로 끌어 놓기 → 그 저장소·그 캐릭터로 시작 창.
+  // 쉬는 캐릭터 누르기 → 홈 폴더 터미널 대신 그 캐릭터를 골라 둔 저장소로 시작 검색(저장소 추가·터미널만 열기 포함).
   const idle = items.find((i) => i.state === "idle");
+  await page.locator(`.tower-roster-item[data-agent="${idle.id}"]`).click();
+  await page.locator(".repo-start-palette").waitFor();
+  assert.equal(await activeTerminal(), null, "쉬는 캐릭터는 터미널을 바로 열지 않는다");
+  assert.equal(await page.evaluate(async () => (await import("/src/renderer/repoRegistry/RepoStartPalette.tsx")).useRepoStartPalette.getState().agentId), idle.id);
+  await page.locator(".repo-start-agent").waitFor();
+  await page.locator(".repo-start-add").waitFor();
+  await shot("roster-idle-start");
+  // 저장소를 고르면 그 캐릭터를 골라 둔 시작 창.
+  await page.locator(".repo-start-list li").first().dispatchEvent("mousedown");
+  await page.waitForTimeout(200);
+  const picked = await page.evaluate(async () => (await import("/src/renderer/workpanels/startDialogStore.ts")).useStartDialog.getState().request);
+  assert.equal(picked?.agentId, idle.id, "고른 캐릭터로 시작 창");
+  await page.evaluate(async () => (await import("/src/renderer/workpanels/startDialogStore.ts")).closeStartDialog(undefined));
+  await page.waitForTimeout(200);
+
+  // 쉬는 캐릭터를 저장소 층(간판)으로 끌어 놓기 → 그 저장소·그 캐릭터로 시작 창.
   const sign = await handle((h) => h.locateSign("r-1"));
   assert.ok(sign, "저장소 층 간판 위치");
   const from = await page.locator(`.tower-roster-item[data-agent="${idle.id}"]`).boundingBox();

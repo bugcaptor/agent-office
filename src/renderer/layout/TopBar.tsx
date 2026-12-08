@@ -28,7 +28,7 @@ export function TopBar() {
   return (
     <div className="top-bar-row">
       <TerminalBar />
-      <button type="button" className="pixel-panel top-repo-start" title={title} aria-label={title} onClick={openRepoStartPalette}>
+      <button type="button" className="pixel-panel top-repo-start" title={title} aria-label={title} onClick={() => openRepoStartPalette()}>
         <span aria-hidden="true">⌕</span> {t("repoStart.button")}
       </button>
     </div>

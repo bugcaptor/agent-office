@@ -926,7 +926,11 @@
     "empty": "등록된 저장소가 없습니다.",
     "openSettings": "설정 → 저장소에서 추가",
     "noMatch": "맞는 저장소가 없습니다.",
-    "hint": "Enter: 캐릭터로 시작 · Shift+Enter: 터미널만 열기"
+    "hint": "Enter: 캐릭터로 시작 · Shift+Enter: 터미널만 열기",
+    "add": "저장소 추가…",
+    "addFailed": "저장소를 추가하지 못했습니다: {{error}}",
+    "forAgent": "{{name}}에게 맡길 저장소를 고르세요",
+    "agentTerminal": "터미널만 열기"
   },
   "rightTabs": {
     "aria": "오른쪽 패널",

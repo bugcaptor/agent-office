@@ -11,6 +11,7 @@ import { pendingAgentIds } from "../store/selectors";
 import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
 import { useWorkItemStore } from "../workpanels/workItemStore";
 import { startRepoWithPicker } from "../workpanels/startActions";
+import { openRepoStartPalette } from "../repoRegistry/RepoStartPalette";
 import { LOBBY_ID } from "../office/tower/towerLayout";
 import { HERE_BUILDING, type TowerHost, type TowerSnapshot, type TowerText } from "../office/tower/towerTypes";
 import type { OfficeBus } from "../office/bus";
@@ -126,6 +127,11 @@ export function createAppTowerHost(): TowerHost {
     openCharacter(agentId) {
       if (isRemote(agentId)) openRemoteChat(agentId);
       else officeBus.emitAgentClicked(agentId);
+    },
+    // 쉬는 캐릭터: 홈 폴더 터미널 대신 그 캐릭터를 골라 둔 저장소로 시작 검색(거기서 저장소 추가·터미널만 열기도 된다).
+    startCharacter(agentId) {
+      if (isRemote(agentId)) openRemoteChat(agentId);
+      else openRepoStartPalette(agentId);
     },
     reducedMotion() {
       return reducedMotionQuery()?.matches ?? false;

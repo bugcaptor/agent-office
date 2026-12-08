@@ -926,7 +926,11 @@
     "empty": "登録済みのリポジトリがありません。",
     "openSettings": "設定 → リポジトリで追加",
     "noMatch": "一致するリポジトリがありません。",
-    "hint": "Enter: キャラクターで開始 · Shift+Enter: ターミナルだけ開く"
+    "hint": "Enter: キャラクターで開始 · Shift+Enter: ターミナルだけ開く",
+    "add": "リポジトリを追加…",
+    "addFailed": "リポジトリを追加できませんでした: {{error}}",
+    "forAgent": "{{name}}に任せるリポジトリを選んでください",
+    "agentTerminal": "ターミナルだけ開く"
   },
   "rightTabs": {
     "aria": "右パネル",

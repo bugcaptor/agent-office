@@ -56,7 +56,7 @@ export async function startRepoWithPicker(repoId: string, agentId?: string, init
 }
 
 /** 저장소 터미널(›_): 캐릭터를 골라 그 캐릭터의 터미널을 저장소 폴더(`cwd`가 있으면 그 워크트리)에서 연다. 취소면 undefined. */
-export async function openRepoTerminalWithPicker(repoId: string, place: { cwd?: string; worktreeLabel?: string } = {}): Promise<StartWorkResult | undefined> {
+export async function openRepoTerminalWithPicker(repoId: string, place: { cwd?: string; worktreeLabel?: string; agentId?: string } = {}): Promise<StartWorkResult | undefined> {
   const pick = await pickStart({ mode: "terminal", repoId, ...place });
   if (!pick) return undefined;
   const name = useRepoRegistry.getState().repos.find((r) => r.id === repoId)?.name ?? repoId;

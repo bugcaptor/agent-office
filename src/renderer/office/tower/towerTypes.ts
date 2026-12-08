@@ -104,6 +104,11 @@ export interface TowerHost {
   reorderFloors(idsBottomUp: string[]): void;
   /** 캐릭터를 눌렀다. */
   openCharacter(agentId: string): void;
+  /**
+   * 씬 밖 캐릭터 목록에서 이 건물의 쉬는 캐릭터(답 대기·일하는 중이 아님)를 마우스·키보드로 눌렀다: 그 캐릭터를 골라 둔 채 시작할
+   * 저장소를 고르게 한다. 없으면 `openCharacter`.
+   */
+  startCharacter?(agentId: string): void;
   /** 동작 줄이기(엘리베이터 대신 순간이동). 바뀌면 `subscribe`로 알린다. 없으면 false. */
   reducedMotion?(): boolean;
 }
