@@ -150,7 +150,7 @@ const errors = [];
   await p.goto(`${origin}/#repo-r-1`);
   await p.locator(".rp-row").first().waitFor();
   // 위층부터(order 내림차순), 맨 끝은 저장소 없음(홈).
-  assert.deepEqual(await p.locator(".rp-row .rp-n").allTextContents(), ["agent-office", "note-zeta", "docs-site", "zelengine", "저장소 없음(홈)"]);
+  assert.deepEqual(await p.locator(".rp-row .rp-n").allTextContents(), ["agent-office", "note-zeta", "docs-site", "zelengine", "저장소 없음"]);
   assert.equal(await p.locator(".rp-row.unread .rp-n").textContent(), "docs-site", "안 읽음은 굵게");
   assert.equal(await p.locator(".rp-row").first().locator(".rp-dot.human").count(), 1);
   assert.equal(await p.locator('nav button.active').textContent(), "저장소");
@@ -191,9 +191,10 @@ const errors = [];
   await p.locator("#rp-head").getByRole("button", { name: "▶ 저장소로 시작" }).click();
   await p.locator(".st-cand.on").waitFor();
   assert.match(await p.locator(".st-cand.on").textContent(), /에이다.*이 저장소에서 최근/);
-  assert.match(await p.locator(".st-note").textContent(), /커널, 오버플로우/);
+  assert.match(await p.locator("div.st-note").textContent(), /커널, 오버플로우/);
   await p.locator("#st-text").fill("README의 설치 절을 고쳐 줘");
-  await p.locator(".st-keep input").check();
+  // 업무로 남기기는 기본으로 켜져 있다.
+  assert.equal(await p.locator(".st-keep input").isChecked(), true);
   await p.screenshot({ path: `${outDir}/repos-start.png` });
   // 다른 폴더에서 CLI가 떠 있는 캐릭터를 고르면 단추가 ‘재시작하고 시작’이 된다.
   await p.locator(".st-cand").filter({ hasText: "시니어캣" }).click();
@@ -202,7 +203,7 @@ const errors = [];
   await p.locator("#st-go").click();
   await p.locator("#st-layer").waitFor({ state: "detached" });
   const start = posts.filter((x) => x.path === "/api/repos/r-1/start").pop();
-  assert.deepEqual(start.body, { agentId: "d", restart: true, text: "README의 설치 절을 고쳐 줘", keepAsTask: true });
+  assert.deepEqual(start.body, { agentId: "d", restart: true, text: "README의 설치 절을 고쳐 줘", keepAsTask: true, worktree: true });
   await ctx.close();
 }
 

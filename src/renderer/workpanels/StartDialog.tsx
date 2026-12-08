@@ -120,7 +120,8 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const [branch, setBranch] = useState("");
   const [openingTerminal, setOpeningTerminal] = useState(false);
   const [terminalError, setTerminalError] = useState<string>();
-  const [keepAsTask, setKeepAsTask] = useState(false);
+  // 저장소로 시작의 첫 지시는 기본으로 업무 카드로 남긴다(끄면 카드 없이 보낸다).
+  const [keepAsTask, setKeepAsTask] = useState(true);
   // 워크트리/저장소에서 바로: 저장소를 정한 업무 보내기와, 첫 지시가 있는 저장소로 시작. 처음 값은 업무 설정, 없으면 설정
   // 기본값. 이번 시작에만 쓴다. 업무 없는 저장소로 시작은 새 워크트리 이름을 창에서 정해 미리 보고 그대로 쓴다.
   const withWorktree = mode === "work" ? !!target?.repo && !target.repo.none : mode === "repo" && !!text.trim();

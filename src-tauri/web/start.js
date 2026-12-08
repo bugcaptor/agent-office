@@ -126,7 +126,7 @@ function paint() {
   paintFoot();
 }
 
-/** 첫 지시가 있을 때만 ‘업무로 남기기’를 고를 수 있다. */
+/** 첫 지시가 있을 때만 ‘업무로 남기기’를 고를 수 있다(기본 켬, 지시를 지웠다 다시 써도 고른 값은 그대로). */
 function syncKeep() {
   const box = document.querySelector(".st-keep");
   const input = box && box.querySelector("input");
@@ -134,7 +134,6 @@ function syncKeep() {
   const has = !!cur.text.trim();
   input.disabled = !has;
   box.classList.toggle("off", !has);
-  if (!has) { input.checked = false; cur.keep = false; }
 }
 /** 시작 방식은 첫 지시가 있을 때만 보이고, ‘바로’ 쪽 글은 브랜치 칸을 따른다. */
 function syncWorktree() {
@@ -204,7 +203,7 @@ function open(opts) {
   cur = {
     title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
     confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
-    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, folder: opts.folder, keep: false,
+    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, folder: opts.folder, keep: true,
     worktree: opts.worktree !== false,
     previewAgentId: null, previewEl: null,
   };

@@ -235,7 +235,7 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (blocked) return { error: blocked };
       const result = await startRepoSession(entry.id, {
         agentId, text: request.text, branch: request.branch, keepAsTask: request.keepAsTask === true, restart: request.restartConfirmed === true, noPrompt: true,
-        worktreeId: request.worktreeId ?? undefined,
+        worktree: request.worktree ?? undefined, worktreeId: request.worktreeId ?? undefined,
       });
       if (result.error === "work-send-restart-required") return { error: "restart-required" };
       if (result.error || result.cancelled) return { error: result.error ?? "work-send-cancelled" };
