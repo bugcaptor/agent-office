@@ -858,19 +858,23 @@
     "firstPromptPlaceholder": "留空则只打开会话并显示终端。",
     "keepAsTask": "保留为任务（创建进行中卡片）",
     "failed": "无法在 {{name}} 中开始：{{error}}",
+    "recovered": "无法在 {{name}} 中启动，已将首条指令保留为待办任务：{{error}}",
+    "openCard": "打开任务",
     "title": {
       "work": "发送：{{title}}",
       "plan": "选择计划执行者：{{title}}",
       "schedule": "开启定时：{{title}}",
       "queue": "开启工作队列：{{title}}",
-      "repo": "在仓库中开始：{{title}}"
+      "repo": "在仓库中开始：{{title}}",
+      "terminal": "仓库终端：{{title}}"
     },
     "hint": {
       "work": "所选角色成为此任务的负责人，并在其仓库文件夹中工作。",
       "plan": "由一名执行者依次负责计划的每个步骤，每步在该步骤的仓库中开启新会话。",
       "schedule": "每次定时运行都由此角色负责。若要更换，请关闭后重新开启定时。",
       "queue": "队列开启期间，此角色按顺序处理请求。",
-      "repo": "在仓库文件夹中打开会话，并附上仓库备忘目录。"
+      "repo": "在仓库文件夹中打开会话，并附上仓库备忘目录。",
+      "terminal": "在此文件夹中打开所选角色的终端。不发送首条指令，也不启动 CLI。"
     },
     "state": {
       "idle": "空闲",
@@ -893,9 +897,11 @@
       "plan": "开始自动推进",
       "schedule": "开启",
       "queue": "开启",
-      "repo": "开始"
+      "repo": "开始",
+      "terminal": "打开终端"
     },
-    "terminalOnly": "仅打开终端",
+    "terminalOnly": "仅打开终端（所选角色）",
+    "terminalPlain": "不使用角色打开终端",
     "worktree": {
       "label": "开始方式",
       "on": "创建任务专用工作树并在其中工作(仓库/.worktrees)",

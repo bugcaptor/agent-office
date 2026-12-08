@@ -18,7 +18,7 @@ import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistrySto
 import { repoUsage } from "../repoRegistry/repoRegistryTabModel";
 import { compareWorkOrder, useWorkItemStore } from "../workpanels/workItemStore";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
-import { startRepoWithPicker } from "../workpanels/startActions";
+import { openRepoTerminalWithPicker, startRepoWithPicker } from "../workpanels/startActions";
 import { requestNewWork } from "../workpanels/newWorkRequest";
 import { workItemTitle } from "../workpanels/workItemDraft";
 import { AgentFace } from "../workpanels/AgentFace";
@@ -27,7 +27,7 @@ import { HOME_REPO, openRepoDetail, useRightPanel } from "./rightPanelStore";
 import { itemRepoKey } from "./towerSnapshot";
 import { RepoWorktreesTab } from "./RepoWorktreesTab";
 import { RepoMemoBoard } from "../repoMemo/RepoMemoBoard";
-import { clearRepoTerminalError, openRepoTerminal, useRepoTerminalStore } from "../repoTerminal/repoTerminalStore";
+import { clearRepoTerminalError, useRepoTerminalStore } from "../repoTerminal/repoTerminalStore";
 
 const OPEN_STATUSES: WorkStatus[] = ["in_progress", "todo", "review"];
 const DONE_RECENT = 5;
@@ -64,7 +64,7 @@ function RepoListView({ hint }: { hint: string }) {
     {top.length > 0 && <ul className="repo-detail-tasks">{top.map((r) => <li key={r.id} className="repo-detail-index-row">
       <button type="button" className="repo-detail-task" title={r.path} onClick={() => openRepoDetail(r.id)}>{repoOptionLabel(registry, r)}</button>
       <button type="button" className="pixel-btn repo-detail-index-term" aria-label={t("group.terminal", { name: r.name })} title={t("group.terminal", { name: r.name })}
-        onClick={() => void openRepoTerminal({ cwd: r.path, label: r.name, repoId: r.id })}>›_</button>
+        onClick={() => void openRepoTerminalWithPicker(r.id)}>›_</button>
     </li>)}</ul>}
   </section>;
 }
@@ -147,7 +147,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
       <div className="repo-detail-actions">
         {entry && <button type="button" className="pixel-btn" onClick={() => void startRepoWithPicker(entry.id)}>▶ {t("repoDetail.start")}</button>}
         {entry && <button type="button" className="pixel-btn repo-terminal-btn" title={t("repoDetail.terminalTitle")}
-          onClick={() => void openRepoTerminal({ cwd: entry.path, label: entry.name, repoId: entry.id })}>›_ {t("repoDetail.terminal")}</button>}
+          onClick={() => void openRepoTerminalWithPicker(entry.id)}>›_ {t("repoDetail.terminal")}</button>}
         <button type="button" className="pixel-btn" onClick={() => requestNewWork(entry ? workRepoRef(entry) : { none: true })}>＋ {t("repoDetail.newWork")}</button>
         {memoRepo && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}
           onClick={() => useAppStore.getState().openModal({ kind: "repo-memo", repo: memoRepo })}>📝</button>}
@@ -195,7 +195,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
         {(["memo", "history", "changes", "worktrees"] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={sub === tab} className={`pixel-btn${sub === tab ? " active" : ""}`} onClick={() => setSub(tab)}>
           {t(tab === "memo" ? "repoDetail.tabMemo" : tab === "history" ? "repoDetail.tabHistory" : tab === "changes" ? "repoDetail.tabChanges" : "repoDetail.tabWorktrees")}</button>)}
       </div>
-      {sub === "worktrees" && <RepoWorktreesTab key={`${entry.id}:${reload}`} repoId={entry.id} repoName={entry.name} onReveal={revealWorkItem} />}
+      {sub === "worktrees" && <RepoWorktreesTab key={`${entry.id}:${reload}`} repoId={entry.id} onReveal={revealWorkItem} />}
       {sub === "memo" && (memoRepo ? <RepoMemoBoard key={memoRepo.key} repo={memoRepo} pollMs={MEMO_POLL_MS} compact />
         : <p className="work-muted">{t("repoDetail.memoNone")}</p>)}
       {sub !== "worktrees" && sub !== "memo" && extra?.error && <p role="alert">{t("repoDetail.loadError")}</p>}

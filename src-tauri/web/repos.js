@@ -27,7 +27,7 @@ const T = {
     scriptsNone: "켠 스크립트가 없습니다. 스크립트는 앱에서 만들고 켭니다.", triggers: "큐 트리거", trigOn: "켜짐", trigOff: "꺼짐", trigNext: (t) => `다음 ${t}`,
     sessions: "최근 세션", noSessions: "이 저장소에서 연 세션 기록이 없습니다.", doneTasks: "최근 끝난 업무", noDone: "끝난 업무가 없습니다.",
     branch: "브랜치", ahead: (n) => `↑${n}`, behind: (n) => `↓${n}`, clean: "바뀐 파일 없음", changes: (n) => `바뀐 파일 ${n}`, truncated: "일부만 보입니다", commits: "최근 커밋", notGit: "git 저장소가 아닙니다.", timedOut: "git 상태를 제때 읽지 못했습니다.",
-    started: "시작했습니다", startTitle: (n) => `저장소로 시작 · ${n}`, viewOnly: "보기 등급 기기라 시작할 수 없습니다.", loading: "…",
+    started: "시작했습니다", kept: (e) => `시작하지 못해 첫 지시를 업무 카드로 남겼습니다: ${e}`, startTitle: (n) => `저장소로 시작 · ${n}`, viewOnly: "보기 등급 기기라 시작할 수 없습니다.", loading: "…",
     view: { tower: "타워", list: "목록" }, viewLabel: "왼쪽 보기", buildings: "건물 고르기", towerMissing: "타워 번들이 없어 목록으로 보입니다(npm run build:web-tower).", towerFailed: "타워를 그리지 못해 목록으로 보입니다.",
     reordered: "층 순서를 바꿨습니다", reorderLevel: "층 순서는 조작 등급 이상 기기에서 바꿀 수 있습니다.",
     tower: { lobby: "로비", meeting: "회의실", server: "서버실", vacation: "휴가중", dropStart: (n) => `${n}에서 시작`, zoomIn: "확대", zoomOut: "축소",
@@ -47,7 +47,7 @@ const T = {
     scriptsNone: "No scripts turned on. Scripts are made and turned on in the app.", triggers: "Queue triggers", trigOn: "On", trigOff: "Off", trigNext: (t) => `next ${t}`,
     sessions: "Recent sessions", noSessions: "No sessions were opened in this repository.", doneTasks: "Recently finished", noDone: "No finished tasks.",
     branch: "Branch", ahead: (n) => `↑${n}`, behind: (n) => `↓${n}`, clean: "No changed files", changes: (n) => `${n} changed files`, truncated: "Showing part of the list", commits: "Recent commits", notGit: "Not a git repository.", timedOut: "Reading git status timed out.",
-    started: "Started", startTitle: (n) => `Start in ${n}`, viewOnly: "This device is view-only and can't start work.", loading: "…",
+    started: "Started", kept: (e) => `Couldn't start, so the first instruction was kept as a task card: ${e}`, startTitle: (n) => `Start in ${n}`, viewOnly: "This device is view-only and can't start work.", loading: "…",
     view: { tower: "Tower", list: "List" }, viewLabel: "Left view", buildings: "Pick a building", towerMissing: "The tower bundle is missing, so the list is shown (npm run build:web-tower).", towerFailed: "Couldn't draw the tower, so the list is shown.",
     reordered: "Floor order changed", reorderLevel: "Floor order can be changed from control-level devices or above.",
     tower: { lobby: "Lobby", meeting: "Meeting room", server: "Server room", vacation: "ON LEAVE", dropStart: (n) => `Start in ${n}`, zoomIn: "Zoom in", zoomOut: "Zoom out",
@@ -194,8 +194,9 @@ function startRepo(r, opener, agentId) {
     // 시작 방식 기본값: 저장소 기본값 → 이 머신 옵션.
     worktree: typeof r.worktree === "boolean" ? r.worktree : !summary || summary.worktreeDefault !== false,
     run: async (agentId, opts) => {
-      await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, branch: opts.branch, keepAsTask: opts.keepAsTask, worktree: opts.worktree } });
-      toast(T.started);
+      const v = await api(`/repos/${encodeURIComponent(r.id)}/start`, { method: "POST", body: { agentId, restart: opts.restart, text: opts.text, branch: opts.branch, keepAsTask: opts.keepAsTask, worktree: opts.worktree } });
+      // 실패했어도 첫 지시가 업무 카드에 남았으면 창을 닫고 알린다(다시 보내면 카드가 겹친다).
+      toast(v && v.error && v.itemId ? T.kept(errText(v.error)) : T.started);
       const d = details.get(r.id); if (d) d.at = 0;
       D.invalidateChars(); D.refreshNow();
     },

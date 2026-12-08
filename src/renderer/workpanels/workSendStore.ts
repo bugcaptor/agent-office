@@ -131,7 +131,13 @@ export interface StartWorkOptions {
   worktree?: boolean;
 }
 /** 시작 결과. `sessionId`가 있으면 보냈고, `error`는 업무 `lastError`와 같은 코드다. */
-export interface StartWorkResult { agentId?: string; sessionId?: string; error?: string; cancelled?: boolean }
+export interface StartWorkResult {
+  agentId?: string; sessionId?: string; error?: string; cancelled?: boolean;
+  /** 저장소로 시작: 첫 지시를 담은 업무 카드(업무로 남긴 카드, 또는 카드 없이 시작하다 실패해 남긴 ‘할 일’ 카드). */
+  itemId?: string;
+  /** 카드 없이 시작하다 실패해 첫 지시를 ‘할 일’ 카드(`itemId`)로 돌려놓았다. */
+  recovered?: boolean;
+}
 
 /**
  * 업무를 보낼 폴더(검사용, 부수 효과 없음). 홈은 `~`, 이 머신에 없는 저장소면 undefined. 시작 창의 재시작 표시도 쓴다.
@@ -335,6 +341,8 @@ export interface RepoSessionOptions {
   worktree?: boolean;
   /** 업무 카드 없이 워크트리에서 시작할 때 쓸 워크트리 이름(시작 창이 미리 본 자리). 없으면 새로 만든다. */
   worktreeId?: string;
+  /** 지시 없이 캐릭터 터미널만 열 폴더(저장소의 워크트리 등). 없으면 저장소 폴더. 첫 지시가 있으면 무시한다. */
+  cwd?: string;
   restart?: boolean;
   noPrompt?: boolean;
 }
@@ -347,8 +355,11 @@ export function newRepoWorktreeId(): string {
 /**
  * 저장소로 시작: 그 저장소 폴더에서 세션을 연다(세션이 다른 폴더에 있으면 재시작, 메모 목차는 세션 시작 때 붙는다).
  * 첫 지시가 있으면 업무 보내기처럼 워크트리 설정(`worktree` 덮어쓰기 → 설정 기본값)을 따라 새 워크트리나 저장소 폴더에서 보내고,
- * `keepAsTask`면 진행 중 업무 카드를 만든다(워크트리 이름은 그 업무 id). 지시가 없으면 저장소 폴더에서 열고, 같은 폴더의 세션은
- * 그대로 두고 터미널만 연다.
+ * `keepAsTask`면 진행 중 업무 카드를 만든다(워크트리 이름은 그 업무 id). 지시가 없으면 저장소 폴더(`cwd`가 있으면 그 폴더)에서 열고,
+ * 같은 폴더의 세션은 그대로 두고 터미널만 연다.
+ * 카드 없이 지시를 보내다 실패하면 지시가 사라지지 않게 같은 저장소·브랜치·시작 방식·CLI의 ‘할 일’ 카드로 남긴다(`recovered`).
+ * 재시작 확인이 필요하다는 응답(웹 `noPrompt`)은 실패가 아니라 남기지 않고, 업무로 남긴 카드도 아직 보내지 않았으면 지운다(다시
+ * 보낼 때 카드가 겹치지 않게).
  */
 export function startRepoSession(repoId: string, options: RepoSessionOptions = {}): Promise<StartWorkResult> {
   const entry = useRepoRegistry.getState().repos.find((r) => r.id === repoId);
@@ -356,31 +367,51 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
   const text = options.text?.trim() ? options.text : undefined;
   const branch = options.branch?.trim() || undefined;
   const selectedRepo = { ...workRepoRef(entry), ...(branch ? { branch } : {}) };
+  // 업무 카드에 남길 값: 이번 시작의 워크트리 선택은 카드에 저장해 다시 보낼 때도 같게 한다.
+  const cardDraft = (body: string) => ({ title: "", body, status: "todo" as const, repo: { ...selectedRepo, ...options.worktree !== undefined ? { worktree: options.worktree } : {} }, ...options.agent ? { agent: options.agent } : {} });
   if (text && options.keepAsTask) {
-    const id = useWorkItemStore.getState().add({ title: "", body: text, status: "todo", repo: selectedRepo, ...options.agent ? { agent: options.agent } : {} });
+    const id = useWorkItemStore.getState().add({ ...cardDraft(text), repo: selectedRepo });
     if (!id) return Promise.resolve({ error: "work-send-save-failed" });
     // 만들기가 고른 카드를 열지 않게 한다(터미널이 열린다).
     useWorkItemStore.getState().select(null);
-    return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt, worktree: options.worktree });
+    return startWork(id, { agentId: options.agentId, restart: options.restart, noPrompt: options.noPrompt, worktree: options.worktree }).then((result) => {
+      const card = useWorkItemStore.getState().items.find((i) => i.id === id);
+      if (result.error === "work-send-restart-required" && card && !card.sessionIds.length) {
+        useWorkItemStore.getState().remove(id);
+        return result;
+      }
+      return { ...result, itemId: id };
+    });
   }
+  /** 카드 없는 시작이 실패하면 첫 지시를 ‘할 일’ 카드로 돌려놓는다. */
+  const recover = (result: StartWorkResult): StartWorkResult => {
+    if (!text || !result.error || result.error === "work-send-restart-required") return result;
+    const id = useWorkItemStore.getState().add(cardDraft(text));
+    if (!id) return result;
+    useWorkItemStore.getState().select(null);
+    useWorkItemStore.getState().recordSend(id, { error: result.error });
+    return { ...result, itemId: id, recovered: true };
+  };
   const agentId = options.agentId ?? recommendForStart()?.agentId;
   const agent = agentId ? useAppStore.getState().agents[agentId] : undefined;
   const error = profileError(agent);
-  if (error || !agent) return Promise.resolve({ agentId, error: error ?? "work-send-agent-missing" });
-  if (active.has(agent.id)) return Promise.resolve({ agentId, error: "work-send-busy" });
+  if (error || !agent) return Promise.resolve(recover({ agentId, error: error ?? "work-send-agent-missing" }));
+  if (active.has(agent.id)) return Promise.resolve(recover({ agentId, error: "work-send-busy" }));
   const key = `repo:${repoId}`;
   // 첫 지시가 있으면 워크트리 설정을 따른다(지시 없는 열기는 저장소 폴더 그대로).
   const repo = resolveWorktree(selectedRepo, text ? options.worktree : false, entry.worktree ?? useAppStore.getState().appSettings.workWorktreeDefault);
   const worktreeId = text && repo?.worktree ? options.worktreeId?.trim() || newRepoWorktreeId() : "";
-  const planned = worktreeId ? plannedCwd(useRepoRegistry.getState().repos, repo, worktreeId) ?? entry.path : entry.path;
+  // 지시 없이 정한 폴더(워크트리 등)에서 터미널만 열 때는 그 폴더를 그대로 쓴다(브랜치를 바꾸지 않는다).
+  const fixedCwd = !text && options.cwd?.trim() ? options.cwd.trim() : undefined;
+  const planned = fixedCwd ?? (worktreeId ? plannedCwd(useRepoRegistry.getState().repos, repo, worktreeId) ?? entry.path : entry.path);
   const unchanged = () => { if (!useAppStore.getState().agents[agent.id] || !useRepoRegistry.getState().repos.some((r) => r.id === repoId)) throw new Error("work-send-session-changed"); };
   return runJob(agent.id, key, async () => {
     try {
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       const session = await sessionFor(agent, {
         itemId: key, title: entry.name, planned, place: entry.name, unchanged,
-        prepare: () => preparedCwd(repo, worktreeId, planned, text ?? ""),
-        options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text && !branch, branch },
+        prepare: () => fixedCwd ? Promise.resolve(fixedCwd) : preparedCwd(repo, worktreeId, planned, text ?? ""),
+        options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text && (!branch || !!fixedCwd), branch: fixedCwd ? undefined : branch },
       });
       if (!session) return { agentId: agent.id, cancelled: true };
       useAppStore.getState().openTerminal(agent.id);
@@ -393,5 +424,5 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
     } catch (error) {
       return { agentId: agent.id, error: error instanceof Error ? error.message : String(error) };
     }
-  });
+  }).then(recover);
 }

@@ -238,8 +238,10 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
         worktree: request.worktree ?? undefined, worktreeId: request.worktreeId ?? undefined,
       });
       if (result.error === "work-send-restart-required") return { error: "restart-required" };
+      // 첫 지시가 업무 카드에 남았으면(업무로 남김, 또는 실패해 ‘할 일’로 돌려놓음) 웹 창은 닫고 그 카드를 알린다(다시 보내 겹치지 않게).
+      if (result.error && result.itemId) return { data: { itemId: result.itemId, error: result.error, recovered: !!result.recovered } };
       if (result.error || result.cancelled) return { error: result.error ?? "work-send-cancelled" };
-      return { data: { sessionId: result.sessionId } };
+      return { data: { sessionId: result.sessionId, ...result.itemId ? { itemId: result.itemId } : {} } };
     }
     case "repo-reorder": {
       const registry = useRepoRegistry.getState();

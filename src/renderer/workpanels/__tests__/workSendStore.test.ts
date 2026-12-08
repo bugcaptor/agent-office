@@ -227,6 +227,41 @@ describe("업무 보내기", () => {
     api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
     api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
   });
+  it("저장소로 시작: 카드 없이 보내다 실패하면 첫 지시를 ‘할 일’ 카드로 돌려놓고, 재시작 확인 응답은 남기지 않는다", async () => {
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
+    const old = { ...shell, restartRequired: true, cwdMismatch: true };
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
+    (api as Record<string, unknown>).repoPrepareWork = vi.fn(async () => "/repo/app");
+    api.sendWorkItem.mockRejectedValueOnce(new Error("work-send-failed"));
+    const failed = await startRepoSession("r-1", { agentId: "a", restart: true, text: "고쳐 줘", branch: "fix", worktree: false, agent: { cli: "codex" } });
+    expect(failed).toMatchObject({ error: "work-send-failed", recovered: true });
+    const card = useWorkItemStore.getState().items.find((i) => i.id === failed.itemId);
+    expect(card).toMatchObject({ body: "고쳐 줘", status: "todo", lastError: "work-send-failed", agent: { cli: "codex" }, repo: { key: "github.com/acme/app", repoId: "r-1", branch: "fix", worktree: false } });
+    // 캐릭터가 없어 시작 전에 막혀도 돌려놓는다.
+    const missing = await startRepoSession("r-1", { agentId: "nobody", text: "다시" });
+    expect(missing.recovered).toBe(true);
+    // 웹 noPrompt의 재시작 확인 요청은 실패가 아니다: 카드 없음, 업무로 남긴 카드도 지운다.
+    const count = useWorkItemStore.getState().items.length;
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(old);
+    expect((await startRepoSession("r-1", { agentId: "a", text: "x", noPrompt: true })).recovered).toBeUndefined();
+    expect((await startRepoSession("r-1", { agentId: "a", text: "x", noPrompt: true, keepAsTask: true })).error).toBe("work-send-restart-required");
+    expect(useWorkItemStore.getState().items.length).toBe(count);
+    delete (api as Record<string, unknown>).repoPrepareWork;
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
+    api.sendWorkItem.mockReset(); api.sendWorkItem.mockResolvedValue({ sessionId: "s", submittedAt: 100 });
+  });
+  it("저장소 터미널: 정한 폴더(워크트리)에서 지시 없이 캐릭터 세션만 연다", async () => {
+    useRepoRegistry.setState({ repos: [{ id: "r-1", key: "github.com/acme/app", name: "app", path: "/repo/app", kind: "remote", order: 0 }] });
+    const old = { ...shell, restartRequired: true, cwdMismatch: true };
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValueOnce(old).mockResolvedValueOnce(old).mockResolvedValueOnce({ ...shell, sessionId: "new" });
+    restart.mockClear(); api.sendWorkItem.mockClear();
+    const result = await startRepoSession("r-1", { agentId: "a", restart: true, cwd: "/repo/app/.worktrees/t-1" });
+    expect(result.error).toBeUndefined();
+    expect(api.inspectWorkSendTarget.mock.calls[0][1]).toBe("/repo/app/.worktrees/t-1");
+    expect(restart.mock.calls[0][1]).toMatchObject({ cwd: "/repo/app/.worktrees/t-1" });
+    expect(api.sendWorkItem).not.toHaveBeenCalled();
+    api.inspectWorkSendTarget.mockReset(); api.inspectWorkSendTarget.mockResolvedValue(shell);
+  });
   it("시작 폴더가 없으면 홈으로 가지 않고 그 이유를 남긴다", async () => {
     const id = item(); const old = { ...shell, restartRequired: true };
     api.inspectWorkSendTarget.mockResolvedValue(old);

@@ -3,7 +3,8 @@
 // 시작 창: 누구에게 맡길지 고른다. 보내기·플랜 ▶(진행자 1명)·예약/큐 켜기(켤 때 담당)·저장소로 시작이 모두 이 창을 쓴다
 // (`pickStart`). 후보(얼굴·쉼/일하는 중·머신)에서 추천을 골라 두고, 같은 저장소 동시 작업을 경고하고, 고른 캐릭터의
 // 세션을 새로 여는지·재시작하는지 보여 준다. 업무 보내기와 저장소로 시작은 CLI를 덮어쓸 수 있고, 저장소로 시작은 첫 지시와
-// ‘업무로 남기기’를 받는다. 앱에 한 번 마운트한다(UIChrome).
+// ‘업무로 남기기’를 받는다. 저장소 터미널(›_)은 같은 창에서 캐릭터를 골라 그 캐릭터의 터미널을 저장소(워크트리) 폴더에서 연다
+// (맡길 캐릭터가 없을 때만 캐릭터 없는 저장소 터미널을 연다). 앱에 한 번 마운트한다(UIChrome).
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -31,7 +32,7 @@ import { openRepoTerminal } from "../repoTerminal/repoTerminalStore";
 export function StartDialog() {
   const request = useStartDialog((s) => s.request);
   // 요청마다 새로 마운트해 고른 값·첫 지시가 이전 창에서 넘어오지 않게 한다.
-  return request ? <StartDialogBody key={`${request.mode}:${request.itemId ?? request.repoId}`} request={request} /> : null;
+  return request ? <StartDialogBody key={`${request.mode}:${request.itemId ?? request.repoId}:${request.cwd ?? ""}`} request={request} /> : null;
 }
 
 /** 시작할 곳: 업무(플랜·큐 루트)의 저장소나 등록부 항목. `worktreeId`는 업무의 워크트리 이름(`worktreeOwner`). */
@@ -55,9 +56,11 @@ function StartDialogBody({ request }: { request: StartRequest }) {
   const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
 
   const target = useMemo((): Target | undefined => {
-    if (mode === "repo") {
+    if (mode === "repo" || mode === "terminal") {
       const entry = registry.find((r) => r.id === request.repoId);
-      return entry ? { repo: workRepoRef(entry), repoKey: entry.id, title: entry.name, place: repoOptionLabel(registry, entry), planned: entry.path } : undefined;
+      if (!entry) return undefined;
+      const place = repoOptionLabel(registry, entry) + (mode === "terminal" && request.worktreeLabel ? ` ⎇ ${request.worktreeLabel}` : "");
+      return { repo: workRepoRef(entry), repoKey: entry.id, title: entry.name, place, planned: (mode === "terminal" && request.cwd) || entry.path };
     }
     const item = items.find((i) => i.id === request.itemId);
     if (!item) return undefined;
@@ -71,7 +74,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       missing: localRepoIssue(registry, repo),
       worktreeId,
     };
-  }, [mode, request.repoId, request.itemId, items, registry, t]);
+  }, [mode, request.repoId, request.itemId, request.cwd, request.worktreeLabel, items, registry, t]);
 
   const candidates = useMemo((): StartRowInput[] => {
     if (!target) return [];
@@ -115,28 +118,29 @@ function StartDialogBody({ request }: { request: StartRequest }) {
 
   // CLI 덮어쓰기: 업무 보내기는 업무에 저장된 지정이 처음 값, 저장소로 시작은 캐릭터 기본값.
   const withAgent = mode === "work" || mode === "repo";
-  const [agent, setAgent] = useState<WorkAgent | undefined>(() => target?.item?.agent);
-  const [text, setText] = useState("");
-  const [branch, setBranch] = useState("");
+  const initial = mode === "repo" ? request.initial : undefined;
+  const [agent, setAgent] = useState<WorkAgent | undefined>(() => initial?.agent ?? target?.item?.agent);
+  const [text, setText] = useState(initial?.text ?? "");
+  const [branch, setBranch] = useState(initial?.branch ?? "");
   const [openingTerminal, setOpeningTerminal] = useState(false);
   const [terminalError, setTerminalError] = useState<string>();
   // 저장소로 시작의 첫 지시는 기본으로 업무 카드로 남긴다(끄면 카드 없이 보낸다).
-  const [keepAsTask, setKeepAsTask] = useState(true);
+  const [keepAsTask, setKeepAsTask] = useState(initial?.keepAsTask ?? true);
   // 워크트리/저장소에서 바로: 저장소를 정한 업무 보내기와, 첫 지시가 있는 저장소로 시작. 처음 값은 업무 설정, 없으면 설정
   // 기본값. 이번 시작에만 쓴다. 업무 없는 저장소로 시작은 새 워크트리 이름을 창에서 정해 미리 보고 그대로 쓴다.
   const withWorktree = mode === "work" ? !!target?.repo && !target.repo.none : mode === "repo" && !!text.trim();
   const repoDefault = repoWorktreeDefault(registry, target?.repo, worktreeDefault);
-  const [worktree, setWorktree] = useState<boolean>(() => target?.repo?.worktree ?? repoDefault);
+  const [worktree, setWorktree] = useState<boolean>(() => initial?.worktree ?? target?.repo?.worktree ?? repoDefault);
   const [repoWorktreeId] = useState(newRepoWorktreeId);
   const worktreeId = mode === "repo" ? repoWorktreeId : target?.worktreeId;
   const planned = withWorktree && worktreeId ? plannedCwd(registry, resolveWorktree(target?.repo, worktree, repoDefault), worktreeId) : target?.planned;
 
   // 고른 캐릭터의 지금 세션: 새로 여는지·그대로 보내는지·재시작하는지. 지금 보내는 시작(업무·저장소)만 본다.
   const [note, setNote] = useState<{ agentId: string; note: SessionNote; uncommitted: boolean } | undefined>();
-  const keepRunning = mode === "repo" && !text.trim() && !branch.trim();
+  const keepRunning = mode === "terminal" || (mode === "repo" && !text.trim() && !branch.trim());
   useEffect(() => {
     setNote(undefined);
-    if (!picked || remotePick || !planned || (mode !== "work" && mode !== "repo")) return;
+    if (!picked || remotePick || !planned || (mode !== "work" && mode !== "repo" && mode !== "terminal")) return;
     let alive = true;
     void tauriApi.inspectWorkSendTarget(picked, planned).then((found) => {
       if (alive) setNote({ agentId: picked, note: sessionNote(found, { keepRunning }), uncommitted: found.hasUncommitted });
@@ -146,11 +150,11 @@ function StartDialogBody({ request }: { request: StartRequest }) {
 
   if (!target) {
     return <Shell titleId={titleId} title={t("start.missing")} onCancel={() => closeStartDialog(undefined)}>
-      <p className="work-send-hint">{t(mode === "repo" ? "start.repoGone" : "start.itemGone")}</p>
+      <p className="work-send-hint">{t(mode === "repo" || mode === "terminal" ? "start.repoGone" : "start.itemGone")}</p>
     </Shell>;
   }
 
-  const repoEntry = mode === "repo" ? registry.find((r) => r.id === request.repoId) : undefined;
+  const repoEntry = mode === "repo" || mode === "terminal" ? registry.find((r) => r.id === request.repoId) : undefined;
   const others = concurrentNames(rows, picked);
   const canStart = !!pickedRow && !pickedRow.blocked && !openingTerminal;
   const confirm = () => {
@@ -166,14 +170,21 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     });
   };
   const blockText = (code: string, agentId?: string) => (mode === "plan" ? blockedText(t, code, target.item!, items, agentId) : codeTextOf(t, code));
-  const openTerminal = async () => {
+  // 터미널만 열기: 고른 캐릭터의 터미널을 저장소 폴더(브랜치 칸 반영)에서 연다(첫 지시·CLI 없이).
+  const terminalOnly = () => {
+    if (!picked || !canStart) return;
+    closeStartDialog({ agentId: picked, terminalOnly: true, ...branch.trim() ? { branch: branch.trim() } : {} });
+  };
+  // 맡길 캐릭터가 하나도 없을 때만: 캐릭터 없는 저장소 터미널.
+  const openPlainTerminal = async () => {
     if (!repoEntry || openingTerminal) return;
     setOpeningTerminal(true);
     setTerminalError(undefined);
     try {
-      const wanted = branch.trim();
-      const cwd = wanted ? await tauriApi.repoPrepareWork("", { ...workRepoRef(repoEntry), branch: wanted, worktree: false }) : repoEntry.path;
-      const error = await openRepoTerminal({ cwd, label: repoEntry.name, repoId: repoEntry.id });
+      const wanted = mode === "repo" ? branch.trim() : "";
+      const cwd = mode === "terminal" && request.cwd ? request.cwd
+        : wanted ? await tauriApi.repoPrepareWork("", { ...workRepoRef(repoEntry), branch: wanted, worktree: false }) : repoEntry.path;
+      const error = await openRepoTerminal({ cwd, label: repoEntry.name, repoId: repoEntry.id, ...mode === "terminal" && request.worktreeLabel ? { worktreeLabel: request.worktreeLabel } : {} });
       if (error) setTerminalError(error);
       else if (useStartDialog.getState().request === request) closeStartDialog(undefined);
     } catch (error) {
@@ -225,7 +236,8 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     <div className="work-dialog-actions">
       <button type="button" className="pixel-btn" onClick={() => closeStartDialog(undefined)}>{t("cancel")}</button>
       <span className="work-dialog-spacer" />
-      {repoEntry && <button type="button" className="pixel-btn start-terminal-only" disabled={openingTerminal} onClick={() => void openTerminal()}>›_ {t("start.terminalOnly")}</button>}
+      {repoEntry && rows.length === 0 && <button type="button" className="pixel-btn start-terminal-plain" disabled={openingTerminal} onClick={() => void openPlainTerminal()}>›_ {t("start.terminalPlain")}</button>}
+      {mode === "repo" && rows.length > 0 && <button type="button" className="pixel-btn start-terminal-only" disabled={!canStart} onClick={terminalOnly}>›_ {t("start.terminalOnly")}</button>}
       <button type="submit" className="pixel-btn primary start-confirm" disabled={!canStart}>{t(`start.confirm.${mode}`)}</button>
     </div>
   </Shell>;

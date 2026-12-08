@@ -858,19 +858,23 @@
     "firstPromptPlaceholder": "留空則只開啟工作階段並顯示終端機。",
     "keepAsTask": "保留為任務（建立進行中卡片）",
     "failed": "無法在 {{name}} 中開始：{{error}}",
+    "recovered": "無法在 {{name}} 中啟動，已將第一條指示保留為待辦任務：{{error}}",
+    "openCard": "開啟任務",
     "title": {
       "work": "傳送：{{title}}",
       "plan": "選擇計畫執行者：{{title}}",
       "schedule": "開啟排程：{{title}}",
       "queue": "開啟工作佇列：{{title}}",
-      "repo": "在儲存庫中開始：{{title}}"
+      "repo": "在儲存庫中開始：{{title}}",
+      "terminal": "儲存庫終端機：{{title}}"
     },
     "hint": {
       "work": "所選角色成為此任務的負責人，並在其儲存庫資料夾中工作。",
       "plan": "由一名執行者依序負責計畫的每個步驟，每步在該步驟的儲存庫中開啟新工作階段。",
       "schedule": "每次排程執行都由此角色負責。若要更換，請關閉後重新開啟排程。",
       "queue": "佇列開啟期間，此角色依序處理請求。",
-      "repo": "在儲存庫資料夾中開啟工作階段，並附上儲存庫備忘目錄。"
+      "repo": "在儲存庫資料夾中開啟工作階段，並附上儲存庫備忘目錄。",
+      "terminal": "在此資料夾中開啟所選角色的終端機。不傳送第一條指示，也不啟動 CLI。"
     },
     "state": {
       "idle": "閒置",
@@ -893,9 +897,11 @@
       "plan": "開始自動推進",
       "schedule": "開啟",
       "queue": "開啟",
-      "repo": "開始"
+      "repo": "開始",
+      "terminal": "開啟終端機"
     },
-    "terminalOnly": "僅開啟終端機",
+    "terminalOnly": "僅開啟終端機（所選角色）",
+    "terminalPlain": "不使用角色開啟終端機",
     "worktree": {
       "label": "開始方式",
       "on": "建立任務專用工作樹並在其中工作(儲存庫/.worktrees)",

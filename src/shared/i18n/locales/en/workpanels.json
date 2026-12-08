@@ -858,19 +858,23 @@
     "firstPromptPlaceholder": "Leave empty to just open the session and show the terminal.",
     "keepAsTask": "Keep as a task (create an in-progress card)",
     "failed": "Could not start in {{name}}: {{error}}",
+    "recovered": "Couldn't start in {{name}}, so the first instruction was kept as a to-do task: {{error}}",
+    "openCard": "Open task",
     "title": {
       "work": "Send: {{title}}",
       "plan": "Pick plan runner: {{title}}",
       "schedule": "Turn on schedule: {{title}}",
       "queue": "Turn on work queue: {{title}}",
-      "repo": "Start in repository: {{title}}"
+      "repo": "Start in repository: {{title}}",
+      "terminal": "Repository terminal: {{title}}"
     },
     "hint": {
       "work": "The chosen character becomes this task’s assignee and works in its repository folder.",
       "plan": "One runner takes every plan step in turn, opening a new session in each step’s repository.",
       "schedule": "This character takes every scheduled run. To change it, turn the schedule off and on again.",
       "queue": "While the queue is on, this character handles its requests in order.",
-      "repo": "Opens a session in the repository folder with its memo index attached."
+      "repo": "Opens a session in the repository folder with its memo index attached.",
+      "terminal": "Opens the chosen character's terminal in this folder. No first instruction or CLI is sent."
     },
     "state": {
       "idle": "Idle",
@@ -893,9 +897,11 @@
       "plan": "Start auto-run",
       "schedule": "Turn on",
       "queue": "Turn on",
-      "repo": "Start"
+      "repo": "Start",
+      "terminal": "Open terminal"
     },
-    "terminalOnly": "Open terminal only",
+    "terminalOnly": "Open terminal only (chosen character)",
+    "terminalPlain": "Open terminal without a character",
     "worktree": {
       "label": "Start in",
       "on": "A new task worktree (repo/.worktrees)",

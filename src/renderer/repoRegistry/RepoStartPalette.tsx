@@ -7,8 +7,7 @@ import { create } from "zustand";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { useAppStore } from "../store/appStore";
-import { startRepoWithPicker } from "../workpanels/startActions";
-import { openRepoTerminal } from "../repoTerminal/repoTerminalStore";
+import { openRepoTerminalWithPicker, startRepoWithPicker } from "../workpanels/startActions";
 import { useRepoRegistry } from "./repoRegistryStore";
 import { rankRepos } from "./repoSearch";
 import type { RepoEntry } from "@shared/types";
@@ -39,7 +38,7 @@ function PaletteBody() {
   const openTerm = (repo: RepoEntry | undefined) => {
     if (!repo) return;
     close();
-    void openRepoTerminal({ cwd: repo.path, label: repo.name, repoId: repo.id });
+    void openRepoTerminalWithPicker(repo.id);
   };
   return createPortal(<div className="modal-backdrop repo-start-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
     <section className="pixel-panel repo-start-palette" role="dialog" aria-modal="true" aria-label={t("repoStart.title")}

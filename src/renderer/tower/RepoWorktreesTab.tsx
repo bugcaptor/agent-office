@@ -8,9 +8,9 @@ import { useTranslation } from "react-i18next";
 import type { RepoWorktree } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { cleanRepoWorktrees, isCandidate, useWorktreeCleanup } from "../repoRegistry/worktreeSweep";
-import { openRepoTerminal } from "../repoTerminal/repoTerminalStore";
+import { openRepoTerminalWithPicker } from "../workpanels/startActions";
 
-export function RepoWorktreesTab({ repoId, repoName, onReveal }: { repoId: string; repoName: string; onReveal(itemId: string): void }) {
+export function RepoWorktreesTab({ repoId, onReveal }: { repoId: string; onReveal(itemId: string): void }) {
   const { t } = useTranslation("workpanels");
   const cleanup = useWorktreeCleanup((s) => s.byRepo[repoId]);
   const [snapshot, setSnapshot] = useState<{ repoId: string; cleanup: typeof cleanup; list: RepoWorktree[] | null }>();
@@ -62,7 +62,7 @@ export function RepoWorktreesTab({ repoId, repoName, onReveal }: { repoId: strin
         <small className="repo-worktree-state">{t(`repoDetail.worktrees.state.${w.state}`, { count: w.ahead })}</small>
         <div className="repo-worktree-actions">
           {w.state !== "missing" && <button type="button" className="pixel-btn repo-worktree-term-btn" title={t("repoDetail.worktrees.openTerminal")}
-            onClick={() => void openRepoTerminal({ cwd: w.path, label: repoName, repoId, worktreeLabel: w.branch ?? w.id })}>›_ {t("repoDetail.terminal")}</button>}
+            onClick={() => void openRepoTerminalWithPicker(repoId, { cwd: w.path, worktreeLabel: w.branch ?? w.id })}>›_ {t("repoDetail.terminal")}</button>}
           {w.removableByHand && <button type="button" className="pixel-btn" disabled={!fresh} onClick={() => void clean(w.id)}>{t("repoDetail.worktrees.remove")}</button>}
         </div>
       </li>)}</ul>}

@@ -5,8 +5,9 @@
 // - 처음 고를 캐릭터(`initialPick`): 추천이 막히지 않았으면 추천, 아니면 막히지 않은 쉬는 후보.
 // - 재시작 표시(`sessionNote`): 고른 캐릭터의 지금 세션(`inspectWorkSendTarget`)으로 새로 여는지·그대로 보내는지·재시작하는지.
 
-/** 시작 창을 여는 진입점. work: 업무 보내기, plan: 플랜 ▶(진행자), schedule·queue: 켤 때 담당, repo: 저장소로 시작. */
-export type StartMode = "work" | "plan" | "schedule" | "queue" | "repo";
+/** 시작 창을 여는 진입점. work: 업무 보내기, plan: 플랜 ▶(진행자), schedule·queue: 켤 때 담당, repo: 저장소로 시작,
+ * terminal: 저장소(워크트리) 폴더에서 고른 캐릭터의 터미널만 열기(›_). */
+export type StartMode = "work" | "plan" | "schedule" | "queue" | "repo" | "terminal";
 
 /** 후보의 지금 상태. starting은 세션을 여는 중, busy는 다른 보내기·자동 진행에 붙잡혀 있음, offline은 끊긴 머신. */
 export type StartState = "idle" | "working" | "waiting" | "starting" | "busy" | "offline";

@@ -16,7 +16,7 @@ import { useSessionSummaryStore } from "./sessionSummaryStore";
 import { decideWorkSend, useWorkSendStore } from "./workSendStore";
 import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 import { inheritedRepo } from "./workStart";
-import { sendWorkWithPicker, startPlanWithPicker, startRepoWithPicker } from "./startActions";
+import { openRepoTerminalWithPicker, sendWorkWithPicker, startPlanWithPicker, startRepoWithPicker } from "./startActions";
 import { useStartDialog } from "./startDialogStore";
 import { sendErrorText } from "./sendErrorText";
 import { showAgentFloor } from "../link/localFloors";
@@ -41,7 +41,6 @@ import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { DiscussionSection } from "../discussion/DiscussionSection";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { openRepoTerminal } from "../repoTerminal/repoTerminalStore";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { useDiscussionStore } from "../discussion/discussionStore";
 import { selectBoard, useRemoteBoard } from "../link/remoteBoard";
@@ -319,7 +318,8 @@ export function WorkItemsPanel() {
       </span>
     </div>
     {error && <div role="alert">{t(error === "load" ? "loadError" : "saveError")} <button className="pixel-btn" onClick={() => void (error === "load" ? load() : useWorkItemStore.getState().flush())}>{t("retry")}</button></div>}
-    {startError && <div role="alert" className="work-start-error">{t("start.failed", { name: startError.name, error: codeText(t, startError.code) })}
+    {startError && <div role="alert" className="work-start-error">{t(startError.itemId ? "start.recovered" : "start.failed", { name: startError.name, error: codeText(t, startError.code) })}
+      {startError.itemId && <button type="button" className="pixel-btn" onClick={() => { useWorkItemStore.getState().select(startError.itemId!); useStartDialog.setState({ error: null }); }}>{t("start.openCard")}</button>}
       <button type="button" className="pixel-btn" aria-label={t("collapseWork")} onClick={() => useStartDialog.setState({ error: null })}>×</button></div>}
     <WorkingStrip />
     <DiscussionSection />
@@ -343,7 +343,7 @@ export function WorkItemsPanel() {
           {entry && <button type="button" className="pixel-btn work-group-start" aria-label={t("group.start", { name })} title={t("group.start", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); void startRepoWithPicker(entry.id); }}>▶</button>}
           {entry && <button type="button" className="pixel-btn work-group-terminal" aria-label={t("group.terminal", { name })} title={t("group.terminal", { name })}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openRepoTerminal({ cwd: entry.path, label: entry.name, repoId: entry.id }); }}>›_</button>}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openRepoTerminalWithPicker(entry.id); }}>›_</button>}
           {(entry || key === NO_REPO) && <button type="button" className="pixel-btn work-group-add" disabled={!loaded} aria-label={t("group.add", { name })} title={t("group.add", { name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); startNew(entry ? workRepoRef(entry) : { none: true }); }}>＋</button>}
           {repo && repo.kind !== "none" && <button type="button" className="pixel-btn work-group-memo" aria-label={t("group.memo", { name })} title={t("group.memo", { name })}

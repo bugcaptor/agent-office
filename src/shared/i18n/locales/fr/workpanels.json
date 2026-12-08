@@ -858,19 +858,23 @@
     "firstPromptPlaceholder": "Laissez vide pour simplement ouvrir la session et afficher le terminal.",
     "keepAsTask": "Garder comme tâche (créer une carte en cours)",
     "failed": "Impossible de démarrer dans {{name}} : {{error}}",
+    "recovered": "Impossible de démarrer dans {{name}} ; la première instruction a été gardée comme tâche à faire : {{error}}",
+    "openCard": "Ouvrir la tâche",
     "title": {
       "work": "Envoyer : {{title}}",
       "plan": "Choisir l’exécutant du plan : {{title}}",
       "schedule": "Activer la planification : {{title}}",
       "queue": "Activer la file de travail : {{title}}",
-      "repo": "Démarrer dans le dépôt : {{title}}"
+      "repo": "Démarrer dans le dépôt : {{title}}",
+      "terminal": "Terminal du dépôt : {{title}}"
     },
     "hint": {
       "work": "Le personnage choisi devient responsable de cette tâche et travaille dans le dossier de son dépôt.",
       "plan": "Un seul exécutant prend chaque étape du plan à tour de rôle et ouvre une nouvelle session dans le dépôt de chaque étape.",
       "schedule": "Ce personnage prend chaque exécution planifiée. Pour changer, désactivez puis réactivez la planification.",
       "queue": "Tant que la file est active, ce personnage traite les demandes dans l’ordre.",
-      "repo": "Ouvre une session dans le dossier du dépôt avec l’index de ses notes."
+      "repo": "Ouvre une session dans le dossier du dépôt avec l’index de ses notes.",
+      "terminal": "Ouvre le terminal du personnage choisi dans ce dossier. Aucune première instruction ni CLI n'est envoyée."
     },
     "state": {
       "idle": "Libre",
@@ -893,9 +897,11 @@
       "plan": "Lancer l’exécution auto",
       "schedule": "Activer",
       "queue": "Activer",
-      "repo": "Démarrer"
+      "repo": "Démarrer",
+      "terminal": "Ouvrir le terminal"
     },
-    "terminalOnly": "Ouvrir le terminal seul",
+    "terminalOnly": "Ouvrir le terminal seul (personnage choisi)",
+    "terminalPlain": "Ouvrir un terminal sans personnage",
     "worktree": {
       "label": "Démarrer dans",
       "on": "Un nouveau worktree pour la tâche (dépôt/.worktrees)",

@@ -73,10 +73,23 @@ export default async ({ page, shot, harness }) => {
   await page.keyboard.press("Enter");
   const repoStart = dialog("저장소로 시작: docs-site");
   await repoStart.waitFor();
+  // 업무로 남기기는 처음부터 켜져 있다(지시가 없으면 고를 수 없을 뿐).
+  if (!(await repoStart.getByLabel(/업무로 남기기/).isChecked())) fail("keep-as-task must default to on");
   await repoStart.getByLabel("첫 지시 (선택)").fill("Check broken links");
-  await repoStart.getByLabel(/업무로 남기기/).check();
+  if (!(await repoStart.getByLabel(/업무로 남기기/).isChecked())) fail("keep-as-task must stay on");
+  await repoStart.getByRole("button", { name: /터미널만 열기 \(고른 캐릭터\)/ }).waitFor();
   await shot("repo-start-repo");
   await repoStart.getByRole("button", { name: "취소" }).click();
+
+  // 5-1) 저장소 묶음 머리 ›_ → 캐릭터를 고르는 저장소 터미널 창(첫 지시·CLI 칸 없음).
+  await page.locator(".work-repo-group").filter({ hasText: "docs-site" }).first().locator("summary").getByRole("button", { name: /터미널/ }).click();
+  const term = dialog("저장소 터미널: docs-site");
+  await term.waitFor();
+  if (await term.getByLabel("첫 지시 (선택)").count()) fail("terminal dialog must not ask for a first prompt");
+  if (!(await term.locator(".start-candidates input[type=radio]:checked").count())) fail("terminal dialog must preselect a character");
+  await term.getByRole("button", { name: "터미널 열기" }).waitFor();
+  await shot("repo-start-terminal");
+  await term.getByRole("button", { name: "취소" }).click();
 
   // 6) 설정 → 저장소 탭: 위층부터, 원격 주소, 쓰는 업무 수, 빼기 경고.
   await harness.store((s) => s.openModal({ kind: "settings", initialTab: "repos" }));
