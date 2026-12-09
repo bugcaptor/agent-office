@@ -227,7 +227,10 @@
     "sessionRestart": "Reopen",
     "sessionResume": "Resume",
     "sessionClose": "Close session",
-    "sessionInterrupt": "Interrupt (Esc)"
+    "sessionInterrupt": "Interrupt (Esc)",
+    "historyTitle": "Work conversation · {{title}}",
+    "historyHint": "The conversation of the sessions that worked on this task (view only).",
+    "historyNoLog": "No conversation was found for this task. Session logging may have been off, or the logs are past the 30-day retention."
   },
   "shellAssist": {
     "placeholder": "Ask in words — e.g. the 10 largest files here (fills the input line; you press Enter)",

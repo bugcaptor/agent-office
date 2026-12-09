@@ -364,3 +364,7 @@
 .repo-worktree-list li.state-in-use, .repo-worktree-list li.state-dirty, .repo-worktree-list li.state-unmerged { border-left-color: var(--accent-warn); }
 .repo-worktree-list .pixel-btn { font-size: 11px; padding: 0 6px; }
 .repo-worktree-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+
+/* 업무 팝업 위의 진행 대화 로그. 대화 보기(`.chat-view`)는 부모를 꽉 채우는 절대 배치라 크기를 여기서 정한다. */
+.task-log-backdrop { z-index: 31; }
+.task-log-dialog { position: relative; width: min(820px, calc(100vw - 48px)); height: min(84vh, 960px); padding: 0; outline: none; }

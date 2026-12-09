@@ -1027,5 +1027,9 @@
     "openHere": "在此開啟",
     "recheck": "重新檢查",
     "close": "關閉"
+  },
+  "taskLog": {
+    "open": "對話紀錄",
+    "openTooltip": "在對話檢視中開啟處理此任務的工作階段對話"
   }
 }

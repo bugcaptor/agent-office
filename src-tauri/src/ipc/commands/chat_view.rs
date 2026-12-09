@@ -74,6 +74,14 @@ pub async fn chat_view_log(
         let ask = serde_json::json!({ "agentId": agent, "after": after, "epoch": epoch, "view": "app" });
         return remote.request(&device, "log", ask).await;
     }
+    // 지난 업무의 대화 로그(`task~<업무 id>`, 업무 팝업의 대화 로그 단추).
+    if crate::webdash::task_log::task_id_of(&agent_id).is_some() {
+        let (ctl, dash) = (app_state.control_ctx.clone(), app_state.web_dash.clone());
+        let page = tokio::task::spawn_blocking(move || crate::webdash::task_log::read(&ctl, &dash.app_logs, &agent_id, after, epoch))
+            .await
+            .map_err(|e| e.to_string())??;
+        return serde_json::to_value(page).map_err(|e| e.to_string());
+    }
     let target = crate::webdash::snapshot::log_target(
         agent_cwd(&app_state, &agent_id),
         app_state.control_ctx.gate.sink().session_mark(&agent_id),

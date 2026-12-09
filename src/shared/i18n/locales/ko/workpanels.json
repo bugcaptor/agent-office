@@ -1027,5 +1027,9 @@
     "openHere": "여기서 열기",
     "recheck": "다시 확인",
     "close": "닫기"
+  },
+  "taskLog": {
+    "open": "대화 로그",
+    "openTooltip": "이 업무를 진행한 세션들의 대화를 대화 보기로 엽니다"
   }
 }

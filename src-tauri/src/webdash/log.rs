@@ -139,7 +139,28 @@ struct AgentLog {
     /// 에이전트 말을 HTML로 그려 싣는가(웹 상태판). 앱 대화 보기는 렌더러가 그린다.
     markdown: bool,
     images: VecDeque<StoredImage>,
+    /// 지난 업무의 대화 로그(`read_history`)면 읽을 전사 파일들. 이때는 tailer를 쓰지 않는다.
+    history: Option<History>,
 }
+
+/// 지난 업무의 대화 로그가 읽는 전사 파일들과 마지막으로 읽은 때의 크기.
+struct History {
+    files: Vec<HistoryFile>,
+    stamp: Vec<u64>,
+    built: Option<Instant>,
+}
+
+/// 지난 업무가 붙었던 전사 파일 하나(소스 이름은 `TranscriptSource::label`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryFile {
+    pub label: String,
+    pub path: PathBuf,
+}
+
+/// 지난 업무의 대화 로그가 거슬러 읽는 전사 바이트 총량(최근 파일부터 나눠 쓴다).
+const HISTORY_MAX_BYTES: u64 = agent_transcript::BACKFILL_SEARCH_MAX_BYTES;
+/// 아직 쓰이는 전사(진행 중인 업무)를 다시 읽는 최소 간격. 지난 로그는 파일을 통째로 다시 읽으므로 tail보다 드물게 본다.
+const HISTORY_REFRESH: Duration = Duration::from_secs(5);
 
 impl AgentLog {
     fn push(&mut self, mut item: TranscriptItem) {
@@ -241,12 +262,61 @@ impl AgentLog {
         }
     }
 
+    /// 지난 업무의 전사를 다시 읽을 때가 됐으면 새 epoch로 채운다. 파일 크기가 그대로면 들고 있던 것을 쓴다.
+    fn tick_history(&mut self, sources: &SourceFactory) {
+        let Some(history) = self.history.as_mut() else {
+            return;
+        };
+        let stamp: Vec<u64> = history
+            .files
+            .iter()
+            .map(|f| std::fs::metadata(&f.path).map(|m| m.len()).unwrap_or(0))
+            .collect();
+        let due = match history.built {
+            None => true,
+            Some(at) => stamp != history.stamp && at.elapsed() >= HISTORY_REFRESH,
+        };
+        if !due {
+            return;
+        }
+        history.stamp = stamp;
+        history.built = Some(Instant::now());
+        let files = history.files.clone();
+        self.items.clear();
+        self.images.clear();
+        self.epoch = new_epoch();
+        // 최근 파일부터 바이트 예산을 나눠 거슬러 읽고, 오래된 것부터 쌓는다(넘친 앞부분은 `push`가 버린다).
+        let mut budget = HISTORY_MAX_BYTES;
+        let mut chunks = Vec::new();
+        for file in files.iter().rev() {
+            if budget == 0 {
+                break;
+            }
+            let Some(source) = sources_for(sources, Some(&file.label)).into_iter().next() else {
+                continue;
+            };
+            let size = std::fs::metadata(&file.path).map(|m| m.len()).unwrap_or(0);
+            let (items, _) = agent_transcript::read_file_items(source.as_ref(), &file.path, budget);
+            budget = budget.saturating_sub(size);
+            chunks.push(items);
+        }
+        for items in chunks.into_iter().rev() {
+            for item in items {
+                self.push(item);
+            }
+        }
+    }
+
     fn page(&self, after: Option<u64>, epoch: Option<u64>) -> LogPage {
         let from = if epoch == Some(self.epoch) { after.unwrap_or(0) } else { 0 };
+        let attached = match &self.history {
+            Some(h) => !h.files.is_empty(),
+            None => self.tailer.has_target(),
+        };
         LogPage {
             epoch: self.epoch,
             last: self.next_seq,
-            attached: self.tailer.has_target(),
+            attached,
             items: self.items.iter().filter(|i| i.seq > from).cloned().collect(),
         }
     }
@@ -393,6 +463,7 @@ impl LogCache {
                         show_images: self.show_images.load(Ordering::SeqCst),
                         markdown: self.markdown,
                         images: VecDeque::new(),
+                        history: None,
                     }))
                 })
                 .clone()
@@ -400,6 +471,57 @@ impl LogCache {
         let mut log = entry.lock().unwrap();
         log.last_access = Instant::now();
         log.tick();
+        log.page(after, epoch)
+    }
+
+    /// 지난 업무의 대화 로그 한 쪽. `key`는 이 캐시 안의 이름(`task_log::KEY_PREFIX`로 시작해 캐릭터 id와
+    /// 겹치지 않는다) — 이미지·파일 받기도 같은 이름으로 찾는다. `transcripts`는 오래된 것부터, `cwd`는 답변 속
+    /// 파일 링크를 풀 작업 폴더. `transcripts` 목록이 바뀌면 새로 읽는다. 파일을 읽으므로 블로킹 스레드에서 부른다.
+    pub fn read_history(
+        &self,
+        key: &str,
+        cwd: &str,
+        transcripts: Vec<HistoryFile>,
+        after: Option<u64>,
+        epoch: Option<u64>,
+    ) -> LogPage {
+        let entry = {
+            let mut agents = self.agents.lock().unwrap();
+            agents.retain(|_, log| log.lock().map(|l| l.last_access.elapsed() < IDLE_DROP).unwrap_or(false));
+            let stale = agents.get(key).is_some_and(|log| {
+                log.lock()
+                    .map(|l| l.cwd != cwd || l.history.as_ref().map(|h| &h.files) != Some(&transcripts))
+                    .unwrap_or(true)
+            });
+            if stale {
+                agents.remove(key);
+            }
+            agents
+                .entry(key.to_string())
+                .or_insert_with(|| {
+                    Arc::new(Mutex::new(AgentLog {
+                        cwd: cwd.to_string(),
+                        session: None,
+                        cli: None,
+                        file_root: files::working_root(cwd),
+                        tailer: TranscriptTailer::new(key, cwd, Vec::new()),
+                        targets: Vec::new(),
+                        items: VecDeque::new(),
+                        next_seq: 0,
+                        epoch: new_epoch(),
+                        last_tick: None,
+                        last_access: Instant::now(),
+                        show_images: self.show_images.load(Ordering::SeqCst),
+                        markdown: self.markdown,
+                        images: VecDeque::new(),
+                        history: Some(History { files: transcripts.clone(), stamp: Vec::new(), built: None }),
+                    }))
+                })
+                .clone()
+        };
+        let mut log = entry.lock().unwrap();
+        log.last_access = Instant::now();
+        log.tick_history(&self.sources);
         log.page(after, epoch)
     }
 }
@@ -528,6 +650,56 @@ mod tests {
             assert_eq!(page.items[0].item.text, "Generated image");
             check_image(cache, &page.items[1], &generated_image, &blue);
         }
+    }
+
+    /// 줄마다 사람 말 하나.
+    struct LineSource(&'static str);
+    impl TranscriptSource for LineSource {
+        fn label(&self) -> &'static str {
+            self.0
+        }
+        fn locate(&mut self, _: &str, _: &str) -> Option<PathBuf> {
+            None
+        }
+        fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
+            vec![TranscriptItem::speech(ItemRole::User, raw)]
+        }
+    }
+
+    #[test]
+    fn history_reads_whole_files_in_order_and_rereads_when_they_grow() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.jsonl");
+        let b = dir.path().join("b.jsonl");
+        std::fs::write(&a, "하나\n둘\n").unwrap();
+        std::fs::write(&b, "셋\n").unwrap();
+        let cache = LogCache::new(
+            Arc::new(|| vec![Box::new(LineSource("claude")) as Box<dyn TranscriptSource>, Box::new(LineSource("codex"))]),
+            false,
+        );
+        let files = vec![
+            HistoryFile { label: "claude".into(), path: a.clone() },
+            HistoryFile { label: "codex".into(), path: b.clone() },
+        ];
+        let page = cache.read_history("task~w", "/w", files.clone(), None, None);
+        assert!(page.attached);
+        let texts = |p: &LogPage| p.items.iter().map(|i| i.item.text.clone()).collect::<Vec<_>>();
+        assert_eq!(texts(&page), ["하나", "둘", "셋"]);
+
+        // 같은 크기면 그대로(새 항목 없음).
+        let same = cache.read_history("task~w", "/w", files.clone(), Some(page.last), Some(page.epoch));
+        assert_eq!(same.epoch, page.epoch);
+        assert!(same.items.is_empty());
+
+        // 파일이 자라면 간격이 지난 뒤 새 epoch로 처음부터 다시 읽는다.
+        std::fs::write(&b, "셋\n넷\n").unwrap();
+        cache.agents.lock().unwrap()["task~w"].lock().unwrap().history.as_mut().unwrap().built = Some(Instant::now() - HISTORY_REFRESH);
+        let grown = cache.read_history("task~w", "/w", files, Some(page.last), Some(page.epoch));
+        assert_ne!(grown.epoch, page.epoch);
+        assert_eq!(texts(&grown), ["하나", "둘", "셋", "넷"]);
+
+        let none = cache.read_history("task~x", "/w", Vec::new(), None, None);
+        assert!(!none.attached);
     }
 
     fn append(path: &PathBuf, line: &str) {

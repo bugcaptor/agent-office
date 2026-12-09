@@ -429,6 +429,33 @@ pub(crate) fn written_since(path: &Path, since_ms: Option<u64>) -> bool {
         .is_some_and(|d| d.as_millis() as u64 >= since)
 }
 
+/// 세션 로그에 남기는 전사 연결 마커. 지난 업무의 대화 로그(`webdash::task_log`)가
+/// 이 줄로 그 터미널 세션이 붙었던 전사 파일을 되찾는다 — 형식을 바꾸면 `parse_link_marker`도 함께 바꾼다.
+pub fn link_marker(label: &str, path: &Path) -> String {
+    format!("[{label} 전사 연결: {}]", path.to_string_lossy())
+}
+
+/// `link_marker` 한 줄 → (소스 이름, 전사 경로). 마커가 아니면 None.
+pub fn parse_link_marker(line: &str) -> Option<(&str, &str)> {
+    let inner = line.trim_end().strip_prefix('[')?.strip_suffix(']')?;
+    let (label, path) = inner.split_once(" 전사 연결: ")?;
+    let ok_label = !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    (ok_label && !path.is_empty()).then_some((label, path))
+}
+
+/// 전사 파일 하나를 끝에서 `max_bytes`까지 거슬러 읽어 항목으로 바꾼다(지난 업무의 대화 로그).
+/// 두 번째 값은 파일 전체를 읽었는가.
+pub fn read_file_items(source: &dyn TranscriptSource, path: &Path, max_bytes: u64) -> (Vec<TranscriptItem>, bool) {
+    let Some((chunk, from_start)) = read_tail(path, max_bytes.max(1)) else {
+        return (Vec::new(), true);
+    };
+    let mut out = Vec::new();
+    for line in complete_lines(&chunk, from_start) {
+        out.extend(source.parse_for_chat(line, path));
+    }
+    (out, from_start)
+}
+
 /// 파일 하나를 어디까지 읽었는지.
 struct Tail {
     offset: u64,
@@ -479,7 +506,7 @@ impl TranscriptTailer {
     pub fn tick(&mut self) -> Vec<String> {
         self.tick_with(
             |source, raw, _| source.render(raw),
-            |label, path| Some(format!("[{label} 전사 연결: {}]", path.to_string_lossy())),
+            |label, path| Some(link_marker(label, path)),
         )
     }
 

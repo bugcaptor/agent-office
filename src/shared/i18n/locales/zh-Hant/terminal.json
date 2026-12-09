@@ -227,7 +227,10 @@
     "sessionRestart": "重新開啟",
     "sessionResume": "繼續",
     "sessionClose": "關閉工作階段",
-    "sessionInterrupt": "中斷(Esc)"
+    "sessionInterrupt": "中斷(Esc)",
+    "historyTitle": "任務對話紀錄 · {{title}}",
+    "historyHint": "處理此任務的工作階段對話(僅檢視)。",
+    "historyNoLog": "找不到此任務的對話紀錄。可能當時關閉了工作階段日誌記錄,或日誌已超過 30 天保留期。"
   },
   "shellAssist": {
     "placeholder": "用語言吩咐 — 例如:這個資料夾裡最大的 10 個檔案(填入輸入列,Enter 由你按)",

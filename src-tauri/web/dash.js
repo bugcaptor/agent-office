@@ -2406,9 +2406,16 @@ async function tick() {
       const allDone = !!(window.Dash && window.Dash.tasks && window.Dash.tasks.allDone);
       const tasksChanged = await refreshTasks(allDone);
       const ids = taskPreviewIds();
-      keepLogs(ids);
+      // 업무 상세에서 펼친 진행 대화 로그(`task~<업무 id>`)도 들고 있다 받는다.
+      const history = window.Dash.tasks && window.Dash.tasks.historyKey();
+      keepLogs(history ? [...ids, history] : ids);
       await Promise.all(ids.map((id) => refreshLog(id, false).catch(() => "same")));
-      if (view.tab === "tasks" && window.Dash && window.Dash.tasks) { window.Dash.tasks.onTick(changed, tasksChanged); refreshPreviews(); }
+      const historyMode = history ? await refreshLog(history, true).catch(() => "same") : "same";
+      if (view.tab === "tasks" && window.Dash && window.Dash.tasks) {
+        window.Dash.tasks.onTick(changed, tasksChanged);
+        refreshPreviews();
+        window.Dash.tasks.onHistory(historyMode);
+      }
     } else if (view.tab === "repos") {
       if (window.Dash.repos) await window.Dash.repos.tick(changed);
     } else if (view.tab === "files") {

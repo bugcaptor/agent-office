@@ -1027,5 +1027,9 @@
     "openHere": "Open here",
     "recheck": "Check again",
     "close": "Close"
+  },
+  "taskLog": {
+    "open": "Conversation log",
+    "openTooltip": "Open the conversation of the sessions that worked on this task"
   }
 }

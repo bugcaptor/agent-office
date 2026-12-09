@@ -1027,5 +1027,9 @@
     "openHere": "Ouvrir ici",
     "recheck": "Revérifier",
     "close": "Fermer"
+  },
+  "taskLog": {
+    "open": "Journal de conversation",
+    "openTooltip": "Ouvrir la conversation des sessions qui ont traité cette tâche"
   }
 }

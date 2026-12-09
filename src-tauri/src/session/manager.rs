@@ -1086,6 +1086,8 @@ impl SessionManager {
         // 설정이 꺼져 있으면 핸들 자체를 만들지 않는다: 껐는데도 헤더(작업 폴더
         // 경로 포함)만 든 파일이 세션마다 생기면 "끔"이 아니다. 대신 세션이 도는
         // 중에 끄는 것은 원자 플래그로 즉시 반영된다(다음 세션부터 다시 켜진다).
+        // 입양(initial_output 있음)은 데몬이 넘겨준 이미 돌던 셸이라 시작 시각을 모른다.
+        let started_ms = initial_output.is_none().then(now_ms);
         let log = self
             .session_log_root
             .as_ref()
@@ -1099,12 +1101,11 @@ impl SessionManager {
                 size.1,
                 self.session_log_enabled.clone(),
                 self.agent_session_lookup.clone(),
+                started_ms,
             )
             .map(Arc::new)
         });
         self.last_cwds.lock().insert(agent_id.clone(), cwd.clone());
-        // 입양(initial_output 있음)은 데몬이 넘겨준 이미 돌던 셸이라 시작 시각을 모른다.
-        let started_ms = initial_output.is_none().then(now_ms);
         let session = Arc::new(Session {
             session_id: session_id.clone(),
             agent_id: agent_id.clone(),

@@ -227,7 +227,10 @@
     "sessionRestart": "開き直す",
     "sessionResume": "再開",
     "sessionClose": "セッションを閉じる",
-    "sessionInterrupt": "中断(Esc)"
+    "sessionInterrupt": "中断(Esc)",
+    "historyTitle": "作業の会話ログ · {{title}}",
+    "historyHint": "このタスクを進めたセッションの会話です(閲覧のみ)。",
+    "historyNoLog": "このタスクの会話記録が見つかりません。セッションログの記録がオフだったか、保存期間(30日)を過ぎた可能性があります。"
   },
   "shellAssist": {
     "placeholder": "言葉で頼む — 例: このフォルダーの大きいファイル10個(入力行に入るので Enter は自分で)",

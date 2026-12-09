@@ -227,7 +227,10 @@
     "sessionRestart": "重新打开",
     "sessionResume": "继续",
     "sessionClose": "关闭会话",
-    "sessionInterrupt": "中断(Esc)"
+    "sessionInterrupt": "中断(Esc)",
+    "historyTitle": "任务对话记录 · {{title}}",
+    "historyHint": "处理此任务的会话对话(仅查看)。",
+    "historyNoLog": "未找到此任务的对话记录。可能当时关闭了会话日志记录,或日志已超过 30 天保留期。"
   },
   "shellAssist": {
     "placeholder": "用语言吩咐 — 例如:这个文件夹里最大的 10 个文件(填入输入行,回车由你按)",

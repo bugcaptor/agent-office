@@ -72,8 +72,21 @@ export interface RemoteChatTarget {
   onClose: () => void;
 }
 
+/** 지난 업무의 대화 로그를 볼 때(`agentId`가 `task~<업무 id>`, 서버 `webdash::task_log`). 그 업무를 진행한 세션들의
+ * CLI 전사를 보기만 한다 — 입력·권한 답·대기열·지금 상태가 없다. */
+export interface HistoryChatTarget {
+  /** 업무 제목(머리에 보인다). */
+  title: string;
+  /** 에이전트 말 옆 얼굴로 쓸 캐릭터(담당). */
+  thumbAgentId?: string;
+  onClose: () => void;
+}
+
+/** 지난 업무 대화 로그를 다시 묻는 간격. 서버도 전사가 자랐을 때만 몇 초에 한 번 다시 읽는다. */
+const HISTORY_POLL_MS = 4000;
+
 /** `banner`: 상단 바 바로 아래에 끼울 알림(터미널 탭의 검토 대기 배너). */
-export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { agentId: string; active: boolean; onShowTerminal?: () => void; remote?: RemoteChatTarget; banner?: ReactNode }) {
+export function ChatView({ agentId, active, onShowTerminal, remote, history, banner }: { agentId: string; active: boolean; onShowTerminal?: () => void; remote?: RemoteChatTarget; history?: HistoryChatTarget; banner?: ReactNode }) {
   const { t } = useTranslation("terminal");
   const [page, setPage] = useState<ChatLogPage | null>(null);
   const [asks, setAsks] = useState<PendingAsk[]>([]);
@@ -93,8 +106,9 @@ export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { 
   pageRef.current = page;
   const remoteRef = useRef(remote);
   remoteRef.current = remote;
-  // 끊긴 머신 캐릭터는 보기만 한다.
-  const canAct = !remote || remote.online;
+  // 끊긴 머신 캐릭터와 지난 업무 대화 로그는 보기만 한다.
+  const canAct = !history && (!remote || remote.online);
+  const historyMode = !!history;
 
   const errText = (code: string) => t(`chatView.err.${code}`, { defaultValue: code });
 
@@ -122,11 +136,13 @@ export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { 
     const tick = async () => {
       try {
         const prev = pageRef.current;
-        const [next, pending, live] = await Promise.all([
-          tauriApi.chatViewLog(agentId, prev?.last, prev?.epoch),
-          tauriApi.chatViewAsks(agentId),
-          tauriApi.chatViewStatus(agentId),
-        ]);
+        const [next, pending, live] = historyMode
+          ? [await tauriApi.chatViewLog(agentId, prev?.last, prev?.epoch), [] as PendingAsk[], null]
+          : await Promise.all([
+            tauriApi.chatViewLog(agentId, prev?.last, prev?.epoch),
+            tauriApi.chatViewAsks(agentId),
+            tauriApi.chatViewStatus(agentId),
+          ]);
         if (stop) return;
         setPage((p) => mergeChatPage(p, next));
         setAsks((a) => (JSON.stringify(a) === JSON.stringify(pending) ? a : pending));
@@ -136,14 +152,14 @@ export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { 
         // (그 머신에 답할 수 없다).
         if (!stop && remoteRef.current && !remoteRef.current.online) setAsks((a) => (a.length ? [] : a));
       }
-      if (!stop) timer = setTimeout(tick, POLL_MS);
+      if (!stop) timer = setTimeout(tick, historyMode ? HISTORY_POLL_MS : POLL_MS);
     };
     void tick();
     return () => {
       stop = true;
       clearTimeout(timer);
     };
-  }, [agentId, active]);
+  }, [agentId, active, historyMode]);
 
   // 이 보기로 오면 키 입력이 아래 xterm으로 새지 않게 입력칸으로 포커스를 옮긴다.
   useEffect(() => {
@@ -159,7 +175,7 @@ export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { 
     };
   }, [active]);
 
-  const thumb = useAgentThumb(agentId);
+  const thumb = useAgentThumb(history?.thumbAgentId ?? agentId);
   const blocks = useMemo(() => groupChatItems(page?.items ?? []), [page]);
   const live = liveState(status, runningTool(blocks));
   const queued = status?.queue.items ?? [];
@@ -229,11 +245,13 @@ export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { 
   return (
     <div className="chat-view" data-agent-id={agentId}>
       <div className="chat-view-bar">
-        <span className="chat-view-bar-title">{remote ? t("chatView.remoteTitle", { machine: remote.machine }) : t("chatView.title")}</span>
-        <span className="chat-view-bar-hint">{remote ? (remote.online ? t("chatView.remoteHint") : t("chatView.remoteOffline", { machine: remote.machine })) : t("chatView.hint")}</span>
-        {remote
-          ? <button type="button" className="pixel-btn" onClick={remote.onClose}>{t("chatView.close")}</button>
-          : <button type="button" className="pixel-btn" onClick={onShowTerminal}>{t("chatView.showTerminal")}</button>}
+        <span className="chat-view-bar-title">{history ? t("chatView.historyTitle", { title: history.title }) : remote ? t("chatView.remoteTitle", { machine: remote.machine }) : t("chatView.title")}</span>
+        <span className="chat-view-bar-hint">{history ? t("chatView.historyHint") : remote ? (remote.online ? t("chatView.remoteHint") : t("chatView.remoteOffline", { machine: remote.machine })) : t("chatView.hint")}</span>
+        {history
+          ? <button type="button" className="pixel-btn" onClick={history.onClose}>{t("chatView.close")}</button>
+          : remote
+            ? <button type="button" className="pixel-btn" onClick={remote.onClose}>{t("chatView.close")}</button>
+            : <button type="button" className="pixel-btn" onClick={onShowTerminal}>{t("chatView.showTerminal")}</button>}
       </div>
       {banner}
       {remote && remote.online && (
@@ -294,7 +312,7 @@ export function ChatView({ agentId, active, onShowTerminal, remote, banner }: { 
         {!page ? (
           <div className="chat-view-empty">…</div>
         ) : !page.attached ? (
-          <div className="chat-view-empty">{t("chatView.noLog")}</div>
+          <div className="chat-view-empty">{history ? t("chatView.historyNoLog") : t("chatView.noLog")}</div>
         ) : !blocks.length ? (
           <div className="chat-view-empty">{t("chatView.noItems")}</div>
         ) : (

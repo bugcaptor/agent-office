@@ -600,6 +600,16 @@ struct LogQuery {
 }
 
 async fn log(State(ctx): Ctx, Path(agent): Path<String>, Query(q): Query<LogQuery>) -> Json<Value> {
+    // 지난 업무의 대화 로그(`task~<업무 id>`). 이미지·파일 받기는 같은 이름으로 수집기에서 찾는다.
+    if super::task_log::task_id_of(&agent).is_some() {
+        let (ctl, dash) = (ctx.ctl.clone(), ctx.dash.clone());
+        let read = move || super::task_log::read(&ctl, &dash.logs, &agent, q.after, q.epoch);
+        return match tokio::task::spawn_blocking(read).await {
+            Ok(Ok(page)) => ok(page),
+            Ok(Err(e)) => fail(e),
+            Err(e) => fail(e.to_string()),
+        };
+    }
     if let Some((remote, device, id)) = remote_of(&ctx, &agent) {
         let ask = json!({ "agentId": id, "after": q.after, "epoch": q.epoch, "tail": q.tail });
         return match remote.request(&device, "log", ask).await {

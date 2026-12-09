@@ -227,7 +227,10 @@
     "sessionRestart": "다시 열기",
     "sessionResume": "이어하기",
     "sessionClose": "세션 닫기",
-    "sessionInterrupt": "중단(Esc)"
+    "sessionInterrupt": "중단(Esc)",
+    "historyTitle": "진행 대화 로그 · {{title}}",
+    "historyHint": "이 업무를 진행한 세션들의 대화입니다(보기만).",
+    "historyNoLog": "이 업무의 대화 기록을 찾지 못했습니다. 세션 로그 기록이 꺼져 있었거나 보존 기간(30일)이 지났을 수 있습니다."
   },
   "shellAssist": {
     "placeholder": "말로 시키기 — 예: 이 폴더에서 큰 파일 10개 (명령은 입력줄에 채워지고 Enter는 직접)",

@@ -73,6 +73,7 @@ pub struct SessionLogHandle {
 impl SessionLogHandle {
     /// 세션 로그 기록을 시작한다. 루트가 없거나 agentId가 경로로 안전하지
     /// 않거나 파일을 못 열면 `None`(기록 없이 세션은 정상 동작).
+    #[allow(clippy::too_many_arguments)]
     pub fn spawn(
         root: &Path,
         agent_id: &str,
@@ -81,6 +82,7 @@ impl SessionLogHandle {
         rows: u16,
         enabled: Arc<AtomicBool>,
         lookup: Option<Arc<dyn agent_transcript::AgentSessionLookup>>,
+        since_ms: Option<u64>,
     ) -> Option<Self> {
         let mut sources: Vec<Box<dyn agent_transcript::TranscriptSource>> = Vec::new();
         if let Some(lookup) = lookup {
@@ -88,11 +90,16 @@ impl SessionLogHandle {
         }
         sources.extend(agent_transcript::codex::source());
         sources.extend(agent_transcript::pi::source());
-        Self::spawn_with_sources(root, agent_id, session_id, cwd, rows, enabled, sources)
+        Self::spawn_with_sources(root, agent_id, session_id, cwd, rows, enabled, sources, since_ms)
     }
 
     /// 전사 소스를 직접 주입하는 형태. 테스트가 가짜 소스로 수집 경로 전체를
     /// 돌리는 데 쓰고, `spawn`은 홈에서 실제 소스를 찾아 이걸 부른다.
+    ///
+    /// `since_ms`: 터미널 세션을 띄운 시각(유닉스 ms, 입양한 세션은 None). 그 전에 끝난 전사(같은 폴더의
+    /// 옛 Codex rollout, 훅 저장소에 남은 앞 Claude 세션)에는 붙지 않는다 — 세션 로그의 연결 마커로
+    /// 지난 업무의 대화 로그를 되찾으므로(`webdash::task_log`) 남의 대화가 섞이면 안 된다.
+    #[allow(clippy::too_many_arguments)]
     pub fn spawn_with_sources(
         root: &Path,
         agent_id: &str,
@@ -101,6 +108,7 @@ impl SessionLogHandle {
         rows: u16,
         enabled: Arc<AtomicBool>,
         sources: Vec<Box<dyn agent_transcript::TranscriptSource>>,
+        since_ms: Option<u64>,
     ) -> Option<Self> {
         let mut writer =
             SessionLogWriter::open(root, agent_id, session_id, cwd, SystemTime::now())?;
@@ -174,6 +182,7 @@ impl SessionLogHandle {
             agent_id,
             cwd,
             sources,
+            since_ms,
             tx.clone(),
             enabled.clone(),
             ingest_stop.clone(),
@@ -239,11 +248,12 @@ fn spawn_ingest(
     agent_id: &str,
     cwd: &str,
     sources: Vec<Box<dyn agent_transcript::TranscriptSource>>,
+    since_ms: Option<u64>,
     tx: SyncSender<Msg>,
     enabled: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 ) {
-    let mut tailer = agent_transcript::TranscriptTailer::new(agent_id, cwd, sources);
+    let mut tailer = agent_transcript::TranscriptTailer::new(agent_id, cwd, sources).with_since(since_ms);
     if tailer.is_empty() {
         return;
     }
@@ -348,7 +358,7 @@ mod tests {
         let root = scratch();
         let gate = Arc::new(AtomicBool::new(true));
         let handle =
-            SessionLogHandle::spawn(&root, "term-1", "sess1234", "/tmp", 24, gate, None).unwrap();
+            SessionLogHandle::spawn(&root, "term-1", "sess1234", "/tmp", 24, gate, None, None).unwrap();
         // 라이브 영역(80줄)을 넘겨야 확정되므로 EOF로 마무리시킨다.
         handle.data(b"\x1b[32m$ echo hi\x1b[0m\r\nhi\r\n");
         handle.finish();
@@ -366,7 +376,7 @@ mod tests {
         let root = scratch();
         let gate = Arc::new(AtomicBool::new(false));
         let handle =
-            SessionLogHandle::spawn(&root, "term-1", "sess1234", "/tmp", 24, gate.clone(), None)
+            SessionLogHandle::spawn(&root, "term-1", "sess1234", "/tmp", 24, gate.clone(), None, None)
                 .unwrap();
         handle.data(b"secret\r\n");
         handle.finish();
@@ -417,6 +427,7 @@ mod tests {
             vec![Box::new(FakeSource {
                 path: jsonl.clone(),
             })],
+            None,
         )
         .unwrap();
 
@@ -448,7 +459,7 @@ mod tests {
         let root = scratch();
         let gate = Arc::new(AtomicBool::new(true));
         let handle =
-            SessionLogHandle::spawn(&root, "term-1", "sess1234", "/tmp", 2, gate, None).unwrap();
+            SessionLogHandle::spawn(&root, "term-1", "sess1234", "/tmp", 2, gate, None, None).unwrap();
         handle.data(b"one\r\ntwo\r\nthree\r\nfour\r\n");
         // 유휴 확정(3초)까지 기다린다 -- EOF 없이도 파일에 닿아야 한다.
         let path = only_log(&root);

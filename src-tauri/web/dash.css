@@ -460,6 +460,7 @@ main.tasks-wide { max-width: 1380px; }
 .tb-fold[open] > summary::before { content: "▾ "; }
 .tb-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .tb-section h3 { font-size: 14px; margin: 0 0 6px; }
+.tb-history .log { max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; }
 .tb-ar-controls {
   margin: 8px 0;
   padding: 8px;

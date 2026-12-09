@@ -227,7 +227,10 @@
     "sessionRestart": "Rouvrir",
     "sessionResume": "Reprendre",
     "sessionClose": "Fermer la session",
-    "sessionInterrupt": "Interrompre (Échap)"
+    "sessionInterrupt": "Interrompre (Échap)",
+    "historyTitle": "Conversation de la tâche · {{title}}",
+    "historyHint": "La conversation des sessions qui ont traité cette tâche (lecture seule).",
+    "historyNoLog": "Aucune conversation trouvée pour cette tâche. L’enregistrement des sessions était peut-être désactivé, ou les journaux ont dépassé la conservation de 30 jours."
   },
   "shellAssist": {
     "placeholder": "Demandez avec des mots — ex. les 10 plus gros fichiers ici (remplit la ligne ; vous appuyez sur Entrée)",

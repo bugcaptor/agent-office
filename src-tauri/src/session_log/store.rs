@@ -189,6 +189,37 @@ pub fn find_session_log(root: &Path, agent_id: &str, session_id: &str) -> Option
     Some((path, started))
 }
 
+/// 어느 캐릭터 것인지 모르는 세션의 로그 파일(지난 업무의 대화 로그). 업무는 세션 id만 들고 있고
+/// 그 세션을 띄운 캐릭터는 담당이 바뀌었을 수 있어 캐릭터 폴더를 모두 본다. 짧은 id가 겹치는
+/// 다른 세션 파일은 헤더의 sessionId로 거른다.
+pub fn find_session_log_any(root: &Path, session_id: &str) -> Option<FoundLog> {
+    let sid8 = short_session_id(session_id);
+    let study = study_dir(root);
+    for dir in fs::read_dir(root).ok()?.flatten().map(|e| e.path()) {
+        if dir == study || !dir.is_dir() {
+            continue;
+        }
+        let Some(path) = find_existing(&dir, &sid8) else {
+            continue;
+        };
+        let header = read_header(&path);
+        if header.session_id.as_deref().is_some_and(|id| id != session_id) {
+            continue;
+        }
+        return Some(FoundLog { path, cwd: header.cwd, started_at: header.started_at });
+    }
+    None
+}
+
+/// `find_session_log_any`가 찾은 로그.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundLog {
+    pub path: PathBuf,
+    pub cwd: Option<String>,
+    /// 헤더의 시작 시각(유닉스 ms).
+    pub started_at: Option<u64>,
+}
+
 /// sessionId(UUID)의 앞 8자. 파일명이 길어지지 않게 줄이되 한 캐릭터
 /// 디렉터리 안에서 충돌하지 않을 만큼은 남긴다.
 pub fn short_session_id(session_id: &str) -> String {

@@ -40,6 +40,7 @@ pub(crate) mod repo_routes;
 mod script_routes;
 mod shell_routes;
 pub(crate) mod snapshot;
+pub(crate) mod task_log;
 mod work_progress;
 mod wrapped;
 mod tailnet_id;

@@ -16,6 +16,9 @@ const T = {
     unsaved: "수정 중", blockedBy: (titles) => `대기: ${titles}`, dependents: (n) => `후속 ${n}`,
     waitingHuman: "⚠ 답을 기다림",
     openChat: "💬 대화 로그", openChatAnswer: "대화 로그에서 답하기 →",
+    historyTitle: "진행 대화 로그", historyShow: "펼치기", historyHide: "접기",
+    historyHint: (n) => `이 업무를 진행한 세션 ${n}개의 대화를 캐릭터 대화 로그처럼 봅니다.`,
+    historyNone: "이 업무의 대화 기록을 찾지 못했습니다. 세션 로그 기록이 꺼져 있었거나 보존 기간(30일)이 지났을 수 있습니다.",
     attentionBanner: (name, msg) => `${name}이(가) 답을 기다립니다${msg ? `: ${msg}` : ""}`,
     doneMore: (n) => `완료된 업무 전체 보기 (${n}건 더 있음)`,
     copyId: "ID 복사",
@@ -151,6 +154,9 @@ const T = {
     unsaved: "Unsaved", blockedBy: (titles) => `Waiting: ${titles}`, dependents: (n) => `${n} dependent(s)`,
     waitingHuman: "⚠ Needs answer",
     openChat: "💬 Conversation", openChatAnswer: "Answer in conversation →",
+    historyTitle: "Work conversation log", historyShow: "Show", historyHide: "Hide",
+    historyHint: (n) => `See the conversation of the ${n} session(s) that worked on this task, like a character's conversation log.`,
+    historyNone: "No conversation was found for this task. Session logging may have been off, or the logs are past the 30-day retention.",
     attentionBanner: (name, msg) => `${name} is waiting for an answer${msg ? `: ${msg}` : ""}`,
     doneMore: (n) => `Show all completed tasks (${n} more)`,
     copyId: "Copy ID",
@@ -2053,10 +2059,48 @@ function renderDetailPanel(item) {
     item.plan && (item.dependsOn || []).length > 0 && renderPlanMdActions(item),
     renderQueueSection(item),
     renderScheduleSection(item),
-    renderSendActions(item));
+    renderSendActions(item),
+    renderHistorySection(item));
 
   panel.append(card);
   return panel;
+}
+
+// ── 진행 대화 로그 ──
+// 이 업무를 진행한 세션들의 CLI 전사를 캐릭터 대화 로그와 같은 모양으로 보인다. 서버는 `task~<업무 id>`를
+// 업무 대화 로그로 알아보므로(`webdash::task_log`) 캐릭터 로그를 그리고 받던 코드를 그대로 쓴다. 이 머신 보드만.
+let historyOpen = null; // 펼친 업무 id
+function historyKey(id) { return "task~" + id; }
+function historyLog(id) {
+  const box = D.renderLog(historyKey(id), "tb-history-log");
+  const empty = box.querySelector(":scope > .empty");
+  if (empty && empty.textContent === S.noLog) empty.textContent = T.historyNone;
+  return box;
+}
+function renderHistorySection(item) {
+  const box = el("section", { class: "tb-section tb-history", id: "tb-history" });
+  const n = (item.sessionIds || []).length;
+  const open = historyOpen === item.id;
+  box.dataset.key = JSON.stringify([n, open, localBoard()]);
+  if (!localBoard() || !n) { box.style.display = "none"; return box; }
+  box.append(el("h3", {}, T.historyTitle + " ",
+    el("button", { class: "b", type: "button", style: "padding:3px 9px;font-size:12px", "aria-expanded": String(open), "aria-controls": "tb-history-log",
+      text: open ? T.historyHide : T.historyShow, onclick: () => toggleHistory(item) })));
+  box.append(open ? historyLog(item.id) : el("div", { class: "tb-hint", text: T.historyHint(n) }));
+  return box;
+}
+function toggleHistory(item) {
+  historyOpen = historyOpen === item.id ? null : item.id;
+  const cur = document.getElementById("tb-history");
+  if (cur) cur.replaceWith(renderHistorySection(itemById(item.id) || item));
+  if (historyOpen) D.refreshLog(historyKey(historyOpen), true).then(onHistory, (e) => console.warn("task log", e));
+}
+/** 폴링이 받은 업무 대화 로그를 그린다(`refreshLog`의 결과: same·append·reset). */
+function onHistory(mode) {
+  const box = document.getElementById("tb-history-log");
+  if (!box || !historyOpen || box._agent !== historyKey(historyOpen)) return;
+  if (mode === "reset") box.replaceWith(historyLog(historyOpen));
+  else if (mode === "append") D.appendLog(box);
 }
 
 // ── 마크다운 플랜 (가져오기·고치기·내보내기) ──
@@ -2316,11 +2360,15 @@ function onTick(stateChanged, tasksChanged) {
       swap("tb-sched", () => renderScheduleSection(item));
     }
     swap("tb-sendact", () => renderSendActions(item));
+    swap("tb-history", () => renderHistorySection(item));
   }
 }
 
 D.tasks = {
   get allDone() { return allDone; },
+  /** 펼친 진행 대화 로그의 수집기 이름(고른 업무일 때만). 폴링이 이 로그도 받아 `onHistory`로 넘긴다. */
+  historyKey() { return historyOpen && historyOpen === view.task && localBoard() ? historyKey(historyOpen) : null; },
+  onHistory,
   onSelect(id, fallbackBoard) { if (id !== view.task) editing.clear(); creating = false; planMd = null; view.task = id; selectAt = id ? Date.now() : 0; fallback = id && fallbackBoard != null ? { id, board: fallbackBoard } : null; },
 
 

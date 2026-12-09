@@ -23,6 +23,7 @@ import { showAgentFloor } from "../link/localFloors";
 import { dependentCount, pendingPrerequisites } from "./workDependencies";
 import { WorkDialog } from "./WorkDialog";
 import { TaskChatButton, useTaskChatButton } from "./TaskChatButton";
+import { TaskLogDialog } from "./TaskLogDialog";
 import { WorkTransferDialog } from "./WorkTransferDialog";
 import { PlanMarkdownDialog } from "./PlanMarkdownDialog";
 import { AutoRunSection, blockedText } from "./AutoRunSection";
@@ -88,6 +89,9 @@ export function WorkItemsPanel() {
   const [transferring, setTransferring] = useState(false);
   const [planImporting, setPlanImporting] = useState(false);
   const [openDoneRuns, setOpenDoneRuns] = useState<Record<string, boolean>>({});
+  // 업무 팝업 위에 띄운 진행 대화 로그(업무 id). 다른 업무를 고르면 닫는다.
+  const [logOf, setLogOf] = useState<string | null>(null);
+  useEffect(() => setLogOf(null), [selectedId]);
   // 대화가 열리면 그 태스크 팝업을 닫는다(초안은 edits에 남는다).
   const closeIfOpen = (id: string) => { if (useWorkItemStore.getState().selectedId === id) select(null); };
   const chat = useTaskChatButton(selectedId ?? undefined, closeIfOpen);
@@ -154,11 +158,13 @@ export function WorkItemsPanel() {
         {/* 대화는 저장된 태스크로 맥락을 만든다. 터미널은 팝업 뒤에 열리므로 둘 다 초안을 둔 채 팝업을 닫는다. */}
         <TaskChatButton chat={chat} label={t("taskChat.open")} title={dirty ? t("taskChat.savedOnly") : undefined} hintId="work-chat-hint" />
         {terminalAgent && agents[terminalAgent] && !sessionLive && <button className="pixel-btn" onClick={() => openTerminalOf(terminalAgent)}>{t("terminal")}</button>}
+        {item.sessionIds.length > 0 && <button className="pixel-btn" title={t("taskLog.openTooltip")} onClick={() => setLogOf(item.id)}>{t("taskLog.open")}</button>}
         <button className="pixel-btn primary work-send-btn" disabled={sending || !!blockedReason || !hasWorkContent(value) || !validWorkLimits(value)} aria-describedby={blockedReason ? "work-send-hint" : undefined}
           onClick={() => void send()}>{t(sending ? "sending" : dirty ? "saveAndSend" : "send")}</button>
       </div>
       {chat.hint && <p id="work-chat-hint" className="work-send-hint">{chat.hint}</p>}
       {blockedReason && <p id="work-send-hint" className="work-send-hint">{sendErrorText(blockedReason)}</p>}
+      {logOf === item.id && <TaskLogDialog taskId={item.id} title={workItemTitle(item)} thumbAgentId={terminalAgent} onClose={() => setLogOf(null)} />}
     </WorkDialog>;
   };
   // plan: 플랜 루트 카드(대기 줄 대신 진행도·접기·시작). member: 플랜 아래에 들인 카드(순서는 들여쓰기가 보여 주므로 후속 수는 뺀다).

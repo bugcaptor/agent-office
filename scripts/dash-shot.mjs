@@ -118,7 +118,7 @@ const tasks = {
       schedule: { rule: { kind: "daily", time: "09:00" }, enabled: true, nextAt: now + 7200000, lastRunAt: now - 86400000 }, updatedAt: now - 50000 },
   ],
   done: [
-    { id: "d1", title: "이전 완료 업무 1", body: "완료됨", status: "done", order: 0, assigneeAgentId: "a", plan: false, dependsOn: [], updatedAt: now - 200000 },
+    { id: "d1", title: "이전 완료 업무 1", body: "완료됨", status: "done", order: 0, assigneeAgentId: "a", plan: false, dependsOn: [], sessionIds: ["s-old"], updatedAt: now - 200000 },
     { id: "d2", title: "이전 완료 업무 2", body: "완료됨", status: "done", order: 1, assigneeAgentId: "a", plan: false, dependsOn: [], updatedAt: now - 400000 },
   ],
 };
@@ -584,6 +584,17 @@ await p.setViewportSize({ width: 1440, height: 900 });
 await p.locator(".tb-layout #tb-list").waitFor();
 await p.locator(".tb-layout #tb-detail").waitFor();
 await p.screenshot({ path: `${outDir}/tasks-wide.png` });
+// 끝난 업무의 진행 대화 로그: 펼치면 그 업무 대화를 캐릭터 대화 로그와 같은 모양으로 `/api/log/task~<id>`에서 받는다.
+// 완료 묶음은 접혀 있을 수 있어 업무를 바로 연다(배지·알림이 여는 길).
+await p.evaluate(() => window.Dash.openTask("d1"));
+await p.locator("#tb-history").getByRole("button", { name: "펼치기" }).click();
+await p.locator("#tb-history-log .blk").first().waitFor();
+assert.ok(logReqs.some((r) => r.startsWith("/api/log/task~d1")), logReqs.join(" "));
+assert.ok(!logReqs.some((r) => r.startsWith("/api/log/task~d1?") && r.includes("tail=")), "업무 대화 로그는 전부 받는다");
+await p.locator("#tb-history").scrollIntoViewIfNeeded();
+await p.screenshot({ path: `${outDir}/tasks-history-wide.png` });
+await p.locator("#tb-history").getByRole("button", { name: "접기" }).click();
+await p.locator("#tb-history-log").waitFor({ state: "detached" });
 // 예약 카드 열어 끄기 → 다시 켜기
 await p.locator('.tb-card[data-id="sc1"] .tb-card-btn').click();
 await p.locator("#tb-sched").filter({ hasText: "매일 09:00" }).waitFor();
