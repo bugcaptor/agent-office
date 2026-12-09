@@ -189,7 +189,7 @@ const server = createServer(async (req, res) => {
       const id = `new-${++taskSeq}`;
       const item = {
         id, title: parsed.title || "", body: parsed.body || "", status: parsed.status || "todo", order: tasks.open.length,
-        assigneeAgentId: parsed.assigneeAgentId || undefined, agent: parsed.agent || (parsed.cli ? { cli: parsed.cli } : undefined),
+        assigneeAgentId: parsed.assigneeAgentId || undefined, repo: parsed.repo || undefined, agent: parsed.agent || (parsed.cli ? { cli: parsed.cli } : undefined),
         dependsOn: parsed.dependsOn || [], plan: !!parsed.plan, maxFollowUps: parsed.maxFollowUps ?? undefined,
         permissionWaitMinutes: parsed.permissionWaitMinutes ?? undefined, updatedAt: Date.now(),
       };
@@ -610,8 +610,9 @@ await p.locator("#tb-sched").getByRole("button", { name: "켜기" }).waitFor();
 await p.locator("#tb-list").getByRole("button", { name: "+ 새 업무" }).click();
 await p.locator('#tb-detail input[type="text"]').first().fill("웹에서 만든 새 태스크");
 await p.locator("#tb-detail textarea").fill("웹 작업보드 생성 검증");
-await p.locator("#tb-detail select").first().selectOption("a");
-await p.locator("#tb-detail select").nth(2).selectOption("claude");
+// 이 머신 보드는 담당 대신 저장소를 고른다(담당은 시작할 때 정한다).
+await p.locator("#tb-repo-sel").selectOption("__none__");
+await p.locator("#tb-detail select", { has: p.locator('option[value="claude"]') }).selectOption("claude");
 await p.locator('#tb-detail input[list^="tb-models-"]').fill("claude-sonnet-4-6");
 await p.locator("#tb-save-btn").click();
 await p.locator(".tb-card", { hasText: "웹에서 만든 새 태스크" }).waitFor();
@@ -625,11 +626,13 @@ await p.waitForTimeout(400);
 assert.equal(await p.locator('#tb-detail input[type="text"]').first().inputValue(), "수정 중인 제목");
 await p.locator("#tb-save-btn").click();
 await p.locator(".tb-card", { hasText: "수정 중인 제목" }).waitFor();
-// 양방향 이동: 업무 상세 → 담당 캐릭터 대화 로그 → 보낸 업무 클릭 → 업무 상세
+// 양방향 이동: 업무 상세 → 담당 캐릭터 대화 로그 → 보낸 업무 클릭 → 업무 상세.
+// 새로 만든 업무는 담당이 없어(시작할 때 정함) 담당이 있는 ‘남의 업무’(보리)로 간다.
+await p.locator(".tb-card", { hasText: "남의 업무" }).click();
+await p.locator('#tb-detail[data-id="w3"]').waitFor();
 await p.locator("#tb-head-chips").getByRole("button", { name: /대화 로그/ }).click();
-await p.locator("#sent .sent-row").first().waitFor();
-await p.locator("#sent .sent-row").first().click();
-await p.locator('#tb-detail[data-id="w2"]').waitFor();
+await p.locator("#sent .sent-row", { hasText: "남의 업무" }).click();
+await p.locator('#tb-detail[data-id="w3"]').waitFor();
 
 // 머신 연동 호스트: 붙은 머신(studio-pc)과 끊긴 머신(laptop)의 구역
 machines = [{ id: "d-1a2b3c4d", name: "studio-pc", online: true, count: 1 }, { id: "d-5e6f7a8b", name: "laptop", online: false, count: 1 }];
