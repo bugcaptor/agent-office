@@ -286,12 +286,13 @@ pub(crate) fn agent_cwd(ctl: &ControlContext, agent: &str) -> Option<String> {
 /// 새로 붙어 앞 세션 대화를 지금 것처럼 보이지 않는다(`log::LogCache::read`).
 pub(crate) fn agent_log_target(ctl: &ControlContext, agent: &str) -> Option<super::log::LogTarget> {
     let cwd = agent_cwd(ctl, agent)?;
-    Some(log_target(cwd, ctl.gate.sink().session_mark(agent)))
+    Some(log_target(cwd, ctl.gate.sink().session_mark(agent), ctl.agent_cli.current(agent)))
 }
 
-pub(crate) fn log_target(cwd: String, mark: Option<(String, Option<u64>)>) -> super::log::LogTarget {
+/// `cli`: 지금 터미널에서 도는 에이전트 CLI(`session::agent_cli`) — 그 CLI 전사만 붙인다.
+pub(crate) fn log_target(cwd: String, mark: Option<(String, Option<u64>)>, cli: Option<&str>) -> super::log::LogTarget {
     let (session, started_ms) = mark.map_or((None, None), |(sid, at)| (Some(sid), at));
-    super::log::LogTarget { cwd, session, started_ms }
+    super::log::LogTarget { cwd, session, started_ms, cli: cli.map(str::to_string) }
 }
 
 #[cfg(test)]

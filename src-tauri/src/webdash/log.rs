@@ -108,6 +108,10 @@ pub struct LogTarget {
     pub session: Option<String>,
     /// 그 세션 PTY를 띄운 시각(유닉스 ms). 그 전에 끝난 전사는 붙이지 않는다.
     pub started_ms: Option<u64>,
+    /// 지금 터미널에서 도는 에이전트 CLI(`session::agent_cli`, 전사 소스 이름과 같다). 알면 그 CLI 전사만
+    /// 붙인다 — Codex 전사는 작업 폴더로만 찾아, 같은 폴더에서 다른 캐릭터가 Codex를 돌리면 Claude
+    /// 캐릭터 로그에 그 대화가 섞인다. 모르면(프롬프트·입양한 세션) 모든 소스를 본다.
+    pub cli: Option<String>,
 }
 
 impl LogTarget {
@@ -120,6 +124,8 @@ impl LogTarget {
 struct AgentLog {
     cwd: String,
     session: Option<String>,
+    /// 붙을 전사를 이 CLI 것으로 거른 수집기인가(None이면 모든 소스).
+    cli: Option<String>,
     file_root: Option<PathBuf>,
     tailer: TranscriptTailer,
     targets: Vec<PathBuf>,
@@ -278,6 +284,15 @@ pub fn production_sources(
     })
 }
 
+/// 지금 CLI의 전사 소스만(모르면 전부). 전사 소스가 없는 CLI면 비어 대화 로그를 붙이지 않는다.
+fn sources_for(factory: &SourceFactory, cli: Option<&str>) -> Vec<Box<dyn agent_transcript::TranscriptSource>> {
+    let mut sources = factory();
+    if let Some(cli) = cli {
+        sources.retain(|s| s.label() == cli);
+    }
+    sources
+}
+
 pub struct LogCache {
     sources: SourceFactory,
     agents: Mutex<HashMap<String, Arc<Mutex<AgentLog>>>>,
@@ -349,7 +364,11 @@ impl LogCache {
             agents.retain(|_, log| log.lock().map(|l| l.last_access.elapsed() < IDLE_DROP).unwrap_or(false));
             let stale = agents.get(agent_id).is_some_and(|log| {
                 log.lock()
-                    .map(|l| l.cwd != cwd || (target.session.is_some() && l.session != target.session))
+                    .map(|l| {
+                        l.cwd != cwd
+                            || (target.session.is_some() && l.session != target.session)
+                            || (target.cli.is_some() && l.cli != target.cli)
+                    })
                     .unwrap_or(true)
             });
             if stale {
@@ -361,8 +380,10 @@ impl LogCache {
                     Arc::new(Mutex::new(AgentLog {
                         cwd: cwd.to_string(),
                         session: target.session.clone(),
+                        cli: target.cli.clone(),
                         file_root: files::working_root(cwd),
-                        tailer: TranscriptTailer::new(agent_id, cwd, (self.sources)()).with_since(target.started_ms),
+                        tailer: TranscriptTailer::new(agent_id, cwd, sources_for(&self.sources, target.cli.as_deref()))
+                            .with_since(target.started_ms),
                         targets: Vec::new(),
                         items: VecDeque::new(),
                         next_seq: 0,
@@ -643,7 +664,7 @@ mod tests {
             let current = current.clone();
             Arc::new(move || vec![Box::new(FileSource(current.clone(), ItemRole::User)) as Box<dyn TranscriptSource>])
         }, false);
-        let target = |sid: &str, started_ms: u64| LogTarget { cwd: "/w".into(), session: Some(sid.into()), started_ms: Some(started_ms) };
+        let target = |sid: &str, started_ms: u64| LogTarget { cwd: "/w".into(), session: Some(sid.into()), started_ms: Some(started_ms), cli: None };
 
         let before = cache.read("x", &target("s1", 0), None, None);
         assert!(before.attached);
@@ -710,5 +731,63 @@ mod tests {
         assert_eq!(tail.items.iter().map(|i| i.item.text.as_str()).collect::<Vec<_>>(), ["later"]);
         assert_eq!(tail.last, switched.last + 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// 이름 붙은 가짜 CLI 소스(정해진 파일, 줄마다 에이전트 발화 하나).
+    struct NamedSource(&'static str, PathBuf);
+    impl TranscriptSource for NamedSource {
+        fn label(&self) -> &'static str {
+            self.0
+        }
+        fn locate(&mut self, _: &str, _: &str) -> Option<PathBuf> {
+            Some(self.1.clone())
+        }
+        fn parse(&self, raw: &str) -> Vec<TranscriptItem> {
+            vec![TranscriptItem::speech(ItemRole::Assistant, raw)]
+        }
+    }
+
+    /// 같은 폴더에서 다른 캐릭터가 Codex를 돌려도, 지금 Claude가 도는 캐릭터 로그에는 Claude 전사만 붙는다.
+    /// Codex 쪽이 더 늦게 쓰여도 백필이 그쪽으로 갈아타지 않는다.
+    #[test]
+    fn the_running_cli_picks_its_own_transcript_even_when_another_cli_wrote_later_in_the_same_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = dir.path().join("claude.jsonl");
+        let codex = dir.path().join("codex.jsonl");
+        append(&claude, "claude says");
+        std::thread::sleep(Duration::from_millis(20));
+        append(&codex, "codex says");
+        let cache = LogCache::new({
+            let (claude, codex) = (claude.clone(), codex.clone());
+            Arc::new(move || {
+                vec![
+                    Box::new(NamedSource("claude", claude.clone())) as Box<dyn TranscriptSource>,
+                    Box::new(NamedSource("codex", codex.clone())),
+                ]
+            })
+        }, true);
+        let target = |cli: Option<&str>| LogTarget { cwd: "/w".into(), cli: cli.map(str::to_string), ..LogTarget::default() };
+        let texts = |page: &LogPage| page.items.iter().map(|i| i.item.text.clone()).collect::<Vec<_>>();
+
+        let page = cache.read("lucien", &target(Some("claude")), None, None);
+        assert_eq!(texts(&page), ["claude says"]);
+        append(&codex, "codex again");
+        append(&claude, "claude again");
+        cache.agents.lock().unwrap()["lucien"].lock().unwrap().last_tick = Some(Instant::now() - MIN_TICK);
+        let next = cache.read("lucien", &target(Some("claude")), Some(page.last), Some(page.epoch));
+        assert_eq!(next.epoch, page.epoch);
+        assert_eq!(texts(&next), ["claude again"]);
+
+        // CLI가 끝나 프롬프트로 돌아와도(모름) 들고 있던 로그는 그대로다.
+        let idle = cache.read("lucien", &target(None), Some(next.last), Some(next.epoch));
+        assert_eq!(idle.epoch, page.epoch);
+
+        // 같은 터미널에서 CLI를 Codex로 바꾸면 Codex 전사로 새로 붙는다.
+        let switched = cache.read("lucien", &target(Some("codex")), None, None);
+        assert_ne!(switched.epoch, page.epoch);
+        assert_eq!(texts(&switched), ["codex says", "codex again"]);
+
+        // 전사 소스가 없는 CLI는 다른 CLI 대화를 빌려 보이지 않는다.
+        let kilo = cache.read("lucien", &target(Some("kilo")), None, None);
+        assert!(!kilo.attached && kilo.items.is_empty());
     }
 }

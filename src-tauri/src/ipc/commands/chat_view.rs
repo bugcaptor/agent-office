@@ -77,6 +77,7 @@ pub async fn chat_view_log(
     let target = crate::webdash::snapshot::log_target(
         agent_cwd(&app_state, &agent_id),
         app_state.control_ctx.gate.sink().session_mark(&agent_id),
+        app_state.control_ctx.agent_cli.current(&agent_id),
     );
     let dash = app_state.web_dash.clone();
     let page: LogPage = tokio::task::spawn_blocking(move || dash.app_logs.read(&agent_id, &target, after, epoch))
