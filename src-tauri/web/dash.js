@@ -38,6 +38,8 @@ const S = {
     sessionModel: (name) => `모델 · ${name}`, sessionModelHint: "이 세션의 사용량에서 마지막으로 확인한 모델입니다.",
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
+    lastIo: (at, ago) => `마지막 입출력 · ${at} · ${ago}`, lastIoHint: "대화 전사 파일이 마지막으로 쓰인 시각입니다.",
+    ago: { now: "방금", min: (n) => `${n}분 전`, hour: (n) => `${n}시간 전`, day: (n) => `${n}일 전` },
     stalled: "응답 없음", scriptFailed: "스크립트 실패", proposalChip: (n) => (n > 1 ? `제안 ${n}` : "설정 제안"),
     sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
     machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
@@ -123,6 +125,8 @@ const S = {
     sessionModel: (name) => `Model · ${name}`, sessionModelHint: "The last model reported in this session's usage data.",
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
+    lastIo: (at, ago) => `Last I/O · ${at} · ${ago}`, lastIoHint: "When the conversation transcript was last written.",
+    ago: { now: "just now", min: (n) => `${n}m ago`, hour: (n) => `${n}h ago`, day: (n) => `${n}d ago` },
     stalled: "No response", scriptFailed: "Script failed", proposalChip: (n) => (n > 1 ? `${n} proposals` : "Proposal"),
     sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
     machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand these characters", machineWaiting: (n) => `${n} waiting`,
@@ -1119,7 +1123,7 @@ function renderPane(c) {
   const live = el("div", { class: "live", role: "status", "data-agent": c.agentId });
   fillLive(live, c);
   return el("section", { class: "pane " + phaseOf(c)[0], "data-agent": c.agentId },
-    renderPaneHead(c), live, el("div", { class: "pane-body" }, renderLog(c.agentId, null)));
+    renderPaneHead(c), live, renderLastIo(c, true), el("div", { class: "pane-body" }, renderLog(c.agentId, null)));
 }
 function renderSplit() {
   if (!chars) return [el("div", { class: "empty", text: "…" })];
@@ -1195,14 +1199,14 @@ function agentParts(c, back) {
   const scAll = window.Dash.scripts && c.remote ? window.Dash.scripts.render(c) : null;
   const sc = headOpen ? scAll : null;
   const prop = window.Dash.proposals ? window.Dash.proposals.render(c) : null;
-  if (c.office) return [back, renderHead(c), renderAsks(c), prop, renderOfficeForm(c), renderSessionMeta(c), renderLive(c), renderLog(c.agentId)];
+  if (c.office) return [back, renderHead(c), renderAsks(c), prop, renderOfficeForm(c), renderSessionMeta(c), renderLive(c), renderLastIo(c), renderLog(c.agentId)];
   // 다른 머신 캐릭터: 메시지·대기열·권한 응답·세션 조작·업무 보내기(그 머신 보드)를 그 머신에 넘긴다. 끊긴 머신이면 보기만.
   if (c.remote) {
     const online = !!(c.machine && c.machine.online);
-    if (!online) return [back, renderHead(c), renderSessionMeta(c), renderLog(c.agentId)];
-    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderSessionMeta(c), renderLive(c), renderLog(c.agentId)];
+    if (!online) return [back, renderHead(c), renderSessionMeta(c), renderLastIo(c), renderLog(c.agentId)];
+    return [back, renderHead(c), renderAsks(c), renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderSessionMeta(c), renderLive(c), renderLastIo(c), renderLog(c.agentId)];
   }
-  return [back, renderHead(c), renderAsks(c), prop, renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderSessionMeta(c), renderLive(c), renderLog(c.agentId)];
+  return [back, renderHead(c), renderAsks(c), prop, renderSent(c), msg(), headOpen && renderTaskForm(c), sc, renderSessionMeta(c), renderLive(c), renderLastIo(c), renderLog(c.agentId)];
 }
 
 // ── 권한 요청·선택지 ──
@@ -1496,9 +1500,33 @@ function renderSessionMeta(c) {
   fillSessionMeta(box, c);
   return box;
 }
+function fmtAgo(ms) {
+  const m = Math.floor(Math.max(0, ms) / 60000);
+  if (m < 1) return S.ago.now;
+  if (m < 60) return S.ago.min(m);
+  const h = Math.floor(m / 60);
+  return h < 24 ? S.ago.hour(h) : S.ago.day(Math.floor(h / 24));
+}
+// ── 마지막 입출력 시각(로그 바로 위) ──
+function fillLastIo(box, c) {
+  const log = c && logs.get(c.agentId);
+  const at = log && log.attached && log.lastAt;
+  const text = at ? S.lastIo(fmtTime(at), fmtAgo(nowMs() - at)) : "";
+  if (box.dataset.key === text) return;
+  box.dataset.key = text;
+  box.textContent = text;
+}
+function renderLastIo(c, inPane = false) {
+  const box = el("div", inPane ? { class: "last-io", title: S.lastIoHint, "data-agent": c.agentId } : { id: "last-io", class: "last-io", title: S.lastIoHint });
+  fillLastIo(box, c);
+  return box;
+}
 function refreshLive() {
   const box = document.getElementById("live");
   if (box) fillLive(box, currentChar());
+  const lastIo = document.getElementById("last-io");
+  if (lastIo) fillLastIo(lastIo, currentChar());
+  for (const box of document.querySelectorAll("#panes .last-io[data-agent]")) fillLastIo(box, charOf(box.dataset.agent));
   for (const live of document.querySelectorAll("#panes .live[data-agent]")) fillLive(live, charOf(live.dataset.agent));
   refreshResetCountdowns();
 }
@@ -2347,6 +2375,7 @@ async function refreshLog(agentId, full = true) {
   const qs = q.toString();
   const d = await api(`/log/${encodeURIComponent(agentId)}${qs ? "?" + qs : ""}`);
   if (prev && prev.epoch === d.epoch) {
+    prev.lastAt = d.lastAt;
     if (!d.items.length && prev.attached === d.attached) return "same";
     const attachedChanged = prev.attached !== d.attached;
     const keep = prev.full ? LOG_KEEP : PV_TAIL;

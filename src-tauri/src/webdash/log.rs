@@ -87,6 +87,9 @@ pub struct LogPage {
     pub last: u64,
     /// 전사 파일에 붙어 있는가. false면 대화 로그를 보일 수 없다(일반 셸 등).
     pub attached: bool,
+    /// 붙은 전사 파일이 마지막으로 쓰인 시각(유닉스 ms) — 마지막 입출력 시각. 붙은 파일이 없으면 없다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<u64>,
     pub items: Vec<LogItem>,
 }
 
@@ -313,13 +316,31 @@ impl AgentLog {
             Some(h) => !h.files.is_empty(),
             None => self.tailer.has_target(),
         };
+        let last_at = if attached {
+            match &self.history {
+                Some(h) => latest_mtime_ms(h.files.iter().map(|f| f.path.as_path())),
+                None => latest_mtime_ms(self.targets.iter().map(PathBuf::as_path)),
+            }
+        } else {
+            None
+        };
         LogPage {
             epoch: self.epoch,
             last: self.next_seq,
             attached,
+            last_at,
             items: self.items.iter().filter(|i| i.seq > from).cloned().collect(),
         }
     }
+}
+
+/// 파일들 가운데 가장 늦게 쓰인 시각(유닉스 ms). 읽을 수 있는 파일이 없으면 None.
+fn latest_mtime_ms<'a>(paths: impl Iterator<Item = &'a std::path::Path>) -> Option<u64> {
+    paths
+        .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+        .filter_map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .max()
 }
 
 /// 내용으로 정한 이미지 id(같은 그림은 같은 id).

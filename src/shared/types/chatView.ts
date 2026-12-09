@@ -53,6 +53,8 @@ export interface ChatLogPage {
   last: number;
   /** 전사 파일에 붙어 있는가(false면 Claude·Codex 세션이 아니다). */
   attached: boolean;
+  /** 붙은 전사 파일이 마지막으로 쓰인 시각(유닉스 ms). 붙은 파일이 없으면 없다. */
+  lastAt?: number;
   items: ChatLogItem[];
 }
 

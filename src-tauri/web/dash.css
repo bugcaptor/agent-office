@@ -245,6 +245,8 @@ button.b.opt.on { border-color: var(--accent); background: color-mix(in srgb, va
 .live:empty { display: none; }
 .session-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; font-size: 12px; }
 .session-meta:empty { display: none; }
+.last-io { margin: 8px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.last-io:empty { display: none; }
 .session-model { padding: 2px 7px; border-radius: 6px; background: var(--chip); font-weight: 600; overflow-wrap: anywhere; }
 .cost { color: var(--muted); font-variant-numeric: tabular-nums; }
 .live.thinking { color: var(--ok); }
@@ -329,6 +331,7 @@ main.wide { max-width: none; }
 .pane-cost { margin-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head button.b { flex: none; padding: 4px 9px; cursor: pointer; }
 .pane .live { flex: none; margin: 6px 10px 0; }
+.pane .last-io { flex: none; margin: 4px 10px 0; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 10px 10px; }
 .pane-body .log { margin-top: 4px; }
 .pane-body .shot { max-height: 160px; }

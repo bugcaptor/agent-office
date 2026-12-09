@@ -163,7 +163,7 @@ const server = createServer(async (req, res) => {
     logReqs.push(url.pathname + url.search);
     const log = url.pathname === "/api/log/d" ? tagItems : items;
     const tail = Number(url.searchParams.get("tail")) || log.length;
-    return send({ epoch: 1, last: log.at(-1).seq, attached: true, items: url.searchParams.get("after") ? [] : log.slice(-tail) });
+    return send({ epoch: 1, last: log.at(-1).seq, attached: true, lastAt: now - 3 * 60000, items: url.searchParams.get("after") ? [] : log.slice(-tail) });
   }
   if (url.pathname.startsWith("/api/portrait/")) { res.setHeader("content-type", "image/png"); return res.end(png); }
   if (url.pathname.startsWith("/api/image/")) {
@@ -298,6 +298,9 @@ assert.equal(await workOf("이끼").locator(".work-auto.running").textContent(),
 assert.equal(await workOf("보리").count(), 0);
 await p.locator(".card.clickable").filter({ hasText: "에이다" }).click();
 await p.waitForSelector("#log .msg");
+// 로그 바로 위에 마지막 입출력 시각(전사 파일이 마지막으로 쓰인 때).
+assert.match(await p.locator("#last-io").textContent(), /^마지막 입출력 · .+ · 3분 전$/);
+assert.equal(await p.locator("#last-io + #log").count(), 1);
 await p.waitForSelector("#sent .card");
 // 머리 카드는 처음엔 프로필·이름·위치·상태만 — 목표·업무·제어 단추, 직접 입력·업무 보내기는 접혀 있다. 펼침은 브라우저에 남는다.
 await p.waitForSelector("#asks .card.ask");
@@ -534,6 +537,9 @@ characters[0].label.usage = { ...characters[0].label.usage, sessionId: "s1b" }; 
 await p.locator('#panes .pane[data-agent="a"] .pane-cost', { hasText: "추정 사용량 ~$3.45 · 12턴" }).waitFor();
 assert.match(await p.locator('#panes .pane[data-agent="a"] .pane-cost').getAttribute("title"), /토큰 11\.7K CH\(1\.7M\)[\s\S]*공개 API 요율/);
 assert.equal(await p.locator('#panes .pane[data-agent="e"] .pane-cost').count(), 0);
+// 칸마다 로그 바로 위에 마지막 입출력 시각.
+assert.match(await p.locator('#panes .pane[data-agent="a"] .last-io').textContent(), /^마지막 입출력 · .+ · 3분 전$/);
+assert.equal(await p.locator('#panes .pane[data-agent="a"] .last-io + .pane-body').count(), 1);
 await p.screenshot({ path: `${outDir}/split-phone.png` });
 await p.getByRole("button", { name: /다른 캐릭터 3/ }).click();
 await p.locator("#split.side-open #side .card", { hasText: "도토리" }).waitFor();
