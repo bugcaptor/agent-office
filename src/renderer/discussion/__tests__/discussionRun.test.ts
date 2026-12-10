@@ -22,7 +22,8 @@ import { applyDiscussionSessionState, applyDiscussionTurn, resetDiscussionSessio
 import { resetUsageForecast } from "../../usage/usageForecastStore";
 import {
   MODERATOR_FORMAT, TURN_BUDGET_BYTES, WRAP_FORMAT, WRAP_GRACE_MS, addDiscussionTurnCost, deltaText, discussionPromptLang, confirmDiscussion, handleDiscussionTurnUsage, checkDiscussionUsageWaits, discussionLimitReached, answerDiscussion, discussionStartBlockedReason, endDiscussion, installDiscussionRunner, isDiscussionStepping,
-  parseModeratorDirective, pauseDiscussion, resetDiscussionRunForTest, restoreDiscussionsAfterRestart, resumeDiscussion, startDiscussion,
+  parseModeratorDirective, passDiscussion, pauseDiscussion, resetDiscussionRunForTest, restoreDiscussionsAfterRestart, resumeDiscussion, speakDiscussion,
+  startDiscussion,
 } from "../discussionRun";
 
 const now = 1_800_000_000_000;
@@ -254,6 +255,109 @@ describe("사용자 질문", () => {
     expect(d1().run!.question).toBeUndefined();
     expect(d1().transcript.slice(-1)[0]).toMatchObject({ kind: "answer", text: "Yes,\nit is free." });
     expect(sentTurns("m").slice(-1)[0]).toContain("Yes,\nit is free.");
+  });
+});
+
+describe("사람 토론자", () => {
+  const withHuman = () => useDiscussionStore.setState({ discussions: [discussion({ human: { name: "Sol", roleId: "preset-critic" } })] });
+
+  it("지목 대상에 사람(id·이름)도 들어간다", () => {
+    const d = discussion({ human: { name: "Sol" } });
+    expect(parseModeratorDirective(directive({ action: "next", speakers: [{ id: "human", question: "You?" }, { name: "sol", question: "Again?" }] }), d, { m: "Mina", a: "Ari", b: "Bo" }))
+      .toEqual({ problem: "duplicate-speaker" });
+    expect(parseModeratorDirective(directive({ action: "next", speakers: [{ name: "Sol", question: "You?" }] }), d, {}))
+      .toEqual({ directive: { action: "next", speakers: [{ agentId: "human", question: "You?" }] } });
+    // 사람이 없는 토의에서는 human을 모른다.
+    expect(parseModeratorDirective(directive({ action: "next", speakers: [{ id: "human", question: "You?" }] }), discussion(), {}))
+      .toEqual({ problem: "unknown-speaker" });
+  });
+
+  it("첫 라운드에 함께 내고, AI가 다 낸 뒤 사람만 남으면 사람 대기로 둔다", async () => {
+    withHuman();
+    expect(startDiscussion("d1")).toBeUndefined();
+    await settle();
+    expect(d1().run!.turns.map((x) => x.agentId)).toEqual(["a", "b", "human"]);
+    expect(notify).toHaveBeenCalledWith(t("discussion:run.notify.humanTurn", { topic: d1().topic }), t("discussion:run.notify.humanOpening"));
+    // 사람에게는 세션을 열지 않는다.
+    expect((api.openDiscussionSession.mock.calls as [DiscussionSessionRequest][]).map(([r]) => r.agentId).sort()).toEqual(["a", "b"]);
+    await finishTurn("a", "Pantry.");
+    await finishTurn("b", "North corner.");
+    expect(d1()).toMatchObject({ state: "waiting_user", run: { phase: "opening" } });
+    expect(d1().transcript).toEqual([]);
+    expect(d1().activeSince).toBeUndefined();
+
+    expect(speakDiscussion("d1", "  ")).toBe(false);
+    expect(speakDiscussion("d1", "By the window.")).toBe(true);
+    await settle();
+    expect(d1().transcript.map((u) => [u.kind, u.agentId, u.text])).toEqual([
+      ["opening", "a", "Pantry."], ["opening", "b", "North corner."], ["opening", "human", "By the window."],
+    ]);
+    expect(d1()).toMatchObject({ state: "running", run: { phase: "moderator" } });
+    // 사회자는 사람 발언을 사람 토론자로 받고, 명단에서 사람을 지목할 수 있다.
+    const toModerator = openedTurn("m");
+    expect(toModerator).toContain(t("discussion:run.label.human", { name: "Sol" }));
+    expect(toModerator).toContain("By the window.");
+    expect(toModerator).toContain(t("discussion:run.prompt.rosterHuman", { name: "Sol", role: " (Critic)", id: "human" }));
+  });
+
+  it("사람이 먼저 내도 AI가 다 낼 때까지 공개하지 않는다", async () => {
+    withHuman();
+    startDiscussion("d1");
+    await settle();
+    expect(speakDiscussion("d1", "Mine first.")).toBe(true);
+    await settle();
+    expect(d1()).toMatchObject({ state: "running", transcript: [] });
+    expect(speakDiscussion("d1", "Again.")).toBe(false);
+    await finishTurn("a", "Pantry.");
+    await finishTurn("b", "North corner.");
+    expect(d1().transcript.map((u) => u.text)).toEqual(["Pantry.", "North corner.", "Mine first."]);
+  });
+
+  it("사회자가 사람을 지목하면 알리고 기다리며, 넘기면 알림을 남기고 다음 사람으로 간다", async () => {
+    withHuman();
+    startDiscussion("d1");
+    await settle();
+    expect(passDiscussion("d1")).toBe(true);
+    await finishTurn("a", "Pantry.");
+    await finishTurn("b", "North corner.");
+    expect(d1().transcript.slice(-1)[0]).toMatchObject({ kind: "notice", text: t("discussion:run.notice.humanPassed", { name: "Sol" }) });
+    notify.mockReset();
+
+    await finishTurn("m", directive({ action: "next", speakers: [{ id: "human", question: "Which do you prefer?" }, { id: "a", question: "Reply." }] }));
+    expect(d1().transcript.slice(-1)[0]).toMatchObject({ kind: "moderator", text: "- Sol: Which do you prefer?\n- Ari: Reply." });
+    expect(d1()).toMatchObject({ state: "waiting_user", run: { phase: "speakers" } });
+    expect(notify).toHaveBeenCalledWith(t("discussion:run.notify.humanTurn", { topic: d1().topic }), "Which do you prefer?");
+    expect(sentTurns("a")).toHaveLength(0);
+    // 사회자 질문에 답하는 길로는 받지 않는다(사람 차례는 발언이다).
+    expect(answerDiscussion("d1", "x")).toBe(false);
+
+    expect(speakDiscussion("d1", "The corner.")).toBe(true);
+    await settle();
+    expect(d1().transcript.slice(-1)[0]).toMatchObject({ kind: "statement", agentId: "human", text: "The corner." });
+    expect(d1().state).toBe("running");
+    const toAri = sentTurns("a").slice(-1)[0];
+    expect(toAri).toContain("The corner.");
+    expect(toAri).toContain("Reply.");
+    expect(speakDiscussion("d1", "Late.")).toBe(false);
+  });
+
+  it("멈췄다 이어 가도 사람 차례는 그대로 다시 기다린다", async () => {
+    withHuman();
+    startDiscussion("d1");
+    await settle();
+    await finishTurn("a", "Pantry.");
+    await finishTurn("b", "North corner.");
+    speakDiscussion("d1", "Window.");
+    await settle();
+    await finishTurn("m", directive({ action: "next", speakers: [{ id: "human", question: "Sure?" }] }));
+    expect(d1().state).toBe("waiting_user");
+    useDiscussionStore.setState({ discussions: [{ ...d1(), state: "paused", run: { ...d1().run!, pauseReason: "restarted" } }] });
+    expect(resumeDiscussion("d1")).toBeUndefined();
+    await settle();
+    expect(d1()).toMatchObject({ state: "waiting_user", run: { phase: "speakers", turns: [{ agentId: "human", question: "Sure?" }] } });
+    expect(passDiscussion("d1")).toBe(true);
+    await settle();
+    expect(d1().run).toMatchObject({ phase: "moderator" });
   });
 });
 

@@ -142,9 +142,17 @@
       "moderator": "Choisissez un animateur.",
       "debaters": "Ajoutez au moins un participant au débat.",
       "too-many": "{{max}} participants au débat au maximum.",
-      "limits": "Une limite est hors plage. Tours {{rounds}}, durée {{minutes}} min, coût {{cost}} $."
+      "limits": "Une limite est hors plage. Tours {{rounds}}, durée {{minutes}} min, coût {{cost}} $.",
+      "human": "Donnez au débatteur humain un nom de 1 à {{nameMax}} caractères. Un membre dont l'id est human empêche d'en ajouter un."
     },
-    "remoteHint": "Les personnages d'autres machines ouvrent leur onglet de discussion sur leur machine et lisent le clone local du dépôt contenant ce dossier (ou leur dossier de départ s'il n'y en a pas)."
+    "remoteHint": "Les personnages d'autres machines ouvrent leur onglet de discussion sur leur machine et lisent le clone local du dépôt contenant ce dossier (ou leur dossier de départ s'il n'y en a pas).",
+    "human": {
+      "title": "Participer en personne",
+      "join": "Je participe comme débatteur",
+      "name": "Nom",
+      "namePlaceholder": "Nom visible par les autres",
+      "hint": "Le modérateur vous donne la parole comme aux autres débatteurs. Vous parlez aussi au premier tour ; à votre tour, une alerte arrive et vous parlez ou passez depuis l'app ou le tableau de bord web. Vous ne comptez pas parmi les débatteurs IA."
+    }
   },
   "detail": {
     "cwd": "Dossier de travail",
@@ -165,7 +173,8 @@
     "memoLoading": "Lecture de la note…",
     "memoMissing": "Impossible de lire le fichier de la note.",
     "memoOpenError": "Impossible de l'ouvrir dans le navigateur.",
-    "reviewHint": "Les onglets de la discussion sont fermés. Lisez la note de décision et validez la conclusion pour terminer."
+    "reviewHint": "Les onglets de la discussion sont fermés. Lisez la note de décision et validez la conclusion pour terminer.",
+    "human": "Personne"
   },
   "readOnly": {
     "label": "Lecture seule · règle de consigne",
@@ -208,13 +217,15 @@
       "noNew": "(Rien de nouveau depuis votre dernier tour.)",
       "omitted": "({{count}} entrées antérieures omises pour respecter la limite de longueur.)",
       "trimmed": "(Pour respecter la limite de longueur, les longues interventions ne gardent que leur fin.)",
-      "forcedWrap": "{{reason}} : la discussion s'arrête ici. Rédigez la note de décision à partir des interventions déjà faites. C'est votre dernier tour : vous ne pouvez plus donner la parole ni interroger la personne. Soumettez un seul objet JSON au format ci-dessous. Mettez la conclusion dans summary, les raisons dans reasons, les alternatives écartées et pourquoi dans rejected, les points en suspens dans open_issues et ce que la personne doit valider dans user_checks ; pour une discussion d'idéation, regroupez les idées par thème dans ideas. Laissez les champs vides en listes vides.\n\n```json\n{{format}}\n```"
+      "forcedWrap": "{{reason}} : la discussion s'arrête ici. Rédigez la note de décision à partir des interventions déjà faites. C'est votre dernier tour : vous ne pouvez plus donner la parole ni interroger la personne. Soumettez un seul objet JSON au format ci-dessous. Mettez la conclusion dans summary, les raisons dans reasons, les alternatives écartées et pourquoi dans rejected, les points en suspens dans open_issues et ce que la personne doit valider dans user_checks ; pour une discussion d'idéation, regroupez les idées par thème dans ideas. Laissez les champs vides en listes vides.\n\n```json\n{{format}}\n```",
+      "rosterHuman": "- {{name}}{{role}} : `{{id}}` — un débatteur humain. Quand on lui donne la parole, il répond directement dans l'app ou passe son tour."
     },
     "label": {
       "answer": "Réponse de la personne",
       "notice": "Avis",
       "question": "{{name}} (modérateur) a demandé à la personne",
-      "moderator": "{{name}} (modérateur)"
+      "moderator": "{{name}} (modérateur)",
+      "human": "{{name}} (débatteur humain)"
     },
     "problems": {
       "no-json": "Aucun objet JSON avec action.",
@@ -230,7 +241,9 @@
       "question": "Question de la discussion : {{topic}}",
       "concluded": "Discussion conclue : {{topic}}",
       "concludedBody": "La note de décision est enregistrée et les onglets de la discussion sont fermés. Relisez la note.",
-      "concludedNoMemo": "Les onglets de la discussion sont fermés. La note de décision n'a pas pu être enregistrée."
+      "concludedNoMemo": "Les onglets de la discussion sont fermés. La note de décision n'a pas pu être enregistrée.",
+      "humanTurn": "À vous dans la discussion : {{topic}}",
+      "humanOpening": "Donnez votre avis du premier tour. Tous les avis sont révélés ensemble."
     },
     "blocked": {
       "discussion-not-ready": "Seule une discussion prête peut être lancée.",
@@ -259,7 +272,8 @@
       "user": "Le modérateur a posé une question",
       "wrap_up": "Conclusion en cours",
       "wrapForced": "Conclusion en cours ({{reason}})",
-      "review": "Lisez la note de décision, puis validez la conclusion"
+      "review": "Lisez la note de décision, puis validez la conclusion",
+      "humanTurn": "Au tour de {{name}} — parler ou passer"
     },
     "actions": {
       "start": "Démarrer",
@@ -270,7 +284,9 @@
       "answer": "Répondre",
       "skipUsageWait": "Continuer sans attendre",
       "confirm": "Valider la conclusion",
-      "openMemo": "Ouvrir dans le navigateur"
+      "openMemo": "Ouvrir dans le navigateur",
+      "speak": "Parler",
+      "pass": "Passer"
     },
     "question": "Question du modérateur",
     "answerLabel": "Réponse",
@@ -289,9 +305,17 @@
     "notice": {
       "limit": "{{reason}} ; le modérateur a été invité à conclure.",
       "wrapTimeout": "Le tour de conclusion ne s'est pas terminé dans le délai de grâce : la discussion s'est terminée sans résumé.",
-      "wrapMissing": "Aucun résumé n'est venu du tour de conclusion : la discussion s'est terminée sans résumé."
+      "wrapMissing": "Aucun résumé n'est venu du tour de conclusion : la discussion s'est terminée sans résumé.",
+      "humanPassed": "{{name}} a passé ce tour."
     },
-    "usageStage": "le prochain tour de {{name}}"
+    "usageStage": "le prochain tour de {{name}}",
+    "humanTurn": {
+      "title": "Au tour de {{name}}",
+      "opening": "Premier tour : donnez votre avis sans voir celui des autres. Tous les avis sont révélés ensemble quand chacun a parlé.",
+      "question": "Question du modérateur",
+      "label": "Votre intervention",
+      "placeholder": "Votre avis pour les autres"
+    }
   },
   "memo": {
     "title": "Note de décision : {{topic}}",
@@ -327,7 +351,8 @@
     "ageMinutes": "il y a {{count}} min",
     "ageHours": "il y a {{count}} h",
     "collapse": "Replier le compte rendu",
-    "expand": "Déplier le compte rendu"
+    "expand": "Déplier le compte rendu",
+    "yourTurn": "À vous · touchez pour parler"
   },
   "transcript": {
     "tabOverview": "Aperçu",
@@ -365,6 +390,11 @@
     "speakingFor": "{{name}} parle · {{minutes}} min",
     "export": "Exporter",
     "exportHint": "Ouvrir le compte rendu complet dans le navigateur sous forme de page HTML temporaire",
-    "exportError": "Impossible de l’ouvrir dans le navigateur."
+    "exportError": "Impossible de l’ouvrir dans le navigateur.",
+    "yourTurn": "Au tour de {{name}} — en attente d'une intervention"
+  },
+  "human": {
+    "defaultName": "Moi",
+    "badge": "Personne"
   }
 }

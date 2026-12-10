@@ -3,13 +3,13 @@
 // 업무 패널의 토의 카드 묶음(`DiscussionSection`)과 토의 대화상자(`DiscussionDialogs`: 열기·보기·고치기).
 // 대화상자는 업무 패널을 접거나 꺼도 회의록 보드에서 열 수 있게 App.tsx에 마운트한다. 토의가 하나도 없으면 묶음은 숨긴다.
 // 보기 창은 개요·속기록 두 탭이다(속기록은 DiscussionTranscript.tsx). 시작·멈춤·계속·끝내기와 사회자 질문의 답은
-// 보기 대화상자에서 한다(진행은 discussionRun.ts). 정리가 끝나면 보기에서 결정 메모를 읽고(브라우저로 열기도) 결론을 확인한다.
+// 보기 대화상자에서 한다(진행은 discussionRun.ts). 사람 토론자의 차례가 오면 보기 창에서 발언하거나 넘긴다. 정리가 끝나면 보기에서 결정 메모를 읽고(브라우저로 열기도) 결론을 확인한다.
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Discussion } from "@shared/types";
+import { HUMAN_PARTICIPANT_ID, type Discussion } from "@shared/types";
 import { useAppStore } from "../store/appStore";
-import { useParticipantLabel } from "./participants";
+import { memberLabel, useParticipantLabel } from "./participants";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { tauriApi } from "../ipc/tauriApi";
 import { renderMarkdown } from "../markdown/renderMarkdown";
@@ -20,7 +20,7 @@ import { useRoleStore } from "./roleStore";
 import { sortDiscussions, useDiscussionStore, type DiscussionDetailTab } from "./discussionStore";
 import { DiscussionTranscript, openMarkdownLink } from "./DiscussionTranscript";
 import {
-  discussionDeletable, discussionEditable, discussionElapsedMs, discussionTicking, isActiveDiscussion,
+  discussionDeletable, discussionEditable, discussionElapsedMs, discussionTicking, humanTurnOf, isActiveDiscussion,
   participantRoleLabel, participantsModeratorFirst,
 } from "./discussionModel";
 import { useDiscussionSessionStore } from "./discussionSessionStore";
@@ -28,8 +28,8 @@ import { workAgentLabel } from "../profile/generate";
 import { usageBlockText, useNow } from "../workpanels/AutoRunUsage";
 import { DiscussionEditor } from "./DiscussionEditor";
 import {
-  answerDiscussion, confirmDiscussion, discussionStartBlockedReason, endDiscussion, pauseDiscussion, resumeDiscussion,
-  startDiscussion,
+  answerDiscussion, confirmDiscussion, discussionStartBlockedReason, endDiscussion, passDiscussion, pauseDiscussion, resumeDiscussion,
+  speakDiscussion, startDiscussion,
 } from "./discussionRun";
 import "./discussion.css";
 
@@ -98,7 +98,11 @@ function RunStatus({ discussion: d }: { discussion: Discussion }) {
   const run = d.run;
   if (d.state === "review") return <small className="discussion-run-status">{t("run.phase.review")}</small>;
   if (!run) return null;
-  const name = label;
+  const name = (agentId: string | undefined) => memberLabel(d, agentId, label);
+  // 사람 차례만 남았으면(사람 대기) 그것부터 알린다.
+  if (d.state === "waiting_user" && humanTurnOf(d)) {
+    return <small className="discussion-run-status human-turn">{t("run.phase.humanTurn", { name: name(HUMAN_PARTICIPANT_ID) })}</small>;
+  }
   let text: string;
   if (run.phase === "opening") text = t("run.phase.opening", { done: run.turns.filter((x) => x.text !== undefined).length, total: run.turns.length });
   else if (run.phase === "speakers") {
@@ -114,17 +118,20 @@ function DiscussionCard({ discussion: d, selected, onOpen }: { discussion: Discu
   const { t } = useTranslation("discussion");
   const label = useParticipantLabel();
   const debaters = d.participants.filter((p) => p.agentId !== d.moderatorAgentId);
-  // 사회자가 사람에게 묻거나 결론 확인을 기다리면 카드를 강조한다.
-  const attention = d.state === "waiting_user" || d.state === "review";
+  // 사회자가 사람에게 묻거나, 사람 토론자의 차례만 남았거나, 결론 확인을 기다리면 카드를 강조한다.
+  const attention = d.state === "waiting_user" || d.state === "review" || !!humanTurnOf(d);
   return <article className={`discussion-card state-${d.state}${attention ? " attention" : ""}${selected ? " selected" : ""}`}>
     <button type="button" className="discussion-card-heading" aria-haspopup="dialog" onClick={onOpen}>
       <span className="discussion-card-title">
         <span className={`work-status-chip discussion-state-chip state-${d.state}`}>{t(`states.${d.state}`)}</span>
         <strong>{d.topic}</strong>
       </span>
-      <span className="discussion-card-faces" aria-label={t("board.participants", { names: d.participants.map((p) => label(p.agentId)).join(", ") })}>
+      <span className="discussion-card-faces" aria-label={t("board.participants", {
+        names: [...d.participants.map((p) => label(p.agentId)), ...(d.human ? [d.human.name] : [])].join(", "),
+      })}>
         <span className="discussion-card-moderator" title={t("board.moderatorOf", { name: label(d.moderatorAgentId) })}><AgentFace agentId={d.moderatorAgentId} /></span>
         {debaters.map((p) => <span key={p.agentId} title={label(p.agentId)}><AgentFace agentId={p.agentId} /></span>)}
+        {d.human && <span title={`${d.human.name} · ${t("human.badge")}`}><HumanFace /></span>}
       </span>
       {d.state === "ready" ? <small>{limitsText(t, d)}</small> : <RunMeter discussion={d} />}
       <RunStatus discussion={d} />
@@ -190,6 +197,12 @@ function DiscussionDetail({ discussion: d, tab: initialTab, focus, onClose }: { 
           {p.agentId === d.moderatorAgentId && <small className="discussion-moderator-badge">{t("detail.moderator")}</small>}
           <small>{participantRoleLabel(p.roleId, roles)} · {workAgentLabel(p.agent)}</small></span>
       </li>)}
+      {d.human && <li key={HUMAN_PARTICIPANT_ID}>
+        <HumanFace />
+        <span><strong>{d.human.name}</strong>
+          <small className="discussion-moderator-badge">{t("detail.human")}</small>
+          <small>{participantRoleLabel(d.human.roleId, roles)}</small></span>
+      </li>}
     </ul>
     <div className="work-dialog-actions work-dialog-run">
       {discussionDeletable(d) && (confirming
@@ -225,6 +238,7 @@ function RunPanel({ discussion: d }: { discussion: Discussion }) {
       <strong>{t("run.pausedBecause")}</strong> {t(`run.pause.${run.pauseReason}`)}{run.pauseDetail ? ` (${run.pauseDetail})` : ""}
       {usageWaiting && run.usageWait && <UsageWaitLine discussion={d} />}
     </p>}
+    <HumanTurnForm discussion={d} />
     {d.state === "waiting_user" && run?.question && <form className="discussion-run-question" onSubmit={(e) => {
       e.preventDefault();
       if (answerDiscussion(d.id, answer)) setAnswer("");
@@ -254,6 +268,43 @@ function RunPanel({ discussion: d }: { discussion: Discussion }) {
     {error && <p className="work-send-hint" role="alert">{t(`run.blocked.${error}`)}</p>}
   </div>;
 }
+
+/** 사람 토론자의 얼굴(초상이 없으므로 표시 하나). */
+export function HumanFace({ className }: { className?: string }) {
+  return <span className={`discussion-human-face${className ? ` ${className}` : ""}`} aria-hidden="true">👤</span>;
+}
+
+/**
+ * 사람 토론자의 차례: 사회자 질문(첫 라운드면 안내)과 발언 칸, 발언하기·넘기기. 첫 라운드는 다른 토론자가 말하는
+ * 중에도 낼 수 있다. 쓰던 글은 토의마다 기억해 다시 열어도 남는다.
+ */
+function HumanTurnForm({ discussion: d }: { discussion: Discussion }) {
+  const { t } = useTranslation("discussion");
+  const turn = humanTurnOf(d);
+  const [text, setText] = useState(() => humanDrafts.get(d.id) ?? "");
+  if (!turn || !d.human) return null;
+  const edit = (value: string) => { setText(value); humanDrafts.set(d.id, value); };
+  const done = () => { humanDrafts.delete(d.id); setText(""); };
+  return <form className="discussion-run-question discussion-human-turn" onSubmit={(e) => {
+    e.preventDefault();
+    if (speakDiscussion(d.id, text)) done();
+  }}>
+    <strong>{t("run.humanTurn.title", { name: d.human.name })}</strong>
+    {turn.question
+      ? <p><small>{t("run.humanTurn.question")}</small><br />{turn.question}</p>
+      : <p>{t("run.humanTurn.opening")}</p>}
+    <label>{t("run.humanTurn.label")}
+      <textarea value={text} rows={4} placeholder={t("run.humanTurn.placeholder")} onChange={(e) => edit(e.target.value)} />
+    </label>
+    <div className="work-dialog-actions">
+      <button type="button" className="pixel-btn" onClick={() => { if (passDiscussion(d.id)) done(); }}>{t("run.actions.pass")}</button>
+      <span className="work-dialog-spacer" />
+      <button type="submit" className="pixel-btn primary" disabled={!text.trim()}>{t("run.actions.speak")}</button>
+    </div>
+  </form>;
+}
+/** 토의 id → 쓰다 만 사람 발언(창을 닫았다 열어도 남긴다). */
+const humanDrafts = new Map<string, string>();
 
 /** 사용량 대기 이유와 언제 이어 가는지(자동 진행과 같은 문장). */
 function UsageWaitLine({ discussion: d }: { discussion: Discussion }) {

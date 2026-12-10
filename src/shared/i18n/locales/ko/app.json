@@ -100,6 +100,8 @@
       "autorun-end": "🌐 웹: 자동 진행 끝냄 — {{detail}}",
       "discuss-start": "🌐 웹: 토의 시작",
       "discuss-answer": "🌐 웹: 토의 사회자에게 답함",
+      "discuss-speak": "🌐 웹: 토의에서 발언함",
+      "discuss-pass": "🌐 웹: 토의 차례를 넘김",
       "ask-allow": "🌐 웹: {{name}} 권한 요청 허용 — {{detail}}",
       "ask-deny": "🌐 웹: {{name}} 권한 요청 거부 — {{detail}}",
       "ask-answer": "🌐 웹: {{name}}의 질문에 답함",

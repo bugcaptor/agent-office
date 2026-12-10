@@ -69,6 +69,11 @@ const S = {
     talkRound: (n) => `${n}라운드`, talkModerator: "사회자", talkHuman: "사람", talkApp: "앱", talkSpeaking: "말하는 중", talkEmpty: "아직 발언이 없습니다.",
     talkKind: { opening: "첫 라운드", statement: "발언", moderator: "사회", question: "사람에게 질문", answer: "사람의 답", notice: "알림" },
     talkClipped: "긴 발언이라 앞부분만 보입니다. 전문은 앱 속기록에서 볼 수 있습니다.",
+    talkHumanBadge: "사람", talkYourTurn: "내 차례", talkTurnTitle: (n) => `${n} 차례`, talkTurnQuestion: "사회자의 질문",
+    talkTurnOpening: "첫 라운드입니다. 다른 토론자의 의견을 보지 않고 의견을 내세요. 모두 낸 뒤 함께 공개됩니다.",
+    talkSpeak: "발언하기", talkPass: "넘기기", talkSpeakPh: "다른 참가자에게 전할 의견",
+    talkAttn: { "human-turn": "토의 · 내 차례", question: "토의 · 사회자 질문" },
+    talkNotify: (topic) => `토의 · ${topic}`,
     win: { session: "5시간", weekly: "주간", session_model: "5시간", weekly_model: "주간", monthly: "월간", unknown: "기타" },
     winShort: { session: "5h", weekly: "주", monthly: "월" },
     usageNone: "사용량 정보가 없습니다.", resets: "초기화", resetPending: "초기화 대기 중", resetLeft: (d, h, m) => `${d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`} 남음`, login: "등록되지 않은 기기입니다", loginHelp: "앱 설정 › 제어 › 웹 상태판에서 접속 주소를 복사해 이 기기에서 열면 등록을 요청합니다. 앱에서 허용하면 들어올 수 있습니다.",
@@ -83,7 +88,7 @@ const S = {
       "too-many-failures": "잘못된 시도가 많아 이 주소를 15분 동안 막았습니다", "bad-host": "이 주소로는 열 수 없습니다. 앱에서 받은 주소로 여세요.",
       level: { view: "보기 전용", control: "조작", full: "전체" }, levelHint: "이 기기 등급 · 앱 설정 › 제어 › 웹 상태판에서 바꿉니다",
     },
-    err: { "repo-not-found": "등록부에 없는 저장소입니다(앱 설정 → 저장소)", "work-repo-missing": "이 머신 등록부에 없는 저장소입니다", "repo-start-remote": "저장소로 시작은 이 머신 캐릭터만 할 수 있습니다", "repo-machine-unsupported": "다른 머신 저장소는 아직 볼 수 없습니다", "work-send-startup-command": "시작 명령 캐릭터에게는 맡길 수 없습니다",
+    err: { "discussion-not-your-turn": "지금은 내 차례가 아닙니다", "discussion-not-waiting": "답을 기다리는 질문이 없습니다", "repo-not-found": "등록부에 없는 저장소입니다(앱 설정 → 저장소)", "work-repo-missing": "이 머신 등록부에 없는 저장소입니다", "repo-start-remote": "저장소로 시작은 이 머신 캐릭터만 할 수 있습니다", "repo-machine-unsupported": "다른 머신 저장소는 아직 볼 수 없습니다", "work-send-startup-command": "시작 명령 캐릭터에게는 맡길 수 없습니다",
       "office-agent-busy": "일반 에이전트를 여는 중입니다", "office-agent-running": "일반 에이전트가 이미 돌고 있습니다", "office-agent-working": "작업 중이라 지금은 이어 보낼 수 없습니다", "office-agent-needs-human": "답을 기다리는 중입니다(앱·CLI 리모트에서 답하세요)", "office-agent-shell-busy": "터미널에서 다른 명령이 실행 중입니다", "office-agent-invalid-cwd": "고를 수 없는 작업 폴더입니다", "too-large": "글이 너무 깁니다", "control-char": "보낼 수 없는 문자가 있습니다", "work-send-human-input": "앱 터미널에 쓰다 만 입력이 있습니다", "work-send-cli-returned": "CLI가 끝났습니다", "work-send-launch-timeout": "CLI가 제때 뜨지 않았습니다", "work-send-shell-unsupported": "지원하지 않는 셸입니다",
       "ask-gone": "이미 답했거나 사라진 요청입니다", "ask-terminal-touched": "질문이 뜬 뒤 터미널을 이미 조작해 여기서는 답할 수 없습니다. 터미널에서 답하세요", "ask-unanswered": "모든 질문에 답하세요", "ask-invalid": "답을 보낼 수 없는 질문입니다", "ask-no-rule": "다시 묻지 않기를 고를 수 없는 요청입니다", "bad-request": "잘못된 요청입니다", "web-dash-level": "이 기기 등급으로는 할 수 없습니다. 앱 설정에서 등급을 올리세요", "web-dash-feature-off": "앱 설정에서 웹 사용을 꺼 둔 기능입니다", "bad-origin": "요청이 거절되었습니다. 페이지를 새로 고치세요",
       "not-running": "터미널이 꺼져 있습니다", "not-at-shell-prompt": "셸 프롬프트가 아닙니다(CLI가 이미 실행 중이거나 입력 중)", "human-input-pending": "앱에 쓰다 만 입력이 있습니다", "renderer-unavailable": "앱 화면이 응답하지 않습니다", "busy": "다른 입력이 진행 중입니다", "shell-unsupported": "지원하지 않는 셸입니다", "empty": "내용이 비었습니다",
@@ -160,6 +165,11 @@ const S = {
     talkRound: (n) => `Round ${n}`, talkModerator: "Moderator", talkHuman: "You", talkApp: "App", talkSpeaking: "Speaking", talkEmpty: "No statements yet.",
     talkKind: { opening: "First round", statement: "Statement", moderator: "Moderator", question: "Question to you", answer: "Your answer", notice: "Notice" },
     talkClipped: "Long statement: only the beginning is shown. The full text is in the app's transcript.",
+    talkHumanBadge: "Person", talkYourTurn: "Your turn", talkTurnTitle: (n) => `${n}'s turn`, talkTurnQuestion: "Moderator's question",
+    talkTurnOpening: "First round: give your opinion without seeing the others. All opinions are revealed together once everyone has spoken.",
+    talkSpeak: "Speak", talkPass: "Pass", talkSpeakPh: "Your opinion for the others",
+    talkAttn: { "human-turn": "Discussion · your turn", question: "Discussion · moderator question" },
+    talkNotify: (topic) => `Discussion · ${topic}`,
     win: { session: "5 hours", weekly: "Weekly", session_model: "5 hours", weekly_model: "Weekly", monthly: "Monthly", unknown: "Other" },
     winShort: { session: "5h", weekly: "wk", monthly: "mo" },
     usageNone: "No usage data.", resets: "resets", resetPending: "awaiting reset", resetLeft: (d, h, m) => `${d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`} left`, login: "This device is not registered", loginHelp: "Copy the address from the app (Settings › Control › Web dashboard) and open it on this device to request registration. Once you allow it in the app, you're in.",
@@ -174,7 +184,7 @@ const S = {
       "too-many-failures": "Too many failed attempts; this address is blocked for 15 minutes", "bad-host": "This address can't be used. Open the address from the app.",
       level: { view: "View only", control: "Control", full: "Full" }, levelHint: "This device's level · change it in Settings › Control › Web dashboard",
     },
-    err: { "repo-not-found": "Not in the repository registry (app Settings → Repositories)", "work-repo-missing": "That repository isn't registered on this machine", "repo-start-remote": "Only this machine's characters can start in a repository", "repo-machine-unsupported": "Other machines' repositories can't be shown yet", "work-send-startup-command": "Characters with a startup command can't take work",
+    err: { "discussion-not-your-turn": "It isn't your turn now", "discussion-not-waiting": "No question is waiting for an answer", "repo-not-found": "Not in the repository registry (app Settings → Repositories)", "work-repo-missing": "That repository isn't registered on this machine", "repo-start-remote": "Only this machine's characters can start in a repository", "repo-machine-unsupported": "Other machines' repositories can't be shown yet", "work-send-startup-command": "Characters with a startup command can't take work",
       "office-agent-busy": "The general agent is opening", "office-agent-running": "The general agent is already running", "office-agent-working": "It is working; follow up after the turn ends", "office-agent-needs-human": "Waiting for an answer (reply in the app or CLI remote)", "office-agent-shell-busy": "Another command is running in the terminal", "office-agent-invalid-cwd": "That folder can't be chosen", "too-large": "Text too long", "control-char": "Text contains characters that can't be sent", "work-send-human-input": "Unsent input is pending in the app terminal", "work-send-cli-returned": "The CLI exited", "work-send-launch-timeout": "The CLI didn't start in time", "work-send-shell-unsupported": "Unsupported shell",
       "ask-gone": "Already answered or gone", "ask-terminal-touched": "The terminal was used after this question appeared, so it can't be answered here. Answer it in the terminal", "ask-unanswered": "Answer every question", "ask-invalid": "This question can't take that answer", "ask-no-rule": "This request has no 'don't ask again' rule", "bad-request": "Bad request", "web-dash-level": "This device's level doesn't allow that. Raise it in the app settings", "web-dash-feature-off": "This feature is turned off for the web in the app settings", "bad-origin": "Request refused. Reload the page",
       "not-running": "Terminal is not running", "not-at-shell-prompt": "Not at a shell prompt (CLI running or input pending)", "human-input-pending": "Unsent input is pending in the app", "renderer-unavailable": "App window is not responding", "busy": "Another input is in progress", "shell-unsupported": "Unsupported shell", "empty": "Empty",
@@ -2122,6 +2132,8 @@ function talkCls(state) {
   return { running: "working", wrapping_up: "working", waiting_user: "human", ready: "idle", paused: "bad" }[state] || "off";
 }
 let answerDraft = "";
+// 사람 토론자가 쓰던 발언(토의마다). 폴링이 화면을 다시 그려도 남는다.
+const speakDrafts = new Map();
 function renderTalk() {
   const back = el("button", { class: "back", text: S.back, onclick: () => { view.talk = null; render(); } });
   if (!talkDetail || talkDetail.status.id !== view.talk) return [back, el("div", { class: "empty", text: "…" })];
@@ -2132,11 +2144,12 @@ function renderTalk() {
   const head = el("div", { class: "card" },
     el("div", { class: "row" }, el("div", { class: "grow" }, el("div", { class: "name", text: st.topic })), el("span", { class: "chip " + talkCls(st.state), text: S.talkState[st.state] || st.state })),
     parts.length > 0 && el("div", { class: "talk-people" }, parts.map(talkPerson)),
-    st.attention && st.attention.detail && el("div", { class: "wait", text: (st.state === "waiting_user" ? S.question + ": " : "") + st.attention.detail }),
+    st.attention && st.attention.detail && !st.humanTurn && el("div", { class: "wait", text: (st.state === "waiting_user" ? S.question + ": " : "") + st.attention.detail }),
     st.state === "ready" && el("div", { class: "btns" }, el("button", { class: "b primary", text: S.start, onclick: () => act(`/discussions/${id}/start`) })),
-    st.state === "waiting_user" && el("div", null,
+    st.state === "waiting_user" && !st.humanTurn && el("div", null,
       el("textarea", { placeholder: S.answerPh, oninput: (e) => { answerDraft = e.target.value; } }, answerDraft),
-      el("div", { class: "btns" }, el("button", { class: "b primary", text: S.answer, onclick: async () => { if (await act(`/discussions/${id}/answer`, { text: answerDraft })) { answerDraft = ""; } } }))));
+      el("div", { class: "btns" }, el("button", { class: "b primary", text: S.answer, onclick: async () => { if (await act(`/discussions/${id}/answer`, { text: answerDraft })) { answerDraft = ""; } } }))),
+    st.humanTurn && talkTurnForm(st, id, parts.find((p) => p.human)));
   const utts = [];
   let round;
   for (const u of talkDetail.transcript) {
@@ -2146,9 +2159,23 @@ function renderTalk() {
   if (!utts.length) utts.push(el("div", { class: "empty", text: S.talkEmpty }));
   return [back, head, el("div", { class: "talk-log" }, utts)];
 }
-// 토의 화자 얼굴: 올린 초상, 없으면 이름 첫 글자. 사람의 답은 👤. 다른 머신 캐릭터는 그 머신 초상을 묻는다.
+// 사람 토론자의 차례: 사회자 질문(첫 라운드면 안내)과 발언 칸, 발언하기·넘기기.
+function talkTurnForm(st, id, me) {
+  const key = st.id;
+  const q = st.humanTurn.question;
+  return el("div", { class: "talk-turn" },
+    el("div", { class: "talk-turn-title", text: S.talkTurnTitle((me && me.name) || S.talkHuman) }),
+    q ? el("div", { class: "wait", text: `${S.talkTurnQuestion}: ${q}` }) : el("div", { class: "sub", text: S.talkTurnOpening }),
+    el("textarea", { placeholder: S.talkSpeakPh, oninput: (e) => speakDrafts.set(key, e.target.value) }, speakDrafts.get(key) || ""),
+    el("div", { class: "btns" },
+      el("button", { class: "b", text: S.talkPass, onclick: async () => { if (await act(`/discussions/${id}/pass`)) speakDrafts.delete(key); } }),
+      el("button", { class: "b primary", text: S.talkSpeak, onclick: async () => {
+        if (await act(`/discussions/${id}/speak`, { text: speakDrafts.get(key) || "" })) speakDrafts.delete(key);
+      } })));
+}
+// 토의 화자 얼굴: 올린 초상, 없으면 이름 첫 글자. 사람의 답·사람 토론자는 👤. 다른 머신 캐릭터는 그 머신 초상을 묻는다.
 function talkAvatar(agentId, name) {
-  if (!agentId) return el("div", { class: "msgav talkav", "aria-hidden": "true" }, "👤");
+  if (!agentId || agentId === "human") return el("div", { class: "msgav talkav", "aria-hidden": "true" }, "👤");
   const c = charOf(agentId);
   const initial = () => el("div", { class: "msgav talkav", "aria-hidden": "true" }, (name || (c && c.name) || "?").slice(0, 1));
   if (c && !c.portrait) return initial();
@@ -2157,11 +2184,13 @@ function talkAvatar(agentId, name) {
   return img;
 }
 function talkPerson(p) {
-  const sub = [...new Set([p.moderator && S.talkModerator, p.roleName].filter(Boolean))].join(" · ") || p.cli || "";
-  return el("div", { class: "talk-person" + (p.moderator ? " mod" : "") + (p.speaking ? " speaking" : ""), title: p.speaking ? S.talkSpeaking : null },
+  const sub = [...new Set([p.moderator && S.talkModerator, p.human && S.talkHumanBadge, p.roleName].filter(Boolean))].join(" · ") || p.cli || "";
+  const title = p.yourTurn ? S.talkYourTurn : p.speaking ? S.talkSpeaking : null;
+  return el("div", { class: "talk-person" + (p.moderator ? " mod" : "") + (p.speaking ? " speaking" : "") + (p.human ? " human" : "") + (p.yourTurn ? " your-turn" : ""), title },
     talkAvatar(p.agentId, p.name),
     el("div", { class: "talk-person-text" }, el("div", { class: "talk-person-name", text: p.name || p.agentId }), sub && el("div", { class: "talk-person-role", text: sub })),
-    p.speaking && el("span", { class: "talk-speaking", "aria-label": S.talkSpeaking }, "💬"));
+    p.speaking && el("span", { class: "talk-speaking", "aria-label": S.talkSpeaking }, "💬"),
+    p.yourTurn && el("span", { class: "talk-speaking", "aria-label": S.talkYourTurn }, "✋"));
 }
 const TALK_GROUP = { opening: "debate", statement: "debate", moderator: "moderator", question: "human", answer: "human", notice: "notice" };
 function clockOf(ms) {
@@ -2181,6 +2210,7 @@ function talkUtterance(u, byId, talkId) {
   const headRow = el("div", { class: "talk-head" },
     el("strong", { class: "talk-name", text: name }),
     moderator && el("span", { class: "talk-badge mod", text: S.talkModerator }),
+    p && p.human && el("span", { class: "talk-badge human", text: S.talkHumanBadge }),
     !moderator && p && p.roleName && el("span", { class: "talk-badge", text: p.roleName }),
     el("span", { class: "talk-kind", text: S.talkKind[u.kind] || u.kind }),
     el("span", { class: "grow" }), time);
@@ -2313,7 +2343,7 @@ function notifyAgent(c, kind) {
 }
 function waitCount() {
   const human = allChars().filter((c) => phaseOf(c)[0] === "human").length;
-  return human + unseenDone.size;
+  return human + unseenDone.size + talksWaiting.length;
 }
 function paintTitle() {
   const n = waitCount();
@@ -2328,6 +2358,40 @@ function paintTitle() {
 // 머리 아래에 답을 기다리는(권한·선택지·사람 대기) 에이전트와 턴을 끝내고 입력을 기다리는 에이전트를 단추로 늘어놓는다.
 // 이름 아래 한 줄로 무슨 일인지(`attnWhat`) 보인다. 누르면 그 캐릭터 상세로 간다. 답 대기가 앞, 같은 무리 안에서는 그 상태가 된 지 최근인 순. 꺼진 머신의 캐릭터는 뺀다.
 let attnKey = null;
+// 사람을 기다리는 토의(`/state`의 talks: 사람 토론자 차례·사회자 질문). 대기 줄 맨 앞에 둔다.
+let talksWaiting = [];
+const talkSeen = new Set();
+let talkSeeded = false;
+function openTalk(id) {
+  view.tab = "talks"; view.agent = null; view.talk = id; talkDetail = null;
+  store("agent-office-web-dash-tab", "talks");
+  syncHash(); render(); refreshNow(); window.scrollTo(0, 0);
+}
+function talkAttnButton(w) {
+  const what = S.talkAttn[w.reason] || S.talkAttn.question;
+  const title = [w.topic, what, w.detail].filter(Boolean).join(" · ");
+  return el("button", { type: "button", class: "attn-b human talk", title, "aria-label": title,
+    "aria-current": view.tab === "talks" && view.talk === w.id ? "page" : null, onclick: () => openTalk(w.id) },
+    el("div", { class: "avatar" }, w.reason === "human-turn" ? "✋" : "❓"),
+    el("span", { class: "attn-t" }, el("span", { class: "attn-n", text: w.topic }), el("span", { class: "attn-w", text: what })));
+}
+/** 새로 사람을 기다리게 된 토의를 알린다(이 화면을 보고 있을 땐 안 보냄). */
+function watchTalks() {
+  const keys = new Set(talksWaiting.map((w) => `${w.id}|${w.reason}|${w.since || 0}`));
+  if (talkSeeded) {
+    for (const w of talksWaiting) {
+      const k = `${w.id}|${w.reason}|${w.since || 0}`;
+      if (talkSeen.has(k) || !notifyOn || Notification.permission !== "granted" || looking()) continue;
+      try {
+        const n = new Notification(S.talkNotify(w.topic), { body: [S.talkAttn[w.reason], w.detail].filter(Boolean).join(" · "), tag: `agent-office:talk:${w.id}` });
+        n.onclick = () => { window.focus(); n.close(); openTalk(w.id); };
+      } catch (_) { /* 서비스 워커 없이는 못 띄우는 곳 */ }
+    }
+  }
+  talkSeen.clear();
+  keys.forEach((k) => talkSeen.add(k));
+  talkSeeded = true;
+}
 function attnList() {
   const out = [];
   for (const c of allChars()) {
@@ -2346,11 +2410,13 @@ function paintAttn() {
   const box = document.getElementById("attn");
   if (!box) return;
   const list = unauthorized ? [] : attnList();
-  const key = JSON.stringify([view.tab === "chars" ? view.agent : null, list.map(({ c, human }) => [c.agentId, c.name, c.portrait, human, unseenDone.has(c.agentId), c.machine && c.machine.name, attnWhat(c, human)])]);
+  const talks = unauthorized ? [] : talksWaiting;
+  const key = JSON.stringify([view.tab === "chars" ? view.agent : null, view.tab === "talks" ? view.talk : null, talks,
+    list.map(({ c, human }) => [c.agentId, c.name, c.portrait, human, unseenDone.has(c.agentId), c.machine && c.machine.name, attnWhat(c, human)])]);
   if (key === attnKey) return;
   attnKey = key;
-  box.hidden = !list.length;
-  box.replaceChildren(...list.map(({ c, human }) => {
+  box.hidden = !list.length && !talks.length;
+  box.replaceChildren(...talks.map(talkAttnButton), ...list.map(({ c, human }) => {
     const fresh = !human && unseenDone.has(c.agentId);
     const state = human ? S.attn.human : fresh ? S.attn.fresh : S.attn.idle;
     const what = attnWhat(c, human);
@@ -2401,7 +2467,9 @@ async function refreshChars() {
     charsRev = d.rev; chars = d.characters;
     officeData = d.officeAgent || null; folders = d.folders || []; homeDir = d.home || "";
     machines = d.machines || []; hostName = d.host || ""; hostScene = d.scene || "";
+    talksWaiting = d.talks || [];
     changed = true;
+    watchTalks();
     watchAttention();
     if (window.Dash && window.Dash.scripts) window.Dash.scripts.alerts(chars || []);
   }

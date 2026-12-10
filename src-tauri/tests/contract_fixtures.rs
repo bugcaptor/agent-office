@@ -590,6 +590,9 @@ fn discussions_file_roundtrips() {
     assert_eq!(run.pause_reason, Some(DiscussionPauseReason::HumanInput));
     assert_eq!((run.turns[0].sent_at, run.turns[1].sent_at), (Some(1720001100500), None));
     assert_eq!(run.seen["p3"].count, 3);
+    // 사람 토론자: 이름·역할만 저장한다. 사람만 빠진 토의는 사람 칸이 없다.
+    assert_eq!(running.human.as_ref().map(|h| (h.name.as_str(), h.role_id.as_deref())), Some(("Sol", Some("preset-critic"))));
+    assert!(full.human.is_none() && ready.human.is_none());
     assert_eq!((full.active_ms, running.active_ms, running.active_since), (Some(610000), Some(245000), None));
     // 정리 뒤 사람의 결론 확인을 기다리는 토의: 실행 상태는 없고 메모 경로가 있다.
     assert_eq!(review.state, DiscussionState::Review);

@@ -37,6 +37,21 @@ export interface DiscussionParticipant {
   agent: WorkAgent;
 }
 
+/**
+ * 토론자로 들어온 사람(토의마다 한 명까지, AI 토론자 상한과 별개). 세션 없이 앱·웹 상태판에서 직접 발언한다.
+ * 실행기·기록에서는 참가자 id `HUMAN_PARTICIPANT_ID`로 부르고, 사회자도 이 id로 지목한다. Rust `DiscussionHuman` 미러.
+ */
+export interface DiscussionHuman {
+  /** 다른 참가자에게 소개할 이름. */
+  name: string;
+  /** 토론자 역할(`roles.json` id, 사회자 역할은 안 된다). 없으면 역할 없음. */
+  roleId?: string;
+}
+/** 사람 토론자의 참가자 id. 캐릭터 id와 겹치지 않게 저장 검사가 막는다. Rust 미러. */
+export const HUMAN_PARTICIPANT_ID = "human";
+/** 사람 토론자 이름 상한(글자). Rust 미러. */
+export const DISCUSSION_HUMAN_NAME_MAX = 40;
+
 /** 안전장치. 닿으면 사회자가 강제 정리한다. */
 export interface DiscussionLimits {
   maxRounds: number;
@@ -53,7 +68,7 @@ export interface DiscussionUtterance {
   at: number;
   round: number;
   kind: DiscussionUtteranceKind;
-  /** 말한 참가자. 사용자 답·시스템 알림이면 없다. */
+  /** 말한 참가자(사람 토론자는 `HUMAN_PARTICIPANT_ID`). 사회자 질문에 대한 사람의 답·시스템 알림이면 없다. */
   agentId?: string;
   text: string;
 }
@@ -114,9 +129,12 @@ export interface DiscussionUsageWait {
   resetsAtMs: number | null;
 }
 
-/** 이번 단계의 차례 하나. 보내기 전에는 `sentAt`이 없고, 발언을 받으면 `text`가 생긴다. */
+/**
+ * 이번 단계의 차례 하나. 보내기 전에는 `sentAt`이 없고, 발언을 받으면 `text`가 생긴다.
+ * 사람 토론자의 차례는 세션이 없다: `sentAt`은 차례가 온 시각이고, 넘기면 `text`가 빈 글이다.
+ */
 export interface DiscussionTurn {
-  /** 말할 참가자(캐릭터) agentId. */
+  /** 말할 참가자(캐릭터 agentId 또는 `HUMAN_PARTICIPANT_ID`). */
   agentId: string;
   /** 사회자가 이 사람에게 던진 질문(speakers 단계). */
   question?: string;
@@ -169,6 +187,8 @@ export interface Discussion {
   cwd?: string;
   participants: DiscussionParticipant[];
   moderatorAgentId: string;
+  /** 토론자로 들어온 사람. 없으면 사람은 사회자 질문에만 답한다. */
+  human?: DiscussionHuman;
   limits: DiscussionLimits;
   state: DiscussionState;
   /** 지금 라운드. 시작 전 0. */
@@ -196,7 +216,7 @@ export interface DiscussionsFile {
 }
 
 /** 저장을 막는 구조 문제. Rust `discussion_problem` 미러. */
-export type DiscussionProblem = "id" | "topic" | "duplicate" | "moderator" | "debaters" | "too-many" | "limits";
+export type DiscussionProblem = "id" | "topic" | "duplicate" | "moderator" | "debaters" | "too-many" | "human" | "limits";
 
 export function discussionLimitsValid(limits: DiscussionLimits): boolean {
   const within = (key: keyof typeof DISCUSSION_LIMIT_RANGES, integer: boolean) => {
@@ -204,6 +224,13 @@ export function discussionLimitsValid(limits: DiscussionLimits): boolean {
     return typeof v === "number" && Number.isFinite(v) && (!integer || Number.isInteger(v)) && v >= min && v <= max;
   };
   return within("maxRounds", true) && within("maxMinutes", true) && within("maxCostUsd", false);
+}
+
+/** 사람 토론자 이름: 비지 않고 상한 안이며 제어 문자가 없다. Rust `human_name_ok` 미러. */
+export function discussionHumanNameValid(name: string): boolean {
+  const trimmed = name.trim();
+  // eslint-disable-next-line no-control-regex
+  return !!trimmed && [...trimmed].length <= DISCUSSION_HUMAN_NAME_MAX && !/[\x00-\x1f\x7f-\x9f]/.test(trimmed);
 }
 
 /** 저장할 수 있으면 null. 지워진 팀원·역할 id는 문제로 보지 않는다. */
@@ -219,6 +246,7 @@ export function discussionProblem(d: Discussion): DiscussionProblem | null {
   const debaters = d.participants.length - 1;
   if (debaters === 0) return "debaters";
   if (debaters > DISCUSSION_MAX_DEBATERS) return "too-many";
+  if (d.human && (ids.has(HUMAN_PARTICIPANT_ID) || !discussionHumanNameValid(d.human.name))) return "human";
   if (!discussionLimitsValid(d.limits)) return "limits";
   return null;
 }

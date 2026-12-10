@@ -154,6 +154,8 @@ pub fn need(method: &Method, path: &str) -> Need {
             // 캐릭터 설정 제안 적용·거절: 기본은 조작 등급. 작업 설정 필드(startupCommand·shell, 예전 cwd)를
             // 적용할 때만 핸들러에서 `proposal_apply_level`로 전체 등급을 추가로 요구한다.
             ["proposals", _, op] if matches!(*op, "apply" | "reject") => Level::Control,
+            // 사람 토론자의 차례 넘기기(글을 넣지 않는다). 발언(`speak`)은 사회자 답처럼 전체 등급.
+            ["discussions", _, "pass"] => Level::Control,
             _ => Level::Full,
         }
     };
@@ -714,6 +716,8 @@ mod tests {
         assert_eq!(get("/proposals/cp-1/current-image/sprite").level, Level::View);
         assert_eq!(post("/proposals/cp-1/apply").level, Level::Control);
         assert_eq!(post("/proposals/cp-1/reject").level, Level::Control);
+        assert_eq!(post("/discussions/d1/pass").level, Level::Control);
+        assert_eq!(post("/discussions/d1/speak").level, Level::Full);
         assert_eq!(post("/something/new").level, Level::Full);
     }
 

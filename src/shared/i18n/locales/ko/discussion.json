@@ -142,9 +142,17 @@
       "moderator": "사회자를 고르세요.",
       "debaters": "토론자를 한 명 이상 넣으세요.",
       "too-many": "토론자는 {{max}}명까지입니다.",
-      "limits": "상한이 범위를 벗어났습니다. 라운드 {{rounds}}, 시간 {{minutes}}분, 비용 ${{cost}}."
+      "limits": "상한이 범위를 벗어났습니다. 라운드 {{rounds}}, 시간 {{minutes}}분, 비용 ${{cost}}.",
+      "human": "사람 토론자 이름을 1~{{nameMax}}자로 적으세요. 팀원 id가 human이면 사람 토론자를 넣을 수 없습니다."
     },
-    "remoteHint": "다른 머신 캐릭터는 그 머신에서 토의 탭을 열고, 이 작업 폴더가 든 저장소의 그 머신 클론(없으면 그 캐릭터의 시작 폴더)을 읽습니다."
+    "remoteHint": "다른 머신 캐릭터는 그 머신에서 토의 탭을 열고, 이 작업 폴더가 든 저장소의 그 머신 클론(없으면 그 캐릭터의 시작 폴더)을 읽습니다.",
+    "human": {
+      "title": "사람 참여",
+      "join": "나도 토론자로 참여",
+      "name": "이름",
+      "namePlaceholder": "다른 참가자에게 보일 이름",
+      "hint": "사회자가 다른 토론자처럼 지목합니다. 첫 라운드에도 함께 내고, 차례가 오면 알림을 받아 앱이나 웹 상태판에서 발언하거나 넘깁니다. AI 토론자 수에는 들어가지 않습니다."
+    }
   },
   "detail": {
     "cwd": "작업 폴더",
@@ -165,7 +173,8 @@
     "memoLoading": "메모를 읽는 중…",
     "memoMissing": "메모 파일을 읽지 못했습니다.",
     "memoOpenError": "브라우저로 열지 못했습니다.",
-    "reviewHint": "토의 탭은 닫혔습니다. 결정 메모를 읽고 결론 확인을 누르면 끝남이 됩니다."
+    "reviewHint": "토의 탭은 닫혔습니다. 결정 메모를 읽고 결론 확인을 누르면 끝남이 됩니다.",
+    "human": "사람"
   },
   "readOnly": {
     "label": "읽기 전용 · 프롬프트 규칙",
@@ -208,13 +217,15 @@
       "noNew": "(지난 차례 이후 새 발언이 없습니다.)",
       "omitted": "(길이 제한으로 앞선 기록 {{count}}개를 뺐습니다.)",
       "trimmed": "(길이 제한으로 긴 발언은 앞부분을 줄이고 끝부분만 실었습니다.)",
-      "forcedWrap": "{{reason}} 토의를 여기서 마칩니다. 지금까지 나온 발언만으로 결정 메모를 정리하세요. 이번이 마지막 차례라 더 지목하거나 사람에게 물을 수 없습니다. 아래 형식의 JSON 하나만 제출하세요. summary에 결론, reasons에 근거, rejected에 기각한 대안과 이유, open_issues에 남은 쟁점, user_checks에 사람이 확인해야 할 것을 적고, 아이디어 발산 토의면 ideas에 나온 안을 주제별로 묶으세요. 빈 칸은 빈 목록으로 두세요.\n\n```json\n{{format}}\n```"
+      "forcedWrap": "{{reason}} 토의를 여기서 마칩니다. 지금까지 나온 발언만으로 결정 메모를 정리하세요. 이번이 마지막 차례라 더 지목하거나 사람에게 물을 수 없습니다. 아래 형식의 JSON 하나만 제출하세요. summary에 결론, reasons에 근거, rejected에 기각한 대안과 이유, open_issues에 남은 쟁점, user_checks에 사람이 확인해야 할 것을 적고, 아이디어 발산 토의면 ideas에 나온 안을 주제별로 묶으세요. 빈 칸은 빈 목록으로 두세요.\n\n```json\n{{format}}\n```",
+      "rosterHuman": "- {{name}}{{role}}: `{{id}}` — 사람 토론자입니다. 지목하면 앱에서 직접 답하거나 차례를 넘깁니다."
     },
     "label": {
       "answer": "사람의 답",
       "notice": "알림",
       "question": "{{name}}(사회자)이 사람에게 한 질문",
-      "moderator": "{{name}}(사회자)"
+      "moderator": "{{name}}(사회자)",
+      "human": "{{name}}(사람 토론자)"
     },
     "problems": {
       "no-json": "action이 있는 JSON 객체가 없습니다.",
@@ -230,7 +241,9 @@
       "question": "토의 질문: {{topic}}",
       "concluded": "토의 결론: {{topic}}",
       "concludedBody": "결정 메모를 남기고 토의 탭을 닫았습니다. 메모를 확인하세요.",
-      "concludedNoMemo": "토의 탭을 닫았습니다. 결정 메모를 저장하지 못했습니다."
+      "concludedNoMemo": "토의 탭을 닫았습니다. 결정 메모를 저장하지 못했습니다.",
+      "humanTurn": "토의 차례: {{topic}}",
+      "humanOpening": "첫 라운드 의견을 내 주세요. 모두 낸 뒤 함께 공개됩니다."
     },
     "blocked": {
       "discussion-not-ready": "준비 상태인 토의만 시작할 수 있습니다.",
@@ -259,7 +272,8 @@
       "user": "사회자가 질문했습니다",
       "wrap_up": "정리 중",
       "wrapForced": "정리 중 ({{reason}})",
-      "review": "결정 메모를 확인하고 결론 확인을 누르세요"
+      "review": "결정 메모를 확인하고 결론 확인을 누르세요",
+      "humanTurn": "{{name}} 차례 — 발언하거나 넘기세요"
     },
     "actions": {
       "start": "시작",
@@ -270,7 +284,9 @@
       "answer": "답하기",
       "skipUsageWait": "기다리지 않고 계속",
       "confirm": "결론 확인",
-      "openMemo": "브라우저로 열기"
+      "openMemo": "브라우저로 열기",
+      "speak": "발언하기",
+      "pass": "넘기기"
     },
     "question": "사회자의 질문",
     "answerLabel": "답",
@@ -289,9 +305,17 @@
     "notice": {
       "limit": "{{reason}} 사회자에게 정리를 요청했습니다.",
       "wrapTimeout": "정리 차례가 유예 시간 안에 끝나지 않아 요약 없이 끝냈습니다.",
-      "wrapMissing": "정리 차례에서 요약을 받지 못해 요약 없이 끝냈습니다."
+      "wrapMissing": "정리 차례에서 요약을 받지 못해 요약 없이 끝냈습니다.",
+      "humanPassed": "{{name}} 님이 이번 차례를 넘겼습니다."
     },
-    "usageStage": "{{name}}의 다음 차례"
+    "usageStage": "{{name}}의 다음 차례",
+    "humanTurn": {
+      "title": "{{name}} 차례",
+      "opening": "첫 라운드입니다. 다른 토론자의 의견을 보지 않고 의견을 내세요. 모두 낸 뒤 함께 공개됩니다.",
+      "question": "사회자의 질문",
+      "label": "발언",
+      "placeholder": "다른 참가자에게 전할 의견"
+    }
   },
   "memo": {
     "title": "결정 메모: {{topic}}",
@@ -327,7 +351,8 @@
     "ageMinutes": "{{count}}분 전",
     "ageHours": "{{count}}시간 전",
     "collapse": "회의록 접기",
-    "expand": "회의록 펼치기"
+    "expand": "회의록 펼치기",
+    "yourTurn": "내 차례 · 눌러서 발언"
   },
   "transcript": {
     "tabOverview": "개요",
@@ -365,6 +390,11 @@
     "speakingFor": "{{name}} 말하는 중 · {{minutes}}분째",
     "export": "내보내기",
     "exportHint": "전체 속기록을 임시 HTML로 만들어 브라우저로 엽니다",
-    "exportError": "브라우저로 열지 못했습니다."
+    "exportError": "브라우저로 열지 못했습니다.",
+    "yourTurn": "{{name}} 차례 — 발언을 기다립니다"
+  },
+  "human": {
+    "defaultName": "나",
+    "badge": "사람"
   }
 }

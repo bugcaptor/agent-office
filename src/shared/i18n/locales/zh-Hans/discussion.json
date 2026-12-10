@@ -142,9 +142,17 @@
       "moderator": "请选择主持人。",
       "debaters": "请至少添加一位讨论者。",
       "too-many": "讨论者最多 {{max}} 人。",
-      "limits": "上限超出范围。轮数 {{rounds}}，时间 {{minutes}} 分钟，费用 ${{cost}}。"
+      "limits": "上限超出范围。轮数 {{rounds}}，时间 {{minutes}} 分钟，费用 ${{cost}}。",
+      "human": "请为真人辩论者填写 1~{{nameMax}} 个字符的名称。若有成员的 id 为 human，则无法加入真人辩论者。"
     },
-    "remoteHint": "其他机器上的角色会在那台机器上打开讨论标签页，读取那台机器上包含此文件夹的仓库克隆（没有则读取该角色的起始文件夹）。"
+    "remoteHint": "其他机器上的角色会在那台机器上打开讨论标签页，读取那台机器上包含此文件夹的仓库克隆（没有则读取该角色的起始文件夹）。",
+    "human": {
+      "title": "真人参与",
+      "join": "我也作为辩论者参与",
+      "name": "名称",
+      "namePlaceholder": "其他参与者看到的名称",
+      "hint": "主持人会像点名其他辩论者一样点名你。第一轮你也一起发言；轮到你时会收到提醒，可在应用或网页仪表板中发言或跳过。不计入 AI 辩论者人数。"
+    }
   },
   "detail": {
     "cwd": "工作文件夹",
@@ -165,7 +173,8 @@
     "memoLoading": "正在读取备忘…",
     "memoMissing": "无法读取备忘文件。",
     "memoOpenError": "无法在浏览器中打开。",
-    "reviewHint": "讨论标签页已关闭。阅读决策备忘并确认结论后即结束。"
+    "reviewHint": "讨论标签页已关闭。阅读决策备忘并确认结论后即结束。",
+    "human": "真人"
   },
   "readOnly": {
     "label": "只读 · 提示规则",
@@ -208,13 +217,15 @@
       "noNew": "（你上一轮之后没有新的发言。）",
       "omitted": "（因长度限制，省略了前面 {{count}} 条记录。）",
       "trimmed": "（因长度限制，较长的发言只保留了结尾部分。）",
-      "forcedWrap": "{{reason}}，讨论到此结束。请只根据目前的发言整理决策备忘。这是你的最后一次发言，不能再点名或向人提问。请只提交一个下面格式的 JSON。在 summary 写结论，reasons 写依据，rejected 写被否决的方案及原因，open_issues 写遗留问题，user_checks 写需要人确认的事项；若是发散创意的讨论，请在 ideas 中按主题归类方案。没有内容的字段留空列表。\n\n```json\n{{format}}\n```"
+      "forcedWrap": "{{reason}}，讨论到此结束。请只根据目前的发言整理决策备忘。这是你的最后一次发言，不能再点名或向人提问。请只提交一个下面格式的 JSON。在 summary 写结论，reasons 写依据，rejected 写被否决的方案及原因，open_issues 写遗留问题，user_checks 写需要人确认的事项；若是发散创意的讨论，请在 ideas 中按主题归类方案。没有内容的字段留空列表。\n\n```json\n{{format}}\n```",
+      "rosterHuman": "- {{name}}{{role}}: `{{id}}` — 真人辩论者。被点名后会在应用中直接回答或跳过本轮。"
     },
     "label": {
       "answer": "人的答复",
       "notice": "通知",
       "question": "{{name}}（主持人）向人提的问题",
-      "moderator": "{{name}}（主持人）"
+      "moderator": "{{name}}（主持人）",
+      "human": "{{name}}（真人辩论者）"
     },
     "problems": {
       "no-json": "没有包含 action 的 JSON 对象。",
@@ -230,7 +241,9 @@
       "question": "讨论提问：{{topic}}",
       "concluded": "讨论结论：{{topic}}",
       "concludedBody": "已保存决策备忘并关闭讨论标签页，请查看备忘。",
-      "concludedNoMemo": "已关闭讨论标签页，但未能保存决策备忘。"
+      "concludedNoMemo": "已关闭讨论标签页，但未能保存决策备忘。",
+      "humanTurn": "轮到你发言：{{topic}}",
+      "humanOpening": "请给出第一轮意见。所有人提交后一起公开。"
     },
     "blocked": {
       "discussion-not-ready": "只能开始处于准备状态的讨论。",
@@ -259,7 +272,8 @@
       "user": "主持人提出了问题",
       "wrap_up": "正在总结",
       "wrapForced": "整理中（{{reason}}）",
-      "review": "请阅读决策备忘并确认结论"
+      "review": "请阅读决策备忘并确认结论",
+      "humanTurn": "轮到 {{name}} — 发言或跳过"
     },
     "actions": {
       "start": "开始",
@@ -270,7 +284,9 @@
       "answer": "回答",
       "skipUsageWait": "不等待，继续",
       "confirm": "确认结论",
-      "openMemo": "在浏览器中打开"
+      "openMemo": "在浏览器中打开",
+      "speak": "发言",
+      "pass": "跳过"
     },
     "question": "主持人的问题",
     "answerLabel": "答复",
@@ -289,9 +305,17 @@
     "notice": {
       "limit": "{{reason}}，已请主持人整理。",
       "wrapTimeout": "整理发言未在宽限时间内结束，已在没有总结的情况下结束。",
-      "wrapMissing": "未从整理发言中收到总结，已在没有总结的情况下结束。"
+      "wrapMissing": "未从整理发言中收到总结，已在没有总结的情况下结束。",
+      "humanPassed": "{{name}} 跳过了本轮。"
     },
-    "usageStage": "{{name}} 的下一次发言"
+    "usageStage": "{{name}} 的下一次发言",
+    "humanTurn": {
+      "title": "轮到 {{name}}",
+      "opening": "第一轮：在看不到其他辩论者意见的情况下给出你的意见。所有人提交后一起公开。",
+      "question": "主持人的问题",
+      "label": "发言",
+      "placeholder": "要告诉其他参与者的意见"
+    }
   },
   "memo": {
     "title": "决策备忘：{{topic}}",
@@ -327,7 +351,8 @@
     "ageMinutes": "{{count}}分钟前",
     "ageHours": "{{count}}小时前",
     "collapse": "收起会议记录",
-    "expand": "展开会议记录"
+    "expand": "展开会议记录",
+    "yourTurn": "轮到我 · 点按发言"
   },
   "transcript": {
     "tabOverview": "概览",
@@ -365,6 +390,11 @@
     "speakingFor": "{{name}} 正在发言 · 第 {{minutes}} 分钟",
     "export": "导出",
     "exportHint": "把完整速记生成为临时 HTML 并在浏览器中打开",
-    "exportError": "无法在浏览器中打开。"
+    "exportError": "无法在浏览器中打开。",
+    "yourTurn": "轮到 {{name}} — 等待发言"
+  },
+  "human": {
+    "defaultName": "我",
+    "badge": "真人"
   }
 }

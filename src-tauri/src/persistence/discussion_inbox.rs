@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::discussion_store::{discussion_problem, DiscussionStore};
 use super::profile_store::ProfileStore;
 use super::work_inbox::{forbidden_control, reject, valid_task_id, MAX_BYTES};
-use crate::types::{Discussion, DiscussionLimits, DiscussionParticipant, DiscussionState};
+use crate::types::{Discussion, DiscussionHuman, DiscussionLimits, DiscussionParticipant, DiscussionState};
 
 /// 요청 파일 형식 버전.
 pub const REQUEST_VERSION: u32 = 1;
@@ -39,6 +39,9 @@ pub struct DiscussionRequest {
     pub cwd: Option<String>,
     pub moderator_agent_id: String,
     pub participants: Vec<DiscussionParticipant>,
+    /// 토론자로 들어올 사람(`--human`). 이름·역할만 받는다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human: Option<DiscussionHuman>,
     #[serde(default)]
     pub limits: DiscussionLimits,
     /// 만든 에이전트(세션 env). 앱은 저장하지 않는다 — 수신함·`rejected/` 파일을 보는 사람을 위한 기록.
@@ -81,6 +84,9 @@ pub fn discussion_from_request(
     if request.participants.iter().any(|p| !short(&p.agent.model) || !short(&p.agent.effort) || !short(&p.role_id)) {
         return Err("invalid-agent");
     }
+    if request.human.as_ref().is_some_and(|h| !short(&h.role_id)) {
+        return Err("invalid-human");
+    }
     let texts = [Some(request.topic.as_str()), Some(request.context.as_str()), request.cwd.as_deref()];
     if texts.into_iter().flatten().any(|t| forbidden_control(t).is_some()) {
         return Err("control-char");
@@ -102,6 +108,7 @@ pub fn discussion_from_request(
         cwd,
         participants,
         moderator_agent_id: request.moderator_agent_id,
+        human: request.human.map(|h| DiscussionHuman { name: h.name.trim().to_string(), role_id: h.role_id }),
         limits: request.limits,
         state: DiscussionState::Ready,
         round: 0,
@@ -237,7 +244,7 @@ mod tests {
             topic: " 저장 형식 ".into(),
             context: "맥락\n".into(),
             cwd: None,
-            moderator_agent_id: "mod".into(),
+            moderator_agent_id: "mod".into(), human: None,
             participants: vec![participant("a1"), participant("mod")],
             limits: DiscussionLimits::default(),
             requested_by: Some("a1".into()),

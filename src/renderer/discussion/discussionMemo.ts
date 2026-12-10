@@ -82,7 +82,9 @@ export function participantLines(d: Discussion): string {
     const role = participantRoleLabel(p.roleId, roles);
     const duty = p.agentId === d.moderatorAgentId ? t("discussion:memo.moderator") : t("discussion:memo.debater");
     return item(`**${name}** — ${duty} · ${role} · ${workAgentLabel(p.agent)}`);
-  }).join("\n");
+  }).concat(d.human
+    ? [item(`**${d.human.name.trim()}** — ${t("discussion:memo.debater")} · ${participantRoleLabel(d.human.roleId, roles)} · ${t("discussion:human.badge")}`)]
+    : []).join("\n");
 }
 
 function endingText(input: MemoInput): string {

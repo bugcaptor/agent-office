@@ -419,6 +419,29 @@ const SCENARIOS: Record<string, (lang: string) => Scenario> = {
       }],
     };
   },
+  /**
+   * 사람 토론자: 회의실 장면의 토의에 사람(Sol)이 토론자로 들어 있고, 사회자가 Sol을 지목해 사람 차례를 기다린다.
+   * 회의록 보드의 "내 차례" 줄과 보기 창의 발언 칸을 본다.
+   */
+  "meeting-human": (lang) => {
+    const m = SCENARIOS.meeting(lang);
+    const [d] = m.discussions;
+    const now = Date.now();
+    const q = "Would a wiki page be easier for you to keep up to date than a file in the repo?";
+    return {
+      ...m,
+      discussions: [{
+        ...d, human: { name: "Sol", roleId: "preset-critic" }, state: "waiting_user", round: 2, startedAt: now - 600_000, activeMs: 420_000,
+        transcript: [
+          { at: now - 500_000, round: 1, kind: "opening", agentId: "p2", text: "Keep them in `CHANGELOG.md` so they ship with the code." },
+          { at: now - 499_000, round: 1, kind: "opening", agentId: "p3", text: "A wiki page is easier for non-developers to read." },
+          { at: now - 498_000, round: 1, kind: "opening", agentId: "human", text: "I read release notes on my phone, so **a web page** matters to me." },
+          { at: now - 300_000, round: 2, kind: "moderator", agentId: "p1", text: `- Sol: ${q}\n- Cy: Reply to Bo.` },
+        ],
+        run: { phase: "speakers", seen: {}, turns: [{ agentId: "human", question: q, sentAt: now - 120_000 }, { agentId: "p3", question: "Reply to Bo." }] },
+      }],
+    };
+  },
   /** 토의 열기 대화상자에서 다른 머신 캐릭터를 고르는 장면(업무 패널 + 연동 머신). */
   "discussions-machines": (lang) => ({ ...SCENARIOS.discussions(lang), remote: linkRemoteFixture as RemoteOffice }),
   /** 첫 실행: 캐릭터 없음, 온보딩 다이얼로그. */

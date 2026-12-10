@@ -1,11 +1,13 @@
 // src/renderer/discussion/DiscussionEditor.tsx
 //
 // 토의 열기·고치기 대화상자. 주제·맥락·작업 폴더, 사회자 1 + 토론자 최대 4명의
-// 팀원·역할·CLI/모델, 상한을 고른다. 저장만 하고 실행하지 않는다(준비 상태).
+// 팀원·역할·CLI/모델, 사람 참여(이름·역할), 상한을 고른다. 저장만 하고 실행하지 않는다(준비 상태).
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { DISCUSSION_LIMIT_RANGES, DISCUSSION_MAX_DEBATERS, discussionProblem, type Discussion, type DiscussionLimits } from "@shared/types";
+import {
+  DISCUSSION_HUMAN_NAME_MAX, DISCUSSION_LIMIT_RANGES, DISCUSSION_MAX_DEBATERS, discussionProblem, type Discussion, type DiscussionLimits,
+} from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { WorkDialog } from "../workpanels/WorkDialog";
 import { WorkAgentFields } from "../workpanels/WorkAgentFields";
@@ -13,7 +15,7 @@ import { workAgentLabel } from "../profile/generate";
 import { useRoleStore } from "./roleStore";
 import { useDiscussionStore } from "./discussionStore";
 import {
-  defaultAgent, discussionFromDraft, draftFromDiscussion, newDiscussionDraft, participantDraft, roleChoices, validDiscussionCwd, withRole,
+  defaultAgent, defaultHumanName, discussionFromDraft, draftFromDiscussion, newDiscussionDraft, participantDraft, roleChoices, validDiscussionCwd, withRole,
   type DiscussionDraft, type ParticipantDraft,
 } from "./discussionModel";
 import { isRemoteParticipantId, remoteParticipantChoices, useParticipantLabel } from "./participants";
@@ -143,6 +145,25 @@ export function DiscussionEditor({ base, onClose }: { base?: Discussion; onClose
       <button type="button" className="pixel-btn" disabled={!free.length || draft.debaters.length >= DISCUSSION_MAX_DEBATERS || !draft.moderator} onClick={addDebater}>{t("editor.addDebater")}</button>
     </section>
 
+    <section className="discussion-section discussion-human">
+      <h3>{t("editor.human.title")}</h3>
+      <label className="discussion-check"><input type="checkbox" checked={!!draft.human}
+        onChange={(e) => update({ human: e.target.checked ? { name: defaultHumanName() } : null })} /> {t("editor.human.join")}</label>
+      {draft.human && <fieldset className="discussion-row discussion-human-row">
+        <label><span className="form-label-text">{t("editor.human.name")}</span>
+          <input value={draft.human.name} maxLength={DISCUSSION_HUMAN_NAME_MAX} placeholder={t("editor.human.namePlaceholder")}
+            onChange={(e) => update({ human: { ...draft.human!, name: e.target.value } })} /></label>
+        <label><span className="form-label-text">{t("editor.role")}</span>
+          <select value={draft.human.roleId ?? ""} onChange={(e) => update({ human: { ...draft.human!, roleId: e.target.value || undefined } })}>
+            <option value="">{t("editor.noRoleDebater")}</option>
+            {draft.human.roleId && !roleChoices(roles, false).some((r) => r.id === draft.human!.roleId)
+              && <option value={draft.human.roleId}>{roles.find((r) => r.id === draft.human!.roleId)?.name ?? t("board.missingRole")}</option>}
+            {roleChoices(roles, false).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select></label>
+      </fieldset>}
+      <p className="form-hint">{t("editor.human.hint")}</p>
+    </section>
+
     <details className="discussion-section discussion-limit-options">
       <summary>{t("board.limits", {
         rounds: draft.limits.maxRounds || "–", minutes: draft.limits.maxMinutes || "–", cost: draft.limits.maxCostUsd || "–",
@@ -165,6 +186,7 @@ export function DiscussionEditor({ base, onClose }: { base?: Discussion; onClose
     </div>
     {problem && <p id="discussion-problem" className="work-send-hint">{t(`editor.problems.${problem}`, {
       rounds: `${maxRounds.min}–${maxRounds.max}`, minutes: `${maxMinutes.min}–${maxMinutes.max}`, cost: `${maxCostUsd.min}–${maxCostUsd.max}`, max: DISCUSSION_MAX_DEBATERS,
+      nameMax: DISCUSSION_HUMAN_NAME_MAX,
     })}</p>}
     {saveError && <p className="work-send-hint" role="alert">{t("editor.saveError")}</p>}
   </WorkDialog>;

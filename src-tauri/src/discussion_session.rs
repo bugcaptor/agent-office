@@ -118,6 +118,7 @@ struct Text {
     flow: &'static str,
     moderator_rules: &'static str,
     debater_rules: &'static str,
+    human_joins: &'static str,
     submit: &'static str,
     submit_placeholder: &'static str,
     submit_only: &'static str,
@@ -130,6 +131,7 @@ struct Text {
     participants: &'static str,
     moderator_mark: &'static str,
     you_mark: &'static str,
+    human_mark: &'static str,
     missing_member: &'static str,
     persona: &'static str,
     persona_hint: &'static str,
@@ -163,6 +165,7 @@ const KO: Text = Text {
     flow: "- **진행**: 사회자가 진행합니다. 첫 라운드는 토론자 모두가 서로의 의견을 보지 않고 동시에 발언합니다. 그다음부터는 사회자가 지목한 사람이 차례로 말합니다. 다른 참가자의 새 발언은 앱이 차례마다 전해 줍니다. 차례 지시가 오기 전에는 발언하지 마세요.",
     moderator_rules: "- **사회자**: 중립을 지키고 자기 의견을 내지 마세요. 차례마다 다음 발언자와 질문을 정하거나, 사람에게 물을 것을 정하거나, 토의를 정리합니다. 지시 형식은 차례 지시를 따르세요.",
     debater_rules: "- **토론자**: 역할 카드의 관점과 스탠스로 말하세요. 근거를 대고 짧게(대략 300단어 이내) 말하세요. 동의만 하지 말고 새 정보나 이유를 보태세요.",
+    human_joins: "- **사람 토론자**: 사람 **{name}**도 토론자로 참여합니다. 첫 라운드에 함께 말하고, 그다음에는 사회자가 다른 토론자처럼 지목합니다. 앱에서 직접 발언하며 차례를 넘길 수도 있습니다. 그 사람의 발언도 다른 토론자의 의견처럼 근거로 따져 보세요.",
     submit: "## 발언 내는 법\n\n차례마다 발언(사회자는 지시)을 정한 뒤 아래 명령으로 제출하고 차례를 마치세요. 같은 차례에 다시 내면 바뀝니다.",
     submit_placeholder: "<발언>",
     submit_only: "제출한 내용만 다른 참가자에게 전해집니다.",
@@ -175,6 +178,7 @@ const KO: Text = Text {
     participants: "## 참가자",
     moderator_mark: "사회자",
     you_mark: "나",
+    human_mark: "사람",
     missing_member: "(삭제된 팀원)",
     persona: "## 말투",
     persona_hint: "아래는 이 캐릭터의 성격·말투입니다. 말투에만 반영하고, 무엇을 말할지는 역할 카드와 토의 규칙을 따르세요.",
@@ -208,6 +212,7 @@ const EN: Text = Text {
     flow: "- **Flow**: the moderator runs the discussion. In the first round every debater speaks at the same time without seeing the others. After that, people speak in turn when the moderator calls on them. The app passes on the other participants' new utterances each turn. Do not speak before a turn instruction arrives.",
     moderator_rules: "- **Moderator**: stay neutral and give no opinion of your own. Each turn, choose the next speaker and question, choose what to ask the person, or wrap up the discussion. Follow the format in the turn instruction.",
     debater_rules: "- **Debater**: speak from the perspective and stance on your role card. Give reasons and keep it short (about 300 words at most). Do not just agree; add new information or reasons.",
+    human_joins: "- **Human debater**: a person, **{name}**, also takes part as a debater. They speak in the first round with everyone, and after that the moderator calls on them like the other debaters. They speak directly from the app and may pass their turn. Weigh what they say on its reasons, like any other debater's opinion.",
     submit: "## How to speak\n\nEach turn, decide your utterance (the moderator: your instruction), submit it with the command below and end your turn. Submitting again in the same turn replaces it.",
     submit_placeholder: "<utterance>",
     submit_only: "Only what you submit reaches the other participants.",
@@ -220,6 +225,7 @@ const EN: Text = Text {
     participants: "## Participants",
     moderator_mark: "moderator",
     you_mark: "you",
+    human_mark: "person",
     missing_member: "(deleted member)",
     persona: "## Voice",
     persona_hint: "Below is this character's personality and way of speaking. Use it only for your tone; what you say follows the role card and the discussion rules.",
@@ -308,14 +314,19 @@ pub fn build_briefing(input: &Briefing, lang: Lang) -> String {
     sections.push(card);
 
     // 제출 명령은 모든 CLI에 안내한다. 마지막 응답을 읽을 수 있는 CLI는 명령이 막혀도 그 응답으로 받는다.
-    sections.push(format!(
+    let mut rules = format!(
         "{}\n\n{}\n{}\n{}\n{}",
         t.rules,
         t.read_only,
         t.submit_exception,
         t.flow,
         if moderator { t.moderator_rules } else { t.debater_rules },
-    ));
+    );
+    if let Some(human) = &d.human {
+        rules.push('\n');
+        rules.push_str(&t.human_joins.replace("{name}", human.name.trim()));
+    }
+    sections.push(rules);
 
     let mut how = format!(
         "{}\n\n```sh\n{} say - <<'EOF'\n{}\nEOF\n```",
@@ -356,6 +367,14 @@ pub fn build_briefing(input: &Briefing, lang: Lang) -> String {
         }
         let marks = if marks.is_empty() { String::new() } else { format!(" ({})", marks.join(", ")) };
         list.push_str(&format!("\n- {}{marks}", member_name(t, input.members, &p.agent_id)));
+    }
+    if let Some(human) = &d.human {
+        let mut marks = vec![];
+        if let Some(role) = role_of(input.roles, human.role_id.as_deref()) {
+            marks.push(role.name.trim().to_string());
+        }
+        marks.push(t.human_mark.to_string());
+        list.push_str(&format!("\n- {} ({})", human.name.trim(), marks.join(", ")));
     }
     sections.push(list);
 
@@ -775,7 +794,7 @@ mod tests {
                 participant("jun", None, WorkCli::Codex),
                 participant("gone", Some("deleted-role"), WorkCli::Kilo),
             ],
-            moderator_agent_id: "mod".into(),
+            moderator_agent_id: "mod".into(), human: None,
             limits: DiscussionLimits::default(),
             state: DiscussionState::Ready,
             round: 0,
@@ -893,6 +912,19 @@ mod tests {
         assert!(!kilo.contains(EN.both_fallback) && kilo.contains(EN.submit_only));
         assert!(!out.contains(EN.submit_only), "with a fallback, the final reply also counts");
         assert!(kilo.contains(EN.no_role), "a deleted role reads as no role");
+    }
+
+    #[test]
+    fn a_human_debater_is_introduced_in_rules_and_participants() {
+        assert!(!brief("hana", "Speak.", Lang::En).contains("Human debater"));
+        let mut d = discussion();
+        d.human = Some(crate::types::DiscussionHuman { name: " Sol ".into(), role_id: Some("critic".into()) });
+        let (m, r) = (members(), roles());
+        let out = build_briefing(&Briefing { discussion: &d, participant: "mod", members: &m, roles: &r, shim: Path::new("/s"), turn: "Go." }, Lang::En);
+        assert!(out.contains(&EN.human_joins.replace("{name}", "Sol")), "{out}");
+        assert!(out.contains("- Sol (Critic, person)"), "{out}");
+        let ko = build_briefing(&Briefing { discussion: &d, participant: "hana", members: &m, roles: &r, shim: Path::new("/s"), turn: "Go." }, Lang::Ko);
+        assert!(ko.contains("사람 **Sol**도 토론자로") && ko.contains("- Sol (Critic, 사람)"), "{ko}");
     }
 
     #[test]

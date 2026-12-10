@@ -58,6 +58,7 @@
         { "agentId": "p3", "agent": { "cli": "pi" } }
       ],
       "moderatorAgentId": "p1",
+      "human": { "name": "Sol", "roleId": "preset-critic" },
       "limits": { "maxRounds": 4, "maxMinutes": 30, "maxCostUsd": 7.5, "usageGuard": true },
       "state": "paused",
       "round": 2,

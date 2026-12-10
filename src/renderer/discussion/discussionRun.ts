@@ -14,6 +14,9 @@
 //   사용량 대기가 켜져 있으면 차례를 넣기 전마다 그 참가자의 구독을 예측해, 모자라면 한도 창 리셋까지 기다렸다가 스스로 이어 간다.
 // - 마무리: 정리 지시(wrap)의 칸으로 결정 메모를 써 앱 데이터에 저장하고(discussionMemo.ts), 토의 탭을 모두 닫고 OS 알림을 보낸 뒤
 //   결론 확인(review)으로 둔다. 사람이 확인하면 끝남(finished)이다. 사람이 도중에 끝내면 메모 없이 바로 끝남이다.
+// - 사람 토론자(`Discussion.human`, 참가자 id `human`)는 세션이 없다. 첫 라운드에 함께 내고, 그다음에는 사회자가 다른
+//   토론자처럼 지목한다. 차례가 오면 알리고 앱·웹 상태판에서 받은 발언(또는 넘기기)을 기록에 넣는다. AI 차례가 다 끝나고
+//   사람 차례만 남으면 사람 대기(waiting_user)로 두어 진행 시간이 흐르지 않는다.
 // - 머신 연동 호스트면 다른 머신 캐릭터(`기기id:캐릭터id`)도 참가자가 된다. 진행·메모는 여기서 하고, 그 참가자 세션만
 //   그 머신에서 연다(`remoteDiscussion.ts`). 그 머신이 끊기면 그 차례에서 멈추고(link-offline) 다시 붙으면 스스로 이어
 //   간다. 원격 참가자는 이 머신 구독 사용량 대기에 넣지 않고, 턴 토큰은 그 머신에서 받아 비용 누계에 더한다.
@@ -21,7 +24,7 @@ import type {
   AgentProfile, Discussion, DiscussionLimitReason, DiscussionPauseReason, DiscussionRun, DiscussionTurn, DiscussionUsageWait,
   DiscussionUtterance, TurnUsageEvent,
 } from "@shared/types";
-import { discussionProblem, discussionSessionAgentId, parseDiscussionSessionAgentId, turnUsageEndsTurn } from "@shared/types";
+import { HUMAN_PARTICIPANT_ID, discussionProblem, discussionSessionAgentId, parseDiscussionSessionAgentId, turnUsageEndsTurn } from "@shared/types";
 import { currentLocale, i18n, t } from "../i18n";
 import { tauriApi } from "../ipc/tauriApi";
 import { maybeSendOsNotification } from "../ipc/osNotify";
@@ -33,12 +36,12 @@ import {
   useDiscussionSessionStore,
 } from "./discussionSessionStore";
 import { useRoleStore } from "./roleStore";
-import { cleanDiscussionText, discussionElapsedMs, discussionTicking, isActiveDiscussion, validDiscussionCwd } from "./discussionModel";
+import { cleanDiscussionText, discussionElapsedMs, discussionTicking, humanTurnOf, isActiveDiscussion, validDiscussionCwd } from "./discussionModel";
 import { isLiveStatus as isLive } from "../terminal/sideTabs";
 import { tokensCost } from "../usage/usageForecast";
 import { assessTurn, refreshUsage, workerProvider } from "../usage/usageForecastStore";
 import { composeDecisionMemo, parseWrapMemo, wrapMemoEmpty, type MemoInput, type WrapMemo } from "./discussionMemo";
-import { isRemoteParticipantId, participantName, remoteParticipant } from "./participants";
+import { isHumanParticipantId, isRemoteParticipantId, memberLabel, participantName, remoteParticipant } from "./participants";
 import {
   closeRemoteDiscussionSession, closeRemoteDiscussionSessions, collectRemoteDiscussionUtterance, installRemoteDiscussionPolling,
   liveRemoteDiscussionSessions, openRemoteDiscussionSession, remoteDiscussionSession, remoteMachineName, remoteParticipantOnline,
@@ -110,7 +113,7 @@ const str = (v: unknown) => (typeof v === "string" ? cleanDiscussionText(v).trim
  */
 export function parseModeratorDirective(
   text: string,
-  d: Pick<Discussion, "participants" | "moderatorAgentId">,
+  d: Pick<Discussion, "participants" | "moderatorAgentId" | "human">,
   names: Readonly<Record<string, string>> = {},
 ): { directive: ModeratorDirective } | { problem: DirectiveProblem } {
   const object = jsonObjects(text).find((v): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && "action" in v);
@@ -129,17 +132,20 @@ export function parseModeratorDirective(
   if (action !== "next") return { problem: "bad-action" };
   const list = Array.isArray(object.speakers) ? object.speakers : [];
   if (!list.length) return { problem: "no-speakers" };
-  const debaters = d.participants.map((p) => p.agentId).filter((id) => id !== d.moderatorAgentId);
+  // 사람 토론자도 지목할 수 있다(id `human` 또는 그 이름).
+  const ids = [...d.participants.map((p) => p.agentId), ...(d.human ? [HUMAN_PARTICIPANT_ID] : [])];
+  const debaters = ids.filter((id) => id !== d.moderatorAgentId);
   const byName = (name: string) => {
     const key = name.replace(/^@/, "").trim().toLowerCase();
-    const hits = d.participants.filter((p) => (names[p.agentId] ?? "").trim().toLowerCase() === key);
-    return hits.length === 1 ? hits[0].agentId : undefined;
+    const nameOf = (id: string) => (id === HUMAN_PARTICIPANT_ID ? d.human?.name : names[id]) ?? "";
+    const hits = ids.filter((id) => nameOf(id).trim().toLowerCase() === key);
+    return hits.length === 1 ? hits[0] : undefined;
   };
   const speakers: { agentId: string; question: string }[] = [];
   for (const item of list) {
     const entry = item && typeof item === "object" ? item as Record<string, unknown> : {};
     const ref = str(entry.id) || str(entry.agentId) || str(entry.name) || str(item);
-    const agentId = d.participants.some((p) => p.agentId === ref) ? ref : byName(ref);
+    const agentId = ids.includes(ref) ? ref : byName(ref);
     if (!agentId) return { problem: "unknown-speaker" };
     if (agentId === d.moderatorAgentId || !debaters.includes(agentId)) return { problem: "moderator-speaker" };
     if (speakers.some((s) => s.agentId === agentId)) return { problem: "duplicate-speaker" };
@@ -189,18 +195,26 @@ function keepTailBytes(text: string, max: number): string {
 function memberName(agentId: string | undefined, tr: Translate = t): string {
   return participantName(agentId) || tr("discussion:board.missingAgent");
 }
+/** 토의 안 화자 이름(사람 토론자면 그 토의에 적은 이름). */
+function nameIn(d: Discussion, agentId: string | undefined, tr: Translate = t): string {
+  return memberLabel(d, agentId, (id) => memberName(id, tr));
+}
 function roleName(d: Discussion, agentId: string): string | undefined {
-  const roleId = d.participants.find((p) => p.agentId === agentId)?.roleId;
+  const roleId = isHumanParticipantId(agentId) ? d.human?.roleId : d.participants.find((p) => p.agentId === agentId)?.roleId;
   return roleId ? useRoleStore.getState().roles.find((r) => r.id === roleId)?.name.trim() || undefined : undefined;
 }
 function names(d: Discussion): Record<string, string> {
   return Object.fromEntries(d.participants.map((p) => [p.agentId, memberName(p.agentId)]));
 }
+/** 모델에 가는 기록 머리말의 화자. 사람 토론자는 사람임을 밝힌다. */
+function promptSpeaker(d: Discussion, agentId: string | undefined, tr: Translate): string {
+  return isHumanParticipantId(agentId) ? tr("discussion:run.label.human", { name: nameIn(d, agentId, tr) }) : memberName(agentId, tr);
+}
 
 function entryLabel(d: Discussion, e: DiscussionUtterance, tr: Translate): string {
   if (e.kind === "answer") return tr("discussion:run.label.answer");
   if (e.kind === "notice") return tr("discussion:run.label.notice");
-  const name = memberName(e.agentId, tr);
+  const name = promptSpeaker(d, e.agentId, tr);
   if (e.kind === "question") return tr("discussion:run.label.question", { name });
   if (e.kind === "moderator") return tr("discussion:run.label.moderator", { name });
   const role = e.agentId ? roleName(d, e.agentId) : undefined;
@@ -257,10 +271,15 @@ export function deltaText(d: Discussion, agentId: string, sessionId: string | un
 }
 
 function roster(d: Discussion, tr: Translate): string {
-  return d.participants.filter((p) => p.agentId !== d.moderatorAgentId).map((p) => {
+  const lines = d.participants.filter((p) => p.agentId !== d.moderatorAgentId).map((p) => {
     const role = roleName(d, p.agentId);
     return `- ${memberName(p.agentId, tr)}${role ? ` (${role})` : ""}: \`${p.agentId}\``;
-  }).join("\n");
+  });
+  if (d.human) {
+    const role = roleName(d, HUMAN_PARTICIPANT_ID);
+    lines.push(tr("discussion:run.prompt.rosterHuman", { name: nameIn(d, HUMAN_PARTICIPANT_ID, tr), role: role ? ` (${role})` : "", id: HUMAN_PARTICIPANT_ID }));
+  }
+  return lines.join("\n");
 }
 
 /** 차례 하나의 지시. 앞에 델타, 뒤에 이번 차례에 할 일. 지시는 자르지 않고 남는 만큼만 기록을 싣는다. */
@@ -342,8 +361,10 @@ export function startDiscussion(id: string): string | undefined {
   const app = useAppStore.getState();
   const blocked = discussionStartBlockedReason(d, useDiscussionStore.getState().discussions, app.agents, app.appSettings.observerEnabled);
   if (blocked) return blocked;
-  const debaters = d.participants.filter((p) => p.agentId !== d.moderatorAgentId);
-  const run: DiscussionRun = { phase: "opening", turns: debaters.map((p) => ({ agentId: p.agentId })), seen: {} };
+  const debaters = d.participants.filter((p) => p.agentId !== d.moderatorAgentId).map((p) => p.agentId);
+  // 사람 토론자도 첫 라운드에 함께 낸다(맨 뒤에 공개).
+  const turns = [...debaters, ...(d.human ? [HUMAN_PARTICIPANT_ID] : [])].map((agentId) => ({ agentId }));
+  const run: DiscussionRun = { phase: "opening", turns, seen: {} };
   update(id, (latest) => ({ ...latest, state: "running", round: 1, transcript: [], costUsd: 0, startedAt: Date.now(), endedAt: undefined, activeMs: 0, run }));
   kick(id);
   return undefined;
@@ -370,7 +391,8 @@ export function resumeDiscussion(id: string, options: { auto?: boolean } = {}): 
   update(id, (latest) => {
     const run = latest.run!;
     const turns = run.turns.map((turn) => {
-      if (turn.text !== undefined) return turn;
+      // 사람 차례는 세션이 없다. 그대로 두고 이어 가면 다시 사람을 기다린다.
+      if (turn.text !== undefined || isHumanParticipantId(turn.agentId)) return turn;
       const alive = turn.sessionId && live.get(turn.agentId) === turn.sessionId;
       return alive ? { ...turn, nudged: undefined } : { agentId: turn.agentId, ...(turn.question ? { question: turn.question } : {}) };
     });
@@ -392,6 +414,52 @@ export function answerDiscussion(id: string, text: string): boolean {
   }));
   kick(id);
   return true;
+}
+
+/** 사람 토론자가 자기 차례에 발언한다. 차례가 아니거나 빈 글이면 false. */
+export function speakDiscussion(id: string, text: string): boolean {
+  const said = cleanDiscussionText(text).trim().slice(0, MAX_ANSWER_CHARS).trim();
+  return !!said && submitHumanTurn(id, said);
+}
+
+/** 사람 토론자가 이번 차례를 넘긴다. 차례가 아니면 false. */
+export function passDiscussion(id: string): boolean {
+  return submitHumanTurn(id, "");
+}
+
+/**
+ * 사람 차례를 채운다. 첫 라운드는 다른 토론자와 함께 공개하려고 차례에만 두고, 지목 단계는 바로 기록에 넣는다.
+ * 넘기면(빈 글) 넘겼다는 알림을 남겨 다음 사람이 알게 한다.
+ */
+function submitHumanTurn(id: string, text: string): boolean {
+  const d = find(id);
+  if (!d?.run || !humanTurnOf(d)) return false;
+  const now = Date.now();
+  update(id, (x) => {
+    const run = x.run!;
+    const turns = run.turns.map((y) => (isHumanParticipantId(y.agentId) && y.text === undefined ? { ...y, sentAt: y.sentAt ?? now, text } : y));
+    if (run.phase === "opening") return { ...x, state: "running", run: { ...run, turns } };
+    return { ...x, state: "running", transcript: [...x.transcript, humanUtterance(x, "statement", text)], run: { ...run, turns } };
+  });
+  kick(id);
+  return true;
+}
+
+/** 사람 토론자의 기록 한 줄. 넘겼으면 알림이다. */
+function humanUtterance(d: Discussion, kind: "opening" | "statement", text: string): DiscussionUtterance {
+  return text ? utterance(d, kind, text, HUMAN_PARTICIPANT_ID) : utterance(d, "notice", t("discussion:run.notice.humanPassed", { name: nameIn(d, HUMAN_PARTICIPANT_ID) }));
+}
+
+/** 사람 토론자에게 차례가 왔음을 한 번 알린다(차례가 온 시각을 남긴다). */
+function offerHumanTurn(id: string): void {
+  const d = find(id);
+  const turn = d && humanTurnOf(d);
+  if (!d || !turn || turn.sentAt !== undefined) return;
+  patchTurn(id, HUMAN_PARTICIPANT_ID, { sentAt: Date.now() });
+  void maybeSendOsNotification(
+    t("discussion:run.notify.humanTurn", { topic: d.topic }),
+    turn.question ?? t("discussion:run.notify.humanOpening"),
+  );
 }
 
 /** 끝내기. 어느 단계에서든 토의를 끝남으로 바꾸고 참가자 세션을 모두 닫는다. 결정 메모는 쓰지 않는다. */
@@ -566,7 +634,7 @@ function waitForUsage(id: string, agentIds: string[]): boolean {
   if (!d?.run || !d.limits.usageGuard || d.run.usageOverride) return false;
   let wait: DiscussionUsageWait | undefined;
   // 다른 머신 참가자는 그 머신 구독을 쓴다. 이 머신 사용량으로 판단하지 않는다.
-  for (const agentId of agentIds.filter((x) => !isRemoteParticipantId(x))) {
+  for (const agentId of agentIds.filter((x) => !isRemoteParticipantId(x) && !isHumanParticipantId(x))) {
     const participant = d.participants.find((p) => p.agentId === agentId);
     const block = assessTurn(workerProvider(participant?.agent));
     if (block && (!wait || block.until > wait.until)) {
@@ -606,7 +674,7 @@ function pauseIfOffline(id: string, agentId: string): boolean {
 async function deliver(id: string, agentId: string): Promise<void> {
   const d = running(id);
   const turn = d?.run?.turns.find((x) => x.agentId === agentId);
-  if (!d || !turn || turn.sentAt !== undefined) return;
+  if (!d || !turn || turn.sentAt !== undefined || isHumanParticipantId(agentId)) return;
   const session = sessionOf(d, agentId);
   let sessionId: string, sentAt: number;
   if (session && isLive(session.status) && (session.turn?.phase === "working" || session.turn?.phase === "waiting")) return;
@@ -714,12 +782,13 @@ async function nudge(id: string, agentId: string, text: string, reason: Discussi
 /** 동시 첫 라운드. 전원에게 한꺼번에 차례를 주고, 다 받으면 한꺼번에 공개한다. */
 async function stepOpening(id: string): Promise<void> {
   const d = running(id)!;
-  const unsent = d.run!.turns.filter((x) => x.sentAt === undefined).map((x) => x.agentId);
+  const unsent = d.run!.turns.filter((x) => x.sentAt === undefined && !isHumanParticipantId(x.agentId)).map((x) => x.agentId);
   // 한 사람이라도 기다려야 하면 아무에게도 보내지 않는다(동시 라운드라 한꺼번에 시작한다).
   if (unsent.length && waitForUsage(id, unsent)) return;
+  offerHumanTurn(id);
   await Promise.all(unsent.map((agentId) => deliver(id, agentId)));
   for (const turn of running(id)?.run?.turns ?? []) {
-    if (turn.sentAt === undefined || turn.text !== undefined) continue;
+    if (turn.sentAt === undefined || turn.text !== undefined || isHumanParticipantId(turn.agentId)) continue;
     const text = await receive(id, turn.agentId);
     if (running(id)?.run?.phase !== "opening") return;
     if (text !== null) patchTurn(id, turn.agentId, { text });
@@ -728,10 +797,17 @@ async function stepOpening(id: string): Promise<void> {
   if (!latest?.run || latest.run.phase !== "opening") return;
   const limit = discussionLimitReached(latest);
   if (limit && !hasUnreceivedTurn(latest)) return forceWrap(id, limit);
-  if (latest.run.turns.some((x) => x.text === undefined)) return;
+  const missing = latest.run.turns.filter((x) => x.text === undefined);
+  if (missing.length) {
+    // 사람 차례만 남았으면 사람 대기로 둔다(진행 시간이 흐르지 않는다).
+    if (missing.every((x) => isHumanParticipantId(x.agentId))) update(id, (x) => ({ ...x, state: "waiting_user" }));
+    return;
+  }
   update(id, (x) => ({
     ...x,
-    transcript: [...x.transcript, ...x.run!.turns.map((turn) => utterance(x, "opening", turn.text!, turn.agentId))],
+    transcript: [...x.transcript, ...x.run!.turns.map((turn) => (isHumanParticipantId(turn.agentId)
+      ? humanUtterance(x, "opening", turn.text!)
+      : utterance(x, "opening", turn.text!, turn.agentId)))],
     run: { ...x.run!, phase: "moderator", turns: [{ agentId: x.moderatorAgentId }] },
   }));
   return stepDiscussion(id);
@@ -761,7 +837,7 @@ async function stepModerator(id: string): Promise<void> {
   if (directive.action === "next") {
     update(id, (x) => {
       const round = x.round + 1;
-      const lines = directive.speakers.map((s) => `- ${memberName(s.agentId)}: ${s.question}`).join("\n");
+      const lines = directive.speakers.map((s) => `- ${nameIn(x, s.agentId)}: ${s.question}`).join("\n");
       return {
         ...x, round,
         transcript: [...x.transcript, { ...utterance(x, "moderator", lines, moderator), round }],
@@ -789,6 +865,12 @@ async function stepSpeakers(id: string): Promise<void> {
   if (!turn) {
     update(id, (x) => ({ ...x, run: { ...x.run!, phase: "moderator", turns: [{ agentId: x.moderatorAgentId }] } }));
     return stepDiscussion(id);
+  }
+  // 사람 차례: 알리고 사람 대기로 둔다. 발언·넘기기가 오면(`submitHumanTurn`) 다시 돈다.
+  if (isHumanParticipantId(turn.agentId)) {
+    offerHumanTurn(id);
+    update(id, (x) => ({ ...x, state: "waiting_user" }));
+    return;
   }
   if (turn.sentAt === undefined) return deliver(id, turn.agentId);
   const text = await receive(id, turn.agentId);

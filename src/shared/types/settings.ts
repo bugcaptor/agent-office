@@ -341,7 +341,7 @@ export interface WebDashControlRequest {
     /** 플랜 마크다운 가져오기(`markdown`·`force`·`dryRun`). 결과는 `{ok, change}` 또는 `{ok: false, issues}`. */
     | "work-plan-import"
     | "autorun-start" | "autorun-pause" | "autorun-resume" | "autorun-end" | "autorun-usage-guard"
-    | "discuss-start" | "discuss-answer"
+    | "discuss-start" | "discuss-answer" | "discuss-speak" | "discuss-pass"
     | "office-agent-open" | "office-agent-close"
     | "machine-shell-open" | "machine-shell-close"
     /** 머신 연동 클라이언트: 호스트가 보낸 업무를 받은 업무로 넣고 보낸다. */

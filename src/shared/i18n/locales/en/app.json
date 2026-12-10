@@ -100,6 +100,8 @@
       "autorun-end": "🌐 Web: ended auto-run — {{detail}}",
       "discuss-start": "🌐 Web: started a discussion",
       "discuss-answer": "🌐 Web: answered the moderator",
+      "discuss-speak": "🌐 Web: spoke in a discussion",
+      "discuss-pass": "🌐 Web: passed a discussion turn",
       "ask-allow": "🌐 Web: allowed {{name}}'s request — {{detail}}",
       "ask-deny": "🌐 Web: denied {{name}}'s request — {{detail}}",
       "ask-answer": "🌐 Web: answered {{name}}'s question",

@@ -100,6 +100,8 @@
       "autorun-end": "🌐 Web: 自動進行を終了 — {{detail}}",
       "discuss-start": "🌐 Web: 議論を開始",
       "discuss-answer": "🌐 Web: 司会に回答",
+      "discuss-speak": "🌐 Web: 討論で発言",
+      "discuss-pass": "🌐 Web: 討論の順番をパス",
       "ask-allow": "🌐 Web: {{name}} の許可リクエストを許可 — {{detail}}",
       "ask-deny": "🌐 Web: {{name}} の許可リクエストを拒否 — {{detail}}",
       "ask-answer": "🌐 Web: {{name}} の質問に回答",

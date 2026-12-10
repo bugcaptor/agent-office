@@ -100,6 +100,8 @@
       "autorun-end": "🌐 Web : exécution auto terminée — {{detail}}",
       "discuss-start": "🌐 Web : discussion lancée",
       "discuss-answer": "🌐 Web : réponse au modérateur",
+      "discuss-speak": "🌐 Web : intervention dans une discussion",
+      "discuss-pass": "🌐 Web : tour de discussion passé",
       "ask-allow": "🌐 Web : demande de {{name}} autorisée — {{detail}}",
       "ask-deny": "🌐 Web : demande de {{name}} refusée — {{detail}}",
       "ask-answer": "🌐 Web : réponse à la question de {{name}}",

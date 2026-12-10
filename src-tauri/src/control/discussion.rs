@@ -17,7 +17,7 @@ use crate::httpapi::{fail, ok};
 use crate::persistence::discussion_inbox;
 use crate::persistence::discussion_store::DiscussionStore;
 use crate::persistence::work_inbox::{forbidden_control, MAX_BYTES};
-use crate::types::{Discussion, DiscussionPauseReason, DiscussionState};
+use crate::types::{Discussion, DiscussionPauseReason, DiscussionPhase, DiscussionState, DiscussionTurn, HUMAN_PARTICIPANT_ID};
 
 use super::autorun::MAX_WAIT_SECS;
 use super::{enum_str, with_rev, ControlContext};
@@ -58,6 +58,20 @@ fn speaking_since(d: &Discussion, agent_id: &str) -> Option<i64> {
     d.run.as_ref()?.turns.iter().find(|t| t.agent_id == agent_id && t.text.is_none()).and_then(|t| t.sent_at)
 }
 
+/// 사람 토론자의 차례가 와 있으면 그 차례(렌더러 `humanTurnOf`와 같은 규칙). 첫 라운드는 아직 안 냈으면,
+/// 지목 단계는 지금 말할 차례가 사람이면. 진행 중이거나 사람을 기다리는 동안만이다(멈추면 이어 간 뒤에 받는다).
+pub fn human_turn(d: &Discussion) -> Option<&DiscussionTurn> {
+    if d.human.is_none() || !matches!(d.state, DiscussionState::Running | DiscussionState::WaitingUser) {
+        return None;
+    }
+    let run = d.run.as_ref()?;
+    match run.phase {
+        DiscussionPhase::Opening => run.turns.iter().find(|t| t.agent_id == HUMAN_PARTICIPANT_ID && t.text.is_none()),
+        DiscussionPhase::Speakers => run.turns.iter().find(|t| t.text.is_none()).filter(|t| t.agent_id == HUMAN_PARTICIPANT_ID),
+        _ => None,
+    }
+}
+
 /// 토의 하나의 상태. `name`은 팀원 이름을, `memo`는 결정 메모 경로(파일이 있을 때)를 준다.
 /// `can_write`는 ctl 쓰기(시작·답하기)가 허용됐는지 — 고를 수 있는 다음 동작에 반영한다.
 pub fn build_status(
@@ -81,8 +95,17 @@ pub fn build_status(
     let writes = |actions: &[&'static str]| -> Vec<&'static str> {
         actions.iter().copied().filter(|a| can_write || !matches!(*a, "start" | "answer")).collect()
     };
+    let your_turn = human_turn(d);
     let attention = match d.state {
         DiscussionState::Ready => Some(json!({ "reason": "not-started", "actions": writes(&["start", "wait"]) })),
+        // 사람 토론자의 발언은 앱·웹 상태판에서만 받는다(CLI가 사람 대신 말하지 않는다).
+        DiscussionState::WaitingUser if your_turn.is_some() => {
+            let mut a = json!({ "reason": "human-turn", "actions": ["wait"] });
+            if let Some(q) = your_turn.and_then(|t| t.question.as_deref()).filter(|q| !q.trim().is_empty()) {
+                a["detail"] = json!(q);
+            }
+            Some(a)
+        }
         DiscussionState::WaitingUser => {
             let mut a = json!({ "reason": "question", "actions": writes(&["answer", "wait"]) });
             if let Some(q) = run.and_then(|r| r.question.as_deref()).filter(|q| !q.trim().is_empty()) {
@@ -134,6 +157,18 @@ pub fn build_status(
             v
         })
         .collect();
+    let mut participants = participants;
+    if let Some(h) = &d.human {
+        let mut v = json!({ "agentId": HUMAN_PARTICIPANT_ID, "human": true, "name": h.name, "moderator": false, "speaking": false });
+        if let Some(r) = &h.role_id {
+            v["roleId"] = json!(r);
+        }
+        v["yourTurn"] = json!(your_turn.is_some());
+        if let Some(u) = d.transcript.iter().rev().find(|u| u.agent_id.as_deref() == Some(HUMAN_PARTICIPANT_ID)) {
+            v["last"] = json!({ "at": u.at, "round": u.round, "kind": enum_str(&u.kind), "text": clip(&u.text, PARTICIPANT_TEXT_CHARS) });
+        }
+        participants.push(v);
+    }
     let mut out = json!({
         "id": d.id,
         "topic": d.topic,
@@ -159,6 +194,16 @@ pub fn build_status(
         if let Some(v) = value {
             out[key] = json!(v);
         }
+    }
+    if let Some(t) = your_turn {
+        let mut v = json!({ "phase": run.map(|r| enum_str(&r.phase)) });
+        if let Some(q) = t.question.as_deref().filter(|q| !q.trim().is_empty()) {
+            v["question"] = json!(q);
+        }
+        if let Some(at) = t.sent_at {
+            v["since"] = json!(at);
+        }
+        out["humanTurn"] = v;
     }
     if let Some(r) = run {
         out["phase"] = json!(enum_str(&r.phase));
@@ -285,6 +330,29 @@ pub(crate) fn list_rows(ctx: &ControlContext) -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
+/// 사람을 기다리는 토의(사람 토론자의 차례·사회자 질문). 웹 상태판 머리 대기 줄이 쓴다.
+pub(crate) fn waiting_rows(ctx: &ControlContext) -> Vec<Value> {
+    store(ctx).load().map(|list| waiting_of(&list)).unwrap_or_default()
+}
+
+fn waiting_of(discussions: &[Discussion]) -> Vec<Value> {
+    discussions
+        .iter()
+        .filter_map(|d| {
+            if let Some(turn) = human_turn(d) {
+                // 첫 라운드에서 다른 토론자가 아직 말하는 중이어도 사람은 먼저 낼 수 있다. 기다림으로 보이는 건 사람만 남았을 때다.
+                if d.state != DiscussionState::WaitingUser {
+                    return None;
+                }
+                return Some(json!({ "id": d.id, "topic": d.topic, "reason": "human-turn", "detail": turn.question, "since": turn.sent_at }));
+            }
+            (d.state == DiscussionState::WaitingUser).then(|| {
+                json!({ "id": d.id, "topic": d.topic, "reason": "question", "detail": d.run.as_ref().and_then(|r| r.question.clone()), "since": d.updated_at })
+            })
+        })
+        .collect()
+}
+
 /// 저장된 토의 하나(공개된 발언 `transcript`·폴더 `cwd` 포함). 없는 토의면 None.
 pub(crate) fn find(ctx: &ControlContext, id: &str) -> Option<Discussion> {
     store(ctx).load().ok()?.into_iter().find(|d| d.id == id)
@@ -393,7 +461,7 @@ mod tests {
         let p = |id: &str| DiscussionParticipant { agent_id: id.into(), role_id: None, agent: WorkAgent { cli: WorkCli::Codex, model: Some("m".into()), effort: None } };
         Discussion {
             id: "disc-1".into(), topic: "주제".into(), context: String::new(), cwd: None,
-            participants: vec![p("mod"), p("a1")], moderator_agent_id: "mod".into(),
+            participants: vec![p("mod"), p("a1")], moderator_agent_id: "mod".into(), human: None,
             limits: DiscussionLimits::default(), state, round: 0, transcript: vec![], decision_memo_path: None,
             cost_usd: 0.0, created_at: 1, updated_at: 1, started_at: None, ended_at: None,
             active_ms: None, active_since: None, run: None,
@@ -404,6 +472,54 @@ mod tests {
     }
     fn status(list: &[Discussion], pending: &[String], can_write: bool) -> Result<Value, String> {
         build_status(list, pending, "disc-1", &|id| (id == "mod").then(|| "사회자".to_string()), &|_| None, can_write)
+    }
+
+    #[test]
+    fn waiting_rows_list_discussions_that_need_the_person() {
+        let mut turn = discussion(DiscussionState::WaitingUser);
+        turn.human = Some(crate::types::DiscussionHuman { name: "나".into(), role_id: None });
+        turn.run = Some(DiscussionRun {
+            turns: vec![DiscussionTurn { agent_id: "human".into(), question: Some("의견은?".into()), session_id: None, sent_at: Some(7), nudged: None, text: None }],
+            ..run(DiscussionPhase::Speakers)
+        });
+        let mut asking = discussion(DiscussionState::WaitingUser);
+        asking.id = "disc-2".into();
+        asking.run = Some(DiscussionRun { question: Some("예산은?".into()), ..run(DiscussionPhase::User) });
+        let mut busy = discussion(DiscussionState::Running);
+        busy.id = "disc-3".into();
+        let rows = waiting_of(&[turn, asking, busy]);
+        assert_eq!(rows, vec![
+            json!({ "id": "disc-1", "topic": "주제", "reason": "human-turn", "detail": "의견은?", "since": 7 }),
+            json!({ "id": "disc-2", "topic": "주제", "reason": "question", "detail": "예산은?", "since": 1 }),
+        ]);
+    }
+
+    #[test]
+    fn a_human_debater_is_listed_and_their_turn_is_reported() {
+        let turn = |id: &str, text: Option<&str>| DiscussionTurn {
+            agent_id: id.into(), question: Some(format!("{id}?")), session_id: None, sent_at: Some(5), nudged: None, text: text.map(String::from),
+        };
+        let mut d = discussion(DiscussionState::WaitingUser);
+        d.human = Some(crate::types::DiscussionHuman { name: "나".into(), role_id: Some("r1".into()) });
+        d.run = Some(DiscussionRun { turns: vec![turn("a1", Some("말함")), turn("human", None)], ..run(DiscussionPhase::Speakers) });
+        let s = status(&[d.clone()], &[], true).unwrap();
+        assert_eq!(s["attention"], json!({ "reason": "human-turn", "detail": "human?", "actions": ["wait"] }));
+        assert_eq!(s["humanTurn"], json!({ "phase": "speakers", "question": "human?", "since": 5 }));
+        let human = &s["participants"][2];
+        assert_eq!((human["agentId"].clone(), human["name"].clone(), human["roleId"].clone(), human["yourTurn"].clone()), (json!("human"), json!("나"), json!("r1"), json!(true)));
+        // 앞 사람이 아직 말하는 중이면 사람 차례가 아니다.
+        d.state = DiscussionState::Running;
+        d.run.as_mut().unwrap().turns[0].text = None;
+        let s = status(&[d.clone()], &[], true).unwrap();
+        assert!(s.get("humanTurn").is_none() && s.get("attention").is_none());
+        assert_eq!(s["participants"][2]["yourTurn"], json!(false));
+        // 첫 라운드는 다른 토론자가 말하는 중에도 사람이 낼 수 있다.
+        d.run = Some(DiscussionRun { turns: vec![turn("a1", None), turn("human", None)], ..run(DiscussionPhase::Opening) });
+        assert_eq!(status(&[d.clone()], &[], true).unwrap()["humanTurn"]["phase"], json!("opening"));
+        // 사회자가 사람에게 묻는 것은 따로 남는다.
+        d.state = DiscussionState::WaitingUser;
+        d.run = Some(DiscussionRun { question: Some("예산은?".into()), ..run(DiscussionPhase::User) });
+        assert_eq!(status(&[d], &[], true).unwrap()["attention"]["reason"], json!("question"));
     }
 
     #[test]
@@ -467,7 +583,7 @@ mod tests {
         let d = discussion(DiscussionState::Ready);
         let request = discussion_inbox::DiscussionRequest {
             version: discussion_inbox::REQUEST_VERSION, id: d.id.clone(), topic: d.topic.clone(), context: String::new(), cwd: None,
-            moderator_agent_id: d.moderator_agent_id.clone(), participants: d.participants.clone(), limits: d.limits.clone(), requested_by: None,
+            moderator_agent_id: d.moderator_agent_id.clone(), participants: d.participants.clone(), human: None, limits: d.limits.clone(), requested_by: None,
         };
         let dir = discussion_inbox::inbox_dir(&inbox);
         std::fs::create_dir_all(&dir).unwrap();

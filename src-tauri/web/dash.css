@@ -196,6 +196,12 @@ h2 { font-size: 14px; color: var(--muted); margin: 18px 0 8px; font-weight: 600;
 .talk-person-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .talk-person-role { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .talk-speaking { font-size: 13px; }
+.talk-person.human .msgav { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.talk-person.your-turn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--panel)); }
+.talk-badge.human { background: color-mix(in srgb, var(--warn) 18%, var(--chip)); color: var(--ink); }
+.talk-turn { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 10px; border: 1px solid var(--warn); border-radius: 10px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+.talk-turn-title { font-weight: 650; }
+.talk-turn textarea { min-height: 6em; }
 .talk-log { padding-bottom: 12px; }
 .talk-round { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .03em; }
 .talk-round::before, .talk-round::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

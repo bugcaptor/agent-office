@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useTranslation } from "react-i18next";
 
 import type { OfficeBus, ScreenRect } from "../office/bus";
-import { useParticipantLabel } from "./participants";
+import { memberLabel, useParticipantLabel } from "./participants";
 import { useNow } from "../workpanels/AutoRunUsage";
 import { useDiscussionStore } from "./discussionStore";
 import { boardAge, meetingBoardRows, type BoardAge, type MeetingBoardRow } from "./meetingBoardModel";
@@ -79,12 +79,16 @@ export function MeetingBoard({ bus }: { bus: OfficeBus }) {
           <span className="meeting-board-state">
             {t("meetingBoard.round", { round: discussion.round })} · {t(`states.${discussion.state}`)}
           </span>
+          {/* 접혀 있어도 사람 차례는 보이게 한다. */}
+          {collapsed && rows.some((r) => r.yourTurn) && <span className="meeting-board-your-turn">{t("meetingBoard.yourTurn")}</span>}
         </button>
         {!collapsed && (
           <ul className="meeting-board-rows">
             {rows.map((row) => (
-              <BoardRow key={row.agentId} row={row} name={label(row.agentId)} now={now} age={age}
-                onOpen={() => useDiscussionStore.getState().openDialog({ kind: "view", id: discussion.id, tab: "transcript", focus: row.last?.index })} />
+              <BoardRow key={row.agentId} row={row} name={memberLabel(discussion, row.agentId, label)} now={now} age={age}
+                onOpen={() => useDiscussionStore.getState().openDialog(row.yourTurn
+                  ? { kind: "view", id: discussion.id, tab: "overview" }
+                  : { kind: "view", id: discussion.id, tab: "transcript", focus: row.last?.index })} />
             ))}
           </ul>
         )}
@@ -106,7 +110,9 @@ function BoardRow({ row, name, now, age, onOpen }: { row: MeetingBoardRow; name:
   let text: string;
   let when = "";
   let title: string | undefined;
-  if (row.speakingSince !== undefined) {
+  if (row.yourTurn) {
+    text = t("meetingBoard.yourTurn");
+  } else if (row.speakingSince !== undefined) {
     const minutes = Math.floor(Math.max(0, now - row.speakingSince) / 60_000);
     text = minutes < 1 ? t("meetingBoard.speaking") : t("meetingBoard.speakingFor", { minutes });
   } else if (row.last) {
@@ -118,11 +124,12 @@ function BoardRow({ row, name, now, age, onOpen }: { row: MeetingBoardRow; name:
     text = t("meetingBoard.silent");
   }
   return (
-    <li className={`meeting-board-row${row.speakingSince !== undefined ? " speaking" : ""}${row.last || row.speakingSince !== undefined ? "" : " silent"}`}>
+    <li className={`meeting-board-row${row.speakingSince !== undefined ? " speaking" : ""}${row.yourTurn ? " your-turn" : ""}${row.last || row.speakingSince !== undefined || row.yourTurn ? "" : " silent"}`}>
       <button type="button" className="meeting-board-row-open" onClick={onOpen}>
       <span className="meeting-board-name">
         {name}
         {row.moderator && <span className="meeting-board-tag">{t("meetingBoard.moderator")}</span>}
+        {row.human && <span className="meeting-board-tag human">{t("human.badge")}</span>}
       </span>
       <span className="meeting-board-text" title={title}>{text}</span>
       {when && <span className="meeting-board-when">{when}</span>}

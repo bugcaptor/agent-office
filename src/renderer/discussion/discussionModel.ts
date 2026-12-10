@@ -10,8 +10,11 @@ import { IS_WINDOWS } from "../shared/platform";
 import { nanoid } from "nanoid";
 import {
   DISCUSSION_LIMIT_RANGES,
+  HUMAN_PARTICIPANT_ID,
   type AgentProfile,
   type Discussion,
+  type DiscussionHuman,
+  type DiscussionTurn,
   type DiscussionLimits,
   type DiscussionParticipant,
   type DiscussionRole,
@@ -34,7 +37,14 @@ export interface DiscussionDraft {
   cwd: string;
   moderator: ParticipantDraft | null;
   debaters: ParticipantDraft[];
+  /** 사람이 토론자로 들어온다. 없으면 null. */
+  human: DiscussionHuman | null;
   limits: DiscussionLimits;
+}
+
+/** 사람 토론자를 처음 넣을 때의 이름. */
+export function defaultHumanName(): string {
+  return t("discussion:human.defaultName");
 }
 
 type Profiles = Record<string, AgentProfile>;
@@ -89,6 +99,7 @@ export function newDiscussionDraft(order: readonly string[], profiles: Profiles,
     cwd: "",
     moderator: moderatorId ? participantDraft(moderatorId, profiles, roles, true) : null,
     debaters: [],
+    human: null,
     limits: defaultDiscussionLimits(),
   };
 }
@@ -103,6 +114,7 @@ export function draftFromDiscussion(d: Discussion): DiscussionDraft {
     cwd: d.cwd ?? "",
     moderator: moderator ? row(moderator) : null,
     debaters: d.participants.filter((p) => p !== moderator).map(row),
+    human: d.human ? { ...d.human } : null,
     limits: { ...d.limits },
   };
 }
@@ -113,7 +125,8 @@ export function discussionFromDraft(draft: DiscussionDraft, now: number, base?: 
     ({ agentId, ...(roleId ? { roleId } : {}), agent: normalizeWorkAgent(agent) });
   const rows = [...(draft.moderator ? [draft.moderator] : []), ...draft.debaters];
   const cwd = draft.cwd.trim();
-  const { cwd: _cwd, ...kept }: Partial<Discussion> = base ?? {};
+  const { cwd: _cwd, human: _human, ...kept }: Partial<Discussion> = base ?? {};
+  const human = draft.human ? { name: draft.human.name.trim(), ...(draft.human.roleId ? { roleId: draft.human.roleId } : {}) } : undefined;
   return {
     id: newDiscussionId(), state: "ready", round: 0, transcript: [], costUsd: 0, createdAt: now,
     ...kept,
@@ -122,9 +135,22 @@ export function discussionFromDraft(draft: DiscussionDraft, now: number, base?: 
     ...(cwd ? { cwd } : {}),
     participants: rows.map(participant),
     moderatorAgentId: draft.moderator?.agentId ?? "",
+    ...(human ? { human } : {}),
     limits: { ...draft.limits },
     updatedAt: now,
   };
+}
+
+/**
+ * 사람 토론자의 차례가 와 있으면 그 차례(Rust `human_turn`과 같은 규칙). 첫 라운드는 아직 안 냈으면 다른 토론자가
+ * 말하는 중에도, 지목 단계는 지금 말할 차례가 사람이면. 진행 중이거나 사람을 기다리는 동안만이다.
+ */
+export function humanTurnOf(d: Pick<Discussion, "human" | "state" | "run">): DiscussionTurn | undefined {
+  if (!d.human || !d.run || (d.state !== "running" && d.state !== "waiting_user")) return undefined;
+  if (d.run.phase === "opening") return d.run.turns.find((x) => x.agentId === HUMAN_PARTICIPANT_ID && x.text === undefined);
+  if (d.run.phase !== "speakers") return undefined;
+  const next = d.run.turns.find((x) => x.text === undefined);
+  return next?.agentId === HUMAN_PARTICIPANT_ID ? next : undefined;
 }
 
 /** 빈 작업 폴더는 홈을 사용한다. Windows에서는 드라이브 루트 또는 UNC 경로가 필요하다. */

@@ -84,14 +84,16 @@ fn say(args: &[String], env: &DiscussEnv, stdin: &mut dyn Read, err: &mut dyn Wr
 
 // ── 토의 만들기(`office-task discuss`) ─────────────────────────────
 
-pub const CREATE_USAGE: &str = "usage: office-task discuss --moderator <name|id> --with <name|id>... [--role <name|id>=<role|none>]...
-                   [--cli <name|id>=<cli>[:<model>]]... [--rounds N] [--minutes N] [--cost USD]
-                   [--no-usage-guard] [--cwd DIR] <topic> [context | -]
+pub const CREATE_USAGE: &str = "usage: office-task discuss --moderator <name|id> --with <name|id>... [--human <name>]
+                   [--role <name|id|human>=<role|none>]... [--cli <name|id>=<cli>[:<model>]]...
+                   [--rounds N] [--minutes N] [--cost USD] [--no-usage-guard] [--cwd DIR] <topic> [context | -]
 Creates a team discussion in the ready state and prints its id. A person starts it from its card in the app,
 so tell the user to. Its decision memo is saved as $AGENT_OFFICE_APP_DATA/discussions/memos/<id>.md.
 --moderator picks the neutral moderator; --with adds a debater (1 to 4, repeatable).
+--human seats the user as one more debater under that name (at most 40 characters). The moderator calls on them
+like the others and they speak or pass from the app or the web dashboard; only add it when the user wants to join.
 --role sets a member's discussion role by role name or id (none = no role); members default to their profile role.
-The moderator needs a moderator role and debaters a non-moderator role.
+Use --role human=<role> for the person. The moderator needs a moderator role and debaters a non-moderator role.
 --cli sets a member's CLI (claude, codex, agy, kilo or pi) and optional model; it defaults to the role's, then the profile's.
 Limits default to 4 rounds, 30 minutes and $5 (ranges 1-12, 5-240, 0.5-50). --cwd defaults to the current folder.
 Participants run read-only: they can read code, docs and the web but must not change files.
@@ -125,6 +127,7 @@ pub fn create(
     let mut clis: Vec<(String, crate::types::WorkAgent)> = vec![];
     let mut limits = crate::types::DiscussionLimits::default();
     let mut cwd: Option<String> = None;
+    let mut human: Option<String> = None;
     let mut positional: Vec<String> = vec![];
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -141,6 +144,14 @@ pub fn create(
             "-h" | "--help" => { let _ = out.write_all(CREATE_USAGE.as_bytes()); return 0; }
             "--moderator" => value(arg).map(|v| moderator = Some(v)),
             "--with" => value(arg).map(|v| debaters.push(v)),
+            "--human" => value(arg).and_then(|v| {
+                let name = v.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !crate::persistence::discussion_store::human_name_ok(&name) {
+                    return Err(format!("--human takes a name of 1 to {} characters: {v:?}", crate::persistence::discussion_store::DISCUSSION_HUMAN_NAME_MAX));
+                }
+                human = Some(name);
+                Ok(())
+            }),
             "--role" => value(arg).and_then(|v| {
                 let (who, role) = split_pair(&v, "--role")?;
                 roles.push((who, (!role.eq_ignore_ascii_case("none")).then_some(role)));
@@ -213,7 +224,13 @@ pub fn create(
             Err(message) => return create_fail(err, &message),
         }
     }
+    // 사람 토론자의 역할(`--role human=…` 또는 `--role <그 이름>=…`). 팀원보다 먼저 맞춘다.
+    let mut human_role: Option<Option<String>> = None;
     for (who, role) in roles {
+        if human.as_deref().is_some_and(|name| who.eq_ignore_ascii_case(crate::types::HUMAN_PARTICIPANT_ID) || who == name) {
+            human_role = Some(role);
+            continue;
+        }
         let Some(at) = position_of(&who, &profiles, &ids) else { return create_usage_error(err, &format!("--role: {who:?} is not in this discussion")); };
         members[at].role = Some(role);
     }
@@ -222,7 +239,7 @@ pub fn create(
         members[at].agent = Some(agent);
     }
     let roles_known = role_list.as_deref().unwrap_or(&[]);
-    if role_list.is_none() && members.iter().any(|m| matches!(m.role, Some(Some(_)))) {
+    if role_list.is_none() && (members.iter().any(|m| matches!(m.role, Some(Some(_)))) || matches!(human_role, Some(Some(_)))) {
         return create_fail(err, "no discussion roles exist yet; open the role list in the app once, or leave --role out");
     }
     let mut participants = vec![];
@@ -251,6 +268,20 @@ pub fn create(
             .unwrap_or(crate::types::WorkAgent { cli: crate::types::WorkCli::Claude, model: None, effort: None });
         participants.push(crate::types::DiscussionParticipant { agent_id: ids[at].clone(), role_id, agent });
     }
+    let human = match human {
+        None => None,
+        Some(name) => {
+            let role_id = match human_role.flatten() {
+                None => None,
+                Some(query) => match resolve_role(&query, roles_known) {
+                    Ok(role) if role.stance != crate::types::DiscussionStance::Moderator => Some(role.id.clone()),
+                    Ok(role) => return create_usage_error(err, &format!("role {:?} cannot be used by the person: a debater cannot take a moderator role", role.name)),
+                    Err(message) => return create_fail(err, &message),
+                },
+            };
+            Some(crate::types::DiscussionHuman { name, role_id })
+        }
+    };
     let cwd = cwd.map(|c| c.trim().to_string()).filter(|c| !c.is_empty())
         .or_else(|| env.cwd.as_ref().map(|c| c.to_string_lossy().into_owned()));
     if cwd.as_deref().is_some_and(|c| !Path::new(c).is_absolute()) {
@@ -268,6 +299,7 @@ pub fn create(
         cwd,
         moderator_agent_id: ids[0].clone(),
         participants,
+        human,
         limits,
         requested_by: env.agent_id.clone().filter(|id| !id.trim().is_empty()),
     };
@@ -545,6 +577,33 @@ mod tests {
         // 직접 준 CLI가 역할 CLI보다 먼저다.
         let bo = &r.participants[2];
         assert_eq!((bo.role_id.as_deref(), bo.agent.cli.clone()), (Some("r-critic"), crate::types::WorkCli::Claude));
+    }
+
+    #[test]
+    fn create_seats_the_person_as_a_debater() {
+        let tmp = team(true);
+        let (code, _, err) = create_call(&["--moderator", "Mo", "--with", "Ada", "--human", "  민  수 ", "--role", "human=자유", "주제"], &create_env(tmp.path()), "");
+        assert_eq!(code, 0, "{err}");
+        let [r] = requests(tmp.path()).try_into().unwrap();
+        assert_eq!(r.human, Some(crate::types::DiscussionHuman { name: "민 수".into(), role_id: Some("r-free".into()) }));
+        assert_eq!(r.participants.len(), 2, "사람은 참가자 목록에 들어가지 않는다");
+        // 이름으로도 역할을 줄 수 있다.
+        let tmp = team(true);
+        let (code, _, err) = create_call(&["--moderator", "Mo", "--with", "Ada", "--human", "나", "--role", "나=비판자", "주제"], &create_env(tmp.path()), "");
+        assert_eq!(code, 0, "{err}");
+        let [r] = requests(tmp.path()).try_into().unwrap();
+        assert_eq!(r.human.unwrap().role_id.as_deref(), Some("r-critic"));
+        // 사회자 역할, 긴 이름, 사람만 있는 토의는 거절한다.
+        for args in [
+            &["--moderator", "Mo", "--with", "Ada", "--human", "나", "--role", "human=사회자", "주제"][..],
+            &["--moderator", "Mo", "--with", "Ada", "--human", &"가".repeat(41), "주제"][..],
+            &["--moderator", "Mo", "--human", "나", "주제"][..],
+        ] {
+            let tmp = team(true);
+            let (code, _, err) = create_call(args, &create_env(tmp.path()), "");
+            assert_eq!(code, 2, "{args:?}: {err}");
+            assert!(requests(tmp.path()).is_empty());
+        }
     }
 
     #[test]

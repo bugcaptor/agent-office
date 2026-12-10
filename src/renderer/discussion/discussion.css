@@ -72,6 +72,11 @@
 .discussion-card-heading small { color: var(--text-dim); }
 .discussion-card-faces { display: flex; align-items: center; gap: 2px; }
 .discussion-card-faces .work-agent-face { width: 24px; height: 24px; }
+/* 사람 토론자 얼굴: 초상이 없어 표시 하나를 같은 칸에 둔다. */
+.discussion-human-face { display: inline-grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; font-size: 18px; line-height: 1;
+  background: var(--bg-panel-hi); border: 2px solid var(--accent-warn); box-sizing: border-box; }
+.discussion-card-faces .discussion-human-face { width: 24px; height: 24px; font-size: 14px; }
+.discussion-run-status.human-turn { color: var(--accent-warn); font-weight: bold; }
 /* 사회자 얼굴은 테두리로 구분하고 토론자와 조금 띄운다. */
 .discussion-card-moderator { margin-right: 6px; outline: 2px solid var(--accent); outline-offset: 1px; display: inline-flex; }
 .discussion-state-chip.state-running, .discussion-state-chip.state-wrapping_up { color: var(--accent); }
@@ -119,6 +124,7 @@
 .discussion-run-question { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 8px; border: 2px solid var(--accent-warn); }
 .discussion-run-question p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-run-question label { display: flex; flex-direction: column; gap: 4px; }
+.discussion-human-turn p small { color: var(--text-dim); }
 .discussion-run-question textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
 .discussion-run-question button { align-self: flex-end; }
 .discussion-run-actions { justify-content: flex-end; }
@@ -330,6 +336,30 @@
 
 .meeting-board-row.speaking .meeting-board-text {
   color: #9fd1ff;
+}
+
+/* 사람 토론자의 차례: 회의록 보드에서 눈에 띄는 말풍선 줄. 누르면 발언 칸이 열린다. */
+.meeting-board-row.your-turn .meeting-board-row-open {
+  background: rgba(255, 196, 87, 0.22);
+  box-shadow: inset 2px 0 0 #ffc457;
+  animation: meeting-board-your-turn 1.6s ease-in-out infinite;
+}
+.meeting-board-row.your-turn .meeting-board-text {
+  color: #ffd58a;
+  font-weight: bold;
+}
+.meeting-board-your-turn {
+  color: #ffd58a;
+  font-weight: bold;
+}
+.meeting-board-tag.human {
+  background: rgba(255, 196, 87, 0.3);
+}
+@keyframes meeting-board-your-turn {
+  50% { background: rgba(255, 196, 87, 0.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meeting-board-row.your-turn .meeting-board-row-open { animation: none; }
 }
 
 .meeting-board-row.silent .meeting-board-text {

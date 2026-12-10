@@ -103,6 +103,8 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/discussions/:id/image/:index/:n", get(discussion_image))
         .route("/discussions/:id/start", post(start_discussion))
         .route("/discussions/:id/answer", post(answer_discussion))
+        .route("/discussions/:id/speak", post(speak_discussion))
+        .route("/discussions/:id/pass", post(pass_discussion))
         .route("/agents/:agent/:op", post(agent_command))
         .route("/office-agent", post(office_agent_send))
         .route("/office-agent/:op", post(office_agent_command))
@@ -568,6 +570,7 @@ async fn state(State(ctx): Ctx, device: Option<Extension<WebDevice>>) -> Json<Va
         "folders": folders(&ctx),
         "home": crate::session::manager::home_dir(),
         "access": access_view(&ctx, device.map(|Extension(d)| d)),
+        "talks": crate::control::discussion::waiting_rows(&ctx.ctl),
     });
     // 마지막 출력 시각·서버 시각은 몇 초마다 바뀐다. 지문(`rev`)에 넣지 않아 머리 카드를 괜히 다시 그리지 않는다.
     let mut body = with_rev(body);
@@ -845,8 +848,11 @@ async fn discussion(State(ctx): Ctx, Path(id): Path<String>) -> Json<Value> {
             }
         }
     }
-    let names = agent_names(&ctx);
+    let mut names = agent_names(&ctx);
     let found = crate::control::discussion::find(&ctx.ctl, &id);
+    if let Some(h) = found.as_ref().and_then(|d| d.human.as_ref()) {
+        names.insert(crate::types::HUMAN_PARTICIPANT_ID.to_string(), h.name.clone());
+    }
     let root = found.as_ref().and_then(super::discussion_images::root);
     let transcript = found.map(|d| d.transcript).unwrap_or_default();
     let skip = transcript.len().saturating_sub(TRANSCRIPT_ITEMS);
@@ -1384,6 +1390,34 @@ async fn answer_discussion(State(ctx): Ctx, Path(id): Path<String>, Json(a): Jso
     match bridged(&ctx, json!({ "op": "discuss-answer", "discussionId": id, "text": a.text })).await {
         Ok(v) => {
             activity(&ctx, "discuss-answer", None, None);
+            ok(v)
+        }
+        Err(e) => fail(e),
+    }
+}
+
+/// 사람 토론자의 발언(그 사람 차례일 때만 받는다 — 판정은 앱 실행기가 한다).
+async fn speak_discussion(State(ctx): Ctx, Path(id): Path<String>, Json(a): Json<Answer>) -> Json<Value> {
+    if a.text.trim().is_empty() {
+        return fail("empty");
+    }
+    if let Err(e) = check_limits(&a.text) {
+        return fail(e);
+    }
+    match bridged(&ctx, json!({ "op": "discuss-speak", "discussionId": id, "text": a.text })).await {
+        Ok(v) => {
+            activity(&ctx, "discuss-speak", None, None);
+            ok(v)
+        }
+        Err(e) => fail(e),
+    }
+}
+
+/// 사람 토론자가 이번 차례를 넘긴다.
+async fn pass_discussion(State(ctx): Ctx, Path(id): Path<String>) -> Json<Value> {
+    match bridged(&ctx, json!({ "op": "discuss-pass", "discussionId": id })).await {
+        Ok(v) => {
+            activity(&ctx, "discuss-pass", None, None);
             ok(v)
         }
         Err(e) => fail(e),

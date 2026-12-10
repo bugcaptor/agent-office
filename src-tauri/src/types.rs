@@ -1489,6 +1489,17 @@ pub struct DiscussionParticipant {
     /// 토의용 CLI·모델. 열 때 역할 → 프로필 기본값 순으로 채워 확정한다.
     pub agent: WorkAgent,
 }
+/// 토론자로 들어온 사람(토의마다 한 명까지, AI 토론자 상한과 별개). 세션 없이 앱·웹 상태판에서 직접 발언하고,
+/// 실행기·기록에서는 참가자 id `HUMAN_PARTICIPANT_ID`로 부른다. TS `DiscussionHuman` 미러.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscussionHuman {
+    pub name: String,
+    /// 토론자 역할(`roles.json` id). 없으면 역할 없음.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub role_id: Option<String>,
+}
+/// 사람 토론자의 참가자 id. TS 미러.
+pub const HUMAN_PARTICIPANT_ID: &str = "human";
 /// 안전장치. 닿으면 사회자가 강제 정리한다.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1598,6 +1609,8 @@ pub struct Discussion {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub cwd: Option<String>,
     pub participants: Vec<DiscussionParticipant>,
     pub moderator_agent_id: String,
+    /// 토론자로 들어온 사람. 없으면 사람은 사회자 질문에만 답한다.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub human: Option<DiscussionHuman>,
     #[serde(default)] pub limits: DiscussionLimits,
     pub state: DiscussionState,
     /// 지금 라운드. 시작 전 0.

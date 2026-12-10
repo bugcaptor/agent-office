@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "@shared/contract-fixtures/discussions-file.json";
 import { discussionProblem, type AgentProfile, type Discussion, type DiscussionRole, type DiscussionsFile } from "@shared/types";
 import {
-  cleanDiscussionText, defaultDiscussionLimits, discussionFromDraft, isActiveDiscussion, participantRoleLabel, participantsModeratorFirst, draftFromDiscussion, newDiscussionDraft, participantDraft, validDiscussionCwd, withRole,
+  cleanDiscussionText, defaultDiscussionLimits, discussionFromDraft, humanTurnOf, isActiveDiscussion, participantRoleLabel, participantsModeratorFirst, draftFromDiscussion, newDiscussionDraft, participantDraft, validDiscussionCwd, withRole,
 } from "../discussionModel";
 
 const file = fixture as DiscussionsFile;
@@ -88,6 +88,41 @@ describe("discussion model", () => {
       { agentId: "c", roleId: "free", agent: { cli: "pi", effort: "high" } },
     ]);
     expect(discussionProblem(d)).toBeNull();
+  });
+});
+
+describe("사람 토론자", () => {
+  const base = (): Discussion => discussionFromDraft({ ...newDiscussionDraft(["b", "a"], profiles, roles), topic: "t",
+    debaters: [participantDraft("a", profiles, roles, false)] }, 1);
+
+  it("초안에서 이름을 다듬어 저장하고, 빼면 칸을 지운다", () => {
+    const draft = { ...draftFromDiscussion(base()), human: { name: "  Sol ", roleId: "critic" } };
+    const d = discussionFromDraft(draft, 2, base());
+    expect(d.human).toEqual({ name: "Sol", roleId: "critic" });
+    expect(d.participants.map((p) => p.agentId)).toEqual(["b", "a"]);
+    expect(discussionProblem(d)).toBeNull();
+    expect(draftFromDiscussion(d).human).toEqual({ name: "Sol", roleId: "critic" });
+    expect(discussionFromDraft({ ...draftFromDiscussion(d), human: null }, 3, d).human).toBeUndefined();
+  });
+
+  it("이름이 비거나 길거나, 팀원 id가 human이면 저장할 수 없다", () => {
+    for (const name of ["  ", "가".repeat(41), "a\u0007"]) expect(discussionProblem({ ...base(), human: { name } })).toBe("human");
+    expect(discussionProblem({ ...base(), human: { name: "가".repeat(40) } })).toBeNull();
+    const clash = base();
+    clash.participants[1] = { ...clash.participants[1], agentId: "human" };
+    expect(discussionProblem({ ...clash, human: { name: "Sol" } })).toBe("human");
+  });
+
+  it("사람 차례는 첫 라운드에서 안 냈을 때, 지목 단계에서는 차례가 사람일 때만이다", () => {
+    const run = (phase: "opening" | "speakers" | "moderator", turns: { agentId: string; text?: string }[]) => ({ phase, seen: {}, turns });
+    const d = { ...base(), human: { name: "Sol" }, state: "running" as const };
+    expect(humanTurnOf({ ...d, run: run("opening", [{ agentId: "a" }, { agentId: "human" }]) })).toEqual({ agentId: "human" });
+    expect(humanTurnOf({ ...d, run: run("opening", [{ agentId: "a" }, { agentId: "human", text: "" }]) })).toBeUndefined();
+    expect(humanTurnOf({ ...d, run: run("speakers", [{ agentId: "a" }, { agentId: "human" }]) })).toBeUndefined();
+    expect(humanTurnOf({ ...d, run: run("speakers", [{ agentId: "a", text: "x" }, { agentId: "human" }]) })).toEqual({ agentId: "human" });
+    expect(humanTurnOf({ ...d, state: "paused", run: run("speakers", [{ agentId: "human" }]) })).toBeUndefined();
+    expect(humanTurnOf({ ...d, human: undefined, run: run("speakers", [{ agentId: "human" }]) })).toBeUndefined();
+    expect(humanTurnOf({ ...d, run: run("moderator", [{ agentId: "m" }]) })).toBeUndefined();
   });
 });
 

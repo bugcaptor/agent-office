@@ -142,9 +142,17 @@
       "moderator": "司会を選んでください。",
       "debaters": "討論者を一人以上入れてください。",
       "too-many": "討論者は {{max}} 人までです。",
-      "limits": "上限が範囲外です。ラウンド {{rounds}}、時間 {{minutes}} 分、費用 ${{cost}}。"
+      "limits": "上限が範囲外です。ラウンド {{rounds}}、時間 {{minutes}} 分、費用 ${{cost}}。",
+      "human": "人の討論者の名前を1〜{{nameMax}}文字で入力してください。idがhumanのメンバーがいると追加できません。"
     },
-    "remoteHint": "他のマシンのキャラクターはそのマシンで討議タブを開き、この作業フォルダを含むリポジトリのそのマシンのクローン(なければキャラクターの開始フォルダ)を読みます。"
+    "remoteHint": "他のマシンのキャラクターはそのマシンで討議タブを開き、この作業フォルダを含むリポジトリのそのマシンのクローン(なければキャラクターの開始フォルダ)を読みます。",
+    "human": {
+      "title": "人として参加",
+      "join": "自分も討論者として参加",
+      "name": "名前",
+      "namePlaceholder": "他の参加者に見える名前",
+      "hint": "司会者は他の討論者と同じように指名します。第1ラウンドにも一緒に発言し、順番が来ると通知を受けてアプリかWebダッシュボードで発言またはパスします。AI討論者の人数には含まれません。"
+    }
   },
   "detail": {
     "cwd": "作業フォルダ",
@@ -165,7 +173,8 @@
     "memoLoading": "メモを読み込み中…",
     "memoMissing": "メモファイルを読めませんでした。",
     "memoOpenError": "ブラウザで開けませんでした。",
-    "reviewHint": "討議タブは閉じました。決定メモを読み、結論を確認すると終了になります。"
+    "reviewHint": "討議タブは閉じました。決定メモを読み、結論を確認すると終了になります。",
+    "human": "人"
   },
   "readOnly": {
     "label": "読み取り専用 · プロンプトの規則",
@@ -208,13 +217,15 @@
       "noNew": "(前回の番以降、新しい発言はありません。)",
       "omitted": "（長さの上限のため、前の記録を{{count}}件省きました。）",
       "trimmed": "（長さの上限のため、長い発言は前半を省いて末尾だけを載せました。）",
-      "forcedWrap": "{{reason}}、討議はここで終わります。これまでの発言だけで決定メモをまとめてください。これが最後の番なので、これ以上の指名や人への質問はできません。下の形式の JSON を一つだけ提出してください。summary に結論、reasons に根拠、rejected に退けた代案とその理由、open_issues に残った論点、user_checks に人が確認すべきことを書き、アイデア発散の討議なら ideas に出た案をテーマ別にまとめてください。空の項目は空のリストにしてください。\n\n```json\n{{format}}\n```"
+      "forcedWrap": "{{reason}}、討議はここで終わります。これまでの発言だけで決定メモをまとめてください。これが最後の番なので、これ以上の指名や人への質問はできません。下の形式の JSON を一つだけ提出してください。summary に結論、reasons に根拠、rejected に退けた代案とその理由、open_issues に残った論点、user_checks に人が確認すべきことを書き、アイデア発散の討議なら ideas に出た案をテーマ別にまとめてください。空の項目は空のリストにしてください。\n\n```json\n{{format}}\n```",
+      "rosterHuman": "- {{name}}{{role}}: `{{id}}` — 人の討論者です。指名するとアプリで直接答えるか、順番をパスします。"
     },
     "label": {
       "answer": "人の答え",
       "notice": "お知らせ",
       "question": "{{name}}(司会者)から人への質問",
-      "moderator": "{{name}}(司会者)"
+      "moderator": "{{name}}(司会者)",
+      "human": "{{name}}（人の討論者）"
     },
     "problems": {
       "no-json": "action を含む JSON オブジェクトがありません。",
@@ -230,7 +241,9 @@
       "question": "討議の質問: {{topic}}",
       "concluded": "討議の結論: {{topic}}",
       "concludedBody": "決定メモを残し、討議タブを閉じました。メモを確認してください。",
-      "concludedNoMemo": "討議タブを閉じました。決定メモを保存できませんでした。"
+      "concludedNoMemo": "討議タブを閉じました。決定メモを保存できませんでした。",
+      "humanTurn": "討論の順番: {{topic}}",
+      "humanOpening": "第1ラウンドの意見を出してください。全員が出した後に一緒に公開されます。"
     },
     "blocked": {
       "discussion-not-ready": "準備中の討議だけを開始できます。",
@@ -259,7 +272,8 @@
       "user": "司会者が質問しました",
       "wrap_up": "まとめ中",
       "wrapForced": "まとめ中({{reason}})",
-      "review": "決定メモを読んで結論を確認してください"
+      "review": "決定メモを読んで結論を確認してください",
+      "humanTurn": "{{name}}の順番 — 発言またはパス"
     },
     "actions": {
       "start": "開始",
@@ -270,7 +284,9 @@
       "answer": "答える",
       "skipUsageWait": "待たずに続ける",
       "confirm": "結論を確認",
-      "openMemo": "ブラウザで開く"
+      "openMemo": "ブラウザで開く",
+      "speak": "発言する",
+      "pass": "パス"
     },
     "question": "司会者の質問",
     "answerLabel": "答え",
@@ -289,9 +305,17 @@
     "notice": {
       "limit": "{{reason}}、司会者にまとめを依頼しました。",
       "wrapTimeout": "まとめの番が猶予時間内に終わらなかったため、要約なしで終了しました。",
-      "wrapMissing": "まとめの番で要約を受け取れなかったため、要約なしで終了しました。"
+      "wrapMissing": "まとめの番で要約を受け取れなかったため、要約なしで終了しました。",
+      "humanPassed": "{{name}}さんがこの順番をパスしました。"
     },
-    "usageStage": "{{name}}の次の番"
+    "usageStage": "{{name}}の次の番",
+    "humanTurn": {
+      "title": "{{name}}の順番",
+      "opening": "第1ラウンドです。他の討論者の意見を見ずに意見を出してください。全員が出した後に一緒に公開されます。",
+      "question": "司会者の質問",
+      "label": "発言",
+      "placeholder": "他の参加者に伝える意見"
+    }
   },
   "memo": {
     "title": "決定メモ: {{topic}}",
@@ -327,7 +351,8 @@
     "ageMinutes": "{{count}}分前",
     "ageHours": "{{count}}時間前",
     "collapse": "議事録をたたむ",
-    "expand": "議事録を広げる"
+    "expand": "議事録を広げる",
+    "yourTurn": "自分の順番 · 押して発言"
   },
   "transcript": {
     "tabOverview": "概要",
@@ -365,6 +390,11 @@
     "speakingFor": "{{name}}が発言中 · {{minutes}}分目",
     "export": "書き出す",
     "exportHint": "速記録の全文を一時HTMLにしてブラウザで開きます",
-    "exportError": "ブラウザで開けませんでした。"
+    "exportError": "ブラウザで開けませんでした。",
+    "yourTurn": "{{name}}の順番 — 発言を待っています"
+  },
+  "human": {
+    "defaultName": "私",
+    "badge": "人"
   }
 }

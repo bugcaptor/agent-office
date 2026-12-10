@@ -142,9 +142,17 @@
       "moderator": "Pick a moderator.",
       "debaters": "Add at least one debater.",
       "too-many": "Up to {{max}} debaters.",
-      "limits": "A limit is out of range. Rounds {{rounds}}, time {{minutes}} min, cost ${{cost}}."
+      "limits": "A limit is out of range. Rounds {{rounds}}, time {{minutes}} min, cost ${{cost}}.",
+      "human": "Give the human debater a name of 1 to {{nameMax}} characters. A team member whose id is human blocks adding one."
     },
-    "remoteHint": "Characters on other machines open their discussion tab on that machine and read that machine's clone of the repository holding this folder (or the character's start folder if there is none)."
+    "remoteHint": "Characters on other machines open their discussion tab on that machine and read that machine's clone of the repository holding this folder (or the character's start folder if there is none).",
+    "human": {
+      "title": "Join in person",
+      "join": "I'll join as a debater",
+      "name": "Name",
+      "namePlaceholder": "Name the others will see",
+      "hint": "The moderator calls on you like the other debaters. You also speak in the first round; when your turn comes you get an alert and speak or pass from the app or the web dashboard. You don't count toward the AI debaters."
+    }
   },
   "detail": {
     "cwd": "Working folder",
@@ -165,7 +173,8 @@
     "memoLoading": "Reading the memo…",
     "memoMissing": "Could not read the memo file.",
     "memoOpenError": "Could not open it in the browser.",
-    "reviewHint": "The discussion tabs are closed. Read the decision memo and confirm the conclusion to finish."
+    "reviewHint": "The discussion tabs are closed. Read the decision memo and confirm the conclusion to finish.",
+    "human": "Person"
   },
   "readOnly": {
     "label": "Read only · prompt rule",
@@ -208,13 +217,15 @@
       "noNew": "(Nothing new has been said since your last turn.)",
       "omitted": "(Left out {{count}} earlier entries to stay within the length limit.)",
       "trimmed": "(To stay within the length limit, long entries keep only their ending.)",
-      "forcedWrap": "{{reason}}, the discussion ends here. Write the decision memo from the statements so far. This is your last turn: you can no longer call on debaters or ask the person. Submit only one JSON object in the format below. Put the conclusion in summary, the reasons in reasons, the rejected alternatives and why in rejected, the open issues in open_issues and what the person must confirm in user_checks; for an ideation discussion, group the ideas by theme in ideas. Leave empty fields as empty lists.\n\n```json\n{{format}}\n```"
+      "forcedWrap": "{{reason}}, the discussion ends here. Write the decision memo from the statements so far. This is your last turn: you can no longer call on debaters or ask the person. Submit only one JSON object in the format below. Put the conclusion in summary, the reasons in reasons, the rejected alternatives and why in rejected, the open issues in open_issues and what the person must confirm in user_checks; for an ideation discussion, group the ideas by theme in ideas. Leave empty fields as empty lists.\n\n```json\n{{format}}\n```",
+      "rosterHuman": "- {{name}}{{role}}: `{{id}}` — a human debater. When called on, they answer directly in the app or pass their turn."
     },
     "label": {
       "answer": "The person's answer",
       "notice": "Notice",
       "question": "{{name}} (moderator) asked the person",
-      "moderator": "{{name}} (moderator)"
+      "moderator": "{{name}} (moderator)",
+      "human": "{{name}} (human debater)"
     },
     "problems": {
       "no-json": "There is no JSON object with an action.",
@@ -230,7 +241,9 @@
       "question": "Discussion question: {{topic}}",
       "concluded": "Discussion concluded: {{topic}}",
       "concludedBody": "The decision memo is saved and the discussion tabs are closed. Please review the memo.",
-      "concludedNoMemo": "The discussion tabs are closed. The decision memo could not be saved."
+      "concludedNoMemo": "The discussion tabs are closed. The decision memo could not be saved.",
+      "humanTurn": "Your turn in the discussion: {{topic}}",
+      "humanOpening": "Give your first-round opinion. Everyone's is revealed together."
     },
     "blocked": {
       "discussion-not-ready": "Only a discussion that is ready can be started.",
@@ -259,7 +272,8 @@
       "user": "The moderator asked a question",
       "wrap_up": "Wrapping up",
       "wrapForced": "Wrapping up ({{reason}})",
-      "review": "Read the decision memo, then confirm the conclusion"
+      "review": "Read the decision memo, then confirm the conclusion",
+      "humanTurn": "{{name}}'s turn — speak or pass"
     },
     "actions": {
       "start": "Start",
@@ -270,7 +284,9 @@
       "answer": "Answer",
       "skipUsageWait": "Continue without waiting",
       "confirm": "Confirm conclusion",
-      "openMemo": "Open in browser"
+      "openMemo": "Open in browser",
+      "speak": "Speak",
+      "pass": "Pass"
     },
     "question": "Moderator's question",
     "answerLabel": "Answer",
@@ -289,9 +305,17 @@
     "notice": {
       "limit": "{{reason}}; the moderator was asked to wrap up.",
       "wrapTimeout": "The wrap-up turn did not finish within the grace period, so the discussion ended without a summary.",
-      "wrapMissing": "No summary came from the wrap-up turn, so the discussion ended without one."
+      "wrapMissing": "No summary came from the wrap-up turn, so the discussion ended without one.",
+      "humanPassed": "{{name}} passed this turn."
     },
-    "usageStage": "{{name}}'s next turn"
+    "usageStage": "{{name}}'s next turn",
+    "humanTurn": {
+      "title": "{{name}}'s turn",
+      "opening": "First round: give your opinion without seeing the others. All opinions are revealed together once everyone has spoken.",
+      "question": "Moderator's question",
+      "label": "Your statement",
+      "placeholder": "Your opinion for the others"
+    }
   },
   "memo": {
     "title": "Decision memo: {{topic}}",
@@ -327,7 +351,8 @@
     "ageMinutes": "{{count}}m ago",
     "ageHours": "{{count}}h ago",
     "collapse": "Collapse minutes",
-    "expand": "Expand minutes"
+    "expand": "Expand minutes",
+    "yourTurn": "Your turn · tap to speak"
   },
   "transcript": {
     "tabOverview": "Overview",
@@ -365,6 +390,11 @@
     "speakingFor": "{{name}} is speaking · {{minutes}} min",
     "export": "Export",
     "exportHint": "Open the full transcript in the browser as a temporary HTML page",
-    "exportError": "Could not open it in the browser."
+    "exportError": "Could not open it in the browser.",
+    "yourTurn": "{{name}}'s turn — waiting for a statement"
+  },
+  "human": {
+    "defaultName": "Me",
+    "badge": "Person"
   }
 }

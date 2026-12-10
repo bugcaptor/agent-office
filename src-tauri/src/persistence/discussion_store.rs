@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use super::durable::write_atomic;
-use crate::types::{Discussion, DiscussionLimits, DiscussionsFile};
+use crate::types::{Discussion, DiscussionLimits, DiscussionsFile, HUMAN_PARTICIPANT_ID};
 
 /// 이 빌드가 읽을 수 있는 최대 스키마 버전. TS `DISCUSSIONS_SCHEMA_VERSION` 미러.
 pub const DISCUSSIONS_SCHEMA_VERSION: u32 = 1;
@@ -27,6 +27,14 @@ pub const DISCUSSION_MAX_DEBATERS: usize = 4;
 pub const MAX_ROUNDS_RANGE: (u32, u32) = (1, 12);
 pub const MAX_MINUTES_RANGE: (u32, u32) = (5, 240);
 pub const MAX_COST_USD_RANGE: (f64, f64) = (0.5, 50.0);
+/// 사람 토론자 이름 상한(글자). TS `DISCUSSION_HUMAN_NAME_MAX` 미러.
+pub const DISCUSSION_HUMAN_NAME_MAX: usize = 40;
+
+/// 사람 토론자 이름: 비지 않고 상한 안이며 제어 문자가 없다. TS `discussionHumanNameValid` 미러.
+pub fn human_name_ok(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name.chars().count() <= DISCUSSION_HUMAN_NAME_MAX && !name.chars().any(char::is_control)
+}
 
 /// 저장할 수 있는 토의인지. 실패 이유 코드는 TS `discussionProblem`과 같다.
 pub fn discussion_problem(d: &Discussion) -> Option<&'static str> {
@@ -49,6 +57,9 @@ pub fn discussion_problem(d: &Discussion) -> Option<&'static str> {
     }
     if debaters > DISCUSSION_MAX_DEBATERS {
         return Some("too-many");
+    }
+    if d.human.as_ref().is_some_and(|h| ids.contains(HUMAN_PARTICIPANT_ID) || !human_name_ok(&h.name)) {
+        return Some("human");
     }
     if !limits_ok(&d.limits) {
         return Some("limits");
@@ -231,7 +242,7 @@ mod tests {
             context: String::new(),
             cwd: None,
             participants,
-            moderator_agent_id: "mod".into(),
+            moderator_agent_id: "mod".into(), human: None,
             limits: DiscussionLimits::default(),
             state: DiscussionState::Ready,
             round: 0,
@@ -280,6 +291,12 @@ mod tests {
         let mut d = discussion("x", 1); d.moderator_agent_id = "ghost".into(); cases.push((d, "moderator"));
         cases.push((discussion("x", 0), "debaters"));
         cases.push((discussion("x", 5), "too-many"));
+        let human = |name: &str| Some(crate::types::DiscussionHuman { name: name.into(), role_id: None });
+        for name in [" ", &"가".repeat(41), "a\u{7}b"] {
+            let mut d = discussion("x", 1); d.human = human(name); cases.push((d, "human"));
+        }
+        // 캐릭터 id가 사람 토론자 id와 겹치면 지목을 가를 수 없다.
+        let mut d = discussion("x", 1); d.participants[1].agent_id = "human".into(); d.human = human("나"); cases.push((d, "human"));
         for limits in [
             DiscussionLimits { max_rounds: 0, ..Default::default() },
             DiscussionLimits { max_rounds: 13, ..Default::default() },
@@ -294,6 +311,9 @@ mod tests {
             assert_eq!(store.save(&bad), Err("invalid-discussion".into()));
         }
         assert_eq!(discussion_problem(&discussion("x", 4)), None);
+        // 사람은 AI 토론자 상한과 별개다.
+        let mut d = discussion("x", 4); d.human = human(&"가".repeat(40));
+        assert_eq!(discussion_problem(&d), None);
         assert_eq!(store.load().unwrap(), vec![good]);
         fs::remove_dir_all(dir).unwrap();
     }

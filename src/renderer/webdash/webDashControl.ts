@@ -357,10 +357,13 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       return {};
     }
     case "discuss-start":
-    case "discuss-answer": {
+    case "discuss-answer":
+    case "discuss-speak":
+    case "discuss-pass": {
+      const ops = { "discuss-start": "start", "discuss-answer": "answer", "discuss-speak": "speak", "discuss-pass": "pass" } as const;
       const error = await handleDiscussionControl({
         requestId: request.requestId,
-        op: request.op === "discuss-start" ? "start" : "answer",
+        op: ops[request.op],
         discussionId: request.discussionId ?? "",
         options: { text: request.text ?? null },
       });

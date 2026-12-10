@@ -9,7 +9,7 @@
 // - 내보내기는 필터와 상관없이 전체를, 긴 발언도 펼친 전문으로 엮는다.
 import type { Discussion, DiscussionUtterance, DiscussionUtteranceKind } from "@shared/types";
 import { t } from "../i18n";
-import { participantName } from "./participants";
+import { isHumanParticipantId, memberLabel, participantName } from "./participants";
 import { useRoleStore } from "./roleStore";
 import { discussionElapsedMs, isActiveDiscussion, participantRoleLabel } from "./discussionModel";
 import { participantLines, stamp } from "./discussionMemo";
@@ -68,14 +68,15 @@ export function openingProgress(d: Discussion): { submitted: number; total: numb
   return { submitted: turns.filter((turn) => turn.text !== undefined).length, total: turns.length };
 }
 
-/** 화자 이름(지금 이름). 사람의 답·알림처럼 화자가 없으면 그 종류의 이름. */
-export function speakerName(u: Pick<DiscussionUtterance, "agentId" | "kind">): string {
+/** 화자 이름(지금 이름). 사람 토론자는 그 토의에 적은 이름. 사람의 답·알림처럼 화자가 없으면 그 종류의 이름. */
+export function speakerName(u: Pick<DiscussionUtterance, "agentId" | "kind">, d?: Pick<Discussion, "human">): string {
   if (!u.agentId) return u.kind === "answer" ? t("discussion:transcript.human") : t("discussion:transcript.system");
-  return participantName(u.agentId) || t("discussion:board.missingAgent");
+  return memberLabel(d ?? {}, u.agentId, (id) => participantName(id) || t("discussion:board.missingAgent"));
 }
 
 /** 화자의 토의 역할 이름. 참가자가 아니면 없다. */
 export function speakerRole(d: Discussion, agentId: string | undefined): string | undefined {
+  if (isHumanParticipantId(agentId)) return d.human ? participantRoleLabel(d.human.roleId, useRoleStore.getState().roles) : undefined;
   const p = agentId ? d.participants.find((x) => x.agentId === agentId) : undefined;
   return p ? participantRoleLabel(p.roleId, useRoleStore.getState().roles) : undefined;
 }
@@ -103,7 +104,7 @@ export function demoteHeadings(text: string): string {
 }
 
 function entryHeading(d: Discussion, u: DiscussionUtterance): string {
-  const name = speakerName(u);
+  const name = speakerName(u, d);
   const role = speakerRole(d, u.agentId);
   const who = u.agentId === d.moderatorAgentId && u.agentId ? `${name} (${t("discussion:memo.moderator")})` : name;
   const parts = [role && u.agentId !== d.moderatorAgentId ? `${who} · ${role}` : who, t(`discussion:transcript.kind.${u.kind}`), clockTime(u.at)];

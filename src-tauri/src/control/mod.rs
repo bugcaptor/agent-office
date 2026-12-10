@@ -919,7 +919,7 @@ mod tests {
         };
         crate::types::Discussion {
             id: id.into(), topic: "저장 형식".into(), context: String::new(), cwd: None,
-            participants: vec![p("mod"), p("a1")], moderator_agent_id: "mod".into(),
+            participants: vec![p("mod"), p("a1")], moderator_agent_id: "mod".into(), human: None,
             limits: Default::default(), state, round: 0, transcript: vec![], decision_memo_path: None,
             cost_usd: 0.0, created_at: 1, updated_at: 1, started_at: None, ended_at: None,
             active_ms: None, active_since: None, run: None,
@@ -984,7 +984,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let request = crate::persistence::discussion_inbox::DiscussionRequest {
             version: 1, id: "disc-new".into(), topic: "새 토의".into(), context: String::new(), cwd: None,
-            moderator_agent_id: "mod".into(), participants: discussion("x", DiscussionState::Ready).participants,
+            moderator_agent_id: "mod".into(), participants: discussion("x", DiscussionState::Ready).participants, human: None,
             limits: Default::default(), requested_by: None,
         };
         std::fs::write(dir.join("1-a.json"), serde_json::to_vec(&request).unwrap()).unwrap();

@@ -8,8 +8,8 @@
 //   토의(paused, 사용량 대기 포함)도 탭이 열려 있고 이어 갈 토의라 회의실에 남는다.
 // - 순서 = 회의실 의자 순서: 사회자 먼저, 이어서 토론자(저장 순서).
 // - 말하는 중 = 진행·정리 중에 차례를 보냈고(sentAt) 발언을 아직 받지 않은 참가자. 동시 첫 라운드면
-//   토론자 전원이 함께 말한다.
-import type { Discussion, DiscussionState } from "@shared/types";
+//   토론자 전원이 함께 말한다. 사람 토론자는 회의실 분신이 없고 "말하는 중"이 아니라 "내 차례"로 따로 보인다.
+import { HUMAN_PARTICIPANT_ID, type Discussion, type DiscussionState } from "@shared/types";
 import type { OfficeDiscussionMember, OfficeDiscussionStage } from "../office/bus";
 import type { AgentProfile } from "../office/types";
 import { isActiveDiscussion, participantsModeratorFirst } from "./discussionModel";
@@ -26,6 +26,7 @@ export function speakingSince(d: Discussion): Map<string, number> {
   const out = new Map<string, number>();
   if (!SPEAKING.has(d.state)) return out;
   for (const t of d.run?.turns ?? []) {
+    if (t.agentId === HUMAN_PARTICIPANT_ID) continue;
     if (t.sentAt !== undefined && t.text === undefined && !out.has(t.agentId)) out.set(t.agentId, t.sentAt);
   }
   return out;

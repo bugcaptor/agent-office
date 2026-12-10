@@ -10,14 +10,14 @@ import DOMPurify from "dompurify";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 
-import type { Discussion, DiscussionImageRef, DiscussionUtterance } from "@shared/types";
+import { HUMAN_PARTICIPANT_ID, type Discussion, type DiscussionImageRef, type DiscussionUtterance } from "@shared/types";
 import { AgentFace } from "../workpanels/AgentFace";
-import { useParticipantLabel } from "./participants";
+import { isHumanParticipantId, memberLabel, useParticipantLabel } from "./participants";
 import { tauriApi } from "../ipc/tauriApi";
 import { renderMarkdown } from "../markdown/renderMarkdown";
 import { useNow } from "../workpanels/AutoRunUsage";
 import { useRoleStore } from "./roleStore";
-import { participantsModeratorFirst } from "./discussionModel";
+import { humanTurnOf, participantsModeratorFirst } from "./discussionModel";
 import { speakingSince } from "./officeStage";
 import {
   TRANSCRIPT_GROUPS, clockTime, composeTranscriptMarkdown, isLongUtterance, openingProgress, speakerName, speakerRole,
@@ -113,7 +113,7 @@ export function DiscussionTranscript({ discussion: d, focus }: { discussion: Dis
       setExportFailed(true);
     });
   };
-  const people = [...new Set(participantsModeratorFirst(d).map((p) => p.agentId))];
+  const people = [...new Set([...participantsModeratorFirst(d).map((p) => p.agentId), ...(d.human ? [HUMAN_PARTICIPANT_ID] : [])])];
 
   return <section className="discussion-transcript" aria-label={t("transcript.tabTranscript")}>
     <div className="discussion-transcript-tools">
@@ -127,7 +127,7 @@ export function DiscussionTranscript({ discussion: d, focus }: { discussion: Dis
     <div className="discussion-transcript-chips" role="group" aria-label={t("transcript.speakerFilter")}>
       <button type="button" className="pixel-btn transcript-chip" aria-pressed={speaker === undefined} onClick={() => setSpeaker(undefined)}>{t("transcript.speakerAll")}</button>
       {people.map((id) => <button key={id} type="button" className="pixel-btn transcript-chip" aria-pressed={speaker === id}
-        onClick={() => setSpeaker(speaker === id ? undefined : id)}>{label(id)}</button>)}
+        onClick={() => setSpeaker(speaker === id ? undefined : id)}>{memberLabel(d, id, label)}</button>)}
     </div>
     {exportFailed && <p className="work-send-hint" role="alert">{t("transcript.exportError")}</p>}
     <ol className="discussion-transcript-list" ref={listRef} onScroll={(e) => {
@@ -176,11 +176,13 @@ function TranscriptEntry({ discussion: d, index, utterance: u, flash, images, on
   </li>;
   return <li data-index={index} className={className}>
     <div className="transcript-avatar" aria-hidden="true">
-      {u.agentId ? <AgentFace agentId={u.agentId} className="transcript-avatar-img" /> : <span className="transcript-avatar-human">👤</span>}
+      {u.agentId && !isHumanParticipantId(u.agentId)
+        ? <AgentFace agentId={u.agentId} className="transcript-avatar-img" />
+        : <span className="transcript-avatar-human">👤</span>}
     </div>
     <div className="transcript-bubble">
       <div className="transcript-entry-head">
-        <strong className="transcript-speaker">{speakerName(u)}</strong>
+        <strong className="transcript-speaker">{speakerName(u, d)}</strong>
         {moderator && <small className="discussion-moderator-badge">{t("detail.moderator")}</small>}
         {role && <small className="transcript-role">{role}</small>}
         <span className="transcript-kind">{t(`transcript.kind.${u.kind}`)}</span>
@@ -256,9 +258,11 @@ function TranscriptLive({ discussion: d }: { discussion: Discussion }) {
   const now = useNow(30_000);
   const pending = openingProgress(d);
   const speaking = [...speakingSince(d)];
-  if (!pending && !speaking.length) return null;
+  const human = humanTurnOf(d) ? memberLabel(d, HUMAN_PARTICIPANT_ID, label) : undefined;
+  if (!pending && !speaking.length && !human) return null;
   return <li className="transcript-live" role="status">
     {pending && <span>{t("transcript.openingPending", pending)}</span>}
+    {human && <span className="transcript-live-human">{t("transcript.yourTurn", { name: human })}</span>}
     {speaking.map(([agentId, since]) => {
       const name = label(agentId);
       const minutes = Math.floor(Math.max(0, now - since) / 60_000);

@@ -52,6 +52,22 @@ describe("meetingBoardRows", () => {
   });
 });
 
+describe("meetingBoardRows · 사람 토론자", () => {
+  it("맨 뒤 한 줄로 나오고, 차례가 오면 내 차례이며 말하는 중으로 세지 않는다", () => {
+    const rows = meetingBoardRows(discussion({
+      human: { name: "Sol" }, state: "waiting_user",
+      transcript: [{ at: 1, round: 1, kind: "opening", agentId: "human", text: "창가" }],
+      run: { phase: "speakers", seen: {}, turns: [{ agentId: "a", sentAt: 2, text: "x" }, { agentId: "human", sentAt: 3 }] },
+    }));
+    expect(rows.slice(-1)[0]).toMatchObject({ agentId: "human", human: true, yourTurn: true, last: { excerpt: "창가" } });
+    expect(rows.slice(-1)[0].speakingSince).toBeUndefined();
+    const opening = meetingBoardRows(discussion({ human: { name: "Sol" }, run: { phase: "opening", seen: {}, turns: [{ agentId: "a", sentAt: 1 }, { agentId: "human", sentAt: 1 }] } }));
+    expect(opening.map((r) => [r.agentId, r.speakingSince, r.yourTurn])).toEqual([
+      ["m", undefined, undefined], ["a", 1, undefined], ["b", undefined, undefined], ["human", undefined, true],
+    ]);
+  });
+});
+
 describe("utteranceExcerpt", () => {
   it("사회자 지목은 화살표로 잇는다", () => {
     expect(utteranceExcerpt({ kind: "moderator", text: "- 가: 예산?\n- 나: 시간?" }, 80)).toBe("→ 가: 예산? / → 나: 시간?");

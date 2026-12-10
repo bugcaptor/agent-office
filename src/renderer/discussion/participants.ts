@@ -3,7 +3,7 @@
 // 토의 참가자 이름. 이 머신 캐릭터는 프로필 이름, 머신 연동 호스트에서 다른 머신 캐릭터(`기기id:캐릭터id`)는
 // `이름 · 머신`(머신 간 이름이 겹쳐도 머신으로 구분한다). 둘 다 아니면 없음(지워진 팀원).
 import { useCallback } from "react";
-import type { AgentProfile, RemoteCharacter, RemoteMachine, RemoteOffice } from "@shared/types";
+import { HUMAN_PARTICIPANT_ID, type AgentProfile, type Discussion, type RemoteCharacter, type RemoteMachine, type RemoteOffice } from "@shared/types";
 import { t } from "../i18n";
 import { useAppStore } from "../store/appStore";
 import { findRemote, remoteProfile, useRemoteFloors } from "../link/remoteFloors";
@@ -31,6 +31,17 @@ export function participantName(
   if (local) return local;
   const remote = remoteParticipant(agentId, office);
   return remote ? `${remote.character.name} · ${remote.machine.name}` : undefined;
+}
+
+/** 사람 토론자 id인가. */
+export function isHumanParticipantId(agentId: string | undefined): boolean {
+  return agentId === HUMAN_PARTICIPANT_ID;
+}
+
+/** 토의 안 화자 이름: 사람 토론자면 그 토의에 적은 이름, 아니면 팀원 이름(`label`). */
+export function memberLabel(d: Pick<Discussion, "human">, agentId: string | undefined, label: (agentId: string | undefined) => string): string {
+  if (isHumanParticipantId(agentId)) return d.human?.name.trim() || t("discussion:human.defaultName");
+  return label(agentId);
 }
 
 /** 화면용: 이 머신·연동 머신이 바뀌면 다시 그린다. */
