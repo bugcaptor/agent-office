@@ -4,6 +4,8 @@
 // (`GET /api/start-options`), 재시작 필요·사람 입력 남음은 서버가 붙인다. 다른 폴더에서 CLI가 떠 있는 캐릭터를 고르면
 // 단추가 ‘재시작하고 시작’이 되고 restart로 보낸다.
 //   D.start.open({ title, itemId?, repoId?, mode: "send"|"plan"|"schedule"|"repo", confirmLabel?, run: async (agentId, opts) => any })
+//   다른 머신 보드는 그 머신 캐릭터를 웹이 미리 골라 `candidates`(·`recommended`)로 넘긴다(이 머신 앱에 묻지 않는다).
+//   재시작 필요는 그 머신이 보내기 때 `restart-required`로 알리면 재시작 확인으로 바뀐다.
 //   저장소로 시작은 `worktree`(저장소 기본값 → 이 머신 옵션)를 넘기면 첫 지시가 있을 때 시작 방식을 고르게 한다.
 //   opts: { restart, text?, branch?, keepAsTask?, worktree? }. run이 던진 오류는 창에 보이고, `restart-required`면 재시작 확인으로 바뀐다.
 (() => {
@@ -173,7 +175,7 @@ async function go() {
     if (cur !== me) return;
     cur.busy = false;
     const code = (e && e.code) || (e && e.message) || String(e);
-    if (code === "restart-required") { s.restartRequired = true; cur.forceRestart = true; cur.error = null; paint(); return; }
+    if (code === "restart-required" || code === "work-send-restart-required") { s.restartRequired = true; cur.forceRestart = true; cur.error = null; paint(); return; }
     cur.error = code; paintFoot();
   }
 }
@@ -182,7 +184,7 @@ async function load() {
   const me = cur;
   const q = me.itemId ? `item=${encodeURIComponent(me.itemId)}` : `repo=${encodeURIComponent(me.repoId || "")}`;
   try {
-    const d = await api(`/start-options?${q}`);
+    const d = me.candidates ? { candidates: me.candidates, recommended: me.recommended } : await api(`/start-options?${q}`);
     if (cur !== me) return;
     // 원격 후보는 머신 연동 단계 전까지 보내기·플랜·예약에서만(저장소로 시작은 이 머신만).
     const list = (d.candidates || []).filter((c) => me.mode !== "repo" || !c.remote);
@@ -203,6 +205,7 @@ function open(opts) {
   cur = {
     title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
     confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
+    candidates: Array.isArray(opts.candidates) ? opts.candidates : null, recommended: opts.recommended || null,
     data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, folder: opts.folder, keep: true,
     worktree: opts.worktree !== false,
     previewAgentId: null, previewEl: null,

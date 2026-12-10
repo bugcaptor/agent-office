@@ -2484,9 +2484,12 @@ const BOARD_FATAL = new Set(["link-board-unsupported", "link-unknown-device"]);
 function remoteBoardIds(d, board) {
   const ids = new Map((d.agents || []).map((a) => [a.id, a.remoteId]));
   const pre = board + ":";
+  const map = (a) => (a && !a.startsWith(pre) ? ids.get(a) || pre + a : a);
+  // 담당·지난 담당(시작 창 추천)·자동 진행 진행자.
   const fix = (it) => {
-    const a = it.assigneeAgentId;
-    return a && !a.startsWith(pre) ? { ...it, assigneeAgentId: ids.get(a) || pre + a } : it;
+    const out = { ...it, assigneeAgentId: map(it.assigneeAgentId), lastAssigneeAgentId: map(it.lastAssigneeAgentId) };
+    if (it.autoRun && it.autoRun.runner) out.autoRun = { ...it.autoRun, runner: map(it.autoRun.runner) };
+    return out;
   };
   return { ...d, open: (d.open || []).map(fix), done: (d.done || []).map(fix) };
 }

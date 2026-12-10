@@ -11,6 +11,8 @@
 // 이 머신 보드(저장소 분리): 저장소별 묶음만(등록부 위층부터·빈 저장소 포함 → 이 머신에 없는 저장소 → 저장소 없음), 묶음 머리
 // ▶ 저장소로 시작·＋ 새 업무, ‘지금 일하는 중’ 띠, 편집기 저장소 칸(새 업무는 저장소 필수), 지금/지난 담당, 보내기·만들고 보내기·
 // 플랜 ▶는 시작 창(`/api/start-options`)으로 맡길 캐릭터를 고른다.
+// 붙은 머신 보드도 그 앱이 시작 조작(`ops`의 `start`)을 받으면 같은 흐름: 그 머신 등록부 층(`machines[].floors`)으로 저장소별 묶음·
+// 저장소 칸, 만들고 보내기·보내기는 시작 창(후보는 그 머신 캐릭터, 재시작 필요는 그 머신이 알린다). 옛 앱 보드만 담당 칸·묶기 토글.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir, access } from "node:fs/promises";
@@ -47,8 +49,10 @@ const registry = [
 ];
 const refOf = (repo) => !repo ? undefined : repo.none ? NONE : (() => { const e = registry.find((r) => r.key === repo.key); return e ? { id: e.id, key: e.key, name: e.name, kind: e.kind } : { key: repo.key, name: repo.key, kind: "remote", missing: true }; })();
 const ST = "d-st", LP = "d-lp", OLD = "d-old";
+// studio 등록부 층(아래층부터).
+const ST_FLOORS = [{ id: "sr-app", ...APP }, { id: "sr-tools", ...TOOLS }];
 const machines = [
-  { id: ST, name: "studio", online: true, count: 2 },
+  { id: ST, name: "studio", online: true, count: 2, floors: ST_FLOORS },
   { id: LP, name: "laptop", online: false, count: 1 },
   { id: OLD, name: "old-mac", online: true, count: 1 },
 ];
@@ -89,6 +93,10 @@ const studio = {
   done: [],
 };
 const laptop = { open: [item("l-1", "노트북에서 하던 일", { assigneeAgentId: "r3", order: 1 })], done: [] };
+// studio 앱이 시작 조작을 받는 새 앱인가(아니면 옛 앱: 담당 칸·묶기 토글).
+let studioNew = false;
+const BOARD_OPS = ["create", "edit", "delete", "reorder", "send", "autorun", "done", "schedule", "plan-import", "plan-export", "start"];
+const stRef = (repo) => { if (!repo) return undefined; if (repo.none) return NONE; const f = ST_FLOORS.find((x) => x.key === repo.key); return f ? { id: f.id, key: f.key, name: f.name, kind: f.kind } : { key: repo.key, name: repo.key, kind: "remote", missing: true }; };
 let seq = 0;
 const posts = [];
 const reqs = [];
@@ -109,7 +117,7 @@ function apply(b, device, path, body) {
   if (path === "/api/tasks") {
     const id = `${device ? "s" : "h"}-n${++seq}`;
     b.open.push(item(id, body.title, { body: body.body, assigneeAgentId: local(device, body.assigneeAgentId || body.agentId) || undefined, order: 99, status: body.send ? "in_progress" : body.status || "todo",
-      ...(device ? {} : { repo: body.repo, repoRef: refOf(body.repo) || NONE }) }));
+      ...(device ? (body.repo ? { repo: body.repo, repoRef: stRef(body.repo) } : {}) : { repo: body.repo, repoRef: refOf(body.repo) || NONE }) }));
     return { itemId: id };
   }
   const m = path.match(/^\/api\/tasks\/([^/]+)\/(\w+)$/);
@@ -118,7 +126,7 @@ function apply(b, device, path, body) {
   if (m[2] === "edit") {
     const patch = { ...body };
     if ("assigneeAgentId" in patch) patch.assigneeAgentId = local(device, patch.assigneeAgentId) || undefined;
-    if ("repo" in patch) patch.repoRef = refOf(patch.repo) || NONE;
+    if ("repo" in patch) patch.repoRef = (device ? stRef(patch.repo) : refOf(patch.repo)) || NONE;
     Object.assign(it, patch, { updatedAt: Date.now() });
   } else if (m[2] === "send") { it.status = "in_progress"; if (body.agentId) it.assigneeAgentId = local(device, body.agentId); }
   else if (m[2] === "done") { b.open = b.open.filter((t) => t !== it); it.status = "done"; b.done.unshift(it); }
@@ -162,7 +170,8 @@ const server = createServer(async (req, res) => {
     if (!m) return fail(res, "link-unknown-device");
     if (device === OLD) return fail(res, "link-board-unsupported");
     const b = device === ST ? studio : laptop;
-    return send(res, boardView(b, { machine: { id: m.id, name: m.name }, online: m.online, readOnly: !m.online, syncedAt: m.online ? Date.now() : now - 5 * 60000, agents: agentsOf(device) }));
+    return send(res, boardView(b, { machine: { id: m.id, name: m.name }, online: m.online, readOnly: !m.online, syncedAt: m.online ? Date.now() : now - 5 * 60000, agents: agentsOf(device),
+      ...(device === ST && studioNew ? { ops: BOARD_OPS } : {}) }));
   }
   if (req.method === "POST") {
     let raw = ""; for await (const chunk of req) raw += chunk;
@@ -170,6 +179,8 @@ const server = createServer(async (req, res) => {
     posts.push({ path: url.pathname, machine: device || null, body });
     if (!url.pathname.startsWith("/api/tasks")) return send(res, url.pathname.endsWith("/start") ? { sessionId: "s9" } : null);
     if (device === LP) return fail(res, "link-board-offline");
+    // 새 앱 studio: CLI가 돌고 있는 Ada(r1)에게 시작하면 그 머신이 재시작 확인을 요구한다.
+    if (device === ST && studioNew && (body.send || url.pathname.endsWith("/send")) && local(ST, body.agentId) === "r1" && !body.restart) return fail(res, "restart-required");
     if (url.pathname === "/api/tasks/plan-import") {
       const md = body.markdown || "";
       if (!/^## /m.test(md)) return send(res, { ok: false, issues: [{ code: "no-steps", message: "no ## step" }, { code: "unknown-key", line: 3, value: "colour", message: "unknown key" }] });
@@ -317,7 +328,7 @@ if (hasStart) {
   console.log("start.js 없음 — 시작 창 캡처 건너뜀");
 }
 
-// 2. 붙은 머신 보드: 그 머신 캐릭터만 묶음·담당 후보, 사본 agents의 캐릭터(Eve)도.
+// 2. 붙은 머신 보드(옛 앱 — 시작 조작을 모름): 그 머신 캐릭터만 묶음·담당 후보, 사본 agents의 캐릭터(Eve)도.
 await seg.getByRole("button", { name: "studio" }).click();
 await p.locator(".tb-card", { hasText: "스크립트 정리" }).waitFor();
 assert.ok(reqs.some((r) => r === `/api/tasks?machine=${ST}`), reqs.slice(-5).join(" "));
@@ -356,6 +367,62 @@ await p.waitForFunction(() => document.querySelector("#tb-detail .tb-pill.st-in_
 assert.equal(lastPost().path.endsWith("/send"), true);
 assert.equal(lastPost().machine, ST);
 await p.screenshot({ path: `${outDir}/remote-board-edit.png` });
+
+// 4.5 붙은 머신 보드(새 앱 — ops에 start): 이 머신 보드와 같은 흐름. 그 머신 등록부 층으로 저장소별 묶음(토글 없음)·저장소 칸,
+// 만들고 보내기·보내기는 시작 창(후보는 그 머신 캐릭터). 재시작 필요는 그 머신 답(restart-required)으로 확인을 받는다.
+studioNew = true; rev++;
+await p.locator(".tb-group.by-repo", { hasText: "tools · studio" }).waitFor({ timeout: 12000 });
+assert.deepEqual(await groupNames(), ["tools · studio", "acme/app", "저장소 없음"], "그 머신 등록부 위층부터 → 저장소 없음");
+assert.equal(await p.locator(".tb-boardbar .seg:not(.tb-board-seg)").count(), 0, "새 앱 보드는 묶기 토글이 없다");
+assert.equal(await p.locator(".tb-repo-link").count(), 0, "다른 머신 저장소는 저장소 탭으로 열지 않는다");
+assert.deepEqual(await p.locator(".tb-group", { hasText: "acme/app" }).locator("summary .tb-gbtn").allTextContents(), ["＋ 새 업무"], "저장소로 시작은 이 머신만");
+await p.locator(".tb-working .tb-working-row", { hasText: "Ada" }).waitFor();
+assert.equal(await p.locator(".tb-working .tb-working-row").count(), 1, "그 머신 캐릭터 가운데 일하는 캐릭터");
+await p.screenshot({ path: `${outDir}/remote-new-board.png` });
+await p.getByRole("button", { name: "+ 새 업무" }).click();
+await p.locator("#tb-detail[data-mode=create] #tb-repo-sel").waitFor();
+assert.deepEqual(await p.locator("#tb-repo-sel option").allTextContents(), ["저장소를 고르세요…", "tools · studio", "acme/app", "저장소 없음"], "묶음과 같은 위층부터");
+assert.equal(await p.locator("#tb-detail .tb-form select").filter({ has: p.locator("option", { hasText: "미배정" }) }).count(), 0, "담당 칸이 없다");
+await p.locator("#tb-detail .tb-form input[type=text]").first().fill("원격 저장소 업무");
+assert.ok(await p.locator("#tb-save-btn").isDisabled(), "저장소를 고르기 전엔 만들 수 없다");
+await p.locator("#tb-repo-sel").selectOption("sr-app");
+assert.equal(await p.locator("#tb-repo-worktree option:checked").textContent(), "기본값 따름 (그 머신 설정)");
+await p.locator("#tb-repo-branch").fill("feat/remote");
+await p.screenshot({ path: `${outDir}/remote-new-create.png` });
+if (hasStart) {
+  const dlg = p.locator(".st-dialog");
+  await p.locator("#tb-create-send").click();
+  await dlg.locator(".st-cand").first().waitFor();
+  assert.deepEqual(await dlg.locator(".st-cand b").allTextContents(), ["Ada", "Bob", "Eve"], "후보는 그 머신 캐릭터");
+  assert.equal(await dlg.locator(".st-cand.on b").textContent(), "Bob", "추천은 쉬는 캐릭터");
+  await p.screenshot({ path: `${outDir}/remote-new-start.png` });
+  await dlg.locator("#st-go").click();
+  await dlg.waitFor({ state: "detached" });
+  await p.locator("#tb-detail[data-mode=item] h2", { hasText: "원격 저장소 업무" }).waitFor();
+  assert.deepEqual({ ...lastPost(), body: { ...lastPost().body, agent: undefined, maxFollowUps: undefined, permissionWaitMinutes: undefined } },
+    { path: "/api/tasks", machine: ST, body: { title: "원격 저장소 업무", body: "", status: "todo", repo: { key: APP.key, repoId: "sr-app", branch: "feat/remote" }, agent: undefined, maxFollowUps: undefined, permissionWaitMinutes: undefined, send: true, restart: false, agentId: `${ST}:r2` } });
+  assert.equal(studio.open.at(-1).assigneeAgentId, "r2", "그 머신에는 그 머신 id로");
+  await p.locator(".tb-group", { hasText: "acme/app" }).locator(".tb-card", { hasText: "원격 저장소 업무" }).waitFor();
+  assert.deepEqual((await metaRows()).slice(0, 3), [["저장소", "acme/app"], ["", "⎇ feat/remote"], ["지금 담당", "Bob"]]);
+  // 기존 업무 보내기: CLI가 돌고 있는 Ada → 그 머신이 재시작을 요구 → 재시작하고 시작.
+  await p.locator(".tb-card", { hasText: "스크립트 정리" }).locator(".tb-card-btn").click();
+  await p.locator("#tb-detail h2", { hasText: "스크립트 정리" }).waitFor();
+  await p.locator("#tb-sendact").getByRole("button", { name: "보내기", exact: true }).click();
+  await dlg.locator(".st-cand").first().waitFor();
+  await dlg.locator(".st-cand", { hasText: "Ada" }).click();
+  await dlg.locator("#st-go").click();
+  await dlg.locator("#st-go", { hasText: "재시작하고 시작" }).waitFor();
+  assert.deepEqual(lastPost(), { path: "/api/tasks/s-1/send", machine: ST, body: { restart: false, agentId: `${ST}:r1` } });
+  await dlg.locator("#st-go").click();
+  await dlg.waitFor({ state: "detached" });
+  assert.deepEqual(lastPost(), { path: "/api/tasks/s-1/send", machine: ST, body: { restart: true, agentId: `${ST}:r1` } });
+  assert.equal(studio.open.find((t) => t.id === "s-1").assigneeAgentId, "r1");
+}
+// 옛 앱 흐름 확인(8번)이 보는 사본으로 되돌린다.
+studio.open = studio.open.filter((t) => t.title !== "원격 저장소 업무");
+studio.open.find((t) => t.id === "s-1").assigneeAgentId = "r2";
+studioNew = false; rev++;
+await p.locator(".tb-boardbar .seg:not(.tb-board-seg)").waitFor({ timeout: 12000 });
 
 // 5. 끊긴 머신: 읽기 전용 띠, 조작 단추·입력이 꺼진다.
 await seg.getByRole("button", { name: "laptop" }).click();
