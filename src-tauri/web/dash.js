@@ -26,6 +26,7 @@ const S = {
     officeWorking: "작업 중입니다. 지금 쓰면 대기열에 쌓았다가 턴이 끝나면 이어서 보냅니다.", officeWorkingSteer: "작업 중입니다. 지금 쓰면 CLI에 바로 넣어 다음 도구 호출 뒤에 반영됩니다.", officeHuman: "답을 기다립니다. 위 카드나 앱에서 답하세요. 지금 쓰면 대기열에 쌓습니다.", officeShellBusy: "터미널에서 다른 명령이 실행 중입니다.",
     opening: "여는 중…", openFailed: "지난 열기 실패",
     message: "직접 입력", messageHelp: "업무 보드에 남기지 않고 지금 세션의 CLI에 바로 넣습니다. Claude·Codex·Pi·Antigravity가 작업 중이면 바로 넣어 CLI가 다음 도구 호출 뒤에 반영하고, 답을 기다리거나 작업 중 입력을 받지 않는 CLI면 대기열에 쌓았다가 턴이 끝날 때마다 하나씩 보냅니다. 작업 중일 때 ‘중단하고 바로 보내기’를 누르면 대기열을 건너뛰고 진행 중인 턴을 끊은 뒤 바로 넣습니다(권한 요청·질문이 떠 있으면 먼저 답하세요). 터미널이 셸 프롬프트에 있으면 업무 보내기처럼 위에서 고른 CLI를 띄워 첫 프롬프트로 넣습니다.", messagePh: "에이전트에게 보낼 말",
+    pasteHint: "그림을 붙여 넣으면 그 캐릭터에게 파일로 보내고 받은 곳의 경로를 글에 넣습니다.", pastePending: (n) => `[그림 보내는 중 #${n}]`, pasteDone: "그림 경로를 넣었습니다", pasteWait: "붙여 넣은 그림을 보내는 중입니다. 끝난 뒤에 보내세요", pasteFailed: (m) => `그림을 보내지 못했습니다: ${m}`,
     launchSend: (cli) => `${cli} 띄워 보내기`, launchedSend: "CLI를 띄워 보냈습니다", launchSending: "CLI를 띄우는 중…",
     sendNow: "중단하고 바로 보내기", sentNow: "진행을 끊고 바로 보냈습니다",
     queueBtn: "대기열에 넣기", queued: "대기열에 넣었습니다. 턴이 끝나면 보냅니다.", queueTitle: (n) => `보낼 대기열 ${n}건 · 턴이 끝날 때마다 하나씩 보냅니다`, queueCancel: "빼기", queueRemoved: "대기열에서 뺐습니다",
@@ -116,6 +117,7 @@ const S = {
     officeWorking: "Working. What you send now is queued and follows once the turn ends.", officeWorkingSteer: "Working. What you send now goes straight to the CLI and is picked up after the next tool call.", officeHuman: "Waiting for an answer. Reply above or in the app; what you send now is queued.", officeShellBusy: "Another command is running in the terminal.",
     opening: "Opening…", openFailed: "Last open failed",
     message: "Message", messageHelp: "Goes straight to the CLI in the current session, without a task on the board. While Claude, Codex, Pi or Antigravity works it goes in right away so the CLI picks it up after the next tool call; while waiting for an answer, or with other CLIs, messages are queued and sent one per finished turn. While it works, ‘Interrupt & send now’ skips the queue, stops the running turn and sends this right away (answer any permission request or question first). At a shell prompt it starts the CLI picked above and sends this as the first prompt, like sending a task.", messagePh: "Message to the agent",
+    pasteHint: "Paste an image to send it to the character as a file; its saved path goes into the text.", pastePending: (n) => `[sending image #${n}]`, pasteDone: "Image path inserted", pasteWait: "A pasted image is still being sent. Send after it finishes", pasteFailed: (m) => `Couldn't send the image: ${m}`,
     launchSend: (cli) => `Start ${cli} and send`, launchedSend: "Started the CLI and sent it", launchSending: "Starting the CLI…",
     sendNow: "Interrupt & send now", sentNow: "Interrupted the turn and sent it",
     queueBtn: "Queue", queued: "Queued. It will be sent when the turn ends.", queueTitle: (n) => `${n} queued · one is sent each time a turn ends`, queueCancel: "Remove", queueRemoved: "Removed from the queue",
@@ -1542,7 +1544,7 @@ setInterval(refreshLive, 1000);
 const msgDrafts = new Map();
 function msgDraftOf(agentId) {
   let d = msgDrafts.get(agentId);
-  if (!d) { d = { text: "", sending: false }; msgDrafts.set(agentId, d); }
+  if (!d) { d = { text: "", sending: false, pasting: 0 }; msgDrafts.set(agentId, d); }
   return d;
 }
 function queueOf(c) { return (c.queue && c.queue.items) || []; }
@@ -1555,11 +1557,43 @@ function renderMsgForm(c) {
   const d = msgDraftOf(c.agentId);
   return el("div", { class: "card msgform", id: "msgform" },
     el("h3", { text: S.message }),
-    el("textarea", { id: "msgtext", placeholder: S.messagePh, oninput: (e) => { d.text = e.target.value; } }, d.text),
+    el("textarea", { id: "msgtext", placeholder: S.messagePh, oninput: (e) => { d.text = e.target.value; }, onpaste: (e) => pasteIntoMsg(e, c) }, d.text),
     renderMsgActions(c),
     renderQueue(c),
-    el("div", { class: "note", text: S.messageHelp }));
+    el("div", { class: "note", text: S.messageHelp + " " + S.pasteHint }));
 }
+// 직접 입력칸에 그림 붙여 넣기: 파일 보내기로 그 캐릭터에게 보내고(받은 파일/<캐릭터>/), 자리 표시를 받은 곳 경로로 바꾼다.
+// 글이 함께 있으면(표 복사 등) 글 붙여 넣기로 둔다.
+let pasteSeq = 0;
+function pasteIntoMsg(e, c) {
+  const cd = e.clipboardData;
+  if (!cd || (cd.getData("text/plain") || "").trim()) return;
+  const images = [...cd.items].filter((i) => i.kind === "file" && i.type.startsWith("image/")).map((i) => i.getAsFile()).filter(Boolean);
+  if (!images.length || !window.Dash.files) return;
+  e.preventDefault();
+  const box = e.target, agentId = c.agentId, d = msgDraftOf(agentId);
+  const tokens = images.map(() => S.pastePending(++pasteSeq));
+  const at = box.selectionStart ?? box.value.length, end = box.selectionEnd ?? at;
+  box.value = box.value.slice(0, at) + tokens.join(" ") + box.value.slice(end);
+  box.selectionStart = box.selectionEnd = at + tokens.join(" ").length;
+  d.text = box.value;
+  d.pasting++;
+  const put = (fill) => {
+    let text = d.text;
+    tokens.forEach((tok, i) => { text = text.includes(tok) ? text.replace(tok, fill(i)) : text; });
+    d.text = text;
+    const cur = currentChar(), area = document.getElementById("msgtext");
+    if (area && cur && cur.agentId === agentId) area.value = text;
+  };
+  window.Dash.files.pasteImages(c, images)
+    .then((saved) => {
+      put((i) => quotePath(saved[i] || saved[saved.length - 1]));
+      toast(S.pasteDone);
+    })
+    .catch((err) => { put(() => ""); toast(S.pasteFailed(err.message)); })
+    .finally(() => { d.pasting--; });
+}
+function quotePath(p) { return /\s/.test(p) ? `"${p}"` : p; }
 function launchCliFor(c) {
   if (c.office || !c.session || c.session.state !== "running" || c.cli || c.atPrompt !== true) return null;
   const def = LAUNCH_CLIS.includes(c.defaultCli) && c.defaultCli !== "opencode" ? c.defaultCli : "claude";
@@ -1581,6 +1615,7 @@ function renderMsgActions(c) {
 async function sendMessage(agentId, now = false) {
   const d = msgDraftOf(agentId);
   if (d.sending) return;
+  if (d.pasting > 0) { toast(S.pasteWait); return; }
   if (!d.text.trim()) { toast(errText("empty")); return; }
   const c = currentChar();
   const cli = !now && c && c.agentId === agentId ? launchCliFor(c) : null;

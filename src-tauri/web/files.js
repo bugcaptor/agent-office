@@ -22,6 +22,10 @@ const T = {
     state: { preparing: "준비 중(목록·해시)", sending: (p) => `보내는 중 ${p}%`, done: "완료", failed: "멈춤", cancelled: "취소됨" },
     cancel: "취소", resume: "이어 보내기", forget: "지우기", more: (n) => `외 ${n}개`, savedAt: "저장 위치",
     uploadFailed: "올리지 못했습니다",
+    pasteFeatureOff: "이 기기는 웹 파일 기능이 꺼져 있어 그림을 보낼 수 없습니다(앱 설정 › 웹 상태판 › 기능 허용)",
+    pasteNoTarget: "이 캐릭터에게는 그림을 보낼 수 없습니다", pasteOffline: (m) => `${m}이(가) 끊겨 그림을 보낼 수 없습니다`,
+    pasteReceiveOff: (m) => `${m}의 파일 받기가 꺼져 있어 그림을 보낼 수 없습니다(그 머신 앱 설정 › 머신 연동 › 파일 받기)`,
+    pasteTimeout: "그림 전송이 끝나지 않았습니다(파일 탭에서 확인하세요)",
   },
   en: {
     receiveOn: (name, dir) => `${name}: receiving files on · ${dir}`, receiveOff: (name) => `${name}: receiving files off (turn it on in the app under Settings › Machines)`,
@@ -37,6 +41,10 @@ const T = {
     state: { preparing: "Preparing (list and hashes)", sending: (p) => `Sending ${p}%`, done: "Done", failed: "Stopped", cancelled: "Cancelled" },
     cancel: "Cancel", resume: "Resume", forget: "Remove", more: (n) => `+${n} more`, savedAt: "Saved at",
     uploadFailed: "Upload failed",
+    pasteFeatureOff: "Files are turned off for this device on the web, so images can't be sent (app Settings › Web dashboard › Features)",
+    pasteNoTarget: "Images can't be sent to this character", pasteOffline: (m) => `${m} is offline, so the image can't be sent`,
+    pasteReceiveOff: (m) => `${m} has receiving files off, so the image can't be sent (that machine's app Settings › Machines › Receive files)`,
+    pasteTimeout: "The image transfer didn't finish (check the Files tab)",
   },
 }[L];
 
@@ -47,7 +55,7 @@ const ERR = {
     "link-device-offline": "그 머신과 연결이 끊겼습니다", "link-request-timeout": "그 머신이 제때 답하지 않았습니다", "file-source-changed": "보내는 동안 원본이 바뀌었습니다",
     "file-source-missing": "원본이 없어졌습니다", "file-hash-mismatch": "받은 파일이 원본과 다릅니다", "file-incomplete": "다 받지 못했습니다", "file-interrupted": "앱이 꺼져 멈췄습니다",
     "file-not-resumable": "이어 보낼 수 없습니다", "file-busy": "이미 진행 중입니다", "file-path-not-allowed": "받은 파일·캐릭터 작업 폴더 밖입니다", "file-write-failed": "쓰지 못했습니다",
-    "file-read-failed": "읽지 못했습니다", "unknown-agent": "그 머신에 그 캐릭터가 없습니다", "files-unavailable": "파일 보내기를 쓸 수 없습니다",
+    "file-read-failed": "읽지 못했습니다", "unknown-agent": "그 머신에 그 캐릭터가 없습니다", "files-unavailable": "파일 보내기를 쓸 수 없습니다", "file-transfer-unknown": "전송 기록을 찾을 수 없습니다",
   },
   en: {
     "file-target-offline": "The receiving machine is offline", "file-target-receive-off": "The receiving machine has receiving files off", "file-target-unknown": "Destination not found",
@@ -55,7 +63,7 @@ const ERR = {
     "link-device-offline": "Lost the connection to that machine", "link-request-timeout": "That machine did not answer in time", "file-source-changed": "A source changed while sending",
     "file-source-missing": "A source file is gone", "file-hash-mismatch": "A received file does not match", "file-incomplete": "Not fully received", "file-interrupted": "Stopped because the app quit",
     "file-not-resumable": "Cannot be resumed", "file-busy": "Already in progress", "file-path-not-allowed": "Outside the received files and character work folders", "file-write-failed": "Could not write",
-    "file-read-failed": "Could not read", "unknown-agent": "That character is not on that machine", "files-unavailable": "File transfer is not available",
+    "file-read-failed": "Could not read", "unknown-agent": "That character is not on that machine", "files-unavailable": "File transfer is not available", "file-transfer-unknown": "Transfer not found",
   },
 }[L];
 
@@ -299,5 +307,67 @@ async function op(id, what) {
   catch (e) { toast(e.code ? errOf(e.code) : e.message); }
 }
 
-D.files = { render, refresh };
+// ── 직접 입력칸에 붙여 넣은 그림 ──
+// 그림을 올려 그 캐릭터에게 파일로 보내고(받은 파일/<캐릭터>/), 다 받으면 받는 머신의 저장 경로를 돌려준다.
+// 보내기 규칙(웹 파일 기능·받는 머신 파일 받기)은 파일 탭과 같다.
+
+/** 캐릭터(웹 상태의 `c`)에 맞는 받는 곳. 이 머신 캐릭터는 id 그대로, 붙은 머신 캐릭터는 `기기id:캐릭터id`. */
+function targetOfChar(d, c) {
+  const targets = d.targets || [];
+  if (c.remote && c.machine) {
+    const prefix = c.machine.id + ":";
+    const agent = c.agentId.startsWith(prefix) ? c.agentId.slice(prefix.length) : c.agentId;
+    return targets.find((t) => t.deviceId === c.machine.id && t.agentId === agent) || null;
+  }
+  return targets.find((t) => !t.deviceId && t.machineId === d.status.machineId && t.agentId === c.agentId) || null;
+}
+
+/** 붙여 넣은 그림 이름: 클립보드 그림(image.png 같은 이름)은 paste-날짜-시각, 복사한 파일은 그 이름. */
+function pastedName(file, stamp, i) {
+  const name = (file.name || "").trim();
+  if (name && !/^image\.\w+$/i.test(name)) return name;
+  const ext = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/svg+xml": "svg", "image/heic": "heic" }[file.type]
+    || (name.split(".").pop() || "png").toLowerCase();
+  return `paste-${stamp}${i ? `-${i + 1}` : ""}.${ext}`;
+}
+function stampNow() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+/** 그림들을 캐릭터에게 보내고 받은 쪽 절대 경로들(그림 순서)을 돌려준다. 실패하면 사람이 읽을 메시지로 던진다. */
+async function pasteImages(c, images) {
+  const acc = D.access && D.access();
+  if (acc && acc.features && !acc.features.files) throw new Error(T.pasteFeatureOff);
+  let d;
+  try { d = await api("/files"); }
+  catch (e) { throw new Error(e.code ? errOf(e.code) : e.message); }
+  const target = c.office ? null : targetOfChar(d, c);
+  if (!target) throw new Error(T.pasteNoTarget);
+  if (!target.online) throw new Error(T.pasteOffline(target.machineName));
+  if (!target.receive) throw new Error(T.pasteReceiveOff(target.machineName));
+  const stamp = stampNow();
+  const ids = [];
+  try {
+    for (let i = 0; i < images.length; i++) {
+      const f = images[i];
+      ids.push(await upload(new File([f], pastedName(f, stamp, i), { type: f.type }), () => {}));
+    }
+    const t = await api("/files/send", { method: "POST", body: { uploads: ids, machineId: target.machineId, agentId: target.agentId, notify: false } });
+    dataJson = "";
+    const deadline = Date.now() + 120000;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 500));
+      const cur = ((await api("/files")).transfers || []).find((x) => x.id === t.id);
+      if (cur && cur.state === "done" && cur.saved && cur.saved.length) return cur.saved;
+      if (cur && (cur.state === "failed" || cur.state === "cancelled")) throw new Error(cur.error ? errOf(cur.error) : T.state[cur.state]);
+      if (!cur) throw new Error(errOf("file-transfer-unknown"));
+      if (Date.now() > deadline) throw new Error(T.pasteTimeout);
+    }
+  } catch (e) {
+    throw e.code ? new Error(errOf(e.code)) : e;
+  }
+}
+
+D.files = { render, refresh, pasteImages };
 })();
