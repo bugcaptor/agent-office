@@ -113,6 +113,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/api/repos/home") return send(res, { rev: "h1", repo: repos().home, tasks: { open: [], done: [] } });
   if (url.pathname === "/api/repos/r-1/scripts" && req.method === "GET") return send(res, scriptView);
   if (url.pathname === "/api/start-options") return send(res, startOptions);
+  if (url.pathname === "/api/agents/d/screen") return send(res, { cols: 80, totalRows: 3, empty: false, lines: [[{ t: "$ claude" }], [{ t: "> working...", fg: "#0a0" }], [{ t: "? for shortcuts" }]] });
   if (url.pathname.startsWith("/api/log/")) {
     const who = decodeURIComponent(url.pathname.split("/").pop());
     if (url.searchParams.get("after")) return send(res, { epoch: 1, last: 2, attached: true, items: [] });
@@ -199,6 +200,10 @@ const errors = [];
   // 다른 폴더에서 CLI가 떠 있는 캐릭터를 고르면 단추가 ‘재시작하고 시작’이 된다.
   await p.locator(".st-cand").filter({ hasText: "시니어캣" }).click();
   assert.equal(await p.locator("#st-go").textContent(), "재시작하고 시작");
+  // 재시작할 캐릭터의 현재 터미널 화면 미리보기가 찌그러지지 않고 보인다(본문이 넘쳐도 높이 0이 되지 않게).
+  await p.locator(".st-body .term-prev-body").waitFor();
+  assert.match(await p.locator(".st-body .term-prev-body").textContent(), /working/);
+  assert.ok((await p.locator(".st-body .term-prev").boundingBox()).height > 40);
   await p.locator(".st-dialog").screenshot({ path: `${outDir}/repos-start-restart.png` });
   await p.locator("#st-go").click();
   await p.locator("#st-layer").waitFor({ state: "detached" });
