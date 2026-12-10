@@ -429,6 +429,15 @@ const impl: Partial<AgentOfficeApi> = {
     discussionMemosOpened.push(id);
   },
   async openDiscussionTranscript(id, markdown) { discussionTranscriptsOpened.push({ id, markdown }); },
+  // 발언에 `.png` 경로가 적혀 있으면 그 자리에 가짜 그림을 둔다(속기록 그림 미리보기 화면 확인용).
+  async discussionImages(id) {
+    const d = discussions.find((x) => x.id === id);
+    return (d?.transcript ?? []).flatMap((u, index) => {
+      const sources = [...u.text.matchAll(/[\w./-]+\.png\b/g)].map((m) => m[0]);
+      return sources.length ? [{ index, images: sources.map((source, n) => ({ n, source, mediaType: "image/png" })) }] : [];
+    });
+  },
+  async discussionImage() { return CHAT_IMAGE; },
   async loadWorkItems() { return structuredClone(workItems); },
   async saveWorkItems(next, expectedItems) {
     if (expectedItems && !sameWorkValue(expectedItems, workItems)) throw "work-items-changed";

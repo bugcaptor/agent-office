@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   loadDiscussionMemo: vi.fn<(id: string) => Promise<string | null>>(),
   openDiscussionMemo: vi.fn<(id: string) => Promise<void>>(),
   openDiscussionTranscript: vi.fn<(id: string, markdown: string) => Promise<void>>(),
+  discussionImages: vi.fn().mockResolvedValue([]),
+  discussionImage: vi.fn<(id: string, index: number, n: number) => Promise<string | null>>(),
 }));
 const { openUrl } = vi.hoisted(() => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
@@ -324,6 +326,35 @@ describe("DiscussionTranscript", () => {
     act(() => useDiscussionStore.getState().openDialog({ kind: "view", id: "d1", tab: "transcript", focus: 2 }));
     expect(within(dialog()).getByRole("tab", { name: /속기록/ }).getAttribute("aria-selected")).toBe("true");
     expect(dialog().querySelector('[data-index="2"]')!.classList.contains("focused")).toBe(true);
+  });
+
+  it("previews pictures named in a statement under it and zooms one without closing the dialog", async () => {
+    const pictured: Discussion = { ...held, transcript: [...held.transcript, said(2, "statement", "시안: ![첫 화면](shots/a.png) 과 gone.png", "a2")] };
+    api.loadDiscussions.mockResolvedValue([pictured]);
+    api.discussionImages.mockReset().mockResolvedValue([{ index: 4, images: [
+      { n: 0, source: "shots/a.png", mediaType: "image/png" }, { n: 1, source: "gone.png", mediaType: "image/png" }] }]);
+    api.discussionImage.mockReset().mockImplementation(async (_id, _index, n) => (n === 0 ? "data:image/png;base64,AA==" : null));
+    render(<Discussions />);
+    await waitFor(() => expect(useDiscussionStore.getState().status).toBe("ready"));
+    act(() => useDiscussionStore.getState().openDialog({ kind: "view", id: "d1", tab: "transcript" }));
+    const entry = () => document.querySelector('[data-index="4"]')!;
+    await waitFor(() => expect(entry().querySelector(".transcript-image-open img")?.getAttribute("src")).toBe("data:image/png;base64,AA=="), { timeout: 2000 });
+    expect(api.discussionImages).toHaveBeenCalledWith("d1");
+    expect(api.discussionImage).toHaveBeenCalledWith("d1", 4, 0);
+    expect(entry().querySelector(".transcript-image.gone")?.textContent).toContain("gone.png");
+    // 본문 안 그림 표기는 깨진 그림 대신 대체 글로.
+    expect(entry().querySelector(".transcript-entry-body img")).toBeNull();
+    expect(entry().querySelector(".transcript-inline-image")?.textContent).toBe("🖼 첫 화면");
+    // 화자 얼굴 칸이 발언마다 있고, 알림은 얼굴 없이 한 줄이다.
+    expect(entry().querySelector(".transcript-avatar")).toBeTruthy();
+    expect(document.querySelector(".transcript-entry.kind-notice .transcript-avatar")).toBeNull();
+
+    fireEvent.click(within(entry() as HTMLElement).getByRole("button", { name: "shots/a.png 크게 보기" }));
+    const zoom = document.querySelector<HTMLElement>(".transcript-zoom")!;
+    expect(zoom.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    fireEvent.keyDown(zoom, { key: "Escape" });
+    expect(document.querySelector(".transcript-zoom")).toBeNull();
+    expect(document.querySelector(".discussion-transcript-list")).toBeTruthy();
   });
 
   it("shows only the submission count while the first round is still private, and who is speaking", async () => {

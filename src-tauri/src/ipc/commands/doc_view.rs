@@ -66,6 +66,46 @@ pub async fn open_discussion_transcript(app: AppHandle, id: String, markdown: St
         .map_err(|e| format!("open-failed: {id} ({e})"))
 }
 
+/// 속기록 발언에 딸린 그림 목록. 그림이 있는 발언만 `{ index, images: [{ n, source, mediaType }] }`로.
+/// 이 머신에 없는 토의(다른 머신 토의 탭)나 폴더를 쓸 수 없으면 빈 목록이다.
+fn discussion_image_list(store: &crate::persistence::discussion_store::DiscussionStore, id: &str) -> Vec<serde_json::Value> {
+    use crate::webdash::discussion_images;
+    let Some(d) = store.load().ok().and_then(|all| all.into_iter().find(|d| d.id == id)) else { return Vec::new() };
+    let Some(root) = discussion_images::root(&d) else { return Vec::new() };
+    d.transcript
+        .iter()
+        .enumerate()
+        .filter_map(|(index, u)| {
+            let images = discussion_images::list(&root, &u.text);
+            (!images.is_empty()).then(|| serde_json::json!({ "index": index, "images": images }))
+        })
+        .collect()
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn discussion_images(app_state: tauri::State<'_, crate::state::AppState>, id: String) -> Result<Vec<serde_json::Value>, String> {
+    let dir = app_state.app_data_dir.clone();
+    tokio::task::spawn_blocking(move || discussion_image_list(&crate::persistence::discussion_store::DiscussionStore::new(dir), &id))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 속기록 그림 하나(`data:` URL). 지워졌거나 형식이 어긋나면 None.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn discussion_image(app_state: tauri::State<'_, crate::state::AppState>, id: String, index: usize, n: usize) -> Result<Option<String>, String> {
+    use base64::Engine;
+    let dir = app_state.app_data_dir.clone();
+    let found = tokio::task::spawn_blocking(move || {
+        let store = crate::persistence::discussion_store::DiscussionStore::new(dir);
+        let d = store.load().ok()?.into_iter().find(|d| d.id == id)?;
+        let root = crate::webdash::discussion_images::root(&d)?;
+        crate::webdash::discussion_images::read(&root, &d.transcript.get(index)?.text, n)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(found.map(|(media, bytes)| format!("data:{media};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -94,6 +94,8 @@ export const tauriApi: AgentOfficeApi = {
   async loadDiscussionMemo(id) { return await invoke(Commands.loadDiscussionMemo, { id }); },
   async openDiscussionMemo(id) { await invoke(Commands.openDiscussionMemo, { id }); },
   async openDiscussionTranscript(id, markdown) { await invoke(Commands.openDiscussionTranscript, { id, markdown }); },
+  async discussionImages(id) { return await invoke(Commands.discussionImages, { id }); },
+  async discussionImage(id, index, n) { return await invoke(Commands.discussionImage, { id, index, n }); },
   async loadWorkItems() { return await invoke(Commands.loadWorkItems); },
   async saveWorkItems(items, expectedItems) { await invoke(Commands.saveWorkItems, { items, expectedItems }); },
   async loadSessionSummaries() { return await invoke(Commands.loadSessionSummaries); },

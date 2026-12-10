@@ -358,6 +358,8 @@
     "emptyFiltered": "Rien ne correspond aux filtres choisis.",
     "more": "Afficher plus",
     "less": "Réduire",
+    "imageZoom": "Agrandir {{source}}",
+    "imageGone": "Image introuvable",
     "openingPending": "Les interventions du premier tour sont révélées quand tout le monde a répondu · {{submitted}}/{{total}} reçues",
     "speaking": "{{name}} parle",
     "speakingFor": "{{name}} parle · {{minutes}} min",

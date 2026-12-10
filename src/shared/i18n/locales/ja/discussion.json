@@ -358,6 +358,8 @@
     "emptyFiltered": "選んだ条件に合う発言はありません。",
     "more": "もっと見る",
     "less": "折りたたむ",
+    "imageZoom": "{{source}} を拡大表示",
+    "imageGone": "画像が見つかりません",
     "openingPending": "第1ラウンドの発言は全員が出したあとに公開されます · {{submitted}}/{{total}} 提出",
     "speaking": "{{name}}が発言中",
     "speakingFor": "{{name}}が発言中 · {{minutes}}分目",

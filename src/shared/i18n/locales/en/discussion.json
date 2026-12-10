@@ -358,6 +358,8 @@
     "emptyFiltered": "Nothing matches the selected filters.",
     "more": "Show more",
     "less": "Show less",
+    "imageZoom": "View {{source}} larger",
+    "imageGone": "Image not found",
     "openingPending": "First-round statements are revealed once everyone has submitted · {{submitted}}/{{total}} in",
     "speaking": "{{name}} is speaking",
     "speakingFor": "{{name}} is speaking · {{minutes}} min",

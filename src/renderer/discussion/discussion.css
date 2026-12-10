@@ -147,19 +147,50 @@
 .pixel-btn.transcript-chip.group-moderator[aria-pressed="true"] { color: var(--accent); }
 .pixel-btn.transcript-chip.group-human[aria-pressed="true"] { color: var(--accent-warn); }
 .discussion-transcript-list { position: relative; list-style: none; margin: 0; padding: 4px 8px; height: calc(100vh - 260px); min-height: 200px; overflow-y: auto; border: 1px solid var(--border-dark); background: var(--bg-base); box-sizing: border-box; }
-.transcript-round { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; color: var(--text-dim); font-size: 12px; }
-.transcript-round::before, .transcript-round::after { content: ""; flex: 1; border-top: 1px dashed var(--text-dim); }
-.transcript-entry { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--border-dark); }
-.transcript-entry.group-moderator { border-left-color: var(--accent); }
-.transcript-entry.group-human { border-left-color: var(--accent-warn); background: var(--bg-panel); }
-.transcript-entry.group-notice { border-left-color: transparent; color: var(--text-dim); }
-.transcript-entry.focused { animation: transcript-flash 2s ease-out; }
-@keyframes transcript-flash { from { background: color-mix(in srgb, var(--accent) 30%, transparent); } to { background: transparent; } }
-.transcript-entry-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.transcript-round { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; color: var(--text-dim); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+.transcript-round::before, .transcript-round::after { content: ""; flex: 1; border-top: 2px dotted var(--border-dark); opacity: 0.6; }
+/* 발언: 왼쪽 얼굴 + 말풍선 판. 사회자는 강조색, 사람과 문답은 경고색 띠. */
+.transcript-entry { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
+.transcript-avatar { flex: none; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; background: var(--bg-panel-hi); border: 2px solid var(--border-dark); box-sizing: border-box; }
+.transcript-avatar-img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.transcript-avatar-human { font-size: 18px; line-height: 1; }
+.transcript-bubble { position: relative; flex: 1; min-width: 0; padding: 6px 10px 8px; background: var(--bg-panel); border: 2px solid var(--border-dark); border-left-width: 4px; box-shadow: 2px 2px 0 color-mix(in srgb, var(--border-dark) 35%, transparent); }
+.transcript-bubble::before { content: ""; position: absolute; top: 10px; left: -9px; width: 0; height: 0; border: 5px solid transparent; border-right-color: var(--border-dark); }
+.transcript-entry.by-moderator .transcript-avatar, .transcript-entry.group-moderator .transcript-avatar { border-color: var(--accent); }
+.transcript-entry.group-moderator .transcript-bubble { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-dark)); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--bg-panel)); }
+.transcript-entry.group-moderator .transcript-bubble::before { border-right-color: var(--accent); }
+.transcript-entry.group-human .transcript-avatar { border-color: var(--accent-warn); }
+.transcript-entry.group-human .transcript-bubble { border-left-color: var(--accent-warn); background: color-mix(in srgb, var(--accent-warn) 8%, var(--bg-panel)); }
+.transcript-entry.group-human .transcript-bubble::before { border-right-color: var(--accent-warn); }
+.transcript-entry.kind-opening .transcript-kind { color: var(--accent); border-color: currentColor; }
+.transcript-entry.group-notice { justify-content: center; margin: 6px 0; }
+.transcript-notice-card { display: flex; align-items: baseline; gap: 6px; max-width: 85%; padding: 2px 10px; color: var(--text-dim); font-size: 12px; border: 1px dashed var(--text-dim); background: var(--bg-base); }
+.transcript-notice-mark { flex: none; font-weight: 700; }
+.transcript-notice-text { flex: 1; min-width: 0; }
+.transcript-notice-card time { flex: none; font-size: 11px; }
+.transcript-notice-card .transcript-entry-body.md-editor-preview { font-size: 12px; padding: 0; }
+.transcript-entry.focused .transcript-bubble, .transcript-entry.focused .transcript-notice-card { animation: transcript-flash 2s ease-out; }
+@keyframes transcript-flash { from { background: color-mix(in srgb, var(--accent) 30%, transparent); } }
+.transcript-entry-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; padding-bottom: 3px; border-bottom: 1px dotted color-mix(in srgb, var(--border-dark) 45%, transparent); }
+.transcript-speaker { font-size: 13px; }
 .transcript-entry-head small { color: var(--text-dim); }
 .transcript-entry-head small.discussion-moderator-badge { color: var(--accent); }
+.transcript-role { padding: 0 4px; background: var(--bg-panel-hi); }
 .transcript-kind { font-size: 11px; color: var(--text-dim); border: 1px solid var(--border-dark); padding: 0 4px; }
-.transcript-entry-head time { color: var(--text-dim); font-size: 11px; }
+.transcript-entry-head time { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* 발언에 적힌 작업 폴더 그림 */
+.transcript-inline-image { color: var(--text-dim); }
+.transcript-images { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.transcript-image { display: flex; flex-direction: column; gap: 2px; margin: 0; max-width: min(260px, 100%); }
+.transcript-image-open { display: block; padding: 0; border: 2px solid var(--border-dark); background: var(--bg-panel-hi); cursor: zoom-in; }
+.transcript-image-open:hover, .transcript-image-open:focus-visible { border-color: var(--accent); }
+.transcript-image-open img { display: block; max-width: 100%; max-height: 180px; object-fit: contain; }
+.transcript-image-loading { display: block; width: 160px; height: 100px; border: 2px solid var(--border-dark); background: var(--bg-panel-hi); }
+.transcript-image.gone { padding: 4px 8px; color: var(--text-dim); font-size: 12px; border: 1px dashed var(--text-dim); }
+.transcript-image-source { font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transcript-zoom { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; background: rgba(10, 11, 18, 0.88); cursor: zoom-out; outline: none; }
+.transcript-zoom img { max-width: 100%; min-height: 0; max-height: calc(100% - 32px); object-fit: contain; image-rendering: auto; }
+.transcript-zoom-source { color: #f3ead6; font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .transcript-entry-body.md-editor-preview { height: auto; overflow: visible; padding: 2px 0 0; font-size: 0.85rem; }
 .transcript-entry-body h1, .transcript-entry-body h2, .transcript-entry-body h3 { font-size: 0.95rem; border-bottom: 0; }
 .transcript-entry-body > :first-child { margin-top: 0; }

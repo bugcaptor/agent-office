@@ -126,6 +126,8 @@ export const Commands = {
   loadDiscussionMemo: "load_discussion_memo",
   openDiscussionMemo: "open_discussion_memo",
   openDiscussionTranscript: "open_discussion_transcript",
+  discussionImages: "discussion_images",
+  discussionImage: "discussion_image",
   loadWorkItems: "load_work_items",
   saveWorkItems: "save_work_items",
   loadSessionSummaries: "load_session_summaries",

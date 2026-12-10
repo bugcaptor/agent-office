@@ -285,9 +285,9 @@ pub(crate) fn list_rows(ctx: &ControlContext) -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
-/// 공개된 발언(속기록). 없는 토의면 None.
-pub(crate) fn transcript(ctx: &ControlContext, id: &str) -> Option<Vec<crate::types::DiscussionUtterance>> {
-    store(ctx).load().ok()?.into_iter().find(|d| d.id == id).map(|d| d.transcript)
+/// 저장된 토의 하나(공개된 발언 `transcript`·폴더 `cwd` 포함). 없는 토의면 None.
+pub(crate) fn find(ctx: &ControlContext, id: &str) -> Option<Discussion> {
+    store(ctx).load().ok()?.into_iter().find(|d| d.id == id)
 }
 
 pub(super) async fn status(State(ctx): State<Arc<ControlContext>>, Json(p): Json<StatusParams>) -> Json<Value> {

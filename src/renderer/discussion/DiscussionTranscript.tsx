@@ -3,11 +3,15 @@
 // 토의 보기 창의 속기록 탭. 기록을 라운드별로 시간 순으로 보여 주고, 진행 중이면 새 발언이 아래에 붙는다
 // (맨 아래를 보고 있을 때만 따라 내려간다). 긴 발언은 앞부분만 보이고 펼칠 수 있다. 종류·화자로 거르고,
 // 내보내기는 필터와 상관없이 전체를 임시 HTML로 브라우저에 연다. 회의록 보드에서 들어오면 그 발언으로 스크롤한다.
+// 발언마다 화자 얼굴을 앞에 두고, 발언에 적힌 작업 폴더 그림은 본문 아래 미리보기로 보이며 눌러 크게 본다.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
+import DOMPurify from "dompurify";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 
-import type { Discussion, DiscussionUtterance } from "@shared/types";
+import type { Discussion, DiscussionImageRef, DiscussionUtterance } from "@shared/types";
+import { AgentFace } from "../workpanels/AgentFace";
 import { useParticipantLabel } from "./participants";
 import { tauriApi } from "../ipc/tauriApi";
 import { renderMarkdown } from "../markdown/renderMarkdown";
@@ -23,6 +27,33 @@ import {
 /** 맨 아래에서 이 거리(px) 안이면 새 발언을 따라 내려간다. */
 const STICK_PX = 48;
 const FOCUS_FLASH_MS = 2000;
+/** 새 발언이 붙은 뒤 그림 목록을 다시 묻기까지(앱이 토의 파일을 저장할 틈). */
+const IMAGE_SCAN_DELAY_MS = 400;
+/** 그림 경로처럼 보이는 글이 하나도 없으면 묻지 않는다. */
+const IMAGE_HINT = /\.(png|jpe?g|gif|webp)\b/i;
+/** 받은 그림(`data:` URL, 없으면 null). 키는 `토의:위치:순번`. */
+const imageCache = new Map<string, string | null>();
+
+interface ZoomImage { src: string; source: string }
+
+/** 발언 위치 → 그 발언에 적힌 그림. 이 머신 토의만 채워진다. */
+function useTranscriptImages(d: Discussion): ReadonlyMap<number, DiscussionImageRef[]> {
+  const [images, setImages] = useState<ReadonlyMap<number, DiscussionImageRef[]>>(() => new Map());
+  const hinted = useMemo(() => d.transcript.some((u) => IMAGE_HINT.test(u.text)), [d.transcript]);
+  useEffect(() => {
+    if (!hinted) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      tauriApi.discussionImages(d.id).then(
+        (list) => { if (live) setImages(new Map(list.map((x) => [x.index, x.images]))); },
+        (error: unknown) => console.warn("discussion: transcript images failed", error),
+      );
+    }, IMAGE_SCAN_DELAY_MS);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [d.id, d.transcript.length, hinted]);
+  return hinted ? images : EMPTY_IMAGES;
+}
+const EMPTY_IMAGES: ReadonlyMap<number, DiscussionImageRef[]> = new Map();
 
 /** 에이전트가 쓴 글 안의 링크는 웹뷰가 아니라 OS로 연다(http·https만). */
 export function openMarkdownLink(e: MouseEvent<HTMLElement>): void {
@@ -45,6 +76,8 @@ export function DiscussionTranscript({ discussion: d, focus }: { discussion: Dis
   const listRef = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
   const [flash, setFlash] = useState<number | undefined>(focus);
+  const images = useTranscriptImages(d);
+  const [zoom, setZoom] = useState<ZoomImage>();
 
   // 처음: 가리킨 발언이 있으면 그리로, 아니면 맨 아래로.
   useLayoutEffect(() => {
@@ -104,35 +137,116 @@ export function DiscussionTranscript({ discussion: d, focus }: { discussion: Dis
       {rows.length === 0 && <li className="transcript-empty">{t(d.transcript.length ? "transcript.emptyFiltered" : "transcript.empty")}</li>}
       {rows.flatMap((row) => [
         ...(row.roundStart ? [<li key={`r${row.index}`} className="transcript-round" aria-hidden="true">{t("transcript.round", { round: row.utterance.round })}</li>] : []),
-        <TranscriptEntry key={row.index} discussion={d} index={row.index} utterance={row.utterance} flash={flash === row.index} />,
+        <TranscriptEntry key={row.index} discussion={d} index={row.index} utterance={row.utterance} flash={flash === row.index}
+          images={images.get(row.index)} onZoom={setZoom} />,
       ])}
       <TranscriptLive discussion={d} />
     </ol>
+    {zoom && <TranscriptZoom image={zoom} onClose={() => setZoom(undefined)} />}
   </section>;
 }
 
-function TranscriptEntry({ discussion: d, index, utterance: u, flash }: { discussion: Discussion; index: number; utterance: DiscussionUtterance; flash: boolean }) {
+function TranscriptEntry({ discussion: d, index, utterance: u, flash, images, onZoom }: {
+  discussion: Discussion; index: number; utterance: DiscussionUtterance; flash: boolean;
+  images?: DiscussionImageRef[]; onZoom: (image: ZoomImage) => void;
+}) {
   const { t } = useTranslation("discussion");
-  const html = useMemo(() => renderMarkdown(u.text), [u.text]);
+  const html = useMemo(() => withoutInlineImages(renderMarkdown(u.text)), [u.text]);
   const long = useMemo(() => isLongUtterance(u.text), [u.text]);
   const [open, setOpen] = useState(false);
   const moderator = !!u.agentId && u.agentId === d.moderatorAgentId;
   const role = moderator ? undefined : speakerRole(d, u.agentId);
-  return <li data-index={index} className={`transcript-entry kind-${u.kind} group-${transcriptGroup(u.kind)}${flash ? " focused" : ""}`}>
-    <div className="transcript-entry-head">
-      <strong>{speakerName(u)}</strong>
-      {moderator && <small className="discussion-moderator-badge">{t("detail.moderator")}</small>}
-      {role && <small>{role}</small>}
-      <span className="transcript-kind">{t(`transcript.kind.${u.kind}`)}</span>
-      <span className="work-dialog-spacer" />
-      <time dateTime={new Date(u.at).toISOString()}>{clockTime(u.at)}</time>
-    </div>
+  const group = transcriptGroup(u.kind);
+  const className = `transcript-entry kind-${u.kind} group-${group}${moderator ? " by-moderator" : ""}${flash ? " focused" : ""}`;
+  const time = <time dateTime={new Date(u.at).toISOString()}>{clockTime(u.at)}</time>;
+  const body = <>
     {/* marked+DOMPurify로 거른 HTML만 넣는다. */}
     <div className={`transcript-entry-body md-editor-preview${long && !open ? " clamped" : ""}`} onClick={openMarkdownLink}
       dangerouslySetInnerHTML={{ __html: html }} />
     {long && <button type="button" className="transcript-more" aria-expanded={open} onClick={() => setOpen(!open)}>
       {t(open ? "transcript.less" : "transcript.more")}</button>}
+    {images && images.length > 0 && <div className="transcript-images">
+      {images.map((image) => <TranscriptImage key={image.n} discussionId={d.id} index={index} image={image} onZoom={onZoom} />)}
+    </div>}
+  </>;
+  // 앱 알림은 얼굴 없이 가운데 한 줄로.
+  if (group === "notice") return <li data-index={index} className={className}>
+    <div className="transcript-notice-card"><span className="transcript-notice-mark" aria-hidden="true">ℹ</span>
+      <div className="transcript-notice-text">{body}</div>{time}</div>
   </li>;
+  return <li data-index={index} className={className}>
+    <div className="transcript-avatar" aria-hidden="true">
+      {u.agentId ? <AgentFace agentId={u.agentId} className="transcript-avatar-img" /> : <span className="transcript-avatar-human">👤</span>}
+    </div>
+    <div className="transcript-bubble">
+      <div className="transcript-entry-head">
+        <strong className="transcript-speaker">{speakerName(u)}</strong>
+        {moderator && <small className="discussion-moderator-badge">{t("detail.moderator")}</small>}
+        {role && <small className="transcript-role">{role}</small>}
+        <span className="transcript-kind">{t(`transcript.kind.${u.kind}`)}</span>
+        <span className="work-dialog-spacer" />
+        {time}
+      </div>
+      {body}
+    </div>
+  </li>;
+}
+
+/**
+ * 본문 안 그림 표기는 대체 글로 바꾼다. 작업 폴더 상대 경로는 웹뷰에서 깨진 그림이 되고, 그림은 본문 아래 미리보기로 보인다.
+ * 바꾼 뒤 다시 거른다.
+ */
+export function withoutInlineImages(html: string): string {
+  if (!html.includes("<img")) return html;
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  for (const img of box.querySelectorAll("img")) {
+    const alt = img.getAttribute("alt")?.trim();
+    const mark = document.createElement("span");
+    mark.className = "transcript-inline-image";
+    mark.textContent = `🖼 ${alt || img.getAttribute("src") || ""}`.trim();
+    img.replaceWith(mark);
+  }
+  return DOMPurify.sanitize(box.innerHTML);
+}
+
+/** 발언에 적힌 그림 하나의 미리보기. 처음 보일 때 받아 두고 다시 쓴다. */
+function TranscriptImage({ discussionId, index, image, onZoom }: {
+  discussionId: string; index: number; image: DiscussionImageRef; onZoom: (image: ZoomImage) => void;
+}) {
+  const { t } = useTranslation("discussion");
+  const key = `${discussionId}:${index}:${image.n}`;
+  const [src, setSrc] = useState<string | null | undefined>(() => imageCache.get(key));
+  useEffect(() => {
+    if (imageCache.has(key)) { setSrc(imageCache.get(key)); return; }
+    let live = true;
+    tauriApi.discussionImage(discussionId, index, image.n).then(
+      (url) => { imageCache.set(key, url); if (live) setSrc(url); },
+      (error: unknown) => { console.warn("discussion: transcript image failed", error); if (live) setSrc(null); },
+    );
+    return () => { live = false; };
+  }, [discussionId, index, image.n, key]);
+  const caption = <span className="transcript-image-source" title={image.source}>{image.source}</span>;
+  if (src === null) return <figure className="transcript-image gone"><span>{t("transcript.imageGone")}</span>{caption}</figure>;
+  return <figure className="transcript-image">
+    {src === undefined
+      ? <span className="transcript-image-loading" />
+      : <button type="button" className="transcript-image-open" aria-label={t("transcript.imageZoom", { source: image.source })}
+          onClick={() => onZoom({ src, source: image.source })}><img src={src} alt="" /></button>}
+    {caption}
+  </figure>;
+}
+
+/** 크게 보기. 누르거나 Esc로 닫는다(Esc가 토의 창까지 닫지 않게 여기서 멈춘다). */
+function TranscriptZoom({ image, onClose }: { image: ZoomImage; onClose: () => void }) {
+  const { t } = useTranslation("discussion");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return createPortal(<div ref={ref} className="transcript-zoom" role="dialog" aria-modal="true" aria-label={t("transcript.imageZoom", { source: image.source })}
+    tabIndex={-1} onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
+    <img src={image.src} alt="" />
+    <div className="transcript-zoom-source">{image.source}</div>
+  </div>, document.body);
 }
 
 /** 진행 중 표시: 비공개 첫 라운드의 제출 수와 말하는 중인 참가자. */

@@ -358,6 +358,8 @@
     "emptyFiltered": "沒有符合所選條件的發言。",
     "more": "展開",
     "less": "收合",
+    "imageZoom": "放大檢視 {{source}}",
+    "imageGone": "找不到圖片",
     "openingPending": "第一輪發言要等所有人提交後才公開 · 已提交 {{submitted}}/{{total}}",
     "speaking": "{{name}} 正在發言",
     "speakingFor": "{{name}} 正在發言 · 第 {{minutes}} 分鐘",

@@ -58,6 +58,20 @@ export interface DiscussionUtterance {
   text: string;
 }
 
+/** 발언에 적힌 작업 폴더 그림 하나. `n`은 발언 안 링크 순번(그림을 받을 때 그대로 넘긴다). */
+export interface DiscussionImageRef {
+  n: number;
+  /** 글에 적힌 경로. */
+  source: string;
+  mediaType: string;
+}
+
+/** 그림이 있는 발언 하나(`index`는 `transcript` 안 위치). */
+export interface DiscussionUtteranceImages {
+  index: number;
+  images: DiscussionImageRef[];
+}
+
 /**
  * 진행 단계. opening = 토론자 전원 동시·비공개 발언, moderator = 사회자 지시, speakers = 사회자가 지목한 순서대로 발언,
  * user = 사회자가 사람에게 물었다(답을 기다림), wrap_up = 정리. 상한에 닿으면 사회자에게 정리 차례 하나를 준다(`forced`).

@@ -65,6 +65,9 @@ const S = {
     officeRestartTitle: "새 세션으로 보내기",
     talkState: { pending: "준비 중", ready: "준비됨", running: "진행 중", waiting_user: "답을 기다림", wrapping_up: "정리 중", review: "검토", finished: "끝남", paused: "멈춤", "waiting-usage": "사용량 대기" },
     start: "시작", answer: "답하기", answerPh: "사회자에게 보낼 답", noTalks: "토의가 없습니다.", question: "사회자 질문",
+    talkRound: (n) => `${n}라운드`, talkModerator: "사회자", talkHuman: "사람", talkApp: "앱", talkSpeaking: "말하는 중", talkEmpty: "아직 발언이 없습니다.",
+    talkKind: { opening: "첫 라운드", statement: "발언", moderator: "사회", question: "사람에게 질문", answer: "사람의 답", notice: "알림" },
+    talkClipped: "긴 발언이라 앞부분만 보입니다. 전문은 앱 속기록에서 볼 수 있습니다.",
     win: { session: "5시간", weekly: "주간", session_model: "5시간", weekly_model: "주간", monthly: "월간", unknown: "기타" },
     winShort: { session: "5h", weekly: "주", monthly: "월" },
     usageNone: "사용량 정보가 없습니다.", resets: "초기화", resetPending: "초기화 대기 중", resetLeft: (d, h, m) => `${d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`} 남음`, login: "등록되지 않은 기기입니다", loginHelp: "앱 설정 › 제어 › 웹 상태판에서 접속 주소를 복사해 이 기기에서 열면 등록을 요청합니다. 앱에서 허용하면 들어올 수 있습니다.",
@@ -152,6 +155,9 @@ const S = {
     officeRestartTitle: "Send in a new session",
     talkState: { pending: "Pending", ready: "Ready", running: "Running", waiting_user: "Waiting for you", wrapping_up: "Wrapping up", review: "Review", finished: "Finished", paused: "Paused", "waiting-usage": "Waiting for usage" },
     start: "Start", answer: "Answer", answerPh: "Your answer to the moderator", noTalks: "No discussions.", question: "Moderator question",
+    talkRound: (n) => `Round ${n}`, talkModerator: "Moderator", talkHuman: "You", talkApp: "App", talkSpeaking: "Speaking", talkEmpty: "No statements yet.",
+    talkKind: { opening: "First round", statement: "Statement", moderator: "Moderator", question: "Question to you", answer: "Your answer", notice: "Notice" },
+    talkClipped: "Long statement: only the beginning is shown. The full text is in the app's transcript.",
     win: { session: "5 hours", weekly: "Weekly", session_model: "5 hours", weekly_model: "Weekly", monthly: "Monthly", unknown: "Other" },
     winShort: { session: "5h", weekly: "wk", monthly: "mo" },
     usageNone: "No usage data.", resets: "resets", resetPending: "awaiting reset", resetLeft: (d, h, m) => `${d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`} left`, login: "This device is not registered", loginHelp: "Copy the address from the app (Settings › Control › Web dashboard) and open it on this device to request registration. Once you allow it in the app, you're in.",
@@ -2086,17 +2092,75 @@ function renderTalk() {
   if (!talkDetail || talkDetail.status.id !== view.talk) return [back, el("div", { class: "empty", text: "…" })];
   const st = talkDetail.status;
   const id = encodeURIComponent(st.id);
+  const parts = st.participants || [];
+  const byId = new Map(parts.map((p) => [p.agentId, p]));
   const head = el("div", { class: "card" },
     el("div", { class: "row" }, el("div", { class: "grow" }, el("div", { class: "name", text: st.topic })), el("span", { class: "chip " + talkCls(st.state), text: S.talkState[st.state] || st.state })),
-    el("div", { class: "sub", text: (st.participants || []).map((p) => (p.moderator ? "🎤 " : "") + (p.name || p.agentId) + (p.speaking ? " 💬" : "")).join(", ") }),
+    parts.length > 0 && el("div", { class: "talk-people" }, parts.map(talkPerson)),
     st.attention && st.attention.detail && el("div", { class: "wait", text: (st.state === "waiting_user" ? S.question + ": " : "") + st.attention.detail }),
     st.state === "ready" && el("div", { class: "btns" }, el("button", { class: "b primary", text: S.start, onclick: () => act(`/discussions/${id}/start`) })),
     st.state === "waiting_user" && el("div", null,
       el("textarea", { placeholder: S.answerPh, oninput: (e) => { answerDraft = e.target.value; } }, answerDraft),
       el("div", { class: "btns" }, el("button", { class: "b primary", text: S.answer, onclick: async () => { if (await act(`/discussions/${id}/answer`, { text: answerDraft })) { answerDraft = ""; } } }))));
-  const utts = talkDetail.transcript.map((u) => el("div", { class: "utt card" },
-    el("div", { class: "who", text: `R${u.round} · ${u.name || (u.agentId ? u.agentId : u.kind)} · ${fmtTime(u.at)}` }), el("div", { class: "t" }, linkify(u.text))));
-  return [back, head, ...utts];
+  const utts = [];
+  let round;
+  for (const u of talkDetail.transcript) {
+    if (u.round !== round) { round = u.round; utts.push(el("div", { class: "talk-round", text: S.talkRound(u.round) })); }
+    utts.push(talkUtterance(u, byId, id));
+  }
+  if (!utts.length) utts.push(el("div", { class: "empty", text: S.talkEmpty }));
+  return [back, head, el("div", { class: "talk-log" }, utts)];
+}
+// 토의 화자 얼굴: 올린 초상, 없으면 이름 첫 글자. 사람의 답은 👤. 다른 머신 캐릭터는 그 머신 초상을 묻는다.
+function talkAvatar(agentId, name) {
+  if (!agentId) return el("div", { class: "msgav talkav", "aria-hidden": "true" }, "👤");
+  const c = charOf(agentId);
+  const initial = () => el("div", { class: "msgav talkav", "aria-hidden": "true" }, (name || (c && c.name) || "?").slice(0, 1));
+  if (c && !c.portrait) return initial();
+  const img = el("img", { class: "msgav talkav", alt: "", src: `/api/portrait/${encodeURIComponent(agentId)}${c ? `?v=${c.portrait}` : ""}` });
+  img.onerror = () => img.replaceWith(initial());
+  return img;
+}
+function talkPerson(p) {
+  const sub = [...new Set([p.moderator && S.talkModerator, p.roleName].filter(Boolean))].join(" · ") || p.cli || "";
+  return el("div", { class: "talk-person" + (p.moderator ? " mod" : "") + (p.speaking ? " speaking" : ""), title: p.speaking ? S.talkSpeaking : null },
+    talkAvatar(p.agentId, p.name),
+    el("div", { class: "talk-person-text" }, el("div", { class: "talk-person-name", text: p.name || p.agentId }), sub && el("div", { class: "talk-person-role", text: sub })),
+    p.speaking && el("span", { class: "talk-speaking", "aria-label": S.talkSpeaking }, "💬"));
+}
+const TALK_GROUP = { opening: "debate", statement: "debate", moderator: "moderator", question: "human", answer: "human", notice: "notice" };
+function clockOf(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function talkUtterance(u, byId, talkId) {
+  const p = u.agentId ? byId.get(u.agentId) : null;
+  const group = TALK_GROUP[u.kind] || "debate";
+  const body = u.html != null ? markdownBody(u.html) : el("div", { class: "msg-text" }, linkify(u.text));
+  const images = (u.images || []).map((im) => talkImage(talkId, u.index, im));
+  const shots = images.length > 0 && el("div", { class: "talk-images" }, images);
+  const time = el("time", { class: "talk-time", title: fmtTime(u.at), text: clockOf(u.at) });
+  if (group === "notice") return el("div", { class: "talk-notice" }, el("span", { class: "talk-notice-mark", "aria-hidden": "true", text: "ℹ" }), el("div", { class: "grow" }, body, shots), time);
+  const name = u.name || u.agentId || (u.kind === "answer" ? S.talkHuman : S.talkApp);
+  const moderator = p && p.moderator;
+  const headRow = el("div", { class: "talk-head" },
+    el("strong", { class: "talk-name", text: name }),
+    moderator && el("span", { class: "talk-badge mod", text: S.talkModerator }),
+    !moderator && p && p.roleName && el("span", { class: "talk-badge", text: p.roleName }),
+    el("span", { class: "talk-kind", text: S.talkKind[u.kind] || u.kind }),
+    el("span", { class: "grow" }), time);
+  return el("div", { class: `talk-utt g-${group} k-${u.kind}${moderator ? " by-mod" : ""}` },
+    talkAvatar(u.agentId, name),
+    el("div", { class: "talk-bubble" }, headRow, body, shots, u.clipped && el("div", { class: "talk-clipped", text: S.talkClipped })));
+}
+// 발언에 적힌 작업 폴더 그림. 누르면 크게 본다(복사·다운로드는 크게 보기에서).
+function talkImage(talkId, index, im) {
+  const url = `/api/discussions/${talkId}/image/${index}/${im.n}`;
+  const img = el("img", { class: "shot", loading: "lazy", alt: "", src: url });
+  const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage, onclick: () => openLightbox(url, url, leaf(im.source), opener) }, img);
+  const wrap = el("figure", { class: "talk-shot" }, opener, el("figcaption", { class: "imgsrc", text: im.source }));
+  img.onerror = () => wrap.replaceWith(el("div", { class: "tool", text: `${S.imageGone} · ${im.source}` }));
+  return wrap;
 }
 
 function renderUsage() {

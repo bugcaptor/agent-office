@@ -6,7 +6,7 @@
 import type { InboxEntry, InboxRejection, InboxWarning, WorkItem, WorkRepo, SessionSummary, WorkSendTarget, WorkSendRequest, WorkSendResult, WorkFollowUpRequest, AutoRunJudgeRequest, AutoRunJudgeResult, TaskChatRequest, TaskChatResult, OfficeAgentRequest, PlanResolveResult } from './workPanels';
 import type { AgentId } from './common';
 import type { RolesFile } from './role';
-import type { Discussion, DiscussionSessionRequest, DiscussionSessionResult, DiscussionCollectRequest, CollectedUtterance } from './discussion';
+import type { Discussion, DiscussionUtteranceImages, DiscussionSessionRequest, DiscussionSessionResult, DiscussionCollectRequest, CollectedUtterance } from './discussion';
 import type {
   CreateSessionOptions,
   CreateSessionResult,
@@ -149,6 +149,10 @@ export interface AgentOfficeApi {
   openDiscussionMemo(id: string): Promise<void>;
   /** 렌더러가 엮은 속기록 Markdown을 임시 HTML(`doc-view/discussion-transcript-<id>.html`)로 바꿔 기본 브라우저로 연다. */
   openDiscussionTranscript(id: string, markdown: string): Promise<void>;
+  /** 속기록 발언에 적힌 작업 폴더 그림(그림이 있는 발언만). 이 머신에 없는 토의면 빈 목록. */
+  discussionImages(id: string): Promise<DiscussionUtteranceImages[]>;
+  /** 속기록 그림 하나(`data:` URL). 지워졌으면 null. `index`는 기록 위치, `n`은 `discussionImages`의 순번. */
+  discussionImage(id: string, index: number, n: number): Promise<string | null>;
   loadWorkItems(): Promise<WorkItem[]>;
   /** expectedItems가 있으면 디스크가 그 스냅샷일 때만 저장한다. 충돌은 work-items-changed. */
   saveWorkItems(items: WorkItem[], expectedItems?: WorkItem[]): Promise<void>;

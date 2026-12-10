@@ -358,6 +358,8 @@
     "emptyFiltered": "고른 조건에 맞는 발언이 없습니다.",
     "more": "더 보기",
     "less": "접기",
+    "imageZoom": "{{source}} 크게 보기",
+    "imageGone": "그림을 찾을 수 없습니다",
     "openingPending": "첫 라운드 발언은 전원이 낸 뒤 공개됩니다 · {{submitted}}/{{total}} 제출",
     "speaking": "{{name}} 말하는 중",
     "speakingFor": "{{name}} 말하는 중 · {{minutes}}분째",

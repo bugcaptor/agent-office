@@ -1,5 +1,6 @@
 // Transcript tab: the detail dialog opens on the overview; the transcript tab lists every utterance by round (moderator,
-// Q&A and notices styled apart), folds long statements, filters by kind and speaker, and "Export" hands the full
+// Q&A and notices styled apart, a face before each speaker; notices as a centred line), previews pictures named in a
+// statement (click to zoom, Esc closes only the zoom), folds long statements, filters by kind and speaker, and "Export" hands the full
 // transcript to the backend as Markdown. In the meeting scenario, clicking a minutes-board row opens the transcript tab
 // pointing at that participant's latest utterance.
 //   npm run gui:shot -- --scenario discussions --script scripts/gui-steps/discussion-transcript.mjs
@@ -16,7 +17,7 @@ export default async ({ page, shot }) => {
   await page.evaluate(async () => {
     const { useDiscussionStore } = await window.__guiHarness.discussionStore();
     const d = useDiscussionStore.getState().discussions.find((x) => x.id === "disc-full");
-    const long = ["### Why one file", "", ...Array.from({ length: 16 }, (_, i) => `- point ${i + 1}: keep **writes** behind the store lock`), "", "```ts", "// one writer", "```"].join("\n");
+    const long = ["### Why one file", "", "Mock-up: ![home](shots/home.png)", "", ...Array.from({ length: 16 }, (_, i) => `- point ${i + 1}: keep **writes** behind the store lock`), "", "```ts", "// one writer", "```"].join("\n");
     await useDiscussionStore.getState().commit({ ...d, transcript: [...d.transcript.slice(0, -1), { ...d.transcript[4], text: long, at: d.transcript[4].at + 1 }, d.transcript.at(-1)] });
   });
   await page.locator(".discussion-card", { hasText: "Store discussions" }).locator(".discussion-card-heading").click();
@@ -28,10 +29,18 @@ export default async ({ page, shot }) => {
   console.log(`rounds: ${await page.locator(".transcript-round").allInnerTexts()}`);
   console.log(`entries: ${(await page.locator(".transcript-entry").evaluateAll((els) => els.map((el) => el.className.match(/kind-(\w+)/)[1]))).join(",")}`);
   await page.locator(".discussion-transcript-list").evaluate((el) => { el.scrollTop = 0; });
+  await page.locator(".transcript-image-open img").first().waitFor();
+  console.log(`avatars: ${await page.locator(".transcript-avatar").count()} images: ${await page.locator(".transcript-image").count()}`);
   await shot("transcript-tab");
   await page.locator(".transcript-more").first().click();
   await page.waitForTimeout(100);
   await shot("transcript-expanded");
+  await page.locator(".transcript-image-open").first().click();
+  await page.locator(".transcript-zoom").waitFor();
+  await shot("transcript-zoom");
+  await page.keyboard.press("Escape");
+  await page.locator(".transcript-zoom").waitFor({ state: "detached" });
+  console.log(`dialog still open after closing zoom: ${await page.locator(".discussion-transcript-list").count() === 1}`);
   await page.getByRole("button", { name: /^(사회자|Moderator)$/ }).click();
   await page.getByRole("button", { name: /^(사람과 문답|Q&A with you)$/ }).click();
   console.log(`filtered entries: ${await page.locator(".transcript-entry").count()}`);

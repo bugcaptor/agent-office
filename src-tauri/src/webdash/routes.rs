@@ -100,6 +100,7 @@ fn router(ctx: Arc<Dash>) -> Router {
         .route("/models/:cli", get(models))
         .route("/discussions", get(discussions))
         .route("/discussions/:id", get(discussion))
+        .route("/discussions/:id/image/:index/:n", get(discussion_image))
         .route("/discussions/:id/start", post(start_discussion))
         .route("/discussions/:id/answer", post(answer_discussion))
         .route("/agents/:agent/:op", post(agent_command))
@@ -740,10 +741,14 @@ async fn image(State(ctx): Ctx, Path((agent, id)): Path<(String, String)>) -> Re
     let Some((media_type, bytes)) = found else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Ok(content_type) = HeaderValue::from_str(&media_type) else {
+    image_response(&media_type, bytes.as_ref().clone())
+}
+
+fn image_response(media_type: &str, bytes: Vec<u8>) -> Response {
+    let Ok(content_type) = HeaderValue::from_str(media_type) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let mut res = Response::new(Body::from(bytes.as_ref().clone()));
+    let mut res = Response::new(Body::from(bytes));
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, content_type);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -822,28 +827,67 @@ async fn discussions(State(ctx): Ctx) -> Json<Value> {
 }
 
 async fn discussion(State(ctx): Ctx, Path(id): Path<String>) -> Json<Value> {
-    let status = match crate::control::discussion::current_status(&ctx.ctl, &id) {
+    let mut status = match crate::control::discussion::current_status(&ctx.ctl, &id) {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
+    // 역할 이름(역할 목록은 앱이 `roles.json`에 둔다). 지워진 역할이면 이름 없이 둔다.
+    let roles: HashMap<String, String> = crate::persistence::role_store::RoleStore::new(ctx.ctl.app_data_dir.clone())
+        .load()
+        .ok()
+        .flatten()
+        .map(|f| f.roles.into_iter().map(|r| (r.id, r.name)).collect())
+        .unwrap_or_default();
+    if let Some(list) = status.get_mut("participants").and_then(Value::as_array_mut) {
+        for p in list {
+            if let Some(name) = p.get("roleId").and_then(Value::as_str).and_then(|r| roles.get(r)).filter(|n| !n.trim().is_empty()) {
+                p["roleName"] = json!(name.trim());
+            }
+        }
+    }
     let names = agent_names(&ctx);
-    let transcript = crate::control::discussion::transcript(&ctx.ctl, &id).unwrap_or_default();
+    let found = crate::control::discussion::find(&ctx.ctl, &id);
+    let root = found.as_ref().and_then(super::discussion_images::root);
+    let transcript = found.map(|d| d.transcript).unwrap_or_default();
     let skip = transcript.len().saturating_sub(TRANSCRIPT_ITEMS);
     let rows: Vec<Value> = transcript
         .into_iter()
+        .enumerate()
         .skip(skip)
-        .map(|u| {
+        .map(|(index, u)| {
+            let text = clip(&u.text, BODY_CHARS);
+            let images = root.as_deref().map(|r| super::discussion_images::list(r, &u.text)).unwrap_or_default();
             json!({
+                "index": index,
                 "at": u.at,
                 "round": u.round,
                 "kind": u.kind,
                 "agentId": u.agent_id,
                 "name": u.agent_id.as_ref().and_then(|id| names.get(id)),
-                "text": clip(&u.text, BODY_CHARS),
+                "html": super::markdown::render(&text),
+                "clipped": text.len() != u.text.len(),
+                "images": images,
+                "text": text,
             })
         })
         .collect();
     ok(json!({ "status": status, "transcript": rows }))
+}
+
+/// 토의 발언에 적힌 작업 폴더 그림(`/discussions/:id/image/:index/:n`, 순번은 위 `images[].n`).
+async fn discussion_image(State(ctx): Ctx, Path((id, index, n)): Path<(String, usize, usize)>) -> Response {
+    let found = tokio::task::spawn_blocking(move || {
+        let d = crate::control::discussion::find(&ctx.ctl, &id)?;
+        let root = super::discussion_images::root(&d)?;
+        super::discussion_images::read(&root, &d.transcript.get(index)?.text, n)
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some((media_type, bytes)) = found else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    image_response(&media_type, bytes)
 }
 
 // ── 쓰기(간접 명령) ───────────────────────────────────────────────────

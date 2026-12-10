@@ -358,6 +358,8 @@
     "emptyFiltered": "没有符合所选条件的发言。",
     "more": "展开",
     "less": "收起",
+    "imageZoom": "放大查看 {{source}}",
+    "imageGone": "找不到图片",
     "openingPending": "第一轮发言要等所有人提交后才公开 · 已提交 {{submitted}}/{{total}}",
     "speaking": "{{name}} 正在发言",
     "speakingFor": "{{name}} 正在发言 · 第 {{minutes}} 分钟",
