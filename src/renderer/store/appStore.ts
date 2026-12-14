@@ -111,6 +111,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   workWorktreeDefault: true,
   worktreeSweepMode: "ask",
   worktreeSweepMinutes: 30,
+  towerIdlePauseMinutes: 5,
   mascotEnabled: false,
   mascotLightsMode: "off",
   mascotLightsVertical: false,
@@ -440,6 +441,7 @@ interface AppState {
         | "workWorktreeDefault"
         | "worktreeSweepMode"
         | "worktreeSweepMinutes"
+        | "towerIdlePauseMinutes"
         | "mascotEnabled"
         | "mascotLightsMode"
         | "mascotLightsVertical"

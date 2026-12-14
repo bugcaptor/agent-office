@@ -28,6 +28,9 @@ fn default_true() -> bool {
 fn default_worktree_sweep_minutes() -> u32 {
     30
 }
+fn default_tower_idle_pause_minutes() -> u32 {
+    5
+}
 
 fn default_sound_volume() -> f32 {
     0.5
@@ -351,6 +354,10 @@ pub struct AppSettings {
     /// 워크트리 정리 검토 주기(분). 렌더러가 5~1440으로 묶어 쓴다. 기본 30.
     #[serde(default = "default_worktree_sweep_minutes")]
     pub worktree_sweep_minutes: u32,
+    /// 앱 타워 그리기 쉬기(분). 사람 입력도, 일하는 캐릭터·토의도 없이 이만큼 지나면 렌더러가 타워 그리기를 멈춘다.
+    /// 0이면 끔. 키가 없는 기존 설정 파일은 5.
+    #[serde(default = "default_tower_idle_pause_minutes")]
+    pub tower_idle_pause_minutes: u32,
     /// 데스크톱 마스코트 창(이슈 #72)을 띄울지.
     /// 활동 중인 캐릭터 1명을 앱 창과 별개의 투명·최상단 창으로 보여준다.
     /// 화면을 상시 점유하는 시스템 표면이라 opt-in — 기본 꺼짐.
@@ -452,6 +459,7 @@ impl Default for AppSettings {
             work_worktree_default: true,
             worktree_sweep_mode: WorktreeSweepMode::Ask,
             worktree_sweep_minutes: 30,
+            tower_idle_pause_minutes: 5,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -682,6 +690,7 @@ mod tests {
             work_worktree_default: true,
             worktree_sweep_mode: WorktreeSweepMode::Ask,
             worktree_sweep_minutes: 30,
+            tower_idle_pause_minutes: 5,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -979,6 +988,7 @@ mod tests {
             work_worktree_default: true,
             worktree_sweep_mode: WorktreeSweepMode::Ask,
             worktree_sweep_minutes: 30,
+            tower_idle_pause_minutes: 5,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,

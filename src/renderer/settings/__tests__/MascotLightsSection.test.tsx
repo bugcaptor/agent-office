@@ -83,6 +83,7 @@ function hydrate(
       workWorktreeDefault: true,
       worktreeSweepMode: "ask",
       worktreeSweepMinutes: 30,
+      towerIdlePauseMinutes: 5,
       mascotEnabled: true,
       mascotLightsMode: "off",
       mascotLightsVertical: false,

@@ -72,7 +72,8 @@
     "characterProposalEnabled": true,
     "workWorktreeDefault": true,
     "worktreeSweepMode": "ask",
-    "worktreeSweepMinutes": 30
+    "worktreeSweepMinutes": 30,
+    "towerIdlePauseMinutes": 5
   },
   "firstRun": true
 }

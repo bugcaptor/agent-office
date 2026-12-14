@@ -59,6 +59,7 @@ const SETTINGS_ON: AppSettings = {
   workWorktreeDefault: true,
   worktreeSweepMode: "ask",
   worktreeSweepMinutes: 30,
+  towerIdlePauseMinutes: 5,
   mascotEnabled: false,
   mascotLightsMode: "off",
   mascotLightsVertical: false,

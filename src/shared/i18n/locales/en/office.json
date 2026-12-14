@@ -84,6 +84,8 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomFit": "Fit the lobby and busy floors",
+    "idlePaused": "Drawing paused — nothing has moved for a while",
+    "idleResume": "▶ Resume",
     "pickFloor": "{{name}} picked — tap a floor to start",
     "roster": "Characters {{count}}"
   }

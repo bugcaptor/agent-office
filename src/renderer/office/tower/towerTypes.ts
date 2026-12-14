@@ -34,6 +34,8 @@ export interface TowerCharacter {
   atWork: boolean;
   /** 사람 답을 기다린다. */
   waiting: boolean;
+  /** 턴이 돌고 있다(일하는 중). 그리기 쉬기(`setIdlePause`)는 이런 캐릭터가 있으면 멈추지 않는다. 없으면 층 상태로 본다. */
+  working?: boolean;
   /** 올린 캐릭터 이미지 주소(웹 전용, 앱은 스프라이트 등록부를 쓴다). */
   imageUrl?: string;
 }
@@ -74,6 +76,9 @@ export interface TowerText {
   pickFloor?: (name: string) => string;
   /** 오른쪽 아래 캐릭터 목록 접기·펴기 단추(`캐릭터 12`). 없으면 수만. */
   roster?: (count: number) => string;
+  /** 그리기 쉬기 덮개의 안내·다시 그리기 단추. */
+  idlePaused?: string;
+  idleResume?: string;
 }
 
 export interface TowerSnapshot {
@@ -135,6 +140,8 @@ export interface TowerDebugInfo {
   running: boolean;
   /** 터치로 고른 로비 캐릭터. */
   picked: string | null;
+  /** 가만히 있어 그리기를 쉬는 중(`setIdlePause`). */
+  idlePaused: boolean;
   /** 지금 그린 풍경(크게 보는 건물의 풍경 — 그림을 불러오는 중이면 이전 풍경). */
   scene: string;
 }
@@ -164,5 +171,12 @@ export interface TowerHandle {
   debugInfo(): TowerDebugInfo | null;
   /** 그리기를 멈춘다·다시 한다(호스트 화면에서 타워가 숨었을 때). 문서가 숨으면 따로 부르지 않아도 멈춘다. */
   setPaused(paused: boolean): void;
+  /**
+   * 그리기 쉬기: 사람 입력(창 안 마우스·휠·키)도, 일하는 캐릭터·토의도 없이 `ms`가 지나면 그리기를 멈추고 다시 그리기 단추를 띄운다.
+   * 쉬는 동안 캐릭터·층 상태가 바뀌면 저절로 다시 그린다. 0이면 끈다(쉬는 중이면 깬다). 앱만 쓴다.
+   */
+  setIdlePause(ms: number): void;
+  /** 그리기 쉬기에서 깬다(다시 그리기 단추와 같다). */
+  wakeIdle(): void;
   destroy(): void;
 }

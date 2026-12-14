@@ -1418,6 +1418,7 @@ mod tests {
             work_worktree_default: true,
             worktree_sweep_mode: crate::persistence::settings_store::WorktreeSweepMode::Ask,
             worktree_sweep_minutes: 30,
+            tower_idle_pause_minutes: 5,
             mascot_enabled: false,
             mascot_lights_mode: Default::default(),
             mascot_lights_vertical: false,

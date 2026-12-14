@@ -18,6 +18,12 @@ import type {
   FileIndexBackend,
 } from "@shared/types";
 
+/** 타워 그리기 쉬기 고르기(분, 0 = 끔). 저장된 값이 목록에 없으면(손으로 고친 설정) 그 값도 보인다. */
+const TOWER_IDLE_PAUSE_CHOICES = [0, 1, 5, 15, 30];
+function towerIdlePauseChoices(current: number): number[] {
+  return TOWER_IDLE_PAUSE_CHOICES.includes(current) ? TOWER_IDLE_PAUSE_CHOICES : [...TOWER_IDLE_PAUSE_CHOICES, current].sort((a, b) => a - b);
+}
+
 /** 시스템 — 앱 바깥(OS·저장소·외부 앱)에 닿는 설정과 터미널 색상. */
 export function SystemTab() {
   const { t } = useTranslation("settings");
@@ -81,6 +87,22 @@ export function SystemTab() {
           <strong>{t("system.keepAwakeTitle")}</strong>
           <small>{t("system.keepAwakeHelp")}</small>
         </span>
+      </label>
+      <label className="settings-item">
+        <span>
+          <strong>{t("system.towerIdlePauseTitle")}</strong>
+          <small>{t("system.towerIdlePauseHelp")}</small>
+        </span>
+        <select
+          value={String(appSettings.towerIdlePauseMinutes)}
+          onChange={(e) => updateAppSettings({ towerIdlePauseMinutes: Number(e.target.value) })}
+        >
+          {towerIdlePauseChoices(appSettings.towerIdlePauseMinutes).map((m) => (
+            <option key={m} value={String(m)}>
+              {m === 0 ? t("system.towerIdlePauseOff") : t("system.towerIdlePauseMinutes", { count: m })}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="settings-item">
         <input

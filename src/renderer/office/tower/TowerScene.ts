@@ -19,7 +19,9 @@
 // 층 사이 이동은 엘리베이터(`world/elevator.ts`)를 탄다. 호스트가 동작 줄이기를 알리면 순간이동한다.
 // 터치(폰·태블릿): 두 손가락 오므리기·벌리기 → 배율, 한 손가락 끌기 → 굴리기. 끌어 시작 대신 로비의 쉬는 캐릭터를 눌러 고르고
 // (호스트에 `onPickChanged`로 알린다) 층·간판·빈 책상·멀리 보기 띠를 누르면 그 저장소에서 시작한다. 같은 캐릭터를 다시 누르면 연다.
-// 호스트가 숨기라고 하거나(`setPaused`) 문서가 숨으면 그리기(티커)를 멈춘다.
+// 호스트가 숨기라고 하거나(`setPaused`) 문서가 숨으면 그리기(티커)를 멈춘다. 그리기 쉬기(`setIdlePause`, 앱만): 창 안 사람 입력도,
+// 일하는 캐릭터·토의도 없이 정한 시간이 지나면 마지막 그림을 남기고 멈춘다(`towerIdle.ts`) — 호스트가 덮개와 다시 그리기 단추를 띄우고,
+// 크게 보는 건물의 캐릭터·층 상태가 바뀌거나 토의·휴가·수상자·카메라 조작이 오면 저절로 깬다.
 // 연동 머신 건물(`towerStreet.ts`): 호스트가 크게 볼 건물을 고르면(건물 고르기 탭) 그 건물로 바꾼다(가로로 미끄러지며 옮겨 간다).
 // 옆에 작은 건물을 늘 세우지는 않는다. 다른 머신 건물을 크게 볼 때는 그 머신 캐릭터를 같은 그림으로 세우되 상태는 스냅샷에서 가짜 버스(`createMockOfficeBus`)로 넣고, 이 머신 것인 조작(층 순서·끌어 시작·빈 책상·보스 책상·
 // 서버 랙)은 막는다. 끊긴 머신 건물은 어둡게 그린다.
@@ -80,6 +82,7 @@ import {
   type TowerView,
 } from "./towerCamera";
 import { bandAtPx } from "./towerLayout";
+import { TowerIdleGate, buildingBusy, idleActivityKey } from "./towerIdle";
 import { HERE_BUILDING, type TowerCharacter, type TowerDebugInfo, type TowerHost, type TowerRepo, type TowerSnapshot } from "./towerTypes";
 
 const S = TILE_SIZE;
@@ -164,6 +167,8 @@ export interface TowerSceneOptions {
    * 호스트가 고르기 창을 띄우고 고른 캐릭터로 `tapAgent`를 부른다.
    */
   onCrowd?: (agentIds: string[], x: number, y: number) => void;
+  /** 그리기 쉬기에 들어갔다(true)·깼다(false). 호스트가 덮개와 다시 그리기 단추를 띄우고 내린다. */
+  onIdlePausedChanged?: (paused: boolean) => void;
 }
 
 export class TowerScene {
@@ -265,6 +270,10 @@ export class TowerScene {
   private domPointer: Array<[string, (e: PointerEvent) => void]> = [];
   /** 호스트가 그리기를 멈추게 했다(탭이 숨었다). */
   private paused = false;
+  /** 그리기 쉬기 판단(시간 0이면 꺼짐). */
+  private idle = new TowerIdleGate(() => performance.now());
+  private idleTimer: ReturnType<typeof setInterval> | null = null;
+  private offIdleInput: (() => void) | null = null;
 
   constructor(private opts: TowerSceneOptions) {
     this.host = opts.host;
@@ -314,6 +323,7 @@ export class TowerScene {
 
   /** 이 머신 건물 풍경을 바꾼다(새로 고침 없이 다시 그린다). */
   setScene(scene: string): void {
+    if (sceneOrDefault(scene) !== this.hereScene) this.wakeIdle();
     this.hereScene = sceneOrDefault(scene);
     this.applyScene();
   }
@@ -477,6 +487,7 @@ export class TowerScene {
     this.dropLabel.visible = false;
     // 첫 그림에도 현재 토의 상태를 반영한다. 발언자만 바뀌면 조명은 그대로 둔다.
     this.unsub.push(this.bus.onDiscussionStageChanged((stage) => {
+      this.wakeIdle();
       const wasLit = this.meetingLit;
       this.discussionActive = stage !== null;
       if (!this.started || wasLit === this.meetingLit) return;
@@ -503,10 +514,12 @@ export class TowerScene {
     // 그림·렌더러를 불러오는 동안 온 변경(웹 타워 첫 상태 — 풍경 그림 세트를 받는 동안 저장소가 들어온다)은 구독 전이라 놓쳤다: 한 번 따라잡는다.
     if (this.host.snapshot() !== this.snap) this.refresh();
     this.unsub.push(this.bus.onVacationModeChanged((on) => {
+      this.wakeIdle();
       this.vacationOn = on;
       if (this.bossSign) this.bossSign.visible = on;
     }));
     this.unsub.push(this.bus.onAwardeeChanged((a) => {
+      this.wakeIdle();
       this.awardee = a;
       this.updateTrophy();
     }));
@@ -552,6 +565,9 @@ export class TowerScene {
       this.syncTicker();
       if (!document.hidden) this.applyCamera();
     };
+    this.idle.observe(this.idleKey());
+    this.idle.touch();
+    this.syncIdleWatch();
     document.addEventListener("visibilitychange", this.onWake);
     window.addEventListener("focus", this.onWake);
     this.syncTicker();
@@ -565,9 +581,67 @@ export class TowerScene {
     this.syncTicker();
   }
 
+  /** 그리기 쉬기 시간(ms, 0 = 끔). 앱 설정을 따른다. */
+  setIdlePause(ms: number): void {
+    if (this.idle.setLimit(ms)) this.idleWoke();
+    this.syncIdleWatch();
+  }
+
+  /** 그리기 쉬기에서 깬다(다시 그리기 단추·상태 변화·카메라 조작). 쉬는 중이 아니면 시계만 새로 센다. */
+  wakeIdle(): void {
+    if (this.idle.wake()) this.idleWoke();
+  }
+
+  private idleKey(): string {
+    return idleActivityKey(this.sub);
+  }
+
+  /** 시간이 켜져 있고 그리는 중이면 입력을 듣고 주기로 확인한다. */
+  private syncIdleWatch(): void {
+    const want = this.started && !this.destroyed && this.idle.limitMs > 0;
+    if (want && !this.idleTimer) {
+      const onInput = () => this.idle.touch();
+      const types = ["pointerdown", "pointermove", "wheel", "keydown"] as const;
+      for (const type of types) window.addEventListener(type, onInput, { capture: true, passive: true });
+      this.offIdleInput = () => {
+        for (const type of types) window.removeEventListener(type, onInput, { capture: true });
+      };
+      // 쉬기 시간은 분 단위라 몇 초 늦게 쉬어도 된다.
+      this.idleTimer = setInterval(() => this.checkIdle(), Math.min(IDLE_CHECK_MS, Math.max(250, this.idle.limitMs / 4)));
+    } else if (!want && this.idleTimer) {
+      clearInterval(this.idleTimer);
+      this.idleTimer = null;
+      this.offIdleInput?.();
+      this.offIdleInput = null;
+    }
+  }
+
+  private checkIdle(): void {
+    const busy = this.discussionActive || this.drag !== null || this.slideMs > 0 || buildingBusy(this.sub);
+    if (!this.idle.check(busy)) return;
+    // 멈춘 그림에 답 대기 불빛이 꺼진 채 남지 않게 켠 상태로 한 장 그린다.
+    this.blinkOn = true;
+    this.blinkMs = 0;
+    this.updateLights();
+    if (this.camera.far) this.drawFarDynamic();
+    this.syncTicker();
+    this.renderFrozen();
+    this.opts.onIdlePausedChanged?.(true);
+  }
+
+  private idleWoke(): void {
+    this.syncTicker();
+    this.opts.onIdlePausedChanged?.(false);
+  }
+
+  /** 쉬는 동안 바뀐 그림(크기·문구·외형)을 한 장만 그린다. 숨었으면 그리지 않는다(보일 때 `onWake`가 부른다). */
+  private renderFrozen(): void {
+    if (this.started && this.idle.paused && !this.paused && !document.hidden) this.app.render();
+  }
+
   private syncTicker(): void {
     if (!this.started) return;
-    const run = !this.paused && !document.hidden;
+    const run = !this.paused && !this.idle.paused && !document.hidden;
     const ticker = this.app.ticker;
     if (run && !ticker.started) {
       ticker.start();
@@ -577,6 +651,14 @@ export class TowerScene {
 
   /** 스냅샷을 다시 읽는다. 층 모양이 바뀌면 맵을 새로 짓고, 아니면 간판·불빛·책상만 고친다. */
   refresh(): void {
+    this.refreshSnapshot();
+    if (!this.started) return;
+    // 캐릭터·층 상태가 바뀌었으면 쉬기에서 깬다. 문구·외형만 바뀌었으면 쉰 채로 한 장만 다시 그린다.
+    if (this.idle.observe(this.idleKey())) this.idleWoke();
+    else this.renderFrozen();
+  }
+
+  private refreshSnapshot(): void {
     this.snap = this.host.snapshot();
     const before = this.subjectId;
     const order = streetOrder(this.snap).map((b) => b.id);
@@ -659,6 +741,7 @@ export class TowerScene {
 
   setTheme(theme: ThemeDef): void {
     if (theme === this.theme) return;
+    this.wakeIdle();
     this.theme = theme;
     this.time = timeOfDay(theme.id);
     if (!this.started) return;
@@ -1387,6 +1470,7 @@ export class TowerScene {
       this.pendingFocus = agentId;
       return;
     }
+    this.wakeIdle();
     const floor = this.floorOfAgent(agentId);
     if (floor) this.focusFloor(floor);
   }
@@ -1395,12 +1479,14 @@ export class TowerScene {
   focusFloor(floorId: string): void {
     const floor = this.layout.floors.find((f) => f.id === floorId);
     if (!floor || !this.started) return;
+    this.wakeIdle();
     this.setView(centerFloorView(this.frame(), this.camera.view, floor, S), true);
   }
 
   /** 배율 한 단계(+1 키우기, -1 줄이기). `sy`(캔버스 y)에 있던 점을 그 자리에 둔다(없으면 가운데). */
   zoomBy(dir: 1 | -1, sy?: number): void {
     if (!this.started) return;
+    this.wakeIdle();
     const f = this.frame();
     // 지금 보이는(화면에 맞춰 잘린) 배율에서 한 단계.
     const shown = this.camera.view.zoom;
@@ -1412,6 +1498,7 @@ export class TowerScene {
 
   /** 로비와 일하는 층이 보이게 지금 맞춘다(◎). 그 보기를 기억한다. */
   fit(): void {
+    this.wakeIdle();
     this.fitNow(false);
   }
 
@@ -1433,6 +1520,7 @@ export class TowerScene {
       building: this.subjectId,
       running: this.started && this.app.ticker.started,
       picked: this.picked,
+      idlePaused: this.idle.paused,
       scene: this.sceneId,
     };
   }
@@ -1568,6 +1656,7 @@ export class TowerScene {
     }
     this.updateCar();
     this.publishLabelAnchors();
+    this.renderFrozen();
   }
 
   /** 화면 밖 층의 바닥·물건을 숨긴다(한 줄 여유). */
@@ -1704,6 +1793,7 @@ export class TowerScene {
 
   destroy(): void {
     this.destroyed = true;
+    this.syncIdleWatch();
     this.ro?.disconnect();
     this.ro = undefined;
     if (this.onWake) {
@@ -1738,6 +1828,9 @@ export class TowerScene {
     art?.destroy();
   }
 }
+
+/** 그리기 쉬기 확인 주기(ms). */
+const IDLE_CHECK_MS = 5000;
 
 /** 머신 김 한 장 시간. */
 const ESPRESSO_FRAME_MS = 300;

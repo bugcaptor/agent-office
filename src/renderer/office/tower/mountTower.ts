@@ -7,6 +7,7 @@
 // 위치가 정해진(relative·absolute) 요소여야 한다. 캔버스는 브라우저 터치 굴림·확대를 막는다(`touch-action: none`) —
 // 타워가 손가락 끌기·오므리기를 직접 받는다. 터치로 로비 캐릭터를 고르면 위쪽 가운데에 ‘층을 누르면 시작’ 안내를 띄운다.
 // 오른쪽 아래에 캐릭터 목록을, 씬에서 겹친 캐릭터를 누르면 그 자리에 고르기 창을 붙인다(`towerRoster.ts`).
+// 그리기 쉬기(`setIdlePause`)에 들어가면 타워 전체를 어둡게 덮고 가운데에 다시 그리기 단추를 띄운다(덮개 어디를 눌러도 깬다).
 import type { ThemeDef } from "../../theme/themes";
 import { TowerScene } from "./TowerScene";
 import { CrowdPicker, TowerRoster } from "./towerRoster";
@@ -38,6 +39,45 @@ const BUTTON_STYLE = [
   "background:rgba(10,14,22,0.78)", "color:#e8ecf4", "border:1px solid rgba(255,255,255,0.28)", "border-radius:3px",
   "font:14px/1 DungGeunMo, monospace", "cursor:pointer",
 ].join(";");
+
+/** 그리기 쉬기 덮개(타워 전체, 가운데 안내와 다시 그리기 단추). */
+function idleCover(onResume: () => void): { root: HTMLDivElement; relabel: (text: TowerText) => void; show: (on: boolean) => void } {
+  const root = document.createElement("div");
+  root.className = "tower-idle";
+  root.dataset.towerIdle = "1";
+  root.style.cssText = [
+    "position:absolute", "inset:0", "z-index:3", "display:none", "flex-direction:column", "align-items:center",
+    "justify-content:center", "gap:10px", "background:rgba(6,9,15,0.45)", "cursor:pointer",
+  ].join(";");
+  const note = document.createElement("div");
+  note.style.cssText = [
+    "padding:4px 10px", "background:rgba(10,14,22,0.85)", "color:#c9d2e3", "border-radius:3px",
+    "font:13px/1.3 DungGeunMo, monospace", "text-align:center", "max-width:calc(100% - 24px)",
+  ].join(";");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.style.cssText = [
+    "padding:8px 16px", "background:rgba(10,14,22,0.9)", "color:#ffe9a8", "border:1px solid rgba(255,214,120,0.7)",
+    "border-radius:3px", "font:15px/1 DungGeunMo, monospace", "cursor:pointer",
+  ].join(";");
+  root.append(note, button);
+  root.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onResume();
+  });
+  return {
+    root,
+    relabel: (text) => {
+      note.textContent = text.idlePaused ?? "";
+      note.style.display = text.idlePaused ? "block" : "none";
+      button.textContent = text.idleResume ?? "▶";
+    },
+    show: (on) => {
+      root.style.display = on ? "flex" : "none";
+      if (on) button.focus({ preventScroll: true });
+    },
+  };
+}
 
 function zoomBar(scene: TowerScene, text: () => TowerText): { root: HTMLDivElement; relabel: () => void } {
   const root = document.createElement("div");
@@ -89,6 +129,7 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
   };
   let roster: TowerRoster | null = null;
   let crowd: CrowdPicker | null = null;
+  let cover: ReturnType<typeof idleCover> | null = null;
   const scene = new TowerScene({
     canvas,
     host,
@@ -104,7 +145,10 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
       crowd?.sync();
     },
     onCrowd: (ids, x, y) => crowd?.open(ids, x, y),
+    onIdlePausedChanged: (paused) => cover?.show(paused),
   });
+  cover = idleCover(() => scene.wakeIdle());
+  cover.relabel(host.snapshot().text);
   roster = new TowerRoster(el, scene, host);
   crowd = new CrowdPicker(el, scene, host);
   const bar = zoomBar(scene, () => host.snapshot().text);
@@ -112,10 +156,12 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
   el.appendChild(hint);
   el.appendChild(roster.root);
   el.appendChild(crowd.root);
+  el.appendChild(cover.root);
   roster.render();
   // 문구(언어)·폭(이름 보이기)이 바뀌면 목록 머리·이름을 다시 맞춘다. 캐릭터가 바뀐 것은 씬이 다시 세운 뒤 알린다.
   const offText = host.subscribe(() => {
     bar.relabel();
+    cover?.relabel(host.snapshot().text);
     roster?.render();
   });
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => roster?.render()) : null;
@@ -137,6 +183,8 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
     agentsAt: (x, y) => (disposed ? [] : scene.agentsAt(x, y)),
     debugInfo: () => (disposed ? null : scene.debugInfo()),
     setPaused: (paused) => scene.setPaused(paused),
+    setIdlePause: (ms) => scene.setIdlePause(ms),
+    wakeIdle: () => scene.wakeIdle(),
     destroy: () => {
       if (disposed) return;
       disposed = true;
@@ -148,6 +196,7 @@ export function mountTower(el: HTMLElement, host: TowerHost, options: MountTower
       canvas.remove();
       bar.root.remove();
       hint.remove();
+      cover?.root.remove();
     },
   };
 }

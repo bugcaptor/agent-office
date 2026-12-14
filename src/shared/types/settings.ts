@@ -169,6 +169,9 @@ export interface AppSettings {
   worktreeSweepMode: WorktreeSweepMode;
   /** 워크트리 정리 검토 주기(분, 5~1440). 기본 30. */
   worktreeSweepMinutes: number;
+  /** 앱 타워 그리기 쉬기: 사람 입력도, 일하는 캐릭터·토의도 없이 이만큼(분) 지나면 그리기를 멈추고 다시 그리기 단추를 띄운다.
+   * 상태가 바뀌면 저절로 다시 그린다. 0이면 끔. 기본 5. */
+  towerIdlePauseMinutes: number;
   /** 데스크톱 마스코트 창(이슈 #72) — 활동 중인 캐릭터 1명을 앱 창과 별개의
    * 투명·최상단 창으로 띄운다. 화면을 상시 점유하므로 기본 false. */
   mascotEnabled: boolean;

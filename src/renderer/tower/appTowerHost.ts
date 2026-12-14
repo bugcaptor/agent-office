@@ -33,6 +33,8 @@ function towerText(): TowerText {
     queueMore: (count) => t("office:queue.more", { count }),
     pickFloor: (name) => t("office:tower.pickFloor", { name }),
     roster: (count) => t("office:tower.roster", { count }),
+    idlePaused: t("office:tower.idlePaused"),
+    idleResume: t("office:tower.idleResume"),
   };
 }
 

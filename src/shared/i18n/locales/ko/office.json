@@ -84,6 +84,8 @@
     "zoomIn": "확대",
     "zoomOut": "축소",
     "zoomFit": "로비와 일하는 층에 맞추기",
+    "idlePaused": "한동안 움직임이 없어 그리기를 쉬는 중",
+    "idleResume": "▶ 다시 그리기",
     "pickFloor": "{{name}} 고름 — 시작할 층을 누르세요",
     "roster": "캐릭터 {{count}}"
   }

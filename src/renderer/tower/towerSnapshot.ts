@@ -63,6 +63,7 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
       repoKey,
       atWork: !!s.agentClis[id],
       waiting,
+      working: alive && s.phases[id] === "working",
     });
     if (!alive || !repoKey) continue;
     workersOf.set(repoKey, [...(workersOf.get(repoKey) ?? []), id]);
