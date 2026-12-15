@@ -105,6 +105,7 @@ function paint() {
     }
   }
   if (cur.mode === "repo") {
+    if (cur.note) parts.push(el("p", { class: "repo-note", text: cur.note }));
     if (cur.path) parts.push(el("p", { class: "st-note", text: cur.path }));
     if (!cur.folder) parts.push(el("label", { class: "f", for: "st-branch", text: T.branch }),
       el("input", { id: "st-branch", type: "text", value: cur.branch, spellcheck: false, oninput: (e) => { cur.branch = e.target.value; syncWorktree(); } }));
@@ -206,7 +207,7 @@ function open(opts) {
     title: opts.title || "", mode: opts.mode || "send", itemId: opts.itemId || null, repoId: opts.repoId || null, run: opts.run,
     confirmLabel: opts.confirmLabel || "", preferred: opts.agentId || null, opener: document.activeElement,
     candidates: Array.isArray(opts.candidates) ? opts.candidates : null, recommended: opts.recommended || null,
-    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, folder: opts.folder, keep: true,
+    data: null, loadError: null, pick: null, error: null, busy: false, forceRestart: false, text: opts.text || "", branch: "", path: opts.path, note: opts.note || "", folder: opts.folder, keep: true,
     worktree: opts.worktree !== false,
     previewAgentId: null, previewEl: null,
   };

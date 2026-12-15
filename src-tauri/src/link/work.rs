@@ -284,7 +284,7 @@ pub fn registry_root(repos: &[crate::repo_registry::RepoEntry], key: &str) -> Op
 }
 
 /// 호스트에 올릴 저장소 보고(`repos`): 클론이 있는 원격 주소(등록부의 원격 저장소 + 찾은 클론, 정렬·중복 없음)와 등록부
-/// 층 목록(아래층부터 `{id, key, name, kind}`, 경로 없음), 이 머신 풍경(`scene`, 렌더러가 올리기 전이면 없음).
+/// 층 목록(아래층부터 `{id, key, name, kind, note?}`, 경로 없음), 이 머신 풍경(`scene`, 렌더러가 올리기 전이면 없음).
 pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl IntoIterator<Item = String>, scene: Option<&str>) -> Value {
     let mut urls: std::collections::BTreeSet<String> = scanned.into_iter().collect();
     for r in registry.iter().filter(|r| r.kind == crate::repo_registry::RepoKind::Remote) {
@@ -292,7 +292,7 @@ pub fn repo_report(registry: &[crate::repo_registry::RepoEntry], scanned: impl I
     }
     let mut floors: Vec<&crate::repo_registry::RepoEntry> = registry.iter().collect();
     floors.sort_by(|a, b| a.order.partial_cmp(&b.order).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.id.cmp(&b.id)));
-    let floors: Vec<Value> = floors.into_iter().map(|r| json!({ "id": r.id, "key": r.key, "name": r.name, "kind": r.kind })).collect();
+    let floors: Vec<Value> = floors.into_iter().map(|r| r.with_note(json!({ "id": r.id, "key": r.key, "name": r.name, "kind": r.kind }))).collect();
     let mut report = json!({ "repos": urls.into_iter().collect::<Vec<_>>(), "floors": floors });
     if let Some(scene) = scene {
         report["scene"] = json!(scene);
@@ -699,7 +699,7 @@ mod tests {
         let registry = vec![
             entry("top", "github.com/acme/web", "remote", "/x/web", 3.0),
             entry("notes", "folder:m:/x/notes", "folder", "/x/notes", 1.0),
-            entry("solo", "local:m:/x/solo", "local", "/x/solo", 2.0),
+            crate::repo_registry::RepoEntry { note: Some("🤖 자동 작업용".into()), ..entry("solo", "local:m:/x/solo", "local", "/x/solo", 2.0) },
         ];
         let report = repo_report(&registry, ["github.com/acme/api".to_string()], None);
         assert_eq!(report["repos"], json!(["github.com/acme/api", "github.com/acme/web"]), "등록부 원격 저장소 + 찾은 클론");
@@ -707,7 +707,7 @@ mod tests {
             report["floors"],
             json!([
                 { "id": "notes", "key": "folder:m:/x/notes", "name": "notes", "kind": "folder" },
-                { "id": "solo", "key": "local:m:/x/solo", "name": "solo", "kind": "local" },
+                { "id": "solo", "key": "local:m:/x/solo", "name": "solo", "kind": "local", "note": "🤖 자동 작업용" },
                 { "id": "top", "key": "github.com/acme/web", "name": "top", "kind": "remote" },
             ]),
             "아래층부터, 경로 없음"

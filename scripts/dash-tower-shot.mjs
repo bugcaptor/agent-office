@@ -35,7 +35,7 @@ const font = await readFile(resolve("src/renderer/styles/fonts/DungGeunMo.woff2"
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 const now = Date.now();
-const app = { id: "r-1", key: "github.com/acme/agent-office", name: "agent-office", kind: "remote" };
+const app = { id: "r-1", key: "github.com/acme/agent-office", name: "agent-office", kind: "remote", note: "🕷️ 크롤링 전용" };
 const zeta = { id: "r-2", key: "github.com/acme/note-zeta", name: "note-zeta", kind: "remote" };
 const look = (seed, extra = {}) => ({ archetype: null, seed, colors: null, spriteUpdatedAt: null, minimiUpdatedAt: null, ...extra });
 const characters = [

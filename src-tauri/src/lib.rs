@@ -1139,6 +1139,7 @@ pub fn run() {
             ipc::commands::repo_add,
             ipc::commands::repo_rename,
             ipc::commands::repo_set_worktree,
+            ipc::commands::repo_set_note,
             ipc::commands::repo_set_default_checkout,
             ipc::commands::repo_remove,
             ipc::commands::repo_reorder,

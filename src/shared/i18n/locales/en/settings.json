@@ -414,9 +414,15 @@
       "repo-not-git": "That folder is not a git repository. Pick a git repository folder.",
       "repo-not-dir": "The folder was not found.",
       "repo-bad-name": "The name is empty or too long.",
+      "repo-bad-note": "The note is too long (up to 120 characters).",
       "repo-not-found": "That repository is no longer registered. Reopen the list.",
       "repo-reorder-mismatch": "The list changed elsewhere. Try again.",
       "other": "Could not update the repository registry: {{error}}"
+    },
+    "note": {
+      "placeholder": "Folder note (e.g. 🕷️ Crawling only)",
+      "aria": "Folder note for {{name}}",
+      "help": "A short note for this folder only; other clones of the same address keep their own. It shows next to the name wherever repositories appear."
     },
     "defaultCheckout": {
       "current": "Default checkout for this remote",

@@ -404,6 +404,7 @@ fn get_app_settings_result_matches_fixture() {
             work_worktree_default: true,
             worktree_sweep_mode: agent_office_lib::persistence::settings_store::WorktreeSweepMode::Ask,
             worktree_sweep_minutes: 30,
+            tower_idle_pause_minutes: 5,
             mascot_enabled: false,
             mascot_lights_mode: MascotLightsMode::Off,
             mascot_lights_vertical: false,
@@ -887,8 +888,8 @@ fn link_remote_serializes_to_fixture() {
                 ],
                 repos: vec!["github.com/acme/app".into()],
                 floors: Some(vec![
-                    RemoteFloor { id: None, key: "folder:d-1a2b3c4d:/home/u/notes".into(), name: "notes".into(), kind: "folder".into() },
-                    RemoteFloor { id: None, key: "github.com/acme/app".into(), name: "app".into(), kind: "remote".into() },
+                    RemoteFloor { id: None, key: "folder:d-1a2b3c4d:/home/u/notes".into(), name: "notes".into(), kind: "folder".into(), note: None },
+                    RemoteFloor { id: None, key: "github.com/acme/app".into(), name: "app".into(), kind: "remote".into(), note: Some("🤖 자동 작업용".into()) },
                 ]),
                 scene: Some("beach".into()),
             },

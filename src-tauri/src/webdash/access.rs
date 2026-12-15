@@ -694,6 +694,7 @@ mod tests {
         assert_eq!(post("/office-agent/terminate").level, Level::Control);
         assert_eq!(post("/tasks/t1/done").level, Level::Control);
         assert_eq!(post("/repos/order").level, Level::Control);
+        assert_eq!(post("/repos/r-1/note").level, Level::Full, "폴더 메모는 글을 넣는다");
         assert_eq!(get("/agents/a1/sprite").level, Level::View);
         assert_eq!(get("/agents/a1/screen").level, Level::Control);
         assert_eq!(get("/office-agent/screen").level, Level::Control);

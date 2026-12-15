@@ -1,7 +1,7 @@
 // src/renderer/repoRegistry/RepoRegistryTab.tsx
 //
 // 설정 → 저장소 탭: 이 머신 저장소 등록부. 위층부터 보이고(타워 층 순서), 폴더를 골라 맨 위층으로 더하고, 이름을 바꾸고,
-// 빼고(업무가 쓰면 경고), 끌거나 ▲▼로 층 순서를 바꾼다. 원격 주소와 경로를 함께 보인다. 등록부에서 빼도 폴더는 지우지 않는다.
+// 폴더 메모(이 폴더에만 붙는 한 줄)를 적고, 빼고(업무가 쓰면 경고), 끌거나 ▲▼로 층 순서를 바꾼다. 원격 주소와 경로를 함께 보인다. 등록부에서 빼도 폴더는 지우지 않는다.
 // 맨 위에서 업무 시작 방식의 기본값(설정 `workWorktreeDefault`: 업무용 워크트리 / 저장소에서 바로)과 워크트리 주기 정리
 // (설정 `worktreeSweepMode`: 확인받고 정리 / 바로 정리 / 끔, `worktreeSweepMinutes`: 검토 주기 분)를 정한다. 줄마다 그 저장소의
 // 시작 방식(등록부 `worktree`: 기본값 따름 / 업무용 워크트리 / 저장소에서 바로)을 따로 정할 수 있다.
@@ -14,6 +14,7 @@ import { useWorkItemStore } from "../workpanels/workItemStore";
 import { repoUsage, reorderedIds } from "./repoRegistryTabModel";
 import { useRepoRegistry } from "./repoRegistryStore";
 import { defaultRepoEntry } from "./workPlace";
+import { RepoNoteInput } from "./RepoNote";
 import { SWEEP_MAX_MINUTES, SWEEP_MIN_MINUTES, sweepIntervalMs } from "./worktreeSweep";
 
 const DRAG_TYPE = "application/x-agent-office-repo";
@@ -26,6 +27,8 @@ export function RepoRegistryTab() {
   const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  // 메모 칸에서 글을 끌어 고르는 동안 줄이 끌리지 않게 한다.
+  const [noting, setNoting] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   // 위층(order가 큰 것)부터 보인다. 저장(reorder)은 아래층부터 모든 id다.
   const top = [...repos].sort((a, b) => b.order - a.order);
@@ -62,7 +65,7 @@ export function RepoRegistryTab() {
         const usage = repoUsage(repo, repos, items);
         const hasAlternates = repos.some((other) => other.id !== repo.id && other.key === repo.key);
         const isDefault = hasAlternates && defaultRepoEntry(repos, repo.key)?.id === repo.id;
-        return <li key={repo.id} className={`repo-registry-row${dragOver === repo.id ? " drag-over" : ""}`} draggable={renaming?.id !== repo.id}
+        return <li key={repo.id} className={`repo-registry-row${dragOver === repo.id ? " drag-over" : ""}`} draggable={renaming?.id !== repo.id && noting !== repo.id}
           onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, repo.id); e.dataTransfer.effectAllowed = "move"; }}
           onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setDragOver(repo.id); } }}
           onDragLeave={() => setDragOver((cur) => (cur === repo.id ? null : cur))}
@@ -81,6 +84,7 @@ export function RepoRegistryTab() {
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveName(); } if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); } }}
                   onBlur={() => void saveName()} />
               : <strong className="repo-registry-name">{repo.name}</strong>}
+            <RepoNoteInput key={repo.id} repo={repo} onFocusChange={(on) => setNoting(on ? repo.id : null)} />
             <small className="repo-registry-meta">{kindText(t, repo)}</small>
             <small className="repo-registry-path" title={repo.path}>{repo.path}</small>
             {isDefault && <small className="repo-registry-meta">{t("repos.defaultCheckout.current")}</small>}

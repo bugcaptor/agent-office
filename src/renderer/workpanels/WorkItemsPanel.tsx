@@ -42,6 +42,7 @@ import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { formatLocalMinute } from "../shared/localDateTime";
 import { DiscussionSection } from "../discussion/DiscussionSection";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { RepoNote } from "../repoRegistry/RepoNote";
 import { useRemoteFloors } from "../link/remoteFloors";
 import { useDiscussionStore } from "../discussion/discussionStore";
 import { selectBoard, useRemoteBoard } from "../link/remoteBoard";
@@ -299,6 +300,7 @@ export function WorkItemsPanel() {
     .map((g) => ({ ...g, fold: `${REPO_FOLD}${g.key}`, name: g.key === NO_REPO ? t("group.noRepo") : g.name }));
   // 묶음 머리의 이름. 등록부 저장소면 경로를 툴팁으로, 원격 주소를 작게.
   const groupName = (name: string, entry: RepoEntry | undefined) => <span className="work-group-name" title={entry?.path}><strong>{name}</strong>
+    <RepoNote note={entry?.note} />
     {entry?.remoteUrl && <small className="work-group-project work-group-repo">{entry.remoteUrl}</small>}</span>;
   // 새 업무: 쓰던 초안은 살린 채 저장소만 그 묶음의 것으로 바꾼다.
   const startNew = (repo?: WorkRepo) => {

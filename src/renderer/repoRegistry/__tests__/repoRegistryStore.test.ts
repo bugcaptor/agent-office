@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   repoAdd: vi.fn(),
   repoRename: vi.fn(),
   repoSetWorktree: vi.fn(),
+  repoSetNote: vi.fn(),
   repoRemove: vi.fn(),
   repoReorder: vi.fn(),
   repoMigrationNotice: vi.fn(),
@@ -39,6 +40,11 @@ describe("repoRegistryStore", () => {
     expect(await useRepoRegistry.getState().setWorktree("a", false)).toBe(true);
     expect(api.repoSetWorktree).toHaveBeenCalledWith("a", false);
     expect(useRepoRegistry.getState().repos[0].worktree).toBe(false);
+
+    api.repoSetNote.mockResolvedValue({ ...entry("a", 0), name: "앱", note: "🕷️ 크롤링 전용" });
+    expect(await useRepoRegistry.getState().setNote("a", "🕷️ 크롤링 전용")).toBe(true);
+    expect(api.repoSetNote).toHaveBeenCalledWith("a", "🕷️ 크롤링 전용");
+    expect(useRepoRegistry.getState().repos.map((r) => r.note)).toEqual(["🕷️ 크롤링 전용", undefined, undefined]);
 
     api.repoReorder.mockResolvedValue([entry("c", 0), entry("a", 1), entry("b", 2)]);
     expect(await useRepoRegistry.getState().reorder(["c", "a", "b"])).toBe(true);

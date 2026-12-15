@@ -805,6 +805,12 @@ const impl: Partial<AgentOfficeApi> = {
     if (worktree === null) delete r.worktree; else r.worktree = worktree;
     return { ...r };
   },
+  async repoSetNote(id, note) {
+    const r = repoState.find((e) => e.id === id);
+    if (!r) throw "repo-not-found";
+    if (note.trim()) r.note = note.trim(); else delete r.note;
+    return { ...r };
+  },
   async repoSetDefaultCheckout(id) {
     const entry = repoState.find((r) => r.id === id);
     if (!entry) throw "repo-not-found";

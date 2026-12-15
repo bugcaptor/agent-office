@@ -46,7 +46,8 @@ auto-run from the CLI). If the character's CLI is already running, start refuses
 which ends that session and starts a fresh one; it always refuses while a person's unsent input is in the
 terminal. It warns when another character works in the same repository. add --start --to does both at once.
 start needs the app running and is fine on your own judgment when the user or the task asks for the work.
-repos list shows the registered repositories; repos show <repo> shows who works there, its open tasks and memo.
+repos list shows the registered repositories, with the short note a person left on that folder (what the clone is
+for); repos show <repo> shows who works there, its open tasks and memo.
 repos add <folder> registers the git repository holding that folder as the top floor; repos remove <repo> takes
 one out of the registry (its folder and tasks stay). Change the registry only when the user asks.
 edit --after replaces all prerequisites; --add-after/--remove-after change them one by one.
@@ -892,6 +893,7 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
             for entry in list.iter().rev() {
                 let tasks = open.iter().filter(|i| item_checkout(&list, &items, i).is_some_and(|e| e.id == entry.id)).count();
                 let mut line = format!("{}  {}  {}  tasks: {tasks}", entry.name, entry.id, entry.path);
+                if let Some(note) = &entry.note { line.push_str(&format!("  note: {note}")); }
                 if list.iter().any(|r| r.id != entry.id && r.key == entry.key) && !entry.alternate { line.push_str("  default checkout"); }
                 if let Some(workers) = &workers {
                     let here = workers_in(workers, &list, entry);
@@ -913,6 +915,7 @@ fn repos(args: &[String], env: &TaskEnv, out: &mut dyn Write, err: &mut dyn Writ
             let kind = match entry.kind { crate::repo_registry::RepoKind::Remote => "remote", crate::repo_registry::RepoKind::Local => "local", crate::repo_registry::RepoKind::Folder => "folder" };
             let mut lines = vec![format!("name: {}", entry.name), format!("id: {}", entry.id), format!("key: {}", entry.key), format!("kind: {kind}"), format!("path: {}", entry.path)];
             if let Some(url) = &entry.remote_url { lines.push(format!("remote: {url}")); }
+            if let Some(note) = &entry.note { lines.push(format!("note: {note}")); }
             if let Some(at) = entry.last_used_at.and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64)) {
                 lines.push(format!("last used: {}", at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M")));
             }
@@ -1446,8 +1449,10 @@ fn repo_line(env: &TaskEnv, board: &Board, item: &serde_json::Value) -> String {
     let mut line = if name == key { key.clone() } else { format!("{name} ({key})") };
     if item.get("repo").is_none_or(|r| r.is_null()) { line.push_str(if item.get("queueRoot").and_then(|v| v.as_str()).is_some() { ", from its queue" } else { ", from its plan" }); }
     let entry = crate::repo_registry::entry_of_repo(&registry, repo);
-    if let Some(e) = entry { line.push_str(&format!(" — {}", e.path)); }
-    else { line.push_str(" — not registered on this machine"); }
+    if let Some(e) = entry {
+        line.push_str(&format!(" — {}", e.path));
+        if let Some(note) = &e.note { line.push_str(&format!(" (note: {note})")); }
+    } else { line.push_str(" — not registered on this machine"); }
     if let Some(sub) = repo.get("subpath").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", folder {sub}")); }
     if let Some(branch) = repo.get("branch").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) { line.push_str(&format!(", branch {branch}")); }
     let global = env.app_data.as_deref().is_none_or(crate::repo_registry::worktree_default);
@@ -1999,6 +2004,15 @@ mod tests {
         let (_, out, _) = call(&["repos", "show", "app"], &env, "");
         fake.join().unwrap();
         assert!(out.contains("working: 하나 (working)"), "{out}");
+        // 폴더 메모는 목록·상세·업무의 저장소 줄에 붙는다.
+        let env = TaskEnv { apply_wait_ms: 0, ..env };
+        crate::repo_registry::set_note(dir.path(), "r-app", "🕷️ 크롤링 전용").unwrap();
+        let (_, out, _) = call(&["repos", "list"], &env, "");
+        assert!(out.contains(&format!("app  r-app  {app}  tasks: 2  note: 🕷️ 크롤링 전용\n")), "{out}");
+        let (_, out, _) = call(&["repos", "show", "app"], &env, "");
+        assert!(out.contains("\nnote: 🕷️ 크롤링 전용\n"), "{out}");
+        let (_, out, _) = call(&["show", "w1"], &env, "");
+        assert!(out.contains("(note: 🕷️ 크롤링 전용)"), "{out}");
         assert_eq!(call(&["repos", "show", "nope"], &env, "").0, 1);
         assert_eq!(call(&["repos", "bogus"], &env, "").0, 2);
     }

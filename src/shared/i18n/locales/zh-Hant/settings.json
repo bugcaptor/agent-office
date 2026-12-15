@@ -414,9 +414,15 @@
       "repo-not-git": "該資料夾不是 git 儲存庫，請選擇 git 儲存庫資料夾。",
       "repo-not-dir": "找不到該資料夾。",
       "repo-bad-name": "名稱為空或過長。",
+      "repo-bad-note": "備註過長（最多 120 個字元）。",
       "repo-not-found": "該儲存庫已不在登記中，請重新開啟列表。",
       "repo-reorder-mismatch": "列表已在別處變更，請重試。",
       "other": "無法更新儲存庫登記：{{error}}"
+    },
+    "note": {
+      "placeholder": "資料夾備註（例：🕷️ 僅用於爬取）",
+      "aria": "{{name}} 的資料夾備註",
+      "help": "只屬於此資料夾的簡短備註，不與同一位址的其他複本共用。顯示儲存庫的地方都會在名稱旁顯示。"
     },
     "defaultCheckout": {
       "current": "此遠端網址的預設簽出目錄",

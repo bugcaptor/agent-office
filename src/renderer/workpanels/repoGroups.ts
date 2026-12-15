@@ -5,7 +5,7 @@
 // 이 머신 보드는 등록부 층 순서(위층부터, 빈 저장소도)로(`repoGroupsOf`), 다른 머신 보드는 이름 순으로(`groupByRepo`) 묶는다.
 // 플랜 단계는 루트 묶음에 둔다(부르는 쪽이 `planLayout`을 키 없이 부른다).
 import type { RepoEntry, RepoRef, WorkItem, WorkRepo } from "@shared/types";
-import { defaultRepoEntry, repoOptionLabel, workPlace } from "../repoRegistry/workPlace";
+import { defaultRepoEntry, repoDisplayName, workPlace } from "../repoRegistry/workPlace";
 
 /** "저장소 없음" 묶음 키(저장소 키와 겹치지 않는다). */
 export const NO_REPO = "@no-repo";
@@ -49,7 +49,7 @@ export function repoGroupsOf(items: WorkItem[], repoOf: (item: WorkItem) => Repo
   const out: RegistryRepoGroup[] = [...registry].sort((a, b) => b.order - a.order).map((entry) => {
     const found = byKey.get(entry.id);
     byKey.delete(entry.id);
-    const name = repoOptionLabel(registry, entry);
+    const name = repoDisplayName(registry, entry);
     const key = registry.some((r) => r.id !== entry.id && r.key === entry.key) ? entry.id : entry.key;
     return { key, name, repo: { id: entry.id, key: entry.key, name, kind: entry.kind === "remote" ? "remote" : "local" }, items: found?.items ?? [], entry };
   });
@@ -73,7 +73,7 @@ export function repoRefOfWork(repo: WorkRepo | undefined, registry: readonly Rep
   if (!repo) return undefined;
   if (repo.none) return null;
   const place = workPlace(registry, repo);
-  if (place.kind === "dir") return { id: place.repo.id, key: place.repo.key, name: repoOptionLabel(registry, place.repo), kind: place.repo.kind === "remote" ? "remote" : "local" };
+  if (place.kind === "dir") return { id: place.repo.id, key: place.repo.key, name: repoDisplayName(registry, place.repo), kind: place.repo.kind === "remote" ? "remote" : "local" };
   if (repo.repoId && (repo.key || repo.url)) {
     const key = repo.key || repo.url!;
     return { id: repo.repoId, key, name: key.split(/[/:]/u).pop() || key, kind: key.startsWith("local:") || key.startsWith("folder:") ? "local" : "remote" };

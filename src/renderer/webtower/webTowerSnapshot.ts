@@ -35,6 +35,8 @@ export interface WebRepoRow {
   id: string;
   key: string;
   name: string;
+  /** 폴더 메모(없으면 null). */
+  note?: string | null;
   order?: number;
   state?: string;
   workers?: readonly unknown[];
@@ -45,7 +47,7 @@ export interface WebMachine {
   id: string;
   name?: string;
   online?: boolean;
-  floors?: readonly { id?: string; key: string; name?: string; kind?: string }[] | null;
+  floors?: readonly { id?: string; key: string; name?: string; kind?: string; note?: string }[] | null;
   /** 그 머신 풍경(없으면 옛 앱 — 사무실). */
   scene?: string | null;
 }
@@ -109,6 +111,7 @@ export function webTowerRepos(rows: readonly WebRepoRow[]): TowerRepo[] {
     id: r.id,
     key: r.id,
     name: r.name,
+    ...(r.note ? { note: r.note } : {}),
     order: r.order ?? i,
     state: STATES.includes(r.state as TowerFloorState) ? (r.state as TowerFloorState) : "idle",
     workers: r.workers?.length ?? 0,
@@ -130,7 +133,7 @@ export function webBuilding(m: WebMachine, chars: readonly WebChar[]): TowerBuil
     const id = f.id ?? f.key;
     const here = characters.filter((c) => c.atWork && c.repoKey === id);
     const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
-    return { id, key: id, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
+    return { id, key: id, name: f.name || f.key.split(/[/:]/u).pop() || f.key, ...(f.note ? { note: f.note } : {}), order: i, state, workers: here.length, unread: 0 };
   });
   return { id: m.id, name: m.name || m.id, online, repos, characters, ...(m.scene ? { scene: m.scene } : {}) };
 }

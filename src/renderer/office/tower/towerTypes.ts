@@ -14,6 +14,8 @@ export interface TowerRepo {
   id: string;
   key: string;
   name: string;
+  /** 그 폴더에 적은 짧은 메모. 간판 옆 종이쪽지와 멀리 보기 이름 뒤에 보인다. */
+  note?: string;
   /** 클수록 위층(등록부 order). */
   order: number;
   /** 답 대기 → 작업 중 → 안 읽음(검토할 업무) → 쉼. */

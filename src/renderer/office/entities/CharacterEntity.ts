@@ -38,7 +38,7 @@
 // 기분 이모지(EmoteOverlay, 머리 위 생각 말풍선 자리): 커피 말고도 일하는 중엔 "…" 차례에 가끔 💪·💡 같은 이모지로 바꿔 띄우고,
 // 잔 없이 쉬거나 회의실에서 듣는 동안엔 가끔 쉬는·듣는 기분을, 일을 마치고 쉬러 일어설 때 🙌·🎉를 띄운다. 알림 "!"·발언 말풍선이 이긴다.
 
-import { Container, Point, Rectangle, Sprite, Texture } from "pixi.js";
+import { Container, Point, Rectangle, Sprite, Texture, type RenderLayer } from "pixi.js";
 
 import type { CharacterAssets } from "../gen/characterFactory";
 import type { MinimiAssets } from "../gen/minimiFactory";
@@ -143,6 +143,7 @@ export interface CharacterDiscussionRole {
 const RAISED_Z = 0.5;
 
 export class CharacterEntity {
+  private alertLayer?: RenderLayer;
   readonly root = new Container(); // added to the scene's sortable layer; zIndex = worldY
   private sprite: Sprite;
   private overlay: ExclamationOverlay;
@@ -625,8 +626,15 @@ export class CharacterEntity {
     this.root.y = Math.min(Math.max(this.root.y, 0), mapPxH);
   }
 
+  /** 답 대기(!) 표시를 다른 렌더 층에서 그린다(위치·보임은 그대로 캐릭터를 따른다). */
+  setAlertLayer(layer: RenderLayer): void {
+    layer.attach(this.overlay.root);
+    this.alertLayer = layer;
+  }
+
   destroy(): void {
     this.lift?.cancel(this.agentId);
+    this.alertLayer?.detach(this.overlay.root);
     this.setCarryArt(null);
     this.releaseBreakTile();
     this.overlay.destroy();

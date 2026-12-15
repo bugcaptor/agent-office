@@ -82,6 +82,9 @@ pub struct RemoteFloor {
     pub name: String,
     /// `remote` | `local` | `folder`.
     pub kind: String,
+    /// 그 폴더에 적은 짧은 메모(없거나 보내지 않는 옛 앱이면 None).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -242,6 +245,7 @@ fn parse_floors(list: &[Value]) -> Vec<RemoteFloor> {
     list.iter()
         .filter_map(|f| serde_json::from_value::<RemoteFloor>(f.clone()).ok())
         .filter(|f| !f.key.is_empty() && f.key.len() <= 1024 && f.name.len() <= 256 && f.kind.len() <= 16)
+        .map(|f| RemoteFloor { note: f.note.filter(|n| !n.is_empty() && n.chars().count() <= crate::repo_registry::MAX_NOTE_CHARS), ..f })
         .filter(|f| f.id.as_ref().is_none_or(|id| !id.is_empty() && id.len() <= 64))
         .filter(|f| seen.insert(f.id.as_ref().unwrap_or(&f.key).clone()))
         .take(MAX_FLOORS)
@@ -772,13 +776,15 @@ mod tests {
                 { "key": "github.com/acme/app", "name": "app", "kind": "remote" },
                 { "key": "folder:m:/notes", "name": "notes", "kind": "folder" },
                 { "key": "github.com/acme/app", "name": "dup", "kind": "remote" },
-                { "id": "r-nightly", "key": "github.com/acme/app", "name": "nightly", "kind": "remote" },
+                { "id": "r-nightly", "key": "github.com/acme/app", "name": "nightly", "kind": "remote", "note": "🤖 자동 작업용" },
+                { "id": "r-long", "key": "github.com/acme/app", "name": "long", "kind": "remote", "note": "가".repeat(121) },
                 { "name": "no key" },
             ],
         }));
         let m = &view.office_view().machines[0];
         let floors = m.floors.clone().unwrap();
-        assert_eq!(floors.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["app", "notes", "nightly"]);
+        assert_eq!(floors.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["app", "notes", "nightly", "long"]);
+        assert_eq!(floors.iter().map(|f| f.note.as_deref()).collect::<Vec<_>>(), [None, None, Some("🤖 자동 작업용"), None], "너무 긴 메모는 버린다");
         let mut snap = snapshot();
         snap["characters"][0]["repo"] = json!({ "id": "r-1", "key": "folder:m:/notes", "name": "notes", "kind": "local" });
         view.ingest(&dev, KIND_AGENTS, &snap);
@@ -790,7 +796,7 @@ mod tests {
         host.set_test_connected(&dev, false);
         let again = RemoteView::new(host, Some(dir.join(FILE)));
         let m = &again.office_view().machines[0];
-        assert_eq!(m.floors.as_ref().map(Vec::len), Some(3));
+        assert_eq!(m.floors.as_ref().map(Vec::len), Some(4));
         assert_eq!(m.characters[0].repo_key, None);
         let _ = std::fs::remove_dir_all(&dir);
     }

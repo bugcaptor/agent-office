@@ -6,6 +6,7 @@
 //   다시 판정하므로 그사이 변경·세션·커밋이 생긴 것은 건너뛴다. 결과는 마지막 검토 시각 기준이고 다음 검토가 덮어쓴다.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RepoNote } from "./RepoNote";
 import { useAppStore } from "../store/appStore";
 import { hasUnseen, reviewKey, useWorktreeReviewStore } from "./worktreeReviewStore";
 import { cleanReviewed, sweepAllWorktrees, useWorktreeCleanup } from "./worktreeSweep";
@@ -90,7 +91,7 @@ export function WorktreeReviewDialog() {
       <p className="work-muted">{t("worktreeReview.help", { time: timeText(reviewedAt) })}</p>
       {!repos.length ? <p className="work-muted">{t("worktreeReview.none")}</p>
         : repos.map((r) => <section key={r.repoId} className="wt-review-repo">
-          <h3>{r.name}</h3>
+          <h3>{r.name}<RepoNote repoId={r.repoId} /></h3>
           <ul>{r.candidates.map((w) => {
             const key = reviewKey(r.repoId, w.id);
             return <li key={w.id}>

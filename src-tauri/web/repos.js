@@ -19,6 +19,8 @@ const T = {
     phase: { human: "답 대기", working: "작업 중", idle: "쉼" }, rest: "쉼", last: (d, n) => `마지막 ${d}${n ? " " + n : ""}`, never: "아직 일한 적 없음",
     state: { human: "답을 기다리는 캐릭터가 있음", working: "일하는 중", unread: "확인할 업무가 있음", idle: "조용함" },
     start: "▶ 저장소로 시작", newTask: "＋ 새 업무", memo: "📝 메모", back: "← 저장소 목록", pick: "왼쪽에서 저장소를 고르세요.",
+    notePlaceholder: "폴더 메모 (예: 🕷️ 크롤링 전용)", noteLabel: "폴더 메모", noteSaved: "폴더 메모를 저장했습니다",
+    noteHelp: "이 폴더에만 붙는 짧은 메모입니다. 같은 주소의 다른 클론과 나누지 않습니다.",
     folder: "git 아님(폴더)", local: "원격 없음", working: "지금 일하는 중", noWorkers: "지금 이 저장소에서 일하는 캐릭터가 없습니다.",
     board: "업무", col: { todo: "할 일", in_progress: "진행 중", review: "검토", done: "완료 · 최근" }, noCards: "없음",
     plan: "플랜", queueRoot: "작업 큐", scheduled: "예약", who: (n) => `👤 ${n}`,
@@ -39,6 +41,8 @@ const T = {
     phase: { human: "needs answer", working: "working", idle: "idle" }, rest: "Idle", last: (d, n) => `last ${d}${n ? " " + n : ""}`, never: "No work yet",
     state: { human: "A character is waiting for an answer", working: "Working", unread: "Tasks to check", idle: "Quiet" },
     start: "▶ Start here", newTask: "＋ New task", memo: "📝 Memo", back: "← Repositories", pick: "Pick a repository on the left.",
+    notePlaceholder: "Folder note (e.g. 🕷️ Crawling only)", noteLabel: "Folder note", noteSaved: "Folder note saved",
+    noteHelp: "A short note for this folder only; other clones of the same address keep their own.",
     folder: "not git (folder)", local: "no remote", working: "Working now", noWorkers: "No character is working in this repository right now.",
     board: "Tasks", col: { todo: "To do", in_progress: "In progress", review: "Review", done: "Done · recent" }, noCards: "None",
     plan: "Plan", queueRoot: "Work queue", scheduled: "Scheduled", who: (n) => `👤 ${n}`,
@@ -131,7 +135,7 @@ function countText(t) {
 function visibleRepos() {
   if (!summary) return [];
   const q = filter.trim().toLowerCase();
-  return topFirst(summary.repos || []).filter((r) => (!q || r.name.toLowerCase().includes(q) || r.key.toLowerCase().includes(q))
+  return topFirst(summary.repos || []).filter((r) => (!q || r.name.toLowerCase().includes(q) || r.key.toLowerCase().includes(q) || (r.note || "").toLowerCase().includes(q))
     && (!onlyBusy || r.state === "human" || r.state === "working"));
 }
 function repoRow(r, home) {
@@ -142,6 +146,7 @@ function repoRow(r, home) {
     el("span", { class: "rp-dot " + r.state, title: T.state[r.state] || r.state }),
     el("span", { class: "grow rp-main" },
       el("span", { class: "rp-name" }, el("span", { class: "rp-n", text: home ? T.home : r.name }), countText(r.tasks) && el("span", { class: "rp-count", text: countText(r.tasks) })),
+      r.note && el("span", { class: "repo-note", title: r.note, text: r.note }),
       el("span", { class: "rp-sub", text: [workersText(r), home ? "" : gitText(r.git)].filter(Boolean).join(" · ") })));
 }
 function renderList() {
@@ -190,7 +195,7 @@ function canStart() { const a = D.access && D.access(); return !a || a.level ===
 function startRepo(r, opener, agentId) {
   if (!canStart()) { toast(T.viewOnly); return; }
   D.start.open({
-    title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId, path: r.path, folder: r.folder,
+    title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId, path: r.path, note: r.note, folder: r.folder,
     // 시작 방식 기본값: 저장소 기본값 → 이 머신 옵션.
     worktree: typeof r.worktree === "boolean" ? r.worktree : !summary || summary.worktreeDefault !== false,
     run: async (agentId, opts) => {
@@ -207,6 +212,29 @@ function memoRepo(r, d) {
   const m = d && d.memo && d.memo.repo;
   return m || (r.kind !== "none" ? { key: r.key, name: r.name, kind: r.kind } : null);
 }
+/** 폴더 메모(이 폴더에만 붙는 짧은 글): 전체 등급이면 고치는 칸, 아니면 글만. Enter나 칸을 벗어나면 저장, Esc면 되돌림, 비우면 지움. */
+function renderNote(r) {
+  if (!canStart()) return r.note ? el("div", { class: "repo-note", text: r.note }) : null;
+  const saved = r.note || "";
+  const input = el("input", { type: "text", id: "rp-note", class: "rp-note-input", maxlength: "120", value: saved, placeholder: T.notePlaceholder, title: T.noteHelp, "aria-label": T.noteLabel,
+    onkeydown: (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); input.blur(); }
+      if (e.key === "Escape") { input.value = saved; input.blur(); }
+    },
+    onblur: () => { void saveNote(r.id, saved, input); } });
+  return input;
+}
+async function saveNote(id, saved, input) {
+  const next = input.value.trim();
+  if (next === saved) { input.value = saved; return; }
+  try {
+    await api(`/repos/${encodeURIComponent(id)}/note`, { method: "POST", body: { note: next } });
+    const r = summaryOf(id);
+    if (r) r.note = next || null;
+    toast(T.noteSaved);
+    if (view.tab === "repos") { paintRows(); paintDetail(false, null); }
+  } catch (e) { toast(errText((e && e.code) || (e && e.message) || String(e))); }
+}
 function renderHead(r, d) {
   const home = r.id === "home";
   const sub = home ? [] : [r.folder ? T.folder : r.kind === "local" ? T.local : r.key, r.path].filter(Boolean);
@@ -217,6 +245,7 @@ function renderHead(r, d) {
       el("span", { class: "rp-dot big " + r.state, title: T.state[r.state] || r.state }),
       el("div", { class: "grow" },
         el("h2", { class: "rp-title", text: home ? T.home : r.name }),
+        !home && renderNote(r),
         sub.length ? el("div", { class: "sub rp-mono", title: sub.join(" · "), text: sub.join(" · ") }) : null,
         el("div", { class: "sub", text: [T.state[r.state], gitText(r.git), countText(r.tasks)].filter(Boolean).join(" · ") }))),
     !home && el("div", { class: "btns" },
@@ -378,7 +407,8 @@ function paintDetail(changedChars, modes) {
     box.replaceWith(next); return;
   }
   const d = (details.get(id) || {}).data || null;
-  swap("rp-head", JSON.stringify([r, d && d.memo && d.memo.repo, D.WIDE.matches]), () => renderHead(r, d));
+  // 폴더 메모를 고치는 중이면 머리를 갈지 않는다(쓰던 글이 사라지지 않게 — 칸을 벗어난 뒤 다음 그리기에서 간다).
+  if ((document.activeElement || {}).id !== "rp-note") swap("rp-head", JSON.stringify([r, d && d.memo && d.memo.repo, D.WIDE.matches]), () => renderHead(r, d));
   // 일하는 중: 캐릭터가 바뀌면 칸을 갈고, 같은 칸은 머리만 갈고 로그는 이어 붙인다.
   const want = workerChars(r);
   const grid = document.getElementById("rp-panes");

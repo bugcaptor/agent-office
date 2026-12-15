@@ -135,6 +135,8 @@
 .work-group-face { display: inline-flex; flex-shrink: 0; }
 .work-group-name { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
 .work-group-name > strong { overflow-wrap: anywhere; }
+/* 좁은 패널에서도 폴더 메모가 읽히게 세 줄까지 접는다. */
+.work-group-name > small.repo-note { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .work-group-project { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .work-group-project::before { content: "📁 "; }
 .work-group-project.none { font-style: italic; }

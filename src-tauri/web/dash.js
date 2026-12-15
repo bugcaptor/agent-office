@@ -646,7 +646,12 @@ function leaf(path) {
 // 머신은 따로 모아 보인다(목록·곁 목록의 머신 구역, 분할 칸 머리의 머신 표). 이 줄은 폴더 말단 이름·브랜치만.
 function placeOf(c) {
   const branch = c.label && c.label.branch;
-  return [leaf(cwdOf(c)), branch && "⎇ " + branch].filter(Boolean).join(" ");
+  return withRepoNote(c, [leaf(cwdOf(c)), branch && "⎇ " + branch].filter(Boolean).join(" "));
+}
+/** 그 저장소 폴더에 적은 짧은 메모(등록부 note)가 있으면 위치 글자 뒤에 붙인다. */
+function withRepoNote(c, place) {
+  const note = (repoOf(c) || {}).note;
+  return note ? [place, note].filter(Boolean).join(" — ") : place;
 }
 /** 추적 브랜치(origin) 대비 앞섬 `↑N`·뒤처짐 `↓N`(같으면 `=`). 추적 브랜치가 없으면 null. 상세 머리·분할 칸 머리에만. */
 function syncTag(c) {
@@ -1757,7 +1762,8 @@ function taskRepoFields(c, d) {
   if (reg === undefined) return [];
   if (!reg) return [el("div", { class: "sub", style: "margin-top:6px", text: S.taskRepoLoading })];
   const choice = taskRepoChoice(c, d, reg);
-  const label = (r) => reg.some((o) => o.id !== r.id && (o.key === r.key || o.name === r.name)) ? `${r.name} · ${r.path}` : r.name;
+  const twin = (r) => reg.some((o) => o.id !== r.id && (o.key === r.key || o.name === r.name));
+  const label = (r) => [r.note ? `${r.name} — ${r.note}` : r.name, twin(r) && r.path].filter(Boolean).join(" · ");
   const repoSel = el("select", { id: "tf-repo", onchange: (e) => { d.repoId = e.target.value; redrawTaskForm(c); } },
     ...reg.map((r) => el("option", { value: r.id, text: label(r), selected: choice === r.id })),
     el("option", { value: "", text: S.taskRepoNone, selected: choice === "" }));
@@ -2404,7 +2410,7 @@ function attnList() {
 }
 /** 대기 줄 단추의 둘째 줄: 답 대기면 무엇에 답할지, 아니면 진행 중 업무 → 목표 → 작업 폴더 이름. */
 function attnWhat(c, human) {
-  return (human && waitingMessage(c)) || (!c.office && c.work && c.work.title) || goalOf(c) || leaf(cwdOf(c)) || "";
+  return (human && waitingMessage(c)) || (!c.office && c.work && c.work.title) || goalOf(c) || (c.office ? leaf(cwdOf(c)) : withRepoNote(c, leaf(cwdOf(c)))) || "";
 }
 function paintAttn() {
   const box = document.getElementById("attn");

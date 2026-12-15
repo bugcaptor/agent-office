@@ -126,7 +126,8 @@
       "web-tailnet-forbidden": "🌐 Web: blocked a node of another Tailscale user ({{detail}})",
       "web-tailnet-unknown": "🌐 Web: blocked {{detail}}, could not verify its Tailscale user",
       "repo-start": "🌐 Web: started {{name}} in {{detail}}",
-      "repo-reorder": "🌐 Web: reordered repository floors"
+      "repo-reorder": "🌐 Web: reordered repository floors",
+      "repo-note": "🌐 Web: edited a repository folder note"
     },
     "pair": {
       "title": "🌐 Web device registration",

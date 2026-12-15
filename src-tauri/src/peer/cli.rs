@@ -741,6 +741,7 @@ mod tests {
             order: 0.0,
             last_used_at: None,
             worktree: None,
+            note: None,
             alternate,
         }
     }

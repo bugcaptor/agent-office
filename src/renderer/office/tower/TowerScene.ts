@@ -27,7 +27,7 @@
 // 서버 랙)은 막는다. 끊긴 머신 건물은 어둡게 그린다.
 //
 // 파기 안전: init()은 비동기라 그 전에 destroy()가 올 수 있다 — `started` 가드로 시작 전 파기를 받는다.
-import { Application, Container, Graphics, Rectangle, Sprite, Text, type FederatedPointerEvent, type Ticker } from "pixi.js";
+import { Application, Container, Graphics, Rectangle, RenderLayer, Sprite, Text, type FederatedPointerEvent, type Ticker } from "pixi.js";
 import { TILE_SIZE, type DeskSlot } from "../map/mapData";
 import { OfficeWorld, type DeskDollPlacement } from "../world/OfficeWorld";
 import { THEMES, type ThemeDef } from "../../theme/themes";
@@ -83,6 +83,7 @@ import {
 } from "./towerCamera";
 import { bandAtPx } from "./towerLayout";
 import { TowerIdleGate, buildingBusy, idleActivityKey } from "./towerIdle";
+import { fitText } from "./fitText";
 import { HERE_BUILDING, type TowerCharacter, type TowerDebugInfo, type TowerHost, type TowerRepo, type TowerSnapshot } from "./towerTypes";
 
 const S = TILE_SIZE;
@@ -104,6 +105,11 @@ const SIGN_X = S + 3;
 const SIGN_DY = SLAB_PX + 3;
 const SIGN_W = 62;
 const SIGN_H = 11;
+/** 간판 옆 폴더 메모 쪽지: 간판과의 틈, 글 최대 폭(월드 px — 엘리베이터 앞에서 멈춘다), 안쪽 여백. */
+const NOTE_GAP = 3;
+const NOTE_MAX_W = 170;
+const NOTE_PAD = 3;
+const NOTE_COLORS = { paper: 0xfff2b8, edge: 0xb08a3a, text: 0x3a2a12 } as const;
 /** 트랙패드 오므리기(Ctrl+휠)를 배율 한 단계로 모으는 양. */
 const WHEEL_ZOOM_STEP = 60;
 /** 멀리 보기 사람 점 색: 쉼. */
@@ -134,6 +140,8 @@ interface SignView {
   label: Text;
   lights: Graphics;
   name: string;
+  /** 폴더 메모 쪽지(저장소 층만). 메모가 없으면 숨긴다. */
+  note?: { root: Container; paper: Graphics; label: Text };
 }
 
 type DragState =
@@ -176,6 +184,10 @@ export class TowerScene {
   private worldContainer = new Container();
   private floorLayer = new Container();
   private sortableLayer = new Container();
+  /** 폴더 메모 쪽지: 앉은 캐릭터 머리에 가려지지 않게 캐릭터 앞, 말풍선·이름표 뒤. 누르기는 받지 않는다. */
+  private noteLayer = new Container({ eventMode: "none" });
+  /** 답 대기(!) 표시가 그려지는 층(쪽지보다 앞). */
+  private alertLayer = new RenderLayer();
   private overlayLayer = new Container();
   /** 멀리 보기 띠(화면 px). */
   private farLayer = new Container();
@@ -405,6 +417,7 @@ export class TowerScene {
       bus,
       characterLayer: this.sortableLayer,
       overlayLayer: this.overlayLayer,
+      alertLayer: this.alertLayer,
       map: this.layout.map,
       onDesksChanged: () => {
         this.updateDeskHits();
@@ -478,7 +491,7 @@ export class TowerScene {
       this.app.destroy(true, { children: true, texture: true });
       return;
     }
-    this.worldContainer.addChild(this.outsideLayer, this.floorLayer, this.sortableLayer, this.overlayLayer);
+    this.worldContainer.addChild(this.outsideLayer, this.floorLayer, this.sortableLayer, this.noteLayer, this.alertLayer, this.overlayLayer);
     this.farLayer.addChild(this.farBg, this.farDyn);
     this.farLayer.visible = false;
     this.app.stage.addChild(this.worldContainer, this.farLayer);
@@ -982,8 +995,17 @@ export class TowerScene {
       const lights = new Graphics();
       lights.position.set(SIGN_W - 8, 3);
       root.addChild(lights);
+      let note: SignView["note"];
+      if (repoFloor) {
+        note = { root: new Container(), paper: new Graphics(), label: new Text({ text: "", style: { fontFamily: "DungGeunMo", fontSize: SIGN_FONT, fill: NOTE_COLORS.text } }) };
+        note.label.anchor.set(0, 0.5);
+        note.label.position.set(NOTE_PAD, SIGN_H / 2);
+        note.root.position.set(SIGN_X + SIGN_W + NOTE_GAP, root.y);
+        note.root.addChild(note.paper, note.label);
+        this.keep(note.root, this.noteLayer, [floor.y, floor.y + 1]);
+      }
       this.keep(root, this.floorLayer, [floor.y, floor.y + 1]);
-      this.signs.push({ floor, root, board, label, lights, name: "" });
+      this.signs.push({ floor, root, board, label, lights, name: "", ...note ? { note } : {} });
     }
     this.updateSignTexts();
   }
@@ -1006,21 +1028,31 @@ export class TowerScene {
       const name = this.signName(floor);
       s.name = name;
       s.label.scale.set(1 / scale);
-      s.label.text = name;
-      if (s.label.width * scale > max) {
-        let cut = name;
-        while (cut.length > 1) {
-          cut = cut.slice(0, -1);
-          s.label.text = `${cut}…`;
-          if (s.label.width * scale <= max) break;
-        }
-      }
+      fitText(name, (text) => { s.label.text = text; return s.label.width * scale <= max; });
+      this.updateNote(s, scale);
     }
     if (this.bossSignLabel) {
       this.bossSignLabel.text = this.snap.text.vacation;
       this.bossSignLabel.scale.set(1 / scale);
     }
     this.dropLabel.scale.set(1 / scale);
+  }
+
+  /** 간판 옆 폴더 메모 쪽지: 글 길이만큼 종이를 그린다(길면 말줄임). */
+  private updateNote(s: SignView, scale: number): void {
+    if (!s.note) return;
+    const { paper, label } = s.note;
+    const text = s.floor.repo?.note ?? "";
+    paper.visible = label.visible = !!text;
+    paper.clear();
+    if (!text) return;
+    label.scale.set(1 / scale);
+    fitText(text, (part) => { label.text = part; return label.width * scale <= NOTE_MAX_W * scale; });
+    const w = Math.ceil(label.width) + NOTE_PAD * 2;
+    const shade = this.time === "crt" ? 0x9cf0b0 : 0xffffff;
+    paper
+      .rect(-1, -1, w + 2, SIGN_H + 2).fill(mulColor(NOTE_COLORS.edge, shade))
+      .rect(0, 0, w, SIGN_H).fill(mulColor(NOTE_COLORS.paper, shade));
   }
 
   /** 천장등·간판·멀리 보기가 같은 층 상태를 쓴다. */
@@ -1285,6 +1317,7 @@ export class TowerScene {
     if (d.kind === "sign") {
       d.sign.root.y = Math.round(w.y - 5);
       d.sign.root.alpha = 0.85;
+      if (d.sign.note) d.sign.note.root.y = d.sign.root.y;
       this.opts.canvas.style.cursor = "grabbing";
       const repos = this.layout.floors.filter((f) => f.kind === "repo");
       const index = repoDropIndex(this.layout, Math.floor(w.y / S));
@@ -1342,6 +1375,7 @@ export class TowerScene {
     if (d?.kind === "sign" && !d.sign.root.destroyed) {
       d.sign.root.y = d.sign.floor.y * S + SIGN_DY;
       d.sign.root.alpha = 1;
+      if (d.sign.note) d.sign.note.root.y = d.sign.root.y;
     }
     this.dropMark.visible = false;
     this.dropLabel.visible = false;
@@ -1671,9 +1705,12 @@ export class TowerScene {
 
   // ── 멀리 보기 ────────────────────────────────────────────────────
 
+  /** 띠 이름(저장소면 폴더 메모까지). */
   private farName(id: string): string {
     const floor = this.layout.floors.find((f) => f.id === id);
-    return floor ? this.signName(floor) : id;
+    if (!floor) return id;
+    const note = floor.repo?.note;
+    return note ? `${this.signName(floor)} — ${note}` : this.signName(floor);
   }
 
   /** 띠 바탕·이름(바탕에 쓰는 상태가 바뀔 때만) + 불빛·사람 점. */
@@ -1715,13 +1752,7 @@ export class TowerScene {
       label.anchor.set(0, 0.5);
       label.position.set(8, b.y + b.h / 2 + 1);
       const max = Math.floor(w * 0.4);
-      if (label.width > max) {
-        let cut = label.text;
-        while (cut.length > 1 && label.width > max) {
-          cut = cut.slice(0, -1);
-          label.text = `${cut}…`;
-        }
-      }
+      fitText(label.text, (text) => { label.text = text; return label.width <= max; });
       this.farLayer.addChild(label);
       this.farLabels.push(label);
     });

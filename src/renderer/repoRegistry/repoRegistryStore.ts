@@ -24,6 +24,8 @@ export interface RepoRegistryState {
   rename(id: string, name: string): Promise<boolean>;
   /** 저장소의 워크트리 기본값(true 워크트리·false 저장소에서 바로·null 설정 기본값 따름). */
   setWorktree(id: string, worktree: boolean | null): Promise<boolean>;
+  /** 폴더 메모(빈 글이면 지움). */
+  setNote(id: string, note: string): Promise<boolean>;
   setDefaultCheckout(id: string): Promise<boolean>;
   remove(id: string): Promise<boolean>;
   /** `ids`: 아래층부터 모든 항목의 id. */
@@ -72,6 +74,10 @@ export const useRepoRegistry = create<RepoRegistryState>()((set, get) => {
     },
     async setWorktree(id, worktree) {
       const out = await attempt(() => tauriApi.repoSetWorktree(id, worktree), (entry) => get().repos.map((r) => (r.id === id ? entry : r)));
+      return out !== undefined;
+    },
+    async setNote(id, note) {
+      const out = await attempt(() => tauriApi.repoSetNote(id, note), (entry) => get().repos.map((r) => (r.id === id ? entry : r)));
       return out !== undefined;
     },
     async setDefaultCheckout(id) {

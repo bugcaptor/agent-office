@@ -17,7 +17,7 @@
 // (hash-based, order-independent, 직전 배정과 논리 시각만 더 받는다); each entity's movement `rand` stream is
 // seeded from `profile.id` via `hashStringToSeed`/`mulberry32` — no
 // `Math.random` anywhere in this file.
-import { Sprite, type Container, type Texture } from "pixi.js";
+import { Sprite, type Container, type RenderLayer, type Texture } from "pixi.js";
 
 import type { LabelAnchor, OfficeBus, OfficeDiscussionStage } from "../bus";
 import type { AgentProfile } from "../types";
@@ -46,6 +46,8 @@ export interface OfficeWorldOptions {
   bus: OfficeBus;
   characterLayer: Container; // sortable layer entities are parented into (zIndex = worldY)
   overlayLayer: Container; // 엔티티에 속하지 않는 표시(줄 넘침 "+N" 표지)
+  /** 있으면 답 대기(!) 표시를 이 렌더 층에서 그린다(캐릭터 앞에 놓인 것에 가려지지 않게). 자리는 캐릭터를 따른다. */
+  alertLayer?: RenderLayer;
   map: OfficeMap;
   /** 책상 배정이 바뀔 때(수상자 트로피처럼 책상 위치를 따르는 것을 다시 맞출 때). */
   onDesksChanged?: () => void;
@@ -567,6 +569,7 @@ export class OfficeWorld {
       entity.root.visible = !this.hidden;
       entity.root.alpha = this.alphas.get(p.id) ?? 1;
       this.o.characterLayer.addChild(entity.root);
+      if (this.o.alertLayer) entity.setAlertLayer(this.o.alertLayer);
       this.entities.set(p.id, entity);
       this.appearanceKeys.set(p.id, appearanceKey(p));
     }

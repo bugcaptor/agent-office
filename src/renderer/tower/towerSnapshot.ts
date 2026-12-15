@@ -77,7 +77,7 @@ export function buildTowerSnapshot(s: AppTowerInput): { repos: TowerRepo[]; char
     const unread = reviews.get(key) ?? 0;
     const phases = workers.map((id) => phaseOf.get(id));
     const state: TowerFloorState = phases.includes("human") ? "human" : phases.includes("working") ? "working" : unread > 0 ? "unread" : "idle";
-    return { id: e.id, key, name: e.name, order: e.order, state, workers: workers.length, unread };
+    return { id: e.id, key, name: e.name, ...e.note ? { note: e.note } : {}, order: e.order, state, workers: workers.length, unread };
   });
   return { repos, characters };
 }
@@ -105,7 +105,7 @@ export function remoteBuilding(m: RemoteMachine): TowerBuilding {
     const id = f.id ?? f.key;
     const here = characters.filter((c) => c.atWork && c.repoKey === id);
     const state: TowerFloorState = here.some((c) => c.waiting) ? "human" : here.length ? "working" : "idle";
-    return { id, key: id, name: f.name || f.key.split(/[/:]/u).pop() || f.key, order: i, state, workers: here.length, unread: 0 };
+    return { id, key: id, name: f.name || f.key.split(/[/:]/u).pop() || f.key, ...f.note ? { note: f.note } : {}, order: i, state, workers: here.length, unread: 0 };
   });
   return { id: m.deviceId, name: m.name, online: m.online, repos, characters, ...(m.scene ? { scene: m.scene } : {}) };
 }

@@ -389,7 +389,7 @@ function boardRepos() {
   if (localBoard()) return registryRepos();
   const floors = (boardMachine() || {}).floors || [];
   // 층 id를 보내지 않는 앱이면 key로 고르고 업무에는 key만 싣는다(`noId`).
-  return floors.map((f, i) => ({ id: f.id || "key:" + f.key, noId: !f.id, key: f.key, name: f.name || f.key, kind: f.kind, folder: f.kind === "folder", order: i })).reverse();
+  return floors.map((f, i) => ({ id: f.id || "key:" + f.key, noId: !f.id, key: f.key, name: f.name || f.key, kind: f.kind, folder: f.kind === "folder", note: f.note, order: i })).reverse();
 }
 /** 등록부 저장소(위층부터). 저장소 탭 요약(`D.repos.summary()`)을 빌려 쓴다. 아직 없으면 받아 오고 목록을 다시 그린다. */
 let repoFetching = false;
@@ -417,10 +417,18 @@ function repoWorktreeDefault(entry) {
 }
 /** 업무 저장소의 워크트리 표시(정하지 않았으면 빈 문자열). */
 function worktreeText(r) { return r.worktree === true ? T.worktree : r.worktree === false ? T.worktreeDirect : ""; }
-function repoOptionLabel(reg, entry) {
+/** 묶음 머리의 저장소 이름: 이름·주소가 같은 체크아웃이 또 있으면 경로까지. 폴더 메모는 따로 그린다. */
+function repoDisplayName(reg, entry) {
   return reg.some((r) => r.id !== entry.id && (r.key === entry.key || r.name === entry.name))
     ? `${entry.name} · ${entry.path || entry.key}` : entry.name;
 }
+/** 고르기 목록의 글 한 줄: `이름 — 폴더 메모 · 경로`(앱 workPlace.ts repoOptionLabel과 같다). */
+function repoOptionLabel(reg, entry) {
+  const name = repoDisplayName(reg, entry);
+  return entry.note ? `${entry.name} — ${entry.note}${name.slice(entry.name.length)}` : name;
+}
+/** 업무 저장소(`repoRef`)의 이름과 폴더 메모. */
+function repoRefText(ref) { return ref.note ? `${ref.name} — ${ref.note}` : ref.name; }
 const HOME_KEY = "__none__";
 const KEEP_KEY = "__keep__";
 const defaultChoice = (key) => "__default__:" + key;
@@ -849,7 +857,7 @@ function openStart(opts) {
 function startRepo(entry) {
   if (D.repos && D.repos.startRepo) return D.repos.startRepo(entry);
   openStart({
-    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo", path: entry.path, folder: entry.folder, worktree: repoWorktreeDefault(entry),
+    title: T.startRepo(entry.name), repoId: entry.id, mode: "repo", path: entry.path, note: entry.note, folder: entry.folder, worktree: repoWorktreeDefault(entry),
     run: async (agentId, o) => {
       await runTaskApi("repo:" + entry.id, () => api(`/repos/${encodeURIComponent(entry.id)}/start`, { method: "POST", body: { agentId, restart: !!o.restart, text: o.text || "", branch: o.branch, keepAsTask: !!o.keepAsTask, worktree: o.worktree } }), S.done, true);
     },
@@ -918,7 +926,7 @@ function listFingerprint() {
   const att = cs.map((c) => [c.agentId, phaseOf(c)[0], c.cli, c.atPrompt]);
   const dirtyIds = [...edits.keys()].filter((id) => { const it = itemById(id); return it && hasDraftChanges(it, edits.get(id)); });
   const repos = byRepo() ? (D.getAllChars() || []).map((c) => [c.agentId, (D.repoOf(c) || {}).key, c.work && c.work.title, phaseOf(c)[0]]) : null;
-  const reg = newFlow() ? boardRepos().map((r) => [r.id, r.key, r.name, r.order]) : null;
+  const reg = newFlow() ? boardRepos().map((r) => [r.id, r.key, r.name, r.note, r.order]) : null;
   return JSON.stringify([td && td.board, td && td.rev, td && td.allDone, readOnly(), D.groupBy(), repos, reg, att, view.task, creating, !!boardDraft(), [...collapsed], [...doneGroupOpen], dirtyIds]);
 }
 
@@ -967,7 +975,7 @@ function renderBoardList() {
       for (const [k, g] of [...byKey]) if (k && g.repo.key === e.key) { byKey.delete(k); byKey.set(e.id, { repo: g.repo, items: [...((byKey.get(e.id) || {}).items || []), ...g.items] }); }
     }
     const reg = boardRepos();
-    groups = reg.map((e) => ({ key: "repo:" + e.id, entry: e, repo: { key: e.key, name: e.name, kind: e.kind }, char: null, name: repoOptionLabel(reg, e), kind: e.kind, items: (byKey.get(e.id) || {}).items || [] }));
+    groups = reg.map((e) => ({ key: "repo:" + e.id, entry: e, repo: { key: e.key, name: e.name, kind: e.kind }, char: null, name: repoDisplayName(reg, e), note: e.note, kind: e.kind, items: (byKey.get(e.id) || {}).items || [] }));
     const known = new Set(reg.map((e) => e.id));
     for (const [key, g] of byKey) {
       if (!key || known.has(key)) continue;
@@ -982,7 +990,7 @@ function renderBoardList() {
       if (plans.claimed.has(it.id)) continue;
       const r = itemRepo(it, cmap);
       const key = "repo:" + (r ? r.id || r.key : "");
-      if (!map.has(key)) map.set(key, { key, repo: r, char: null, name: r ? r.name : T.repoNone, kind: r ? r.kind : "none", items: [] });
+      if (!map.has(key)) map.set(key, { key, repo: r, char: null, name: r ? r.name : T.repoNone, note: r && r.note, kind: r ? r.kind : "none", items: [] });
       map.get(key).items.push(it);
     }
     groups = [...map.values()].sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
@@ -1163,6 +1171,7 @@ function renderBoardList() {
     const summary = el("summary", { class: repoMode ? "repo " + g.kind : null },
       g.char && avatar(g.char),
       el("span", { class: "tb-gname" }, nameEl,
+        g.note && el("small", { class: "repo-note", title: g.note, text: g.note }),
         g.missing && el("small", { class: "tb-missing", text: missingText() }),
         proj && el("small", { text: proj, title: cwdOf(g.char) }),
         // 새 흐름 보드는 묶음 머리에 단추가 있어 담당 이름은 카드(👤)와 ‘지금 일하는 중’ 띠에만 둔다.
@@ -1211,7 +1220,7 @@ function renderWorkingStrip() {
         avatar(c),
         el("span", { class: "tb-working-txt" },
           el("strong", { text: c.name }),
-          el("small", { text: [T.workingPhase[p], c.work && c.work.title, repo ? repo.name : T.repoHome].filter(Boolean).join(" · ") })));
+          el("small", { text: [T.workingPhase[p], c.work && c.work.title, repo ? repoRefText(repo) : T.repoHome].filter(Boolean).join(" · ") })));
     }));
 }
 
@@ -1234,7 +1243,7 @@ function renderTaskView(item, onEdit) {
   const row = (label, value, cls) => meta.append(el("dt", { text: label }), el("dd", { class: cls || null }, value));
   const nameOfId = (id) => (cmap.get(id) || {}).name || (id === item.assigneeAgentId ? item.assigneeName : "") || T.missingAgent;
   if (newFlow()) {
-    row(T.repoField, item.repoRef && item.repoRef.key ? item.repoRef.name + (item.repoRef.missing ? ` (${missingText()})` : "") : T.repoHome);
+    row(T.repoField, item.repoRef && item.repoRef.key ? repoRefText(item.repoRef) + (item.repoRef.missing ? ` (${missingText()})` : "") : T.repoHome);
     const r = item.repo || {};
     const extra = [r.subpath, r.branch && "⎇ " + r.branch, worktreeText(r)].filter(Boolean).join(" · ");
     if (extra) row("", extra, "mono");
@@ -1246,7 +1255,7 @@ function renderTaskView(item, onEdit) {
   if (item.agent && item.agent.cli) row(T.agentOverride, workAgentLabel(item.agent));
   if (!newFlow() && item.repo && item.repo.url) {
     const r = item.repo;
-    row(T.repoField, [(item.repoRef && item.repoRef.name) || r.url, r.subpath, r.branch && "⎇ " + r.branch, worktreeText(r)].filter(Boolean).join(" · "), "mono");
+    row(T.repoField, [(item.repoRef && repoRefText(item.repoRef)) || r.url, r.subpath, r.branch && "⎇ " + r.branch, worktreeText(r)].filter(Boolean).join(" · "), "mono");
   }
   if (item.maxFollowUps != null || item.permissionWaitMinutes != null) row(T.limitsTitle, T.viewLimits(item.maxFollowUps, item.permissionWaitMinutes));
   box.append(meta);

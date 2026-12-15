@@ -20,7 +20,8 @@ const files = {
 };
 const assets = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, [f, type]]) => [k, [await readFile(resolve(f), "utf8"), type]])));
 const now = Date.now();
-const app = { id: "r-1", key: "github.com/acme/agent-office", name: "agent-office", kind: "remote" };
+// 폴더 메모(이 체크아웃에만 붙는 짧은 글). 상세 머리에서 고치면 바뀐다.
+const app = { id: "r-1", key: "github.com/acme/agent-office", name: "agent-office", kind: "remote", note: "🕷️ 크롤링 전용" };
 const characters = [
   { agentId: "a", name: "커널", role: "개발", cwd: "/Users/me/dev/agent-office", repo: app, scripts: 2,
     session: { sessionId: "s1", state: "running" }, turn: { phase: "needs-human", at: now - 4000, since: now - 4000, agentId: "a" },
@@ -49,7 +50,7 @@ const repos = () => ({
     { ...app, path: "/Users/me/dev/agent-office", order: 3, lastUsedAt: now, folder: false, remoteUrl: "git@github.com:acme/agent-office.git", state: "human",
       workers: [{ agentId: "a", name: "커널", phase: "human" }, { agentId: "b", name: "오버플로우", phase: "working" }],
       tasks: { todo: 1, inProgress: 2, review: 1, queue: 0, open: 4 }, last: null, git: { branch: "main", ahead: 2, behind: 0, dirty: 3 } },
-    { id: "r-2", key: "github.com/acme/note-zeta", name: "note-zeta", kind: "remote", path: "/Users/me/dev/note-zeta", order: 2, folder: false, state: "idle",
+    { id: "r-2", key: "github.com/acme/note-zeta", name: "note-zeta", kind: "remote", note: "🤖 자동 작업용 — 사람이 직접 고치지 않는다", path: "/Users/me/dev/note-zeta", order: 2, folder: false, state: "idle",
       workers: [{ agentId: "d", name: "시니어캣", phase: "idle" }], tasks: { todo: 2, inProgress: 0, review: 0, queue: 0, open: 2 }, last: null, git: { branch: "dev", ahead: 0, behind: 1 } },
     { id: "r-3", key: "github.com/acme/docs-site", name: "docs-site", kind: "remote", path: "/Users/me/dev/docs-site", order: 1, folder: false, state: "unread",
       workers: [], tasks: { todo: 0, inProgress: 0, review: 1, queue: 1, open: 2 }, last: { agentId: "c", name: "에이다", at: now - 2 * 86400000 }, git: { branch: "main" } },
@@ -167,6 +168,16 @@ const errors = [];
   await p.locator(".rp-filter").fill("zeta");
   assert.deepEqual(await p.locator(".rp-row .rp-n").allTextContents(), ["note-zeta"]);
   await p.locator(".rp-filter").fill("");
+  // 폴더 메모: 목록에 보이고, 메모로도 찾고, 상세 머리에서 고친다(비우면 지움).
+  assert.deepEqual(await p.locator(".rp-row .repo-note").allTextContents(), ["🕷️ 크롤링 전용", "🤖 자동 작업용 — 사람이 직접 고치지 않는다"]);
+  await p.locator(".rp-filter").fill("자동 작업");
+  assert.deepEqual(await p.locator(".rp-row .rp-n").allTextContents(), ["note-zeta"]);
+  await p.locator(".rp-filter").fill("");
+  assert.equal(await p.locator("#rp-note").inputValue(), "🕷️ 크롤링 전용");
+  await p.locator("#rp-note").fill("🛠️ 작업용");
+  await p.locator("#rp-note").press("Enter");
+  await p.locator(".rp-row").first().locator(".repo-note", { hasText: "🛠️ 작업용" }).waitFor();
+  assert.deepEqual(posts.filter((x) => x.path === "/api/repos/r-1/note").map((x) => x.body), [{ note: "🛠️ 작업용" }]);
   await p.locator(".rp-busy input").check();
   assert.deepEqual(await p.locator(".rp-row .rp-n").allTextContents(), ["agent-office"]);
   await p.locator(".rp-busy input").uncheck();
@@ -193,6 +204,7 @@ const errors = [];
   await p.locator(".st-cand.on").waitFor();
   assert.match(await p.locator(".st-cand.on").textContent(), /에이다.*이 저장소에서 최근/);
   assert.match(await p.locator("div.st-note").textContent(), /커널, 오버플로우/);
+  assert.equal(await p.locator(".st-body .repo-note").textContent(), "🛠️ 작업용");
   await p.locator("#st-text").fill("README의 설치 절을 고쳐 줘");
   // 업무로 남기기는 기본으로 켜져 있다.
   assert.equal(await p.locator(".st-keep input").isChecked(), true);

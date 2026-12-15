@@ -380,7 +380,7 @@ pub(crate) fn board_view(
 
 /// 업무 저장소(자기 것 → 큐 루트 → 플랜 루트)를 캐릭터 `repo`와 같은 모양(`{key, name, kind}`)으로. 웹 업무 탭·저장소 탭이
 /// 이 key로 묶는다. 모든 업무에 붙는다:
-/// - 이 머신 등록부 항목이면 그 이름과 등록부 `id`(웹 `#repo-<id>` 링크).
+/// - 이 머신 등록부 항목이면 그 이름과 등록부 `id`(웹 `#repo-<id>` 링크), 폴더 메모가 있으면 `note`.
 /// - 저장소를 정하지 않은 옛 업무와 저장소 없음(`{none:true}`)은 `kind: "none"`(홈에서 연다).
 /// - 등록부에 없는 저장소는 key에서 지은 이름과 `missing: true`(이 머신에서는 시작하지 못한다).
 pub(crate) fn repo_ref(repo: Option<&Value>, repos: &[crate::repo_registry::RepoEntry]) -> Value {
@@ -388,7 +388,7 @@ pub(crate) fn repo_ref(repo: Option<&Value>, repos: &[crate::repo_registry::Repo
     let Some(repo) = repo else { return none() };
     let Some(key) = crate::repo_registry::repo_value_key(repo) else { return none() };
     if let Some(e) = crate::repo_registry::entry_of_repo(repos, repo) {
-        return json!({ "id": e.id, "name": e.name, "key": e.key, "kind": entry_kind(e) });
+        return e.with_note(json!({ "id": e.id, "name": e.name, "key": e.key, "kind": entry_kind(e) }));
     }
     let kind = if key.starts_with("local:") || key.starts_with("folder:") { "local" } else { "remote" };
     let name = crate::repo_registry::repo_label(repos, Some(repo)).unwrap_or_default();
@@ -1065,7 +1065,7 @@ mod tests {
         assert_eq!(repo_ref(Some(&json!({ "key": "github.com/Acme/App" })), &[])["key"], json!("github.com/Acme/App"));
         let registry = vec![crate::repo_registry::RepoEntry {
             id: "r-1".into(), key: "local:m:/w/app".into(), name: "앱".into(), path: "/w/app".into(), remote_url: None,
-            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None, worktree: None, alternate: false,
+            kind: crate::repo_registry::RepoKind::Local, order: 0.0, last_used_at: None, worktree: None, alternate: false, note: None,
         }];
         let local = repo_ref(Some(&json!({ "key": "local:m:/w/app" })), &registry);
         assert_eq!((local["name"].clone(), local["kind"].clone(), local["id"].clone()), (json!("앱"), json!("local"), json!("r-1")));

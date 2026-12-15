@@ -414,9 +414,15 @@
       "repo-not-git": "Ce dossier n’est pas un dépôt git. Choisissez un dossier de dépôt git.",
       "repo-not-dir": "Dossier introuvable.",
       "repo-bad-name": "Le nom est vide ou trop long.",
+      "repo-bad-note": "La note est trop longue (120 caractères maximum).",
       "repo-not-found": "Ce dépôt n’est plus enregistré. Rouvrez la liste.",
       "repo-reorder-mismatch": "La liste a changé ailleurs. Réessayez.",
       "other": "Impossible de modifier le registre des dépôts : {{error}}"
+    },
+    "note": {
+      "placeholder": "Note du dossier (ex. 🕷️ Exploration web uniquement)",
+      "aria": "Note du dossier {{name}}",
+      "help": "Une courte note propre à ce dossier ; les autres clones de la même adresse gardent la leur. Elle s’affiche à côté du nom partout où le dépôt apparaît."
     },
     "defaultCheckout": {
       "current": "Copie locale par défaut pour ce dépôt distant",

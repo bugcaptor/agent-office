@@ -7,6 +7,7 @@
 //   그 워크트리에서 터미널 열기.
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RepoNote } from "./RepoNote";
 import type { RepoWorktree, WorktreeWork } from "@shared/types";
 import { useAppStore } from "../store/appStore";
 import { tauriApi } from "../ipc/tauriApi";
@@ -160,7 +161,7 @@ export function WorktreeLeftoverDialog() {
       <p className="work-muted">{t("worktreeLeftover.help", { time: timeText(checkedAt) })}</p>
       {!repos.length ? <p className="work-muted">{t("worktreeLeftover.none")}</p>
         : repos.map((r) => <section key={r.repoId} className="wt-review-repo">
-          <h3>{r.name}</h3>
+          <h3>{r.name}<RepoNote repoId={r.repoId} /></h3>
           <ul>{r.worktrees.map((w) => <LeftoverRow key={w.id} w={w} nameOf={nameOf} onOpened={closeModal} />)}</ul>
         </section>)}
       <div className="dialog-actions">

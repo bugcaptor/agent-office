@@ -101,7 +101,7 @@ fn run_with(args: &[String], data: Option<&Path>, cwd: &Path, env: &crate::peer:
     let _ = writeln!(out, "- repository memo: {}{memo_state}", on(f.memo));
     // 업무 저장소: 등록부와 지금 폴더의 저장소(`office-task add`가 기본으로 쓰는 것).
     let repos = crate::repo_registry::RepoStore::new(data).list().unwrap_or_default();
-    let here = crate::repo_registry::entry_for_dir(&repos, cwd).map(|e| e.name.clone());
+    let here = crate::repo_registry::entry_for_dir(&repos, cwd).map(|e| e.name_with_note());
     let _ = writeln!(
         out,
         "- task repositories: {} registered (office-task repos list); {}",

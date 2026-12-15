@@ -126,7 +126,8 @@
       "web-tailnet-forbidden": "🌐 Web: 別の Tailscale ユーザーのノード({{detail}})をブロック",
       "web-tailnet-unknown": "🌐 Web: Tailscale ユーザーを確認できず {{detail}} をブロック",
       "repo-start": "🌐 Web: {{name}} をリポジトリ {{detail}} で開始",
-      "repo-reorder": "🌐 Web: リポジトリの階の順番を変更"
+      "repo-reorder": "🌐 Web: リポジトリの階の順番を変更",
+      "repo-note": "🌐 Web: リポジトリのフォルダーメモを編集"
     },
     "pair": {
       "title": "🌐 Web 端末の登録リクエスト",

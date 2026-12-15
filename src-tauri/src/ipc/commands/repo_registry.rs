@@ -44,6 +44,13 @@ pub async fn repo_set_worktree(id: String, worktree: Option<bool>, app_state: St
     blocking(move || repo_registry::set_worktree(&data, &id, worktree)).await
 }
 
+/// 폴더 메모(한 줄, 이모지 가능). 빈 글이면 지운다.
+#[tauri::command]
+pub async fn repo_set_note(id: String, note: String, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
+    let data = app_state.app_data_dir.clone();
+    blocking(move || repo_registry::set_note(&data, &id, &note)).await
+}
+
 #[tauri::command]
 pub async fn repo_set_default_checkout(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
     let data = app_state.app_data_dir.clone();

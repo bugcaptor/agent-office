@@ -25,6 +25,7 @@ import { isRecurring, scheduleTemplateOf } from "./workSchedule";
 import { codeText } from "./sendErrorText";
 import { useWorkGroupStore } from "./panelLayoutStore";
 import { groupByRepo, NO_REPO, REPO_FOLD } from "./repoGroups";
+import { RepoNote } from "../repoRegistry/RepoNote";
 import { TerminalScreenPreview } from "../terminal/TerminalScreenPreview";
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
@@ -221,7 +222,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
       <WorkEditor itemId={item.id} value={value} busy={working} dirty={dirty} board={editorBoard} viewing={editingId !== item.id && !dirty} onEdit={() => setEditingId(item.id)}
         onChange={(change) => setEdits((current) => ({ ...current, [item.id]: { ...current[item.id], ...change } }))}
         onSave={() => void save()} onDiscard={() => { clearEdit(item.id); setEditingId(null); }} />
-      {row?.repo?.url && <p className="work-muted">{t("board.repoLine", { repo: row.repoRef?.name ?? row.repo.url })}</p>}
+      {row?.repo?.url && <p className="work-muted">{t("board.repoLine", { repo: row.repoRef ? [row.repoRef.name, row.repoRef.note].filter(Boolean).join(" — ") : row.repo.url })}</p>}
       {item.lastError && <p role="alert">{codeText(t, item.lastError)}</p>}
       {picking && <label className="work-start-pick">{t("start.candidates")}
         <select value={pick ?? ""} disabled={working} onChange={(e) => setPicks((current) => ({ ...current, [item.id]: e.target.value }))}>
@@ -258,7 +259,7 @@ export function RemoteBoardView({ deviceId }: { deviceId: string }) {
       const remaining = open.length + open.reduce((sum, i) => sum + (plans.members.get(i.id)?.filter((m) => m.status !== "done").length ?? 0), 0);
       return <details className={`work-group work-agent-group work-remote-group${g.items.length ? "" : " empty"}`} key={g.fold} open={!collapsed.includes(g.fold)} onToggle={(e) => setCollapsed(g.fold, !e.currentTarget.open)}>
         <summary>
-          <span className="work-group-name"><strong>{g.name}</strong></span>
+          <span className="work-group-name"><strong>{g.name}</strong><RepoNote note={g.repo?.note} /></span>
           <span className={`work-group-count${remaining ? "" : " zero"}`} aria-label={t("workCount", { count: remaining })}>{remaining}</span>
           {g.repo?.kind === "remote" && <button type="button" className="pixel-btn work-group-memo" aria-label={t("group.memo", { name: g.name })} title={t("group.memo", { name: g.name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); openModal({ kind: "repo-memo", repo: g.repo }); }}>📝</button>}

@@ -795,6 +795,14 @@ body.memo-open { overflow: hidden; }
 .rp-row.unread .rp-n { font-weight: 700; }
 .rp-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rp-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 저장소 폴더 메모(등록부 note): 이름 옆·아래의 짧은 글과 저장소 상세에서 고치는 칸. */
+.repo-note, .tb-gname small.repo-note { font-size: 12px; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 업무 묶음 머리: 단추에 밀려 이름과 함께 잘리지 않게 메모는 다음 줄에 다 보인다. */
+.tb-gname:has(> small.repo-note) { flex-wrap: wrap; row-gap: 0; }
+.tb-gname > small.repo-note { order: 1; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
+div.repo-note, p.repo-note { margin: 2px 0; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.rp-note-input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 4px 8px; font: inherit; font-size: 16px; color: var(--accent); background: var(--bg); border: 1px solid transparent; border-radius: 8px; }
+.rp-note-input:hover, .rp-note-input:focus { border-color: var(--line); }
 .rp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--line); }
 .rp-dot.big { width: 14px; height: 14px; margin-top: 7px; }
 .rp-dot.human { background: var(--warn); animation: rp-blink 1.2s ease-in-out infinite; }

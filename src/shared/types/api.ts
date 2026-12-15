@@ -372,6 +372,8 @@ export interface AgentOfficeApi {
   repoRename(id: string, name: string): Promise<RepoEntry>;
   /** 저장소의 워크트리 기본값. null이면 설정 기본값을 따른다. */
   repoSetWorktree(id: string, worktree: boolean | null): Promise<RepoEntry>;
+  /** 폴더 메모(한 줄). 빈 글이면 지운다. 오류: `repo-bad-note`(너무 김)·`repo-not-found`. */
+  repoSetNote(id: string, note: string): Promise<RepoEntry>;
   repoSetDefaultCheckout(id: string): Promise<RepoEntry[]>;
   /** 등록부에서만 뺀다(폴더·업무는 그대로). */
   repoRemove(id: string): Promise<RepoEntry[]>;

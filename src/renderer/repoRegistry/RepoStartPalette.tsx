@@ -13,6 +13,7 @@ import { officeBus } from "../ipc/sessionBridge";
 import { openRepoTerminalWithPicker, startRepoWithPicker } from "../workpanels/startActions";
 import { useRepoRegistry } from "./repoRegistryStore";
 import { rankRepos } from "./repoSearch";
+import { RepoNote } from "./RepoNote";
 import type { RepoEntry } from "@shared/types";
 
 /** `agentId`: 이 캐릭터를 골라 둔 채 시작 창을 연다(타워 캐릭터 목록에서 쉬는 캐릭터를 눌렀을 때). */
@@ -100,7 +101,7 @@ function PaletteBody() {
           {ranked.map((repo, i) => <li key={repo.id} id={`repo-start-${repo.id}`} role="option" aria-selected={i === cursor} className={i === cursor ? "active" : undefined}
             onMouseEnter={() => setCursor(i)} onMouseDown={(e) => { e.preventDefault(); pick(repo.id); }}>
             <span className="repo-start-item-main">
-              <strong>{repo.name}</strong>
+              <span className="repo-start-item-name"><strong>{repo.name}</strong><RepoNote note={repo.note} /></span>
               <small title={repo.path}>{repo.path}</small>
             </span>
             <button type="button" className="pixel-btn repo-start-term-btn" aria-label={t("group.terminal", { name: repo.name })} title={t("group.terminal", { name: repo.name })}

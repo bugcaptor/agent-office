@@ -195,6 +195,19 @@ body {
   display: flex;
   flex-direction: column;
 }
+.repo-start-item-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.repo-start-item-name > strong {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .repo-start-list small {
   color: var(--text-dim);
   overflow: hidden;
@@ -234,6 +247,30 @@ body {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+}
+
+/* 저장소 폴더 메모: 저장소 이름 옆의 짧은 글(RepoNote)과 고치는 칸(RepoNoteInput). 저장소별 이름·경로 글보다 눈에 띈다. */
+small.repo-note,
+.repo-start-list small.repo-note {
+  min-width: 0;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+h3 > small.repo-note {
+  margin-left: 8px;
+}
+.repo-note-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 2px 0;
+  padding: 1px 4px;
+  color: var(--accent);
+  font-size: 12px;
 }
 
 /* 설정 → 저장소: 위층부터 한 줄씩, 끌어서 순서 바꾸기. */

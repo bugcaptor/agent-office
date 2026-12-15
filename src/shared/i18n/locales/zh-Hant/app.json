@@ -126,7 +126,8 @@
       "web-tailnet-forbidden": "🌐 網頁:已封鎖其他 Tailscale 使用者的節點({{detail}})",
       "web-tailnet-unknown": "🌐 網頁:無法確認 Tailscale 使用者,已封鎖 {{detail}}",
       "repo-start": "🌐 網頁:讓 {{name}} 在儲存庫 {{detail}} 開始",
-      "repo-reorder": "🌐 網頁:調整了儲存庫樓層順序"
+      "repo-reorder": "🌐 網頁:調整了儲存庫樓層順序",
+      "repo-note": "🌐 網頁:編輯了儲存庫資料夾備註"
     },
     "pair": {
       "title": "🌐 網頁裝置註冊請求",

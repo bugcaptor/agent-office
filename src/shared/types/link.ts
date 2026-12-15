@@ -116,6 +116,8 @@ export interface RemoteFloor {
   key: string;
   name: string;
   kind: "remote" | "local" | "folder" | string;
+  /** 그 폴더에 적은 짧은 메모. */
+  note?: string;
 }
 
 export interface RemoteMachine {

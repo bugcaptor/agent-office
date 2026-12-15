@@ -73,7 +73,8 @@
         {
           "key": "github.com/acme/app",
           "name": "app",
-          "kind": "remote"
+          "kind": "remote",
+          "note": "🤖 자동 작업용"
         }
       ],
       "scene": "beach"

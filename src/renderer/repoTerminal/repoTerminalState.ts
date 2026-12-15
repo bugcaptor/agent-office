@@ -46,13 +46,13 @@ export function clearRepoTerminalError(): void {
   }
 }
 
-/** 기본 표시 제목(중복 번호 전). 등록부 저장소면 최신 이름을 쓴다. */
+/** 기본 표시 제목(중복 번호 전). 등록부 저장소면 최신 이름과 폴더 메모를 쓴다. */
 export function baseRepoTerminalTitle(
   session: Pick<RepoTerminalSession, "repoId" | "label" | "worktreeLabel">,
   repos: readonly RepoEntry[],
 ): string {
-  const repoName = session.repoId ? repos.find((r) => r.id === session.repoId)?.name : undefined;
-  const base = repoName ?? session.label;
+  const entry = session.repoId ? repos.find((r) => r.id === session.repoId) : undefined;
+  const base = entry ? [entry.name, entry.note].filter(Boolean).join(" — ") : session.label;
   return session.worktreeLabel ? `${base} ⎇ ${session.worktreeLabel}` : base;
 }
 

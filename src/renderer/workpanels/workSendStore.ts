@@ -409,7 +409,7 @@ export function startRepoSession(repoId: string, options: RepoSessionOptions = {
     try {
       try { await flushPersistence(); } catch { throw new Error("work-send-save-failed"); }
       const session = await sessionFor(agent, {
-        itemId: key, title: entry.name, planned, place: entry.name, unchanged,
+        itemId: key, title: entry.name, planned, place: repoOptionLabel(useRepoRegistry.getState().repos, entry), unchanged,
         prepare: () => fixedCwd ? Promise.resolve(fixedCwd) : preparedCwd(repo, worktreeId, planned, text ?? ""),
         options: { restart: options.restart, noPrompt: options.noPrompt, keepRunning: !text && (!branch || !!fixedCwd), branch: fixedCwd ? undefined : branch },
       });

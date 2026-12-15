@@ -144,7 +144,7 @@ pub fn plan(
             let order = next_order(&repos);
             repos.push(RepoEntry {
                 id: make_id(), key, name: folder_name(&root), path: root, remote_url,
-                kind, order, last_used_at: None, worktree: None, alternate,
+                kind, order, last_used_at: None, worktree: None, alternate, note: None,
             });
             summary.repos_added += 1;
             repos.len() - 1

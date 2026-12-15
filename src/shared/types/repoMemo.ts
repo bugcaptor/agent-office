@@ -10,6 +10,8 @@ export interface RepoRef {
   key: string;
   name: string;
   kind: "remote" | "local" | "none";
+  /** 등록부 폴더 메모(`RepoEntry.note`). 업무 보드의 `repoRef`에 실려 온다. */
+  note?: string;
 }
 
 export interface RepoMemoStatus {

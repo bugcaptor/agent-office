@@ -17,9 +17,19 @@ export function workRepoRef(entry: RepoEntry): WorkRepo {
   return { key: entry.key, repoId: entry.id };
 }
 
+/** 이름이나 원격 주소가 같은 다른 체크아웃이 있다 — 경로까지 보여야 구별된다. */
+function hasTwin(repos: readonly RepoEntry[], entry: RepoEntry): boolean {
+  return repos.some((r) => r.id !== entry.id && (r.key === entry.key || r.name === entry.name));
+}
+
+/** 폴더 메모를 따로 그리는 곳(묶음 머리 등)의 저장소 이름. */
+export function repoDisplayName(repos: readonly RepoEntry[], entry: RepoEntry): string {
+  return hasTwin(repos, entry) ? `${entry.name} · ${entry.path}` : entry.name;
+}
+
+/** 글 한 줄로 보이는 저장소 이름(고르기 목록·확인 문구): `이름 — 폴더 메모 · 경로`. 경로는 구별이 필요할 때만. */
 export function repoOptionLabel(repos: readonly RepoEntry[], entry: RepoEntry): string {
-  return repos.some((r) => r.id !== entry.id && (r.key === entry.key || r.name === entry.name))
-    ? `${entry.name} · ${entry.path}` : entry.name;
+  return [entry.note ? `${entry.name} — ${entry.note}` : entry.name, ...hasTwin(repos, entry) ? [entry.path] : []].join(" · ");
 }
 
 export function defaultRepoEntry(repos: readonly RepoEntry[], key: string): RepoEntry | undefined {

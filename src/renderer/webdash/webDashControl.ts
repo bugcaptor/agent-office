@@ -249,6 +249,12 @@ export async function handleWebDashControl(request: WebDashControlRequest): Prom
       if (!await useRepoRegistry.getState().reorder(request.ids ?? [])) return { error: useRepoRegistry.getState().error ?? "repo-reorder-mismatch" };
       return {};
     }
+    case "repo-note": {
+      const registry = useRepoRegistry.getState();
+      if (!registry.loaded) await registry.load();
+      if (!await useRepoRegistry.getState().setNote(request.repoId ?? "", request.text ?? "")) return { error: useRepoRegistry.getState().error ?? "repo-not-found" };
+      return {};
+    }
     case "work-start": {
       if (!await ensureWorkLoaded()) return { error: "work-not-loaded" };
       const { handleWorkStart } = await import("../workpanels/workStartControl");

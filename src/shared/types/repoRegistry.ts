@@ -26,7 +26,15 @@ export interface RepoEntry {
   worktree?: boolean;
   /** 같은 key가 있는 다른 체크아웃을 기본값으로 쓴다. */
   alternate?: boolean;
+  /**
+   * 이 폴더(체크아웃)에만 붙는 짧은 한 줄 메모(이모지 가능). 저장소를 보이는 곳마다 이름 옆에 붙는다. 같은 원격의 다른 클론과
+   * 나누지 않는다(원격 단위로 나누는 저장소 메모 `repoMemo`와 다르다).
+   */
+  note?: string;
 }
+
+/** 폴더 메모 최대 글자 수(Rust `repo_registry::MAX_NOTE_CHARS`). */
+export const REPO_NOTE_MAX = 120;
 
 /** 저장소 상세 중 스토어에 없는 칸(Rust `repo_routes::detail_extra`, 웹 `/api/repos/:id`와 같은 모양). */
 export interface RepoDetailExtra {

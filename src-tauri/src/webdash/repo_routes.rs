@@ -7,6 +7,7 @@
 // - `GET /api/repos/events`: 이벤트 스트림. 목록 요약이 바뀔 때마다 `repo-summary` 이벤트(몸은 `GET /api/repos`와 같다).
 // - `GET /api/repos/:id?machine=`: 상세 — 일하는 중 세션, 업무 행(보드와 같은 모양), 메모 목차, 스크립트·트리거,
 //   최근 세션, git 상태·최근 커밋. `:id`가 `home`이면 저장소 없음 묶음(업무·일하는 캐릭터만).
+// - `POST /api/repos/:id/note {note}`: 폴더 메모를 고친다(비면 지움). 글을 넣으므로 전체 등급.
 // - `POST /api/repos/:id/start {agentId?, text?, keepAsTask?, worktree?, restart?}`: 저장소로 시작(앱 `startRepoSession`). agentId가
 //   없으면 앱 추천 규칙. 첫 지시가 있으면 워크트리 기본값을 따른다. 다른 폴더에 CLI가 떠 있으면 `restart-required`(웹이 확인 후 restart로 다시), 사람 입력이 남았으면 거절.
 // - `GET /api/start-options?item=|repo=`: 시작 창 후보·추천·같은 저장소 동시 작업·재시작 여부(앱 시작 창과 같은 규칙).
@@ -53,6 +54,7 @@ pub(super) fn routes() -> Router<Arc<Dash>> {
         .route("/repos/order", post(order))
         .route("/repos/:id", get(detail))
         .route("/repos/:id/start", post(start))
+        .route("/repos/:id/note", post(note))
         .route("/repos/:id/scripts", get(scripts_view))
         .route("/repos/:id/scripts/:op", post(scripts_op))
         .route("/start-options", get(start_options))
@@ -168,6 +170,8 @@ pub(crate) fn summarize(
                 "path": e.path,
                 "remoteUrl": e.remote_url,
                 "alternate": e.alternate,
+                // 이 폴더에만 붙는 짧은 메모(없으면 null).
+                "note": e.note,
                 // 저장소별 워크트리 기본값(없으면 null — 요약의 `worktreeDefault`를 따른다).
                 "worktree": e.worktree,
                 "order": e.order,
@@ -594,6 +598,26 @@ async fn order(State(ctx): Ctx, Json(b): Json<OrderBody>) -> Json<Value> {
     }
 }
 
+#[derive(Deserialize)]
+struct NoteBody {
+    note: String,
+}
+
+/// 폴더 메모를 고친다. 층 순서처럼 렌더러 스토어를 거쳐 앱 화면이 바로 따라온다.
+async fn note(State(ctx): Ctx, Path(id): Path<String>, Json(b): Json<NoteBody>) -> Json<Value> {
+    let Some(entry) = registry(&ctx).into_iter().find(|e| e.id == id) else { return fail("repo-not-found") };
+    if b.note.trim().chars().count() > crate::repo_registry::MAX_NOTE_CHARS {
+        return fail("repo-bad-note");
+    }
+    match bridged(&ctx, json!({ "op": "repo-note", "repoId": id, "text": b.note })).await {
+        Ok(_) => {
+            activity(&ctx, "repo-note", None, Some(&entry.name));
+            ok(Value::Null)
+        }
+        Err(e) => fail(e),
+    }
+}
+
 #[derive(Deserialize, Default)]
 struct OptionsQuery {
     #[serde(default)]
@@ -718,6 +742,7 @@ mod tests {
             order,
             last_used_at: None,
             worktree: None,
+            note: None,
             alternate: false,
         }
     }
@@ -728,7 +753,8 @@ mod tests {
 
     #[test]
     fn summary_counts_tasks_per_repo_and_ranks_state() {
-        let repos = vec![entry("r-a", "github.com/x/a", 0.0), entry("r-b", "github.com/x/b", 1.0), entry("r-c", "github.com/x/c", 2.0)];
+        let mut repos = vec![entry("r-a", "github.com/x/a", 0.0), entry("r-b", "github.com/x/b", 1.0), entry("r-c", "github.com/x/c", 2.0)];
+        repos[0].note = Some("🕷️ 크롤링 전용".into());
         let list = items(json!([
             { "id": "t1", "title": "1", "body": "", "status": "todo", "order": 0, "sessionIds": [], "createdAt": 1, "updatedAt": 1, "repo": { "key": "github.com/x/a" } },
             { "id": "t2", "title": "2", "body": "", "status": "review", "order": 1, "sessionIds": ["s"], "createdAt": 1, "updatedAt": 9,
@@ -748,6 +774,8 @@ mod tests {
         let v = summarize(&repos, &list, &live, &names, &|_| json!({ "branch": "main" }));
         let row = |id: &str| v["repos"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap().clone();
         assert_eq!(v["repos"].as_array().unwrap().len(), 3, "등록부 순서 그대로");
+        assert_eq!(row("r-a")["note"], "🕷️ 크롤링 전용");
+        assert_eq!(row("r-b")["note"], Value::Null);
         assert_eq!(row("r-a")["state"], "human");
         assert_eq!(row("r-a")["tasks"]["todo"], 1, "끝난 업무는 세지 않는다");
         assert_eq!(row("r-a")["workers"][0]["name"], "Ada");

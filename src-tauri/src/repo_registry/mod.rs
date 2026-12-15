@@ -25,6 +25,8 @@ use crate::persistence::durable;
 pub const FILE_NAME: &str = "repos.json";
 const SCHEMA_VERSION: u32 = 1;
 const MAX_NAME_CHARS: usize = 80;
+/// 폴더 메모 최대 글자 수(유니코드 스칼라).
+pub const MAX_NOTE_CHARS: usize = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -61,9 +63,29 @@ pub struct RepoEntry {
     /// 같은 key가 있는 다른 체크아웃을 기본값으로 쓴다.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alternate: bool,
+    /// 이 폴더(체크아웃)에만 붙는 짧은 한 줄 메모(이모지 가능, 예: `🕷️ 크롤링 전용`). 저장소를 보이는 곳마다 이름 옆에 붙는다.
+    /// 같은 원격의 다른 클론과 나누지 않는다(원격 단위로 나누는 저장소 메모 `repo_memo`와 다르다).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 impl RepoEntry {
+    /// 이름에 폴더 메모를 붙인 글(`app — 🕷️ 크롤링 전용`). 메모가 없으면 이름만.
+    pub fn name_with_note(&self) -> String {
+        match &self.note {
+            Some(note) => format!("{} — {note}", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    /// 화면에 보낼 저장소 값에 폴더 메모가 있으면 `note`로 싣는다.
+    pub fn with_note(&self, mut value: serde_json::Value) -> serde_json::Value {
+        if let Some(note) = &self.note {
+            value["note"] = serde_json::json!(note);
+        }
+        value
+    }
+
     pub fn work_ref(&self) -> serde_json::Value {
         serde_json::json!({ "key": self.key, "repoId": self.id })
     }
@@ -190,6 +212,7 @@ pub fn add(app_data: &Path, dir: &str, machine_id: &str) -> Result<RepoEntry, St
             order: next_order(repos),
             last_used_at: None,
             worktree: None,
+            note: None,
         };
         repos.push(entry.clone());
         Ok(entry)
@@ -213,6 +236,20 @@ pub fn set_worktree(app_data: &Path, id: &str, worktree: Option<bool>) -> Result
     RepoStore::new(app_data).update(|repos| {
         let entry = repos.iter_mut().find(|r| r.id == id).ok_or("repo-not-found")?;
         entry.worktree = worktree;
+        Ok(entry.clone())
+    })
+}
+
+/// 폴더 메모를 정한다. 줄바꿈 같은 제어 문자는 빈칸으로 바꾸고, 비면 메모를 지운다.
+pub fn set_note(app_data: &Path, id: &str, note: &str) -> Result<RepoEntry, String> {
+    let note: String = note.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let note = note.trim();
+    if note.chars().count() > MAX_NOTE_CHARS {
+        return Err("repo-bad-note".into());
+    }
+    RepoStore::new(app_data).update(|repos| {
+        let entry = repos.iter_mut().find(|r| r.id == id).ok_or("repo-not-found")?;
+        entry.note = (!note.is_empty()).then(|| note.to_string());
         Ok(entry.clone())
     })
 }
@@ -694,7 +731,7 @@ mod tests {
     }
 
     fn entry(id: &str, key: &str, path: &str, kind: RepoKind) -> RepoEntry {
-        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None, worktree: None, alternate: false }
+        RepoEntry { id: id.into(), key: key.into(), name: id.into(), path: path.into(), remote_url: None, kind, order: 0.0, last_used_at: None, worktree: None, alternate: false, note: None }
     }
 
     #[test]
@@ -891,6 +928,7 @@ mod tests {
                         order: i as f64,
                         last_used_at: None,
                         worktree: None,
+                        note: None,
                         alternate: false,
                     });
                 }
@@ -905,6 +943,17 @@ mod tests {
         assert_eq!(set_worktree(data.path(), "r-b", None).unwrap().worktree, None);
         assert!(!std::fs::read_to_string(data.path().join(FILE_NAME)).unwrap().contains("worktree"), "따름이면 칸을 쓰지 않는다");
         assert_eq!(set_worktree(data.path(), "r-x", Some(true)).unwrap_err(), "repo-not-found");
+
+        // 폴더 메모: 이모지(여러 글자로 된 것 포함) 그대로, 줄바꿈은 빈칸, 비면 지움.
+        let noted = set_note(data.path(), "r-b", " 🕷️ 크롤링\n전용 👩‍💻 ").unwrap();
+        assert_eq!(noted.note.as_deref(), Some("🕷️ 크롤링 전용 👩‍💻"));
+        assert_eq!(noted.name_with_note(), "새 이름 — 🕷️ 크롤링 전용 👩‍💻");
+        let notes: Vec<_> = store.list().unwrap().into_iter().map(|r| r.note).collect();
+        assert_eq!(notes, [None, noted.note, None], "다른 폴더에는 붙지 않는다");
+        assert_eq!(set_note(data.path(), "r-b", &"🕷".repeat(MAX_NOTE_CHARS + 1)).unwrap_err(), "repo-bad-note");
+        assert_eq!(set_note(data.path(), "r-x", "a").unwrap_err(), "repo-not-found");
+        assert_eq!(set_note(data.path(), "r-b", "  ").unwrap().note, None);
+        assert!(!std::fs::read_to_string(data.path().join(FILE_NAME)).unwrap().contains("note"), "없으면 칸을 쓰지 않는다");
 
         let ids = |v: Vec<RepoEntry>| v.into_iter().map(|r| r.id).collect::<Vec<_>>();
         let out = reorder(data.path(), &["r-c".into(), "r-a".into(), "r-b".into()]).unwrap();

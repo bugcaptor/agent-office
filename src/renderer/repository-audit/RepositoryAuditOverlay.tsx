@@ -2,6 +2,9 @@ import { useTranslation } from "react-i18next";
 import { useEscapeToClose } from "../shared/useEscapeToClose";
 import { auditStates, canPush } from "./repositoryAuditStatus";
 import { auditActionPending, useRepositoryAuditStore } from "./repositoryAuditStore";
+import { useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { checkoutForSession } from "../repoRegistry/workPlace";
+import { RepoNote } from "../repoRegistry/RepoNote";
 import "./repositoryAudit.css";
 
 export function RepositoryAuditOverlay() {
@@ -19,6 +22,7 @@ export function RepositoryAuditOverlay() {
   const terminalErrors = useRepositoryAuditStore((s) => s.terminalErrors);
   const openTerminal = useRepositoryAuditStore((s) => s.openTerminal);
   const actionPending = useRepositoryAuditStore(auditActionPending);
+  const registry = useRepoRegistry((s) => s.repos);
   useEscapeToClose(open, close);
   if (!open) return null;
   return (
@@ -58,6 +62,7 @@ export function RepositoryAuditOverlay() {
               <li key={item.path} className="repository-audit-row">
                 <div className="repository-audit-identity">
                   <strong>{item.name}</strong>
+                  <RepoNote note={checkoutForSession(registry, { cwd: item.path })?.note} />
                   <small>{item.branch ?? t("repositoryAudit.noBranch")} · {item.path}</small>
                   {terminalErrors[item.path] && (
                     <small className="repository-audit-terminal-error">

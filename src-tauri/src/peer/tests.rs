@@ -164,6 +164,7 @@ fn received_repo_opens_in_this_machines_checkout() {
         order: 0.0,
         last_used_at: None,
         worktree: None,
+        note: None,
         alternate,
     };
     let repos = vec![entry("r-main", &main, false), entry("r-alt", &alt, true)];

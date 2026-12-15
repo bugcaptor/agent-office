@@ -43,6 +43,7 @@ export interface TowerRepoInput {
   id: string;
   key: string;
   name: string;
+  note?: string;
   order: number;
 }
 

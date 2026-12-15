@@ -2,7 +2,7 @@ import { checkoutForSession, repoOptionLabel, workRepoRef } from "../repoRegistr
 // src/renderer/tower/RepoDetailPanel.tsx
 //
 // 오른쪽 패널 저장소 탭: 타워 층 간판을 누르면 그 저장소 상세를 보인다. 웹 저장소 탭 상세와 같은 구역이다 — 머리(이름·
-// 경로·브랜치, 저장소로 시작·새 업무·메모), 일하는 중, 업무(할 일·진행 중·검토·최근 완료), 메모·기록·변경·워크트리 탭.
+// 폴더 메모·경로·브랜치, 저장소로 시작·새 업무·메모), 일하는 중, 업무(할 일·진행 중·검토·최근 완료), 메모·기록·변경·워크트리 탭.
 // 메모 탭은 메모 창과 같은 편집판(`RepoMemoBoard`)이라 여기서 바로 컨텍스트·항목을 더하고 고치고 지운다.
 // 고른 저장소가 없으면 등록된 저장소 목록과 "＋ 저장소 추가"를 보인다(저장소를 더하고 빼는 곳을 찾기 쉽게). 상세 머리의
 // "등록부에서 빼기"는 설정 → 저장소의 빼기와 같다(끝나지 않은 업무가 쓰면 경고, 폴더는 그대로).
@@ -15,6 +15,7 @@ import { officeBus } from "../ipc/sessionBridge";
 import { useAppStore } from "../store/appStore";
 import { pendingAgentIds } from "../store/selectors";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
+import { RepoNoteInput } from "../repoRegistry/RepoNote";
 import { repoUsage } from "../repoRegistry/repoRegistryTabModel";
 import { compareWorkOrder, useWorkItemStore } from "../workpanels/workItemStore";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
@@ -140,6 +141,7 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
     <button type="button" className="pixel-btn repo-detail-back" onClick={() => useRightPanel.setState({ repoId: null })}>← {t("repoDetail.back")}</button>
     <header className="repo-detail-head">
       <strong title={entry?.path}>{name}</strong>
+      {entry && <RepoNoteInput key={entry.id} repo={entry} />}
       {entry?.remoteUrl && <small className="work-muted">{entry.remoteUrl}</small>}
       {entry && <small className="work-muted" title={entry.path}>{entry.path}</small>}
       {git && <small className="repo-detail-branch">⎇ {git.branch ?? "?"}{git.ahead ? ` ↑${git.ahead}` : ""}{git.behind ? ` ↓${git.behind}` : ""}{git.changeCount ? ` · ±${git.changeCount}` : ""}</small>}

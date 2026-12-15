@@ -126,7 +126,8 @@
       "web-tailnet-forbidden": "🌐 웹: 다른 Tailscale 사용자의 노드({{detail}}) 접속을 막음",
       "web-tailnet-unknown": "🌐 웹: Tailscale 사용자를 확인하지 못해 {{detail}} 접속을 막음",
       "repo-start": "🌐 웹: {{name}}에게 저장소 {{detail}}에서 시작",
-      "repo-reorder": "🌐 웹: 저장소 층 순서 바꿈"
+      "repo-reorder": "🌐 웹: 저장소 층 순서 바꿈",
+      "repo-note": "🌐 웹: 저장소 폴더 메모 고침"
     },
     "pair": {
       "title": "🌐 웹 기기 등록 요청",

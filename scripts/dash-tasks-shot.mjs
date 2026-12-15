@@ -45,12 +45,12 @@ const NONE = { key: "", name: "", kind: "none" };
 // 이 머신 등록부: 위층(order 큰 것)부터. docs는 업무가 없는 빈 저장소.
 const registry = [
   { id: "rp-app", ...APP, order: 1, state: "ok", workers: [{ agentId: "c", name: "도토리", phase: "working" }], tasks: { todo: 2, inProgress: 1, review: 0, queue: 0, open: 3 }, git: null },
-  { id: "rp-docs", ...DOCS, worktree: false, order: 2, state: "ok", workers: [], tasks: { todo: 0, inProgress: 0, review: 0, queue: 0, open: 0 }, git: null },
+  { id: "rp-docs", ...DOCS, note: "📚 문서만", worktree: false, order: 2, state: "ok", workers: [], tasks: { todo: 0, inProgress: 0, review: 0, queue: 0, open: 0 }, git: null },
 ];
 const refOf = (repo) => !repo ? undefined : repo.none ? NONE : (() => { const e = registry.find((r) => r.key === repo.key); return e ? { id: e.id, key: e.key, name: e.name, kind: e.kind } : { key: repo.key, name: repo.key, kind: "remote", missing: true }; })();
 const ST = "d-st", LP = "d-lp", OLD = "d-old";
 // studio 등록부 층(아래층부터).
-const ST_FLOORS = [{ id: "sr-app", ...APP }, { id: "sr-tools", ...TOOLS }];
+const ST_FLOORS = [{ id: "sr-app", ...APP }, { id: "sr-tools", ...TOOLS, note: "🤖 자동 작업용" }];
 const machines = [
   { id: ST, name: "studio", online: true, count: 2, floors: ST_FLOORS },
   { id: LP, name: "laptop", online: false, count: 1 },
@@ -251,10 +251,11 @@ await p.locator("#tb-edit-btn").click();
 const repoSel = p.locator("#tb-repo-sel");
 await repoSel.waitFor();
 assert.equal(await repoSel.inputValue(), "rp-app");
-assert.deepEqual(await repoSel.locator("option").allTextContents(), ["acme/docs", "acme/app", "저장소 없음"]);
+assert.deepEqual(await repoSel.locator("option").allTextContents(), ["acme/docs — 📚 문서만", "acme/app", "저장소 없음"]);
 assert.equal(await p.locator("#tb-repo-branch").inputValue(), "feat/pay");
 assert.equal(await p.locator("#tb-repo-worktree option:checked").textContent(), "기본값 따름 (업무용 워크트리 만들기)", "app 저장소는 기본값 없음 → 이 머신 옵션");
 // 저장소를 바꾸면 저장소 객체 통째로(다른 저장소면 브랜치는 지운다).
+assert.ok((await repoSel.locator("option").allTextContents()).includes("acme/docs — 📚 문서만"), "고르기 목록에 폴더 메모");
 await repoSel.selectOption("rp-docs");
 await p.locator("#tb-save-btn").click();
 await p.locator("#tb-detail .tb-view").waitFor();
@@ -381,10 +382,11 @@ assert.equal(await p.locator(".tb-working .tb-working-row").count(), 1, "그 머
 await p.screenshot({ path: `${outDir}/remote-new-board.png` });
 await p.getByRole("button", { name: "+ 새 업무" }).click();
 await p.locator("#tb-detail[data-mode=create] #tb-repo-sel").waitFor();
-assert.deepEqual(await p.locator("#tb-repo-sel option").allTextContents(), ["저장소를 고르세요…", "tools · studio", "acme/app", "저장소 없음"], "묶음과 같은 위층부터");
+assert.deepEqual(await p.locator("#tb-repo-sel option").allTextContents(), ["저장소를 고르세요…", "tools · studio — 🤖 자동 작업용", "acme/app", "저장소 없음"], "묶음과 같은 위층부터");
 assert.equal(await p.locator("#tb-detail .tb-form select").filter({ has: p.locator("option", { hasText: "미배정" }) }).count(), 0, "담당 칸이 없다");
 await p.locator("#tb-detail .tb-form input[type=text]").first().fill("원격 저장소 업무");
 assert.ok(await p.locator("#tb-save-btn").isDisabled(), "저장소를 고르기 전엔 만들 수 없다");
+assert.ok((await p.locator("#tb-repo-sel option").allTextContents()).some((o) => o.includes("🤖 자동 작업용")), "다른 머신 저장소의 폴더 메모");
 await p.locator("#tb-repo-sel").selectOption("sr-app");
 assert.equal(await p.locator("#tb-repo-worktree option:checked").textContent(), "기본값 따름 (그 머신 설정)");
 await p.locator("#tb-repo-branch").fill("feat/remote");

@@ -126,7 +126,8 @@
       "web-tailnet-forbidden": "🌐 Web : nœud d'un autre utilisateur Tailscale bloqué ({{detail}})",
       "web-tailnet-unknown": "🌐 Web : {{detail}} bloqué, utilisateur Tailscale non vérifié",
       "repo-start": "🌐 Web : {{name}} démarré dans {{detail}}",
-      "repo-reorder": "🌐 Web : ordre des étages de dépôts modifié"
+      "repo-reorder": "🌐 Web : ordre des étages de dépôts modifié",
+      "repo-note": "🌐 Web : note de dossier de dépôt modifiée"
     },
     "pair": {
       "title": "🌐 Enregistrement d'un appareil web",
