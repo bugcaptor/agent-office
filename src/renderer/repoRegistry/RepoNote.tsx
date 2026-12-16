@@ -15,6 +15,12 @@ export function RepoNote({ note, repoId }: { note?: string; repoId?: string }) {
   return text ? <small className="repo-note" title={text}>{text}</small> : null;
 }
 
+/** 등록한 폴더가 이 머신에 없다는 표시(폴더가 있으면 아무것도 그리지 않는다). 이런 저장소로는 시작할 수 없다. */
+export function RepoFolderMissing({ repo }: { repo: RepoEntry }) {
+  const { t } = useTranslation("workpanels");
+  return repo.folderMissing ? <small className="repo-folder-missing" title={t("sendErrors.workRepoFolderMissing")}>{t("repoStart.folderMissing")}</small> : null;
+}
+
 export function RepoNoteInput({ repo, onFocusChange }: { repo: RepoEntry; onFocusChange?(focused: boolean): void }) {
   const { t } = useTranslation("settings");
   const saved = repo.note ?? "";

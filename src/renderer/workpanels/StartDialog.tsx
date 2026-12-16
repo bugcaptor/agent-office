@@ -60,7 +60,8 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       const entry = registry.find((r) => r.id === request.repoId);
       if (!entry) return undefined;
       const place = repoOptionLabel(registry, entry) + (mode === "terminal" && request.worktreeLabel ? ` ⎇ ${request.worktreeLabel}` : "");
-      return { repo: workRepoRef(entry), repoKey: entry.id, title: entry.name, place, planned: (mode === "terminal" && request.cwd) || entry.path };
+      return { repo: workRepoRef(entry), repoKey: entry.id, title: entry.name, place, planned: (mode === "terminal" && request.cwd) || entry.path,
+        ...entry.folderMissing ? { missing: "work-repo-folder-missing" } : {} };
     }
     const item = items.find((i) => i.id === request.itemId);
     if (!item) return undefined;
@@ -75,6 +76,9 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       worktreeId,
     };
   }, [mode, request.repoId, request.itemId, request.cwd, request.worktreeLabel, items, registry, t]);
+
+  // 저장소로 여는 창은 그 폴더가 아직 있는지 다시 확인한다(목록을 읽은 뒤 지웠거나, 뗀 디스크를 다시 붙였을 수 있다).
+  useEffect(() => { if (mode === "repo" || mode === "terminal") void useRepoRegistry.getState().load(); }, [mode]);
 
   const candidates = useMemo((): StartRowInput[] => {
     if (!target) return [];
@@ -218,7 +222,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
       </label>)}
     </div>
     {pickedRow?.blocked && <p className="work-send-hint" role="alert">{blockText(pickedRow.blocked, pickedRow.id)}</p>}
-    {!pickedRow && rows.length > 0 && rows.every((row) => row.blocked) && <p className="work-send-hint" role="alert">{blockText(rows[0].blocked!, rows[0].id)}</p>}
+    {!pickedRow && !target.missing && rows.length > 0 && rows.every((row) => row.blocked) && <p className="work-send-hint" role="alert">{blockText(rows[0].blocked!, rows[0].id)}</p>}
     {others.length > 0 && <p className="work-send-hint start-concurrent" role="status">{t("start.concurrent", { names: others.join(", "), place: target.place })}</p>}
     {note && note.agentId === picked && <p className={`start-session-note note-${note.note}`} role="status">
       {t(`start.session.${note.note}`, { place: target.place })}{note.uncommitted && (note.note === "restart" || note.note === "restart-move") ? ` ${t("start.session.uncommitted")}` : ""}</p>}
@@ -236,7 +240,7 @@ function StartDialogBody({ request }: { request: StartRequest }) {
     <div className="work-dialog-actions">
       <button type="button" className="pixel-btn" onClick={() => closeStartDialog(undefined)}>{t("cancel")}</button>
       <span className="work-dialog-spacer" />
-      {repoEntry && rows.length === 0 && <button type="button" className="pixel-btn start-terminal-plain" disabled={openingTerminal} onClick={() => void openPlainTerminal()}>›_ {t("start.terminalPlain")}</button>}
+      {repoEntry && rows.length === 0 && <button type="button" className="pixel-btn start-terminal-plain" disabled={openingTerminal || !!target.missing} onClick={() => void openPlainTerminal()}>›_ {t("start.terminalPlain")}</button>}
       {mode === "repo" && rows.length > 0 && <button type="button" className="pixel-btn start-terminal-only" disabled={!canStart} onClick={terminalOnly}>›_ {t("start.terminalOnly")}</button>}
       <button type="submit" className="pixel-btn primary start-confirm" disabled={!canStart}>{t(`start.confirm.${mode}`)}</button>
     </div>

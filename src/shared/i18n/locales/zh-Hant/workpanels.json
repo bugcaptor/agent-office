@@ -131,7 +131,8 @@
     "remoteObserverOff": "請在該機器上開啟代理觀察。",
     "queueRoot": "工作佇列根不會直接傳送。正文是常設指示；佇列開啟時，負責角色會逐一處理收到的請求。",
     "queueRequest": "工作佇列的請求由佇列依到達順序傳送。請不要手動傳送。",
-    "workRepoMissing": "本機的儲存庫清單中沒有此任務的儲存庫。請在 設定 → 儲存庫 中新增，或變更任務的儲存庫。"
+    "workRepoMissing": "本機的儲存庫清單中沒有此任務的儲存庫。請在 設定 → 儲存庫 中新增，或變更任務的儲存庫。",
+    "workRepoFolderMissing": "本機上沒有此儲存庫登記的資料夾。請還原資料夾（外接磁碟請重新連接），或在 設定 → 儲存庫 中移除後重新新增。"
   },
   "resumeNewWork": "繼續編寫新任務",
   "add": "新增",
@@ -930,6 +931,7 @@
     "add": "新增儲存庫…",
     "addFailed": "無法新增儲存庫：{{error}}",
     "forAgent": "為 {{name}} 選擇儲存庫",
+    "folderMissing": "資料夾不存在",
     "agentTerminal": "僅開啟終端機"
   },
   "rightTabs": {

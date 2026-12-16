@@ -131,7 +131,8 @@
     "remoteObserverOff": "Turn on agent observation on that machine.",
     "queueRoot": "A work queue root is not sent directly. Its body is the standing instructions; while the queue is on, the assignee handles incoming requests one at a time.",
     "queueRequest": "Work queue requests are sent by the queue in the order they came in. Don't send them yourself.",
-    "workRepoMissing": "This task’s repository is not in this machine’s repository list. Add it in Settings → Repositories or change the task’s repository."
+    "workRepoMissing": "This task’s repository is not in this machine’s repository list. Add it in Settings → Repositories or change the task’s repository.",
+    "workRepoFolderMissing": "This repository’s folder is not on this machine. Restore it (or reconnect its drive), or remove the repository in Settings → Repositories and add it again."
   },
   "resumeNewWork": "Resume new task",
   "add": "Add",
@@ -930,6 +931,7 @@
     "add": "Add repository…",
     "addFailed": "Couldn't add the repository: {{error}}",
     "forAgent": "Pick a repository for {{name}}",
+    "folderMissing": "Folder missing",
     "agentTerminal": "Just open the terminal"
   },
   "rightTabs": {

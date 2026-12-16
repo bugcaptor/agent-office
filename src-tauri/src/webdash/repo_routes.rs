@@ -168,6 +168,8 @@ pub(crate) fn summarize(
                 "kind": entry_kind(e),
                 "folder": e.kind == crate::repo_registry::RepoKind::Folder,
                 "path": e.path,
+                // 등록한 폴더가 이 머신에 없다 — 시작 단추를 막는다(보드 행 `repoRef.missing`은 등록부에 없다는 뜻).
+                "folderMissing": e.folder_missing(),
                 "remoteUrl": e.remote_url,
                 "alternate": e.alternate,
                 // 이 폴더에만 붙는 짧은 메모(없으면 null).
@@ -538,6 +540,9 @@ async fn start(State(ctx): Ctx, Path(id): Path<String>, body: Option<Json<StartB
 
 async fn start_repo(ctx: &Dash, id: &str, b: StartBody) -> Result<Value, String> {
     let entry = registry(ctx).into_iter().find(|e| e.id == id).ok_or("repo-not-found")?;
+    if entry.folder_missing() {
+        return Err("work-repo-folder-missing".into());
+    }
     let text = b.text.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
     if let Some(t) = text.as_deref() {
         super::board::check_task_text(t, START_TEXT_MAX)?;
@@ -755,6 +760,8 @@ mod tests {
     fn summary_counts_tasks_per_repo_and_ranks_state() {
         let mut repos = vec![entry("r-a", "github.com/x/a", 0.0), entry("r-b", "github.com/x/b", 1.0), entry("r-c", "github.com/x/c", 2.0)];
         repos[0].note = Some("🕷️ 크롤링 전용".into());
+        let here = tempfile::tempdir().unwrap();
+        repos[0].path = here.path().to_string_lossy().into_owned();
         let list = items(json!([
             { "id": "t1", "title": "1", "body": "", "status": "todo", "order": 0, "sessionIds": [], "createdAt": 1, "updatedAt": 1, "repo": { "key": "github.com/x/a" } },
             { "id": "t2", "title": "2", "body": "", "status": "review", "order": 1, "sessionIds": ["s"], "createdAt": 1, "updatedAt": 9,
@@ -776,6 +783,8 @@ mod tests {
         assert_eq!(v["repos"].as_array().unwrap().len(), 3, "등록부 순서 그대로");
         assert_eq!(row("r-a")["note"], "🕷️ 크롤링 전용");
         assert_eq!(row("r-b")["note"], Value::Null);
+        assert_eq!(row("r-a")["folderMissing"], false);
+        assert_eq!(row("r-b")["folderMissing"], true, "디스크에 없는 폴더");
         assert_eq!(row("r-a")["state"], "human");
         assert_eq!(row("r-a")["tasks"]["todo"], 1, "끝난 업무는 세지 않는다");
         assert_eq!(row("r-a")["workers"][0]["name"], "Ada");

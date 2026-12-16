@@ -5,12 +5,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepoEntry } from "@shared/types";
 
-const { startRepo, openTerminal, emitAgentClicked, pickDirectory, repoAdd } = vi.hoisted(() => ({
+const { startRepo, openTerminal, emitAgentClicked, pickDirectory, repoAdd, repoList } = vi.hoisted(() => ({
+  repoList: vi.fn(),
   startRepo: vi.fn(), openTerminal: vi.fn(), emitAgentClicked: vi.fn(), pickDirectory: vi.fn(), repoAdd: vi.fn(),
 }));
 vi.mock("../../workpanels/startActions", () => ({ startRepoWithPicker: startRepo, openRepoTerminalWithPicker: openTerminal }));
 vi.mock("../../ipc/sessionBridge", () => ({ officeBus: { emitAgentClicked } }));
-vi.mock("../../ipc/tauriApi", () => ({ tauriApi: { pickDirectory, repoAdd } }));
+vi.mock("../../ipc/tauriApi", () => ({ tauriApi: { pickDirectory, repoAdd, repoList } }));
 
 const { RepoStartPalette, openRepoStartPalette, useRepoStartPalette } = await import("../RepoStartPalette");
 const { useRepoRegistry } = await import("../repoRegistryStore");
@@ -20,6 +21,7 @@ const app: RepoEntry = { id: "r-app", key: "github.com/acme/app", name: "app", p
 
 beforeEach(() => {
   vi.clearAllMocks();
+  repoList.mockImplementation(async () => useRepoRegistry.getState().repos);
   useRepoRegistry.setState({ repos: [app], loaded: true, error: null });
   useAppStore.setState({ agents: { a: { id: "a", name: "에이다", role: "dev", seed: "a", createdAt: 0, deskIndex: 0 } } });
 });
@@ -66,6 +68,33 @@ describe("RepoStartPalette", () => {
     fireEvent.click(screen.getByRole("button", { name: /저장소 추가/ }));
     await waitFor(() => expect(startRepo).toHaveBeenCalledWith("r-new", "a"));
     expect(repoAdd).toHaveBeenLastCalledWith("/w/new");
+  });
+
+  it("폴더가 이 머신에 없는 저장소는 열 때 다시 확인해 맨 아래에 흐리게 두고, 눌러도·Enter로도 시작하지 않는다", async () => {
+    const gone: RepoEntry = { ...app, id: "r-gone", key: "github.com/acme/gone", name: "gone", path: "/w/gone", order: 5 };
+    useRepoRegistry.setState({ repos: [app, gone] });
+    repoList.mockResolvedValue([app, { ...gone, folderMissing: true }]);
+    openRepoStartPalette("a");
+    render(<RepoStartPalette />);
+    await screen.findByText("폴더 없음");
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.id)).toEqual(["repo-start-r-app", "repo-start-r-gone"]);
+    expect(options[1].getAttribute("aria-disabled")).toBe("true");
+    const input = screen.getByRole("combobox");
+    fireEvent.mouseDown(options[1]);
+    fireEvent.mouseDown(screen.getAllByRole("button", { name: /gone/ })[0]);
+    fireEvent.change(input, { target: { value: "gone" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(startRepo).not.toHaveBeenCalled();
+    expect(openTerminal).not.toHaveBeenCalled();
+    expect(useRepoStartPalette.getState().open).toBe(true);
+
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(startRepo).toHaveBeenCalledWith("r-app", "a");
   });
 
   it("등록부가 비어도 저장소 추가가 보인다", () => {

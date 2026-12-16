@@ -124,4 +124,16 @@ export default async ({ page, shot, harness }) => {
   await nightlyStart.getByLabel("브랜치").fill("nightly");
   await shot("repo-duplicate-start");
   await nightlyStart.getByRole("button", { name: "취소" }).click();
+
+  // 8) 등록한 폴더가 이 머신에 없는 저장소: 검색 맨 아래에 흐리게 두고 눌러도 시작 창이 뜨지 않는다. 묶음 머리 ▶·›_도 막힌다.
+  await harness.call("replaceRepos", [...current.map((repo) => (repo.id === "r-docs" ? { ...repo, folderMissing: true } : repo)), clone]);
+  await page.locator(".top-repo-start").click();
+  const gone = search.getByRole("option").last();
+  await gone.getByText("폴더 없음").waitFor();
+  if (!(await gone.textContent())?.startsWith("docs-site")) fail("missing repo must be listed last");
+  await shot("repo-folder-missing");
+  await gone.locator("strong").click({ force: true });
+  if (!(await search.isVisible()) || await page.locator(".start-dialog").count()) fail("missing repo must not open the start dialog");
+  await page.keyboard.press("Escape");
+  if (await page.locator(".work-repo-group").filter({ hasText: "docs-site" }).first().locator(".work-group-start").isEnabled()) fail("group start must be disabled");
 };

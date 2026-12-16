@@ -31,6 +31,8 @@ export interface RepoEntry {
    * 나누지 않는다(원격 단위로 나누는 저장소 메모 `repoMemo`와 다르다).
    */
   note?: string;
+  /** 등록한 폴더가 지금 이 머신에 없다(지웠거나 옮겼거나 디스크를 뗐다). 저장하지 않고 목록을 읽을 때마다 Rust가 붙인다. */
+  folderMissing?: boolean;
 }
 
 /** 폴더 메모 최대 글자 수(Rust `repo_registry::MAX_NOTE_CHARS`). */

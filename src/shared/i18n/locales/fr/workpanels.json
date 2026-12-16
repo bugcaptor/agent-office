@@ -131,7 +131,8 @@
     "remoteObserverOff": "Activez l'observation des agents sur cette machine.",
     "queueRoot": "La racine d’une file de travail n’est pas envoyée directement. Son contenu sert de consignes permanentes ; quand la file est active, la personne assignée traite les demandes une par une.",
     "queueRequest": "Les demandes d’une file de travail sont envoyées par la file dans leur ordre d’arrivée. Ne les envoyez pas vous-même.",
-    "workRepoMissing": "Le dépôt de cette tâche n’est pas dans la liste des dépôts de cette machine. Ajoutez-le dans Réglages → Dépôts ou changez le dépôt de la tâche."
+    "workRepoMissing": "Le dépôt de cette tâche n’est pas dans la liste des dépôts de cette machine. Ajoutez-le dans Réglages → Dépôts ou changez le dépôt de la tâche.",
+    "workRepoFolderMissing": "Le dossier de ce dépôt n’est pas sur cette machine. Restaurez-le (ou reconnectez son disque), ou retirez le dépôt dans Réglages → Dépôts puis ajoutez-le à nouveau."
   },
   "resumeNewWork": "Continuer la nouvelle tâche",
   "add": "Ajouter",
@@ -930,6 +931,7 @@
     "add": "Ajouter un dépôt…",
     "addFailed": "Impossible d'ajouter le dépôt : {{error}}",
     "forAgent": "Choisissez un dépôt pour {{name}}",
+    "folderMissing": "Dossier introuvable",
     "agentTerminal": "Ouvrir seulement le terminal"
   },
   "rightTabs": {

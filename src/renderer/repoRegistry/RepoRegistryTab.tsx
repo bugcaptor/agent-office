@@ -14,7 +14,7 @@ import { useWorkItemStore } from "../workpanels/workItemStore";
 import { repoUsage, reorderedIds } from "./repoRegistryTabModel";
 import { useRepoRegistry } from "./repoRegistryStore";
 import { defaultRepoEntry } from "./workPlace";
-import { RepoNoteInput } from "./RepoNote";
+import { RepoFolderMissing, RepoNoteInput } from "./RepoNote";
 import { SWEEP_MAX_MINUTES, SWEEP_MIN_MINUTES, sweepIntervalMs } from "./worktreeSweep";
 
 const DRAG_TYPE = "application/x-agent-office-repo";
@@ -87,6 +87,7 @@ export function RepoRegistryTab() {
             <RepoNoteInput key={repo.id} repo={repo} onFocusChange={(on) => setNoting(on ? repo.id : null)} />
             <small className="repo-registry-meta">{kindText(t, repo)}</small>
             <small className="repo-registry-path" title={repo.path}>{repo.path}</small>
+            <RepoFolderMissing repo={repo} />
             {isDefault && <small className="repo-registry-meta">{t("repos.defaultCheckout.current")}</small>}
             {(usage.open > 0 || usage.all > 0) && <small className="repo-registry-usage">{t("repos.usage", { open: usage.open, all: usage.all })}</small>}
             <label className="repo-registry-worktree">

@@ -54,7 +54,7 @@ const repos = () => ({
       workers: [{ agentId: "d", name: "시니어캣", phase: "idle" }], tasks: { todo: 2, inProgress: 0, review: 0, queue: 0, open: 2 }, last: null, git: { branch: "dev", ahead: 0, behind: 1 } },
     { id: "r-3", key: "github.com/acme/docs-site", name: "docs-site", kind: "remote", path: "/Users/me/dev/docs-site", order: 1, folder: false, state: "unread",
       workers: [], tasks: { todo: 0, inProgress: 0, review: 1, queue: 1, open: 2 }, last: { agentId: "c", name: "에이다", at: now - 2 * 86400000 }, git: { branch: "main" } },
-    { id: "r-4", key: "local:m1:/Users/me/dev/zelengine", name: "zelengine", kind: "local", path: "/Users/me/dev/zelengine", order: 0, folder: false, state: "idle",
+    { id: "r-4", key: "local:m1:/Users/me/dev/zelengine", name: "zelengine", kind: "local", path: "/Users/me/dev/zelengine", folderMissing: true, order: 0, folder: false, state: "idle",
       workers: [], tasks: { todo: 1, inProgress: 0, review: 0, queue: 0, open: 1 }, last: { agentId: "c", name: "에이다", at: now - 3 * 86400000 }, git: { branch: "main" } },
   ],
   home: { id: "home", key: "", name: "", kind: "none", state: "idle", workers: [], tasks: { todo: 3, inProgress: 0, review: 0, queue: 0, open: 3 }, last: null },
@@ -243,6 +243,13 @@ const errors = [];
   await p.screenshot({ path: `${outDir}/repos-phone-detail.png`, fullPage: true });
   await p.locator("#rp-head button.back").click();
   await p.locator(".rp-row").first().waitFor();
+  // 등록한 폴더가 이 머신에 없는 저장소: 표시하고 시작 단추를 막는다.
+  const gone = p.locator(".rp-row").filter({ hasText: "zelengine" });
+  assert.match(await gone.locator(".rp-sub").textContent(), /^폴더 없음/);
+  await gone.click();
+  await p.locator("#rp-head .tb-missing").waitFor();
+  assert.equal(await p.locator("#rp-head button.primary").isDisabled(), true, "폴더 없는 저장소는 시작할 수 없다");
+  await p.screenshot({ path: `${outDir}/repos-phone-folder-missing.png` });
   await ctx.close();
 }
 

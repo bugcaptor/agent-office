@@ -8,6 +8,8 @@ const KEYS: Record<string, string> = {
   "work-send-save-failed": "saveFailed", "work-send-blocked": "blocked", "work-send-plan-root": "planRoot", "work-send-schedule-template": "scheduleTemplate", "work-send-queue-root": "queueRoot", "work-send-queue-request": "queueRequest", "work-send-auto-run": "autoRunActive", "work-send-prompt-invalid": "promptInvalid", "work-send-model-invalid": "modelInvalid",
   // 업무 저장소가 이 머신 등록부에 없다(시작 흐름).
   "work-repo-missing": "workRepoMissing",
+  // 등록했지만 그 폴더가 이 머신에 없다.
+  "work-repo-folder-missing": "workRepoFolderMissing",
   "automation-agy-effort-invalid": "effortInvalid", "automation-effort-invalid": "effortInvalid",
   "automation-agy-model-catalog-unavailable": "modelCatalog", "automation-agy-model-unavailable": "modelCatalog",
   // 머신 연동: 다른 머신 캐릭터에게 맡긴 업무.

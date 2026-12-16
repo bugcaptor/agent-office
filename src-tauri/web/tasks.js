@@ -1165,7 +1165,7 @@ function renderBoardList() {
       ? el("button", { type: "button", class: "tb-repo-link", "data-ro-ok": "", title: T.repoOpenHint, text: g.name, onclick: stop(() => D.openRepo(g.entry.id)) })
       : el("strong", { text: g.name, title: g.repo ? g.repo.key : g.name });
     const localTools = newFlow() && !ro && (g.entry || g.home) ? [
-      g.entry && localBoard() && el("button", { class: "tb-gbtn", type: "button", title: T.startRepo(g.name), text: T.repoStart, onclick: stop(() => startRepo(g.entry)) }),
+      g.entry && localBoard() && el("button", { class: "tb-gbtn", type: "button", disabled: !!g.entry.folderMissing, title: g.entry.folderMissing ? errText("work-repo-folder-missing") : T.startRepo(g.name), text: T.repoStart, onclick: stop(() => startRepo(g.entry)) }),
       el("button", { class: "tb-gbtn", type: "button", title: `${g.name} · ${T.newWork}`, text: T.repoNew, onclick: stop(() => startCreateInRepo(g.home ? HOME_KEY : g.entry.id)) }),
     ] : [];
     const summary = el("summary", { class: repoMode ? "repo " + g.kind : null },

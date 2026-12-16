@@ -189,6 +189,14 @@ body {
   border-color: var(--accent);
   background: var(--bg-panel-hi);
 }
+.repo-start-list li.missing {
+  cursor: default;
+}
+.repo-start-list li.missing strong,
+.repo-start-list li.missing .repo-start-item-main > small,
+.repo-start-list li.missing .repo-start-term-btn {
+  opacity: 0.55;
+}
 .repo-start-item-main {
   flex: 1;
   min-width: 0;
@@ -247,6 +255,15 @@ body {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+}
+
+/* 등록한 폴더가 이 머신에 없는 저장소(RepoFolderMissing). */
+small.repo-folder-missing,
+.repo-start-list small.repo-folder-missing {
+  flex: none;
+  color: var(--danger, #e05a4e);
+  font-size: 12px;
+  font-weight: normal;
 }
 
 /* 저장소 폴더 메모: 저장소 이름 옆의 짧은 글(RepoNote)과 고치는 칸(RepoNoteInput). 저장소별 이름·경로 글보다 눈에 띈다. */

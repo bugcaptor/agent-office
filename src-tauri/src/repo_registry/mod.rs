@@ -78,6 +78,11 @@ impl RepoEntry {
         }
     }
 
+    /// 등록한 폴더가 이 머신에 없다(지웠거나 옮겼거나 디스크를 뗐다). 파일에 적지 않고 물을 때마다 디스크를 본다.
+    pub fn folder_missing(&self) -> bool {
+        !Path::new(&self.path).is_dir()
+    }
+
     /// 화면에 보낼 저장소 값에 폴더 메모가 있으면 `note`로 싣는다.
     pub fn with_note(&self, mut value: serde_json::Value) -> serde_json::Value {
         if let Some(note) = &self.note {
@@ -435,7 +440,8 @@ pub fn planned_work_dir(repos: &[RepoEntry], repo: Option<&serde_json::Value>, w
 
 /// 업무 작업 폴더를 준비한다(블로킹): 등록부 경로에서 브랜치·워크트리·하위 경로를 `link::repos::prepare`로 맞춘다
 /// (머신 연동의 받는 쪽과 같은 규칙). `worktree`가 없으면 등록부 항목의 기본값, 그것도 없으면 이 머신 기본값을 따른다. 저장소 없음·`repo` 없음이면 홈,
-/// 등록부에 없는 저장소면 `work-repo-missing`. 워크트리를 새로 만들면 `namer`로 사람 읽기용 이름을 붙인다.
+/// 등록부에 없는 저장소면 `work-repo-missing`, 등록했지만 폴더가 없으면 `work-repo-folder-missing`(없는 저장소 자리에
+/// `.worktrees` 폴더를 만들지 않는다). 워크트리를 새로 만들면 `namer`로 사람 읽기용 이름을 붙인다.
 pub fn prepare_work_dir(
     app_data: &Path,
     repo: Option<&serde_json::Value>,
@@ -447,6 +453,7 @@ pub fn prepare_work_dir(
     if no_repo(repo) { return Ok(home.to_string()); }
     let list = RepoStore::new(app_data).list()?;
     let entry = entry_of_repo(&list, repo).ok_or("work-repo-missing")?;
+    if entry.folder_missing() { return Err("work-repo-folder-missing".into()); }
     let text = |k: &str| repo.get(k).and_then(|v| v.as_str());
     let worktree = !worktree_id.is_empty() && uses_worktree(repo, entry.worktree.unwrap_or_else(|| worktree_default(app_data)));
     repos::prepare_named(Path::new(&entry.path), worktree_id, text("subpath"), text("branch"), worktree, &|| namer.slug())
@@ -896,6 +903,15 @@ mod tests {
         assert_eq!(prepare_work_dir(data.path(), Some(&serde_json::json!({ "key": "local:m9:/nope" })), "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap_err(), "work-repo-missing");
         assert!(same_dir(&format!("{}/", app.display()), app.to_str().unwrap()));
         assert!(!same_dir(app.to_str().unwrap(), app.join("web").to_str().unwrap()));
+        // 등록한 폴더가 사라졌으면 거절하고, 그 자리에 워크트리 폴더를 만들지 않는다.
+        assert!(!e.folder_missing());
+        std::fs::remove_dir_all(&app).unwrap();
+        assert!(e.folder_missing());
+        for worktree in [true, false] {
+            let repo = serde_json::json!({ "key": e.key, "worktree": worktree });
+            assert_eq!(prepare_work_dir(data.path(), Some(&repo), "t-1", home, &worktree_name::WorktreeNamer::plain("")).unwrap_err(), "work-repo-folder-missing");
+        }
+        assert!(!app.exists());
     }
 
     #[test]

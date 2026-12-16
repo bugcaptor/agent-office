@@ -31,4 +31,9 @@ describe("rankRepos", () => {
     expect(rankRepos(repos, "office").map((r) => r.id)).toEqual(["r1", "r3"]);
     expect(rankRepos(repos, "zzz")).toEqual([]);
   });
+  it("폴더가 없는 저장소는 최근에 썼거나 더 잘 맞아도 맨 뒤", () => {
+    const gone = repos.map((r) => (r.id === "r2" || r.id === "r1" ? { ...r, folderMissing: true } : r));
+    expect(rankRepos(gone, "").map((r) => r.id)).toEqual(["r3", "r2", "r1"]);
+    expect(rankRepos(gone, "office").map((r) => r.id)).toEqual(["r3", "r1"]);
+  });
 });

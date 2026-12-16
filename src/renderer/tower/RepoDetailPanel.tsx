@@ -15,7 +15,7 @@ import { officeBus } from "../ipc/sessionBridge";
 import { useAppStore } from "../store/appStore";
 import { pendingAgentIds } from "../store/selectors";
 import { pickAndAddRepo, useRepoRegistry } from "../repoRegistry/repoRegistryStore";
-import { RepoNoteInput } from "../repoRegistry/RepoNote";
+import { RepoFolderMissing, RepoNoteInput } from "../repoRegistry/RepoNote";
 import { repoUsage } from "../repoRegistry/repoRegistryTabModel";
 import { compareWorkOrder, useWorkItemStore } from "../workpanels/workItemStore";
 import { usePanelLayoutStore } from "../workpanels/panelLayoutStore";
@@ -64,7 +64,7 @@ function RepoListView({ hint }: { hint: string }) {
     {!top.length && <p className="work-muted">{t("repoDetail.emptyRegistry")}</p>}
     {top.length > 0 && <ul className="repo-detail-tasks">{top.map((r) => <li key={r.id} className="repo-detail-index-row">
       <button type="button" className="repo-detail-task" title={r.path} onClick={() => openRepoDetail(r.id)}>{repoOptionLabel(registry, r)}</button>
-      <button type="button" className="pixel-btn repo-detail-index-term" aria-label={t("group.terminal", { name: r.name })} title={t("group.terminal", { name: r.name })}
+      <button type="button" className="pixel-btn repo-detail-index-term" disabled={r.folderMissing} aria-label={t("group.terminal", { name: r.name })} title={t("group.terminal", { name: r.name })}
         onClick={() => void openRepoTerminalWithPicker(r.id)}>›_</button>
     </li>)}</ul>}
   </section>;
@@ -144,11 +144,12 @@ export function RepoDetailPanel({ repoId }: { repoId: string | null }) {
       {entry && <RepoNoteInput key={entry.id} repo={entry} />}
       {entry?.remoteUrl && <small className="work-muted">{entry.remoteUrl}</small>}
       {entry && <small className="work-muted" title={entry.path}>{entry.path}</small>}
+      {entry && <RepoFolderMissing repo={entry} />}
       {git && <small className="repo-detail-branch">⎇ {git.branch ?? "?"}{git.ahead ? ` ↑${git.ahead}` : ""}{git.behind ? ` ↓${git.behind}` : ""}{git.changeCount ? ` · ±${git.changeCount}` : ""}</small>}
       {home && <small className="work-muted">{t("repoDetail.home")}</small>}
       <div className="repo-detail-actions">
-        {entry && <button type="button" className="pixel-btn" onClick={() => void startRepoWithPicker(entry.id)}>▶ {t("repoDetail.start")}</button>}
-        {entry && <button type="button" className="pixel-btn repo-terminal-btn" title={t("repoDetail.terminalTitle")}
+        {entry && <button type="button" className="pixel-btn" disabled={entry.folderMissing} onClick={() => void startRepoWithPicker(entry.id)}>▶ {t("repoDetail.start")}</button>}
+        {entry && <button type="button" className="pixel-btn repo-terminal-btn" disabled={entry.folderMissing} title={t("repoDetail.terminalTitle")}
           onClick={() => void openRepoTerminalWithPicker(entry.id)}>›_ {t("repoDetail.terminal")}</button>}
         <button type="button" className="pixel-btn" onClick={() => requestNewWork(entry ? workRepoRef(entry) : { none: true })}>＋ {t("repoDetail.newWork")}</button>
         {memoRepo && <button type="button" className="pixel-btn" aria-label={t("repoDetail.memo")} title={t("repoDetail.memo")}

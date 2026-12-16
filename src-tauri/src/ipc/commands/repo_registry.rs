@@ -9,68 +9,88 @@ use crate::state::AppState;
 /// 등록부 파일이 바뀌었다(앱 밖 `office-task repos add|remove` 포함). 렌더러가 목록을 다시 읽는다.
 pub const EVENT_REPO_REGISTRY_CHANGED: &str = "repo-registry-changed";
 
+/// 렌더러에 보내는 등록부 항목: 저장된 값에 지금 폴더가 있는지를 붙인다(`folderMissing`, 없을 때만).
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoView {
+    #[serde(flatten)]
+    entry: RepoEntry,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    folder_missing: bool,
+}
+
+impl From<RepoEntry> for RepoView {
+    fn from(entry: RepoEntry) -> Self {
+        Self { folder_missing: entry.folder_missing(), entry }
+    }
+}
+
+fn views(repos: Vec<RepoEntry>) -> Vec<RepoView> {
+    repos.into_iter().map(RepoView::from).collect()
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tokio::task::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// 등록부 전부, 층 순서(아래층부터).
 #[tauri::command]
-pub async fn repo_list(app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
+pub async fn repo_list(app_state: State<'_, AppState>) -> Result<Vec<RepoView>, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || RepoStore::new(&data).list()).await
+    blocking(move || RepoStore::new(&data).list().map(views)).await
 }
 
 /// 폴더가 든 저장소를 맨 위 층으로 더한다. 같은 체크아웃이 있으면 `repo-exists`, git이 아니면 `repo-not-git`.
 #[tauri::command]
-pub async fn repo_add(path: String, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
+pub async fn repo_add(path: String, app_state: State<'_, AppState>) -> Result<RepoView, String> {
     let data = app_state.app_data_dir.clone();
     blocking(move || {
         let machine = crate::link::load_machine_id(Some(&data));
-        repo_registry::add(&data, &path, &machine)
+        repo_registry::add(&data, &path, &machine).map(RepoView::from)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn repo_rename(id: String, name: String, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
+pub async fn repo_rename(id: String, name: String, app_state: State<'_, AppState>) -> Result<RepoView, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::rename(&data, &id, &name)).await
+    blocking(move || repo_registry::rename(&data, &id, &name).map(RepoView::from)).await
 }
 
 /// 저장소의 워크트리 기본값(true 워크트리·false 저장소에서 바로, null이면 머신 기본값 따름).
 #[tauri::command]
-pub async fn repo_set_worktree(id: String, worktree: Option<bool>, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
+pub async fn repo_set_worktree(id: String, worktree: Option<bool>, app_state: State<'_, AppState>) -> Result<RepoView, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::set_worktree(&data, &id, worktree)).await
+    blocking(move || repo_registry::set_worktree(&data, &id, worktree).map(RepoView::from)).await
 }
 
 /// 폴더 메모(한 줄, 이모지 가능). 빈 글이면 지운다.
 #[tauri::command]
-pub async fn repo_set_note(id: String, note: String, app_state: State<'_, AppState>) -> Result<RepoEntry, String> {
+pub async fn repo_set_note(id: String, note: String, app_state: State<'_, AppState>) -> Result<RepoView, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::set_note(&data, &id, &note)).await
+    blocking(move || repo_registry::set_note(&data, &id, &note).map(RepoView::from)).await
 }
 
 #[tauri::command]
-pub async fn repo_set_default_checkout(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
+pub async fn repo_set_default_checkout(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoView>, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::set_default_checkout(&data, &id)).await
+    blocking(move || repo_registry::set_default_checkout(&data, &id).map(views)).await
 }
 
 #[tauri::command]
-pub async fn repo_remove(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
+pub async fn repo_remove(id: String, app_state: State<'_, AppState>) -> Result<Vec<RepoView>, String> {
     let data = app_state.app_data_dir.clone();
     blocking(move || {
         repo_registry::remove(&data, &id)?;
-        RepoStore::new(&data).list()
+        RepoStore::new(&data).list().map(views)
     }).await
 }
 
 /// `ids`: 아래층부터 모든 항목의 id.
 #[tauri::command]
-pub async fn repo_reorder(ids: Vec<String>, app_state: State<'_, AppState>) -> Result<Vec<RepoEntry>, String> {
+pub async fn repo_reorder(ids: Vec<String>, app_state: State<'_, AppState>) -> Result<Vec<RepoView>, String> {
     let data = app_state.app_data_dir.clone();
-    blocking(move || repo_registry::reorder(&data, &ids)).await
+    blocking(move || repo_registry::reorder(&data, &ids).map(views)).await
 }
 
 /// 업무 작업 폴더를 준비하고 그 경로를 돌려준다(브랜치 바꾸기·워크트리 만들기·하위 경로). `repo`가 없거나

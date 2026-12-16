@@ -801,6 +801,7 @@ fn start_error(code: &str, id: &str, to: &str) -> String {
         "work-send-schedule-template" => format!("{id} is a recurring schedule; a person turns its schedule on in the app"),
         "work-send-blocked" => format!("{id} waits on unfinished prerequisites (office-task show {id})"),
         "work-repo-missing" => format!("{id}'s repository is not registered on this machine (office-task repos list); change it with office-task edit {id} --repo <name>"),
+        "work-repo-folder-missing" => format!("{id}'s repository is registered, but its folder is not on this machine (office-task repos list shows the path); restore the folder, or change the task with office-task edit {id} --repo <name>"),
         "cli-auto-run-disabled" => format!("{id} is a plan root, and starting auto-run from the CLI is turned off; ask the user to start it in the app (or to allow it in Settings)"),
         "auto-run-already-running" => format!("{id}'s auto-run is already running"),
         "auto-run-no-steps" | "auto-run-no-plan" => format!("{id} has no step to run"),

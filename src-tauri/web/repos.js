@@ -21,7 +21,7 @@ const T = {
     start: "▶ 저장소로 시작", newTask: "＋ 새 업무", memo: "📝 메모", back: "← 저장소 목록", pick: "왼쪽에서 저장소를 고르세요.",
     notePlaceholder: "폴더 메모 (예: 🕷️ 크롤링 전용)", noteLabel: "폴더 메모", noteSaved: "폴더 메모를 저장했습니다",
     noteHelp: "이 폴더에만 붙는 짧은 메모입니다. 같은 주소의 다른 클론과 나누지 않습니다.",
-    folder: "git 아님(폴더)", local: "원격 없음", working: "지금 일하는 중", noWorkers: "지금 이 저장소에서 일하는 캐릭터가 없습니다.",
+    folder: "git 아님(폴더)", folderMissing: "폴더 없음", local: "원격 없음", working: "지금 일하는 중", noWorkers: "지금 이 저장소에서 일하는 캐릭터가 없습니다.",
     board: "업무", col: { todo: "할 일", in_progress: "진행 중", review: "검토", done: "완료 · 최근" }, noCards: "없음",
     plan: "플랜", queueRoot: "작업 큐", scheduled: "예약", who: (n) => `👤 ${n}`,
     tabs: { memo: (n) => `메모 ${n}`, scripts: (n, t) => `스크립트 ${n}` + (t ? ` · 트리거 ${t}` : ""), history: "기록", changes: (n) => `변경 ${n}` },
@@ -43,7 +43,7 @@ const T = {
     start: "▶ Start here", newTask: "＋ New task", memo: "📝 Memo", back: "← Repositories", pick: "Pick a repository on the left.",
     notePlaceholder: "Folder note (e.g. 🕷️ Crawling only)", noteLabel: "Folder note", noteSaved: "Folder note saved",
     noteHelp: "A short note for this folder only; other clones of the same address keep their own.",
-    folder: "not git (folder)", local: "no remote", working: "Working now", noWorkers: "No character is working in this repository right now.",
+    folder: "not git (folder)", folderMissing: "Folder missing", local: "no remote", working: "Working now", noWorkers: "No character is working in this repository right now.",
     board: "Tasks", col: { todo: "To do", in_progress: "In progress", review: "Review", done: "Done · recent" }, noCards: "None",
     plan: "Plan", queueRoot: "Work queue", scheduled: "Scheduled", who: (n) => `👤 ${n}`,
     tabs: { memo: (n) => `Memo ${n}`, scripts: (n, t) => `Scripts ${n}` + (t ? ` · triggers ${t}` : ""), history: "History", changes: (n) => `Changes ${n}` },
@@ -147,7 +147,7 @@ function repoRow(r, home) {
     el("span", { class: "grow rp-main" },
       el("span", { class: "rp-name" }, el("span", { class: "rp-n", text: home ? T.home : r.name }), countText(r.tasks) && el("span", { class: "rp-count", text: countText(r.tasks) })),
       r.note && el("span", { class: "repo-note", title: r.note, text: r.note }),
-      el("span", { class: "rp-sub", text: [workersText(r), home ? "" : gitText(r.git)].filter(Boolean).join(" · ") })));
+      el("span", { class: "rp-sub", text: [r.folderMissing ? T.folderMissing : "", workersText(r), home ? "" : gitText(r.git)].filter(Boolean).join(" · ") })));
 }
 function renderList() {
   const box = el("div", { class: "rp-list", id: "rp-list" });
@@ -194,6 +194,7 @@ function summaryOf(id) {
 function canStart() { const a = D.access && D.access(); return !a || a.level === "full"; }
 function startRepo(r, opener, agentId) {
   if (!canStart()) { toast(T.viewOnly); return; }
+  if (r.folderMissing) { toast(errText("work-repo-folder-missing")); return; }
   D.start.open({
     title: T.startTitle(r.name), repoId: r.id, mode: "repo", agentId, path: r.path, note: r.note, folder: r.folder,
     // 시작 방식 기본값: 저장소 기본값 → 이 머신 옵션.
@@ -246,10 +247,11 @@ function renderHead(r, d) {
       el("div", { class: "grow" },
         el("h2", { class: "rp-title", text: home ? T.home : r.name }),
         !home && renderNote(r),
+        r.folderMissing && el("small", { class: "tb-missing", title: errText("work-repo-folder-missing"), text: T.folderMissing }),
         sub.length ? el("div", { class: "sub rp-mono", title: sub.join(" · "), text: sub.join(" · ") }) : null,
         el("div", { class: "sub", text: [T.state[r.state], gitText(r.git), countText(r.tasks)].filter(Boolean).join(" · ") }))),
     !home && el("div", { class: "btns" },
-      el("button", { class: "b primary", type: "button", disabled: !canStart(), text: T.start, onclick: (e) => startRepo(r, e.currentTarget) }),
+      el("button", { class: "b primary", type: "button", disabled: !canStart() || !!r.folderMissing, text: T.start, onclick: (e) => startRepo(r, e.currentTarget) }),
       D.tasks && D.tasks.newInRepo && el("button", { class: "b", type: "button", text: T.newTask, onclick: () => D.tasks.newInRepo(r.id) }),
       memo && D.memo && el("button", { class: "b", type: "button", text: T.memo, onclick: (e) => D.memo.open(memo, e.currentTarget) })));
 }

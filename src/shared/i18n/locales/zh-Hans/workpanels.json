@@ -131,7 +131,8 @@
     "remoteObserverOff": "请在该机器上开启代理观察。",
     "queueRoot": "工作队列根不会直接发送。正文是常设指示；队列开启时，负责角色会逐个处理收到的请求。",
     "queueRequest": "工作队列的请求由队列按到达顺序发送。请不要手动发送。",
-    "workRepoMissing": "本机的仓库列表中没有该任务的仓库。请在 设置 → 仓库 中添加，或更改任务的仓库。"
+    "workRepoMissing": "本机的仓库列表中没有该任务的仓库。请在 设置 → 仓库 中添加，或更改任务的仓库。",
+    "workRepoFolderMissing": "本机上没有该仓库登记的文件夹。请恢复文件夹（外接磁盘请重新连接），或在 设置 → 仓库 中移除后重新添加。"
   },
   "resumeNewWork": "继续编写新任务",
   "add": "添加",
@@ -930,6 +931,7 @@
     "add": "添加仓库…",
     "addFailed": "无法添加仓库：{{error}}",
     "forAgent": "为 {{name}} 选择仓库",
+    "folderMissing": "文件夹不存在",
     "agentTerminal": "仅打开终端"
   },
   "rightTabs": {
