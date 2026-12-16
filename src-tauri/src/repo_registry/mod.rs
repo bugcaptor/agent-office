@@ -915,6 +915,26 @@ mod tests {
     }
 
     #[test]
+    fn missing_checkout_stays_listed_and_can_be_removed() {
+        let data = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let app = work.path().join("app");
+        let moved = work.path().join("moved");
+        std::fs::create_dir(&app).unwrap();
+        git(&app, &["init", "-q"]);
+        let entry = add(data.path(), app.to_str().unwrap(), "m1").unwrap();
+        std::fs::rename(&app, &moved).unwrap();
+
+        let store = RepoStore::new(data.path());
+        let listed = store.list().unwrap();
+        assert_eq!(listed.as_slice(), std::slice::from_ref(&entry));
+        assert!(listed[0].folder_missing());
+        remove(data.path(), &entry.id).unwrap();
+        assert!(store.list().unwrap().is_empty());
+        assert!(moved.join(".git").is_dir());
+    }
+
+    #[test]
     fn watcher_reports_changes_after_the_baseline() {
         let data = tempfile::tempdir().unwrap();
         let mut w = RegistryWatcher::new(data.path());

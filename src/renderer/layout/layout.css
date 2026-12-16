@@ -259,6 +259,7 @@ body {
 
 /* 등록한 폴더가 이 머신에 없는 저장소(RepoFolderMissing). */
 small.repo-folder-missing,
+.repo-registry-main small.repo-folder-missing,
 .repo-start-list small.repo-folder-missing {
   flex: none;
   color: var(--danger, #e05a4e);
@@ -293,7 +294,12 @@ h3 > small.repo-note {
 /* 설정 → 저장소: 위층부터 한 줄씩, 끌어서 순서 바꾸기. */
 .repo-registry-actions {
   display: flex;
-  gap: var(--unit);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--unit) * 2);
+}
+.repo-registry-actions .settings-item {
+  align-items: center;
 }
 .repo-registry-list {
   list-style: none;

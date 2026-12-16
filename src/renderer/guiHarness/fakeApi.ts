@@ -1195,6 +1195,9 @@ Object.assign(harness, {
   replaceWorkItems: (items: WorkItem[]) => { workItems = structuredClone(items); },
   /** 다음 폴더 고르기 창이 돌려줄 경로. */
   pickNextDirectory: (path: string | null) => { nextPickedDir = path; },
-  /** 앱 밖(`office-task repos add|remove`)이 등록부 파일을 바꾼 것처럼: 백엔드 목록을 바꾸고 바뀜 이벤트를 낸다. */
-  replaceRepos: (repos: RepoEntry[]) => { repoState = structuredClone(repos); emitTauriEvent(Events.repoRegistryChanged, null); },
+  /** 등록부 자체가 바뀌면 이벤트를 낸다. 폴더만 사라지거나 돌아온 상황은 `notify: false`. */
+  replaceRepos: (repos: RepoEntry[], notify = true) => {
+    repoState = structuredClone(repos);
+    if (notify) emitTauriEvent(Events.repoRegistryChanged, null);
+  },
 });

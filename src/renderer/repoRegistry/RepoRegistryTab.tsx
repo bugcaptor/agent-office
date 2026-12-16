@@ -27,12 +27,18 @@ export function RepoRegistryTab() {
   const worktreeDefault = useAppStore((s) => s.appSettings.workWorktreeDefault);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [missingOnly, setMissingOnly] = useState(false);
   // 메모 칸에서 글을 끌어 고르는 동안 줄이 끌리지 않게 한다.
   const [noting, setNoting] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   // 위층(order가 큰 것)부터 보인다. 저장(reorder)은 아래층부터 모든 id다.
   const top = [...repos].sort((a, b) => b.order - a.order);
+  const missing = top.filter((repo) => repo.folderMissing);
+  const shown = missingOnly ? missing : top;
   const store = useRepoRegistry.getState;
+
+  // 폴더가 사라지거나 돌아와도 등록부 파일은 바뀌지 않는다.
+  useEffect(() => { void store().load(); }, [store]);
 
   const add = async () => {
     const path = await tauriApi.pickDirectory().catch(() => null);
@@ -57,26 +63,31 @@ export function RepoRegistryTab() {
     <WorktreeSweepSetting />
     <div className="repo-registry-actions">
       <button type="button" className="pixel-btn" onClick={() => void add()}>{t("repos.add")}</button>
+      <label className="settings-item">
+        <input type="checkbox" checked={missingOnly} onChange={(e) => { setMissingOnly(e.target.checked); setRemoving(null); setDragOver(null); }} />
+        {t("repos.missingOnly", { total: missing.length })}
+      </label>
     </div>
     {error && <p className="settings-error" role="alert">{t(`repos.errors.${error}`, { defaultValue: t("repos.errors.other", { error }) })}</p>}
-    {top.length === 0 && <p className="settings-note">{t("repos.empty")}</p>}
+    {shown.length === 0 && <p className="settings-note">{t(missingOnly ? "repos.missingEmpty" : "repos.empty")}</p>}
     <ol className="repo-registry-list">
-      {top.map((repo, index) => {
+      {shown.map((repo, index) => {
         const usage = repoUsage(repo, repos, items);
         const hasAlternates = repos.some((other) => other.id !== repo.id && other.key === repo.key);
         const isDefault = hasAlternates && defaultRepoEntry(repos, repo.key)?.id === repo.id;
-        return <li key={repo.id} className={`repo-registry-row${dragOver === repo.id ? " drag-over" : ""}`} draggable={renaming?.id !== repo.id && noting !== repo.id}
+        return <li key={repo.id} className={`repo-registry-row${dragOver === repo.id ? " drag-over" : ""}`} draggable={!missingOnly && renaming?.id !== repo.id && noting !== repo.id}
           onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, repo.id); e.dataTransfer.effectAllowed = "move"; }}
-          onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setDragOver(repo.id); } }}
+          onDragOver={(e) => { if (!missingOnly && e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setDragOver(repo.id); } }}
           onDragLeave={() => setDragOver((cur) => (cur === repo.id ? null : cur))}
           onDrop={(e) => {
+            if (missingOnly) return;
             e.preventDefault(); setDragOver(null);
             const from = e.dataTransfer.getData(DRAG_TYPE);
             const rect = e.currentTarget.getBoundingClientRect();
             // 위층이 위에 보이므로 아래쪽 반에 놓으면 그 층 아래로 간다.
             if (from && from !== repo.id) move(from, repo.id, e.clientY > rect.top + rect.height / 2);
           }}>
-          <span className="repo-registry-handle" aria-hidden="true">⋮⋮</span>
+          {!missingOnly && <span className="repo-registry-handle" aria-hidden="true">⋮⋮</span>}
           <span className="repo-registry-main">
             {renaming?.id === repo.id
               ? <input className="repo-registry-name-input" value={renaming.name} autoFocus aria-label={t("repos.name")} maxLength={80}
@@ -103,10 +114,12 @@ export function RepoRegistryTab() {
           <span className="repo-registry-buttons">
             {hasAlternates && !isDefault && <button type="button" className="pixel-btn" title={repo.path}
               onClick={() => void store().setDefaultCheckout(repo.id)}>{t("repos.defaultCheckout.set")}</button>}
-            <button type="button" className="pixel-btn" disabled={index === 0} aria-label={t("repos.up", { name: repo.name })} title={t("repos.up", { name: repo.name })}
-              onClick={() => move(repo.id, top[index - 1].id, false)}>▲</button>
-            <button type="button" className="pixel-btn" disabled={index === top.length - 1} aria-label={t("repos.down", { name: repo.name })} title={t("repos.down", { name: repo.name })}
-              onClick={() => move(repo.id, top[index + 1].id, true)}>▼</button>
+            {!missingOnly && <>
+              <button type="button" className="pixel-btn" disabled={index === 0} aria-label={t("repos.up", { name: repo.name })} title={t("repos.up", { name: repo.name })}
+                onClick={() => move(repo.id, top[index - 1].id, false)}>▲</button>
+              <button type="button" className="pixel-btn" disabled={index === top.length - 1} aria-label={t("repos.down", { name: repo.name })} title={t("repos.down", { name: repo.name })}
+                onClick={() => move(repo.id, top[index + 1].id, true)}>▼</button>
+            </>}
             <button type="button" className="pixel-btn" onClick={() => setRenaming({ id: repo.id, name: repo.name })}>{t("repos.rename")}</button>
             <button type="button" className="pixel-btn danger" onClick={() => setRemoving(repo.id)}>{t("repos.remove")}</button>
           </span>

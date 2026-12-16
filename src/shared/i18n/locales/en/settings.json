@@ -392,6 +392,8 @@
     "help": "Repositories this machine works in. Tasks pick a repository from here; who works on them is chosen when you start. The top of the list is the top floor of the tower. Drag or use ▲▼ to reorder.",
     "add": "Add a folder",
     "empty": "No repositories yet. Add a git repository folder.",
+    "missingOnly": "Only missing folders ({{total}})",
+    "missingEmpty": "No registered repositories are missing their folder on this machine.",
     "name": "Repository name",
     "usage": "{{open}} open · {{all}} total tasks",
     "up": "Move {{name}} up a floor",

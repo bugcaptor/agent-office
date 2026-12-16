@@ -136,4 +136,25 @@ export default async ({ page, shot, harness }) => {
   if (!(await search.isVisible()) || await page.locator(".start-dialog").count()) fail("missing repo must not open the start dialog");
   await page.keyboard.press("Escape");
   if (await page.locator(".work-repo-group").filter({ hasText: "docs-site" }).first().locator(".work-group-start").isEnabled()) fail("group start must be disabled");
+
+  // 9) 등록부 변경 이벤트가 없어도 설정 탭을 열면 폴더 상태를 갱신한다. 없는 폴더만 모아 확인 후 등록을 뺀다.
+  await harness.call("replaceRepos", [...current.map((repo) => (repo.id === "r-kbm" ? { ...repo, folderMissing: true } : repo)), clone], false);
+  await harness.store((s) => s.openModal({ kind: "settings", initialTab: "repos" }));
+  const missingOnly = page.getByRole("checkbox", { name: /폴더 없는 저장소만/ });
+  const missingRow = page.locator(".repo-registry-row").filter({ hasText: "kbm-server" });
+  await missingRow.getByText("폴더 없음", { exact: true }).waitFor();
+  if (await page.locator(".repo-registry-row .repo-folder-missing").count() !== 1) fail("only kbm-server should be missing after refresh");
+  await missingOnly.check();
+  if (await page.locator(".repo-registry-row").count() !== 1) fail("only missing rows should be shown");
+  await missingRow.getByRole("button", { name: "빼기", exact: true }).click();
+  const confirm = missingRow.getByRole("alertdialog");
+  await confirm.getByText(/끝나지 않은 업무 \d+개가 이 저장소를 씁니다/).waitFor();
+  await shot("repo-settings-missing-remove");
+  await confirm.getByRole("button", { name: "취소" }).click();
+  await missingRow.getByRole("button", { name: "빼기", exact: true }).click();
+  await confirm.getByRole("button", { name: "빼기", exact: true }).click();
+  await page.getByText("이 머신에 폴더가 없는 등록 저장소가 없습니다.").waitFor();
+  await missingOnly.uncheck();
+  await page.locator(".repo-registry-row").filter({ hasText: "docs-site" }).waitFor();
+  if (await page.locator(".repo-registry-row").count() !== 3 || await missingRow.count()) fail("removal must leave only the other registered checkouts");
 };

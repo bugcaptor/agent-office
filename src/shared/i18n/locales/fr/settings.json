@@ -392,6 +392,8 @@
     "help": "Les dépôts sur lesquels cette machine travaille. Les tâches choisissent un dépôt ici ; le personnage est choisi au démarrage. Le haut de la liste est le dernier étage de la tour. Faites glisser ou utilisez ▲▼ pour réordonner.",
     "add": "Ajouter un dossier",
     "empty": "Aucun dépôt pour l’instant. Ajoutez un dossier de dépôt git.",
+    "missingOnly": "Dossiers manquants uniquement ({{total}})",
+    "missingEmpty": "Tous les dépôts inscrits ont leur dossier sur cette machine.",
     "name": "Nom du dépôt",
     "usage": "{{open}} ouvertes · {{all}} tâches au total",
     "up": "Monter {{name}} d’un étage",
