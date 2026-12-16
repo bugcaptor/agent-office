@@ -553,11 +553,17 @@ async fn state(State(ctx): Ctx, device: Option<Extension<WebDevice>>) -> Json<Va
     let mut characters = view.characters;
     let mut output = view.output_at;
     let mut machines = Vec::new();
+    let mut loads = serde_json::Map::new();
     if let Some(remote) = ctx.dash.link_remote() {
         let merged = remote.web_view();
         characters.extend(merged.characters);
         output.extend(merged.output_at);
         machines = merged.machines;
+        loads = merged.loads;
+    }
+    // 머신별 CPU·메모리(기기 id → 값, 이 머신은 빈 키). 못 쟀거나 보내지 않는 머신은 키가 없다.
+    if let Some(load) = crate::machine_load::current() {
+        loads.insert(String::new(), json!(load));
     }
     let body = json!({
         "app": env!("CARGO_PKG_VERSION"),
@@ -572,9 +578,10 @@ async fn state(State(ctx): Ctx, device: Option<Extension<WebDevice>>) -> Json<Va
         "access": access_view(&ctx, device.map(|Extension(d)| d)),
         "talks": crate::control::discussion::waiting_rows(&ctx.ctl),
     });
-    // 마지막 출력 시각·서버 시각은 몇 초마다 바뀐다. 지문(`rev`)에 넣지 않아 머리 카드를 괜히 다시 그리지 않는다.
+    // 마지막 출력 시각·서버 시각·CPU·메모리는 몇 초마다 바뀐다. 지문(`rev`)에 넣지 않아 머리 카드를 괜히 다시 그리지 않는다.
     let mut body = with_rev(body);
     body["outputAt"] = Value::Object(output);
+    body["loads"] = Value::Object(loads);
     body["now"] = json!(crate::types::now_ms());
     ok(body)
 }

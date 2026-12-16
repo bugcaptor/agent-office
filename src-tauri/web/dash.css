@@ -321,6 +321,20 @@ details.taskform > summary .sub { display: inline; font-weight: 400; margin-left
 /* 캐릭터 상세의 보낸 업무 행: 클릭하면 업무 탭 상세로 이동. */
 .sent-row { padding: 6px 4px; margin: 4px -4px 0; border-radius: 8px; transition: background .12s; }
 .sent-row:hover { background: var(--chip); }
+/* 머신별 CPU·메모리 띠(캐릭터 탭 맨 위). 넓으면 한 줄에 여러 머신, 좁으면 머신마다 한 줄. */
+.mload { display: flex; flex-wrap: wrap; gap: 2px 28px; margin-bottom: 10px; padding: 6px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 12px; }
+.ml-row { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: 22px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ml-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { .ml-row { width: 100%; } .ml-row b { flex: 1; } }
+@media (max-width: 380px) { .mload .ml-m { display: none; } }
+.ml-row.off b, .ml-none, .ml-k { color: var(--muted); }
+.ml-v { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.ml-m { width: 28px; height: 5px; border-radius: 99px; background: var(--chip); overflow: hidden; }
+.ml-m > i { display: block; height: 100%; background: var(--accent); }
+.ml-n { min-width: 2.6em; text-align: right; }
+.ml-v + .ml-v .ml-n { min-width: 5.8em; }
+.ml-v.hot .ml-m > i { background: var(--warn); } .ml-v.hot .ml-n { color: var(--warn); }
+.ml-v.full .ml-m > i { background: var(--bad); } .ml-v.full .ml-n { color: var(--bad); font-weight: 650; }
 /* 캐릭터 목록 머리: 스플릿뷰 토글. */
 .listbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px; }
 .switch { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 4px 11px 4px 6px; font: inherit; font-size: 13px; cursor: pointer; }

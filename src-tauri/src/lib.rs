@@ -47,6 +47,7 @@ pub mod persistence;
 /// 프로젝트 작업 폴더별 실행 레시피 파일과 IPC 명령.
 pub mod run_recipes;
 mod power;
+mod machine_load;
 // git/es.exe 등 단발 서브프로세스 실행기(spawn+타임아웃+stdout 수집) 공용 구현.
 mod proc_runner;
 mod session;
@@ -884,6 +885,7 @@ pub fn run() {
             web_dash.set_link_host(link.host.clone());
             web_dash.set_link_remote(link.remote.clone());
             crate::link::share::install(&link, control_ctx.clone(), web_dash.clone(), handle.clone());
+            crate::machine_load::spawn(&link, web_dash.clone());
             // 파일 보내기(`files.json`): 연동 위에서 머신·캐릭터에게 파일을 보낸다(`files/`, `link/files.rs`).
             let files = crate::files::FilesState::new(Some(data_dir.clone()), link.machine_id().to_string());
             files.attach(&link, control_ctx.clone(), Arc::new(crate::files::TauriFilesEvents(handle.clone())));

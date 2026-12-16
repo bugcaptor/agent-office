@@ -10,6 +10,7 @@
 // 목록·업무 탭 진행 중 카드의 활성 캐릭터 로그 미리보기(접기·세션이 바뀌면 다시 펼침), 스플릿뷰(칸 격자·칸 머리 세션 추정 사용량·완료로 내리기·사이드 패널),
 // 목록·상세·스플릿 칸의 진행 중 업무 표시와 플랜 진행도, 머신 연동 호스트의 머신별 구역(끊긴 머신 흐림)과
 // 다른 머신 캐릭터 화면(보기만 — 입력·조작 단추 없음, 권한 요청은 그 머신에서 답하라는 카드),
+// 캐릭터 탭 맨 위 머신별 CPU·메모리 띠,
 // 머신별 | 저장소별 묶기 토글(목록·스플릿 칸 순서·사이드 패널, 구역 머리 `📝 메모 n`·칸 머리 저장소 칩)과 사이드 패널 스크롤바 여백(넓은·좁은 화면, 다크·라이트).
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -26,6 +27,8 @@ const themeJs = await readFile(resolve("src-tauri/web/theme.js"), "utf8");
 const bootJs = await readFile(resolve("src-tauri/web/boot.js"), "utf8");
 const now = Date.now();
 let machines = [];
+const GB = 1024 ** 3;
+let loads = { "": { cpu: 23.4, memUsed: 11.2 * GB, memTotal: 32 * GB } };
 const characters = [
   {
     agentId: "a", name: "에이다", role: "개발", cwd: "/Volumes/ssd4tb/dev/very/long/path/to/agent-office", portrait: 1,
@@ -151,7 +154,7 @@ const server = createServer(async (req, res) => {
     return send({ enabled: true, client: false, online: true, repos: [{ key: "github.com/acme/backend-service", name: "acme/backend-service", kind: "remote", entries: 3, contextUpdatedAt: null, characters: [] }] });
   }
   if (url.pathname === "/api/state") {
-    return send({ app: "0.0.0", host: "회사 맥북 프로", rev: `r${rev}`, characters, officeAgent, machines, folders, home: "/Users/me", outputAt: { a: Date.now() - aOutputAgo }, now: Date.now() });
+    return send({ app: "0.0.0", host: "회사 맥북 프로", rev: `r${rev}`, characters, officeAgent, machines, folders, home: "/Users/me", outputAt: { a: Date.now() - aOutputAgo }, loads, now: Date.now() });
   }
   if (url.pathname === "/api/usage") return send(usage);
   if (url.pathname.startsWith("/api/models/")) {
@@ -650,6 +653,21 @@ await p.getByRole("button", { name: "캐릭터" }).click();
 await p.locator(".machine-h", { hasText: "studio-pc" }).waitFor();
 assert.equal(await p.locator(".machine-h").count(), 3, "🏠 호스트 + 💻 붙은 머신 + 💻 끊긴 머신");
 assert.equal(await p.locator(".card.offline", { hasText: "Cleo" }).count(), 1);
+// 맨 위 CPU·메모리 띠: 머신마다 한 줄. 높으면 색이 바뀌고(80%·90%), 끊긴 머신은 값 대신 ‘끊김’. `rev`가 그대로여도 값은 바뀐다.
+loads = { "": { cpu: 84.6, memUsed: 11.2 * GB, memTotal: 32 * GB }, "d-1a2b3c4d": { cpu: 7, memUsed: 60.5 * GB, memTotal: 64 * GB }, "d-5e6f7a8b": { cpu: 50, memUsed: GB, memTotal: 8 * GB } };
+await p.locator("#mload .ml-v.hot", { hasText: "85%" }).waitFor();
+assert.equal(await p.locator("#mload .ml-row").count(), 3);
+assert.equal(await p.locator("#mload .ml-row", { hasText: "studio-pc" }).locator(".ml-v.full .ml-n").textContent(), "60.5/64GB");
+assert.equal(await p.locator("#mload .ml-row.off", { hasText: "laptop" }).locator(".ml-none").textContent(), "끊김");
+const wideView = p.viewportSize();
+for (const width of [390, 320]) {
+  await p.setViewportSize({ width, height: 844 });
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll("#mload .ml-row")].every((r) => r.scrollWidth <= r.clientWidth && r.querySelector("b").clientWidth > 40)), `띠가 폰 화면(${width})을 넘지 않고 이름도 보인다`);
+  if (width === 390) await p.screenshot({ path: `${outDir}/list-machines-load-phone.png` });
+}
+await p.setViewportSize(wideView);
+await p.evaluate(() => scrollTo(0, 0));
+await p.screenshot({ path: `${outDir}/list-machines-load.png` });
 // 머신은 구역 머리에만 — 카드 아랫줄 그 자리는 폴더 말단 이름(·브랜치)이다.
 assert.equal(await p.locator(".card", { hasText: "Ada" }).locator(".sub").first().textContent(), "api ⎇ main");
 assert.equal(await p.locator(".card", { hasText: "studio-pc" }).count(), 0, "카드에 머신 이름을 다시 싣지 않는다");

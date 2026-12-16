@@ -118,6 +118,8 @@ pub struct RemoteWeb {
     pub output_at: serde_json::Map<String, Value>,
     /// `[{id, name, online, count}]`(머신 이름 순).
     pub machines: Vec<Value>,
+    /// 붙어 있는 머신의 CPU·메모리(기기 id → 값). 보내지 않는 옛 앱이면 없다.
+    pub loads: serde_json::Map<String, Value>,
 }
 
 #[derive(Default)]
@@ -133,6 +135,8 @@ struct Machine {
     floors: Option<Vec<RemoteFloor>>,
     /// 풍경(마지막으로 받은 것). 받은 적 없으면 None.
     scene: Option<String>,
+    /// CPU·메모리(끊기면 비운다. 파일에 남기지 않는다).
+    load: Option<crate::machine_load::Stamped>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -345,6 +349,12 @@ impl RemoteView {
             self.boards.ingest(device_id, data);
             return;
         }
+        if kind == crate::machine_load::KIND_LOAD {
+            // 오피스 씬에는 쓰지 않아 알리지 않는다 — 웹이 다음 `/api/state`에서 읽는다.
+            let load = crate::machine_load::MachineLoad::parse(data).map(crate::machine_load::Stamped::now);
+            self.machines.lock().unwrap().entry(device_id.to_string()).or_default().load = load;
+            return;
+        }
         if kind != KIND_AGENTS {
             return;
         }
@@ -435,6 +445,7 @@ impl RemoteView {
                 if let Some(m) = machines.get_mut(id) {
                     m.characters = None;
                     m.output_at.clear();
+                    m.load = None;
                 }
             }
         }
@@ -485,6 +496,10 @@ impl RemoteView {
             }
             if let Some(scene) = m.and_then(|m| m.scene.as_ref()) {
                 machine["scene"] = json!(scene);
+            }
+            // 몇 초마다 바뀌므로 `machines`에 섞지 않는다(`/api/state` 지문에 들어가면 화면을 계속 다시 그린다).
+            if let Some(load) = m.filter(|_| machine["online"] == json!(true)).and_then(|m| m.load.as_ref()).and_then(|l| l.fresh()) {
+                out.loads.insert(machine["id"].as_str().unwrap_or("").into(), json!(load));
             }
             out.machines.push(machine);
         }
@@ -728,9 +743,16 @@ mod tests {
         let oc = view.office_view().machines[0].characters[0].clone();
         assert_eq!(oc.session_state.as_deref(), Some("running"));
         assert!(oc.needs_human);
+        // CPU·메모리는 머신 항목과 따로 싣고, 보내지 않는 앱이면 없다.
+        assert!(web.loads.is_empty());
+        view.ingest(&dev, crate::machine_load::KIND_LOAD, &json!({ "cpu": 25.0, "memUsed": 8, "memTotal": 32 }));
+        let web = view.web_view();
+        assert_eq!(web.loads[&dev], json!({ "cpu": 25.0, "memUsed": 8, "memTotal": 32 }));
+        assert!(web.machines[0].get("load").is_none());
         // 끊기면 지금 상태를 버리고 명단만 남는다.
         host.set_test_connected(&dev, false);
         let web = view.web_view();
+        assert!(web.loads.is_empty());
         assert_eq!(web.characters[0]["machine"]["online"], json!(false));
         assert!(web.characters[0]["session"].is_null());
     }

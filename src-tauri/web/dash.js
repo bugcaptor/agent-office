@@ -43,6 +43,7 @@ const S = {
     ago: { now: "방금", min: (n) => `${n}분 전`, hour: (n) => `${n}시간 전`, day: (n) => `${n}일 전` },
     stalled: "응답 없음", scriptFailed: "스크립트 실패", proposalChip: (n) => (n > 1 ? `제안 ${n}` : "설정 제안"),
     sync: (up, a, b) => `${up} 대비 ${[a && `${a}커밋 앞섬`, b && `${b}커밋 뒤처짐`].filter(Boolean).join(", ") || "같음"} · 마지막 fetch 기준`,
+    load: { label: "머신별 CPU·메모리", cpu: "CPU", mem: "메모리", none: "값 없음", noneHint: "아직 재는 중이거나, 그 머신의 앱이 이 기능이 없는 옛 버전입니다" },
     machineOff: "끊김", machineCount: (n) => `캐릭터 ${n}`, machineFold: "눌러서 캐릭터를 접거나 펼칩니다", machineWaiting: (n) => `답 기다림 ${n}`,
     groupMachine: "머신별", groupRepo: "저장소별", groupHint: "캐릭터를 머신별로 묶거나 같은 저장소끼리 묶어 봅니다", repoNone: "저장소 없음", repoMachines: (n) => `머신 ${n}`, repoFold: "눌러서 이 저장소 캐릭터를 접거나 펼칩니다",
     remoteNote: (m) => `${m}의 캐릭터입니다. 메시지·권한 응답·세션 조작·업무 보내기는 그 머신에 넘깁니다(보낸 업무는 그 머신 보드에 들어갑니다).`,
@@ -139,6 +140,7 @@ const S = {
     ago: { now: "just now", min: (n) => `${n}m ago`, hour: (n) => `${n}h ago`, day: (n) => `${n}d ago` },
     stalled: "No response", scriptFailed: "Script failed", proposalChip: (n) => (n > 1 ? `${n} proposals` : "Proposal"),
     sync: (up, a, b) => `vs ${up}: ${[a && `${a} ${a === 1 ? "commit" : "commits"} ahead`, b && `${b} ${b === 1 ? "commit" : "commits"} behind`].filter(Boolean).join(", ") || "up to date"} · as of last fetch`,
+    load: { label: "CPU and memory by machine", cpu: "CPU", mem: "Memory", none: "No data", noneHint: "Still measuring, or the app on that machine is an older version without this feature" },
     machineOff: "Offline", machineCount: (n) => `${n} ${n === 1 ? "character" : "characters"}`, machineFold: "Click to collapse or expand these characters", machineWaiting: (n) => `${n} waiting`,
     groupMachine: "By machine", groupRepo: "By repository", groupHint: "Group characters by machine, or by the repository they work in", repoNone: "No repository", repoMachines: (n) => `${n} ${n === 1 ? "machine" : "machines"}`, repoFold: "Click to collapse or expand this repository's characters",
     remoteNote: (m) => `A character on ${m}. Messages, permission answers, session controls and tasks go to that machine (tasks you send land on that machine's board).`,
@@ -561,6 +563,8 @@ let taskBoard = load(BOARD_KEY) || "";
 let officeData = null, folders = [], homeDir = "";
 // 머신 연동 호스트: 붙은 머신들(`[{id, name, online, count}]`)과 이 머신 이름.
 let machines = [], hostName = "", hostScene = "";
+// 머신별 CPU·메모리(`{기기 id: {cpu, memUsed, memTotal}}`, 이 머신은 빈 키). 몇 초마다 바뀌어 `rev`와 따로 받는다.
+let loads = {};
 // 접어 둔 머신 구역(이 머신은 "local", 다른 머신은 기기 id). 목록·곁 목록이 함께 쓰고 이 브라우저에 남긴다.
 const MACHINE_FOLD_KEY = "agent-office-web-dash-folded-machines";
 // 접힌 구역: 머신 id(`local`·기기 id)와 저장소 구역(`repo:<key>`, 저장소 없음은 `repo:`)을 함께 둔다.
@@ -929,22 +933,43 @@ function renderChars() {
   const loose = window.Dash.proposals ? window.Dash.proposals.renderLoose() : null;
   // 저장소별: 일반 에이전트를 맨 위에 두고 저장소 구역들(`repoGroups`).
   if (groupBy === "repo") {
-    const out = [renderListBar(), loose, renderOfficeCard()];
+    const out = [renderLoads(), renderListBar(), loose, renderOfficeCard()];
     for (const g of repoGroups(sortedChars())) out.push(...groupSection(repoGroup(g, { showMemo: true }), g.list, charCard));
     return out.filter(Boolean);
   }
   // 머신 연동 호스트: 이 머신 캐릭터 뒤에 붙은 머신마다 구역을 둔다(`machines`, 이름 순).
   if (machines.length) {
     const mine = sortedChars().filter((c) => !c.remote);
-    const out = [renderListBar(), loose, ...groupSection(machineGroup("local", hostLabel(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
+    const out = [renderLoads(), renderListBar(), loose, ...groupSection(machineGroup("local", hostLabel(hostName), true, mine), mine, charCard, [renderOfficeCard()])];
     for (const m of machines) {
       const list = sortedChars().filter((c) => c.remote && c.machine && c.machine.id === m.id);
       out.push(...groupSection(machineGroup(m.id, clientLabel(m.name), m.online, list), list, charCard));
     }
     return out.filter(Boolean);
   }
-  return [renderListBar(), loose, renderOfficeCard(), ...sortedChars().map(charCard)].filter(Boolean);
+  return [renderLoads(), renderListBar(), loose, renderOfficeCard(), ...sortedChars().map(charCard)].filter(Boolean);
 }
+// ── 머신별 CPU·메모리 띠(캐릭터 탭 맨 위) ──
+const LOAD_HOT = 80, LOAD_FULL = 90;
+const toGB = (bytes) => bytes / 1024 ** 3;
+function loadMeter(label, percent, text) {
+  const pct = Math.max(0, Math.min(100, Math.round(percent)));
+  return el("span", { class: "ml-v" + (pct >= LOAD_FULL ? " full" : pct >= LOAD_HOT ? " hot" : ""), title: `${label} ${pct}%` },
+    el("span", { class: "ml-k", text: label }), el("span", { class: "ml-m" }, el("i", { style: `width:${pct}%` })), el("span", { class: "ml-n", text: text || pct + "%" }));
+}
+function loadRow(id, name, online) {
+  const v = online ? loads[id] : null;
+  return el("div", { class: "ml-row" + (online ? "" : " off") },
+    el("span", { class: "machine-dot" + (online ? " on" : "") }), el("b", { text: name, title: name }),
+    ...(v ? [loadMeter(S.load.cpu, v.cpu), loadMeter(S.load.mem, (v.memUsed / v.memTotal) * 100, `${toGB(v.memUsed).toFixed(1)}/${Math.round(toGB(v.memTotal))}GB`)]
+      : [el("span", { class: "ml-none", title: online ? S.load.noneHint : null, text: online ? S.load.none : S.machineOff })]));
+}
+function renderLoads() {
+  return el("div", { class: "mload", id: "mload", role: "group", "aria-label": S.load.label },
+    loadRow("", hostLabel(hostName), true), ...machines.map((m) => loadRow(m.id, clientLabel(m.name), m.online)));
+}
+/** 값만 바뀐 때 띠만 다시 그린다(목록·칸은 그대로). */
+function paintLoads() { document.getElementById("mload")?.replaceWith(renderLoads()); }
 function renderListBar(extra) {
   const seg = (g, label) => el("button", { type: "button", "aria-pressed": String(groupBy === g), onclick: () => setGroupBy(g) }, label);
   return el("div", { class: "listbar", id: "listbar" }, extra,
@@ -1151,7 +1176,7 @@ function renderPane(c) {
 function renderSplit() {
   if (!chars) return [el("div", { class: "empty", text: "…" })];
   const list = paneChars();
-  return [renderSplitBar(),
+  return [renderLoads(), renderSplitBar(),
     el("div", { class: "split" + (sideOpen() ? " side-open" : ""), id: "split" },
       el("div", { class: "backdrop", onclick: toggleSide }), renderSide(),
       el("div", { class: "panes", id: "panes" }, ...(list.length ? list.map(renderPane) : [el("div", { class: "empty", text: S.noActive })])))];
@@ -2467,6 +2492,7 @@ async function refreshChars() {
   const d = await api("/state");
   setHost(d.host, d.app);
   setAccess(d.access);
+  loads = d.loads || {};
   outputAt = d.outputAt || {}; serverNow = d.now || 0; serverNowAt = Date.now();
   let changed = false;
   if (d.rev !== charsRev) {
@@ -2481,6 +2507,7 @@ async function refreshChars() {
   }
   const key = [...(chars || []), ...(officeData ? [officeChar()] : [])].filter((c) => (liveOf(c) || {}).kind === "stalled").map((c) => c.agentId).join(",");
   if (key !== stalledKey) { stalledKey = key; changed = true; }
+  paintLoads();
   return changed;
 }
 // 다른 머신 보드를 못 읽는 까닭 중 화면에 띠로 보일 것(옛 앱·해제된 머신). 그 밖의 잠깐 오류는 들고 있던 사본을 둔다.
