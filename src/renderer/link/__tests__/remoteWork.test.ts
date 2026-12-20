@@ -50,7 +50,7 @@ beforeEach(() => {
   api.autoRunReport.mockResolvedValue("status: done");
   api.linkWork.mockImplementation(async (_agent: string, kind: string, data: { sendSeq?: number }) => {
     if (kind === "work-send") lastSeq = data.sendSeq!;
-    if (kind === "work-reply") return { reply: "Remote done." };
+    if (kind === "work-reply") return { reply: "Remote done.", cli: "pi" };
     if (kind === "usage") return null;
     return {};
   });
@@ -117,6 +117,8 @@ describe("원격 담당", () => {
     await settled(root);
     expect(api.linkWork).toHaveBeenCalledWith(ADA, "work-reply", { cli: "claude", taskId: step });
     expect(api.workLastReply).not.toHaveBeenCalled();
+    // 호스트가 추정한 Claude 대신 실제 원격 작업자가 쓴 Pi가 판단한다.
+    expect(api.autoRunJudge.mock.calls[0][0].cli).toBe("pi");
     expect(api.autoRunJudge.mock.calls[0][0].prompt).toContain("Remote done.");
     expect(get(step).status).toBe("in_progress");
     event(step, { sessionId: "s1", phase: "working", transition: true });

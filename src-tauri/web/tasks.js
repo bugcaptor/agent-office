@@ -48,10 +48,11 @@ const T = {
     moveUp: "↑ 위로", moveDown: "↓ 아래로",
     // 자동 진행
     arTitle: "자동 진행", arChip: { running: "자동 진행 중", paused: "일시정지", finished: "자동 진행 끝남", usageWait: "사용량 대기" },
-    arIdle: (n, name) => `${name}이(가) 남은 ${n}개 태스크를 순서대로 진행합니다.`,
+    arIdle: (n, name) => `${name}이(가) 남은 ${n}개 태스크를 순서대로 진행합니다. 판단자 호출이 실패하면 Claude, Codex, Pi 중 다른 CLI로 다시 시도합니다.`,
     arRunning: (title) => `진행 중: ${title}`, arPreparing: "다음 태스크 준비 중…",
     arFollowUps: (c, m) => `후속 지시 ${c}/${m}`,
     arFinished: "모든 단계를 마쳤습니다.", arFinishedWithRoot: "루트 작업까지 모두 마쳤습니다.", arFinishedByRoot: "루트가 완료되어 자동 진행이 끝났습니다.",
+    arJudge: (cli) => `마지막 판단자 ${cli}`,
     arProgress: (d, t) => `진행도 ${d}/${t}`, arCost: (c) => `판단자 비용 ${c}`,
     arUsageGuard: "사용량 대기 (한도 95% 초과 예상 시 리셋까지 자동 대기)",
     arUsageWaitDetail: (w) => `${w.provider === "codex" ? "Codex" : "Claude"} ${S.win[w.kind] || w.kind}${w.label ? ` · ${w.label}` : ""} 예상 ${Math.round(w.nowPercent)}%${w.addPercent != null ? ` (+${Math.round(w.addPercent)}%p)` : ""} / 한도 ${w.limit}%${w.resetsAtMs ? ` · 초기화 ${fmtTime(w.resetsAtMs)}` : ""}`,
@@ -184,10 +185,11 @@ const T = {
     markDone: "Done", send: "Send", saveAndSend: "Save & send", sending: "Sending…", restartSend: "Restart & send",
     moveUp: "↑ Up", moveDown: "↓ Down",
     arTitle: "Auto-run", arChip: { running: "Auto-running", paused: "Paused", finished: "Auto-run done", usageWait: "Usage wait" },
-    arIdle: (n, name) => `${name} will run ${n} remaining task(s) in order.`,
+    arIdle: (n, name) => `${name} will run ${n} remaining task(s) in order. If the judge call fails, another CLI (Claude, Codex or Pi) retries it.`,
     arRunning: (title) => `Running: ${title}`, arPreparing: "Preparing next task…",
     arFollowUps: (c, m) => `Follow-ups ${c}/${m}`,
     arFinished: "All steps finished.", arFinishedWithRoot: "All steps including root finished.", arFinishedByRoot: "Ended because root was marked done.",
+    arJudge: (cli) => `Last judge ${cli}`,
     arProgress: (d, t) => `Progress ${d}/${t}`, arCost: (c) => `Judge cost ${c}`,
     arUsageGuard: "Usage guard (wait for reset if projected over 95%)",
     arUsageWaitDetail: (w) => `${w.provider === "codex" ? "Codex" : "Claude"} ${S.win[w.kind] || w.kind}${w.label ? ` · ${w.label}` : ""} est. ${Math.round(w.nowPercent)}%${w.addPercent != null ? ` (+${Math.round(w.addPercent)}%p)` : ""} / limit ${w.limit}%${w.resetsAtMs ? ` · resets ${fmtTime(w.resetsAtMs)}` : ""}`,
@@ -1519,6 +1521,7 @@ function renderAutoRunSection(root) {
   }
 
   const progParts = [T.arProgress(done, steps.length)];
+  if (run?.judgeCli) progParts.push(T.arJudge(run.judgeCli));
   if (run && td.sessionCostEnabled && run.costUsd > 0) progParts.push(T.arCost(`$${run.costUsd.toFixed(2)}`));
   box.append(el("div", { class: "tb-hint", text: progParts.join(" · ") }));
 

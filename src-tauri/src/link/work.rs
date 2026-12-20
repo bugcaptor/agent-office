@@ -443,18 +443,20 @@ async fn last_reply(ctl: &Arc<ControlContext>, data: &Value) -> Result<Value, St
         .or_else(|| crate::webdash::snapshot::agent_cwd(ctl, &agent))
         .unwrap_or_default();
     let lookup = ctl.agent_session_lookup.clone();
+    let worker_cli = cli.clone();
     let reply = tokio::task::spawn_blocking(move || {
-        use crate::session_log::agent_transcript::{claude, codex};
+        use crate::session_log::agent_transcript::{claude, codex, pi};
         let mut source = match cli.as_str() {
             "claude" => claude::source(lookup),
             "codex" => codex::source(),
+            "pi" => pi::source(),
             _ => None,
         }?;
         crate::auto_run::last_reply(source.as_mut(), &agent, &cwd)
     })
     .await
     .map_err(|e| e.to_string())?;
-    Ok(json!({ "reply": reply }))
+    Ok(json!({ "reply": reply, "cli": worker_cli }))
 }
 
 /// 클라이언트 쪽을 건다: 보드 사본 받기, 클론 목록 알리기, 호스트 보드 수신함 올리기.

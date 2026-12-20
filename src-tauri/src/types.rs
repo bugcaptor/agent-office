@@ -1885,10 +1885,14 @@ pub struct CollectedUtterance {
     pub text: String,
     pub source: DiscussionUtteranceSource,
 }
-/// 자동 진행 판단자 호출 1회. `resume`이 거짓이면 `session_id`로 새 세션을 만든다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JudgeCli { #[default] Claude, Codex, Pi }
+/// Claude만 세션을 이어 간다. Codex·Pi는 매번 독립된 호출이다.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AutoRunJudgeRequest {
+    #[serde(default)] pub cli: JudgeCli,
     pub session_id: String,
     pub resume: bool,
     pub prompt: String,

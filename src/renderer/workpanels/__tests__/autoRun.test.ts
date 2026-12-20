@@ -243,16 +243,72 @@ describe("자동 진행 루프", () => {
     expect(get(root).autoRun?.state).toBe("running");
   });
 
-  it("판단자 첫 호출이 실패하면 새 세션 id로 바꿔 멈추고, 사람이 쓰는 중이면 후속 지시를 남겨 두고 다시 넣는다", async () => {
+  it.each(["codex", "pi"] as const)("%s 단계는 같은 판단자를 쓰고 독립 호출마다 맥락을 복원한다", async (cli) => {
+    const { a, b, root } = plan();
+    for (const id of [root, a, b]) useWorkItemStore.getState().edit(id, { agent: { cli, model: "same-model" } });
+    api.autoRunJudge.mockResolvedValueOnce(judged("next", "", "Use table users"))
+      .mockResolvedValueOnce(judged("followup", "Test users")).mockResolvedValueOnce(judged("next"));
+    startAutoRun(root);
+    await settled(root);
+    for (const id of [a, b, b]) { turnEnded(id); await settled(root); }
+    expect(get(root).autoRun).toMatchObject({ state: "finished", judgeCli: cli, costUsd: 0 });
+    expect(api.workLastReply).toHaveBeenCalledWith("a", cli, "/work");
+    expect(api.autoRunJudge).toHaveBeenCalledTimes(3);
+    for (const [req] of api.autoRunJudge.mock.calls) expect(req).toMatchObject({ cli, model: "same-model", resume: false });
+    const prompt = api.autoRunJudge.mock.calls[2][0].prompt;
+    for (const part of ["Use Postgres.", "Use table users", "Test users", "API body"]) expect(prompt).toContain(part);
+  });
+
+  it("Claude 인증 만료 시 같은 보고로 Codex, Pi 순서로 판단하고 유효한 중단 결정을 지킨다", async () => {
     const { a, root } = plan();
-    api.autoRunJudge.mockRejectedValueOnce(new Error("claude-not-found")).mockResolvedValueOnce(judged("followup", "Fix lint"));
+    useWorkItemStore.getState().edit(root, { agent: { cli: "claude", model: "sonnet" } });
+    api.autoRunReport.mockResolvedValue("status: done");
+    api.autoRunJudge.mockResolvedValueOnce(judged("followup", "Check migration"))
+      .mockRejectedValueOnce(new Error("auto-run-judge-error:Failed to authenticate"))
+      .mockRejectedValueOnce(new Error("codex-not-found"))
+      .mockResolvedValueOnce(judged("stop", "Approve migration?"));
+    startAutoRun(root);
+    await settled(root);
+    turnEnded(a);
+    await settled(root);
+    turnEnded(a);
+    await settled(root);
+    expect(api.autoRunJudge.mock.calls.map(([r]) => r.cli)).toEqual(["claude", "claude", "codex", "pi"]);
+    expect(api.autoRunJudge.mock.calls[1][0].resume).toBe(true);
+    for (const [req] of api.autoRunJudge.mock.calls.slice(2)) {
+      expect(req.resume).toBe(false);
+      expect(req.model).toBeUndefined();
+      expect(req.prompt).toContain("status: done");
+      expect(req.prompt).toContain("Check migration");
+      expect(req.prompt).toContain("Schema body");
+    }
+    expect(get(root).autoRun).toMatchObject({ pauseReason: "judge-stop", judgeCli: "pi", costUsd: 0.01 });
+    expect(api.sendWorkItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("판단 중 사람이 멈추면 다른 CLI로 넘기지 않는다", async () => {
+    const { a, root } = plan();
+    api.autoRunJudge.mockImplementationOnce(async () => { pauseAutoRun(root); throw new Error("expired"); });
+    startAutoRun(root);
+    await settled(root);
+    turnEnded(a);
+    await settled(root);
+    expect(api.autoRunJudge).toHaveBeenCalledTimes(1);
+    expect(get(root).autoRun?.pauseReason).toBe("user");
+  });
+
+  it("모든 판단자 호출이 실패하면 새 세션 id로 바꿔 멈추고, 사람이 쓰는 중이면 후속 지시를 남겨 두고 다시 넣는다", async () => {
+    const { a, root } = plan();
+    api.autoRunJudge.mockRejectedValueOnce(new Error("claude-not-found"))
+      .mockRejectedValueOnce(new Error("codex-not-found")).mockRejectedValueOnce(new Error("pi-not-found"))
+      .mockResolvedValueOnce(judged("followup", "Fix lint"));
     startAutoRun(root);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     await settled(root);
     const firstId = get(root).autoRun!.judgeSessionId;
     turnEnded(a);
     await vi.waitFor(() => expect(get(root).autoRun?.state).toBe("paused"));
-    expect(get(root).autoRun).toMatchObject({ pauseReason: "judge-failed", pauseDetail: "claude-not-found", judgeStarted: false });
+    expect(get(root).autoRun).toMatchObject({ pauseReason: "judge-failed", pauseDetail: "claude: claude-not-found\ncodex: codex-not-found\npi: pi-not-found", judgeStarted: false });
     expect(get(root).autoRun!.judgeSessionId).not.toBe(firstId);
 
     fakeRetryTimer();
@@ -261,14 +317,14 @@ describe("자동 진행 루프", () => {
     await vi.waitFor(() => expect(get(root).autoRun?.pendingFollowUp).toBe("Fix lint"));
     await settled(root);
     expect(get(root).autoRun?.state).toBe("running");
-    expect(api.autoRunJudge.mock.calls[1][0]).toMatchObject({ resume: false });
+    expect(api.autoRunJudge.mock.calls[3][0]).toMatchObject({ resume: false });
     expect(get(a).status).toBe("review");
     expect(get(root).autoRun!.followUps).toBe(0);
 
     // 잠시 뒤 판단자를 다시 부르지 않고 남긴 지시를 넣는다.
     await vi.advanceTimersByTimeAsync(5_000);
     await vi.waitFor(() => expect(api.sendWorkFollowUp).toHaveBeenCalledTimes(2));
-    expect(api.autoRunJudge).toHaveBeenCalledTimes(2);
+    expect(api.autoRunJudge).toHaveBeenCalledTimes(4);
     expect(api.sendWorkFollowUp.mock.calls[1][0]).toMatchObject({ text: "Fix lint" });
     await vi.waitFor(() => expect(get(root).autoRun).toMatchObject({ followUps: 1, pendingFollowUp: undefined }));
   });

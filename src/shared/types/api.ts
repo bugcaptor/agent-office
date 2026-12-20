@@ -114,7 +114,7 @@ export interface AgentOfficeApi {
   sendDiscussionTurn(request: WorkFollowUpRequest): Promise<WorkSendResult>;
   /** 한 차례의 발언(제출 → 마지막 응답 순). 아직 없으면 null. */
   collectDiscussionUtterance(request: DiscussionCollectRequest): Promise<CollectedUtterance | null>;
-  /** 그 캐릭터 세션의 마지막 에이전트 응답(claude·codex 전사). 못 찾으면 null. */
+  /** 그 캐릭터 세션의 마지막 에이전트 응답(claude·codex·pi 전사). 못 찾으면 null. */
   workLastReply(agentId: string, cli: string, cwd: string): Promise<string | null>;
   /** 작업자가 `office-task report`로 남긴 그 태스크의 보고. `since`(epoch ms) 전에 쓰였거나 없으면 null. */
   autoRunReport(taskId: string, since: number): Promise<string | null>;

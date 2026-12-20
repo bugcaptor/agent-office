@@ -199,10 +199,10 @@ export async function remoteFollowUp(agentId: string, sessionId: string, text: s
   await tauriApi.linkWork(agentId, "work-followup", { sessionId: machineSessionId(sessionId), text });
   return { submittedAt };
 }
-/** 원격 작업자의 마지막 응답. 읽지 못하면 null. */
-export async function remoteLastReply(agentId: string, cli: string, taskId: string): Promise<string | null> {
-  const answer = await tauriApi.linkWork(agentId, "work-reply", { cli, taskId }) as { reply?: string | null } | null;
-  return answer?.reply ?? null;
+/** 원격 캐릭터의 기본 CLI는 그 머신만 안다. 옛 앱은 응답만 돌려준다. */
+export async function remoteLastReply(agentId: string, cli: string, taskId: string): Promise<{ reply: string | null; cli: string }> {
+  const answer = await tauriApi.linkWork(agentId, "work-reply", { cli, taskId }) as { reply?: string | null; cli?: string } | null;
+  return { reply: answer?.reply ?? null, cli: answer?.cli ?? cli };
 }
 /** 그 머신의 구독 사용량. 묻지 못하면 null. */
 export async function remoteUsage(agentId: string): Promise<UsageSnapshot | null> {

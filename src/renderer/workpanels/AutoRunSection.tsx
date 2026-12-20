@@ -122,6 +122,7 @@ export function AutoRunSection({ root }: { root: WorkItem }) {
       })}</p>}</div>}
     {run?.state === "finished" && <p>{t(run.log[run.log.length - 1]?.kind === "root-done" ? "autoRun.finishedByRoot" : root.plan ? "autoRun.finished" : "autoRun.finishedWithRoot")}</p>}
     <p className="work-muted">{t("autoRun.progress", { done, total: plan.length })}
+      {run?.judgeCli && <> · {t("autoRun.lastJudge", { cli: run.judgeCli })}</>}
       {run && costEnabled && run.costUsd > 0 && <> · {t("autoRun.cost", { cost: formatUsd(run.costUsd) })}</>}</p>
     <AutoRunControls run={run} startBlocked={!!blocked} startHintId={blocked ? `auto-run-hint-${root.id}` : undefined}
       onStart={() => void startPlanWithPicker(root.id, { usageGuard }).then(setStartError)}

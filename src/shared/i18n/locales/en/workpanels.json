@@ -241,7 +241,7 @@
       "linkWait": "Waiting for machine",
       "jobWait": "Waiting for job"
     },
-    "idle": "Runs the {{count}} remaining prerequisites one by one in {{name}}'s terminal. Each task gets a fresh session, and when a turn ends a judge (claude -p) decides what happens next.",
+    "idle": "Runs the {{count}} remaining prerequisites one by one in {{name}}'s terminal. Each task gets a fresh session, and when a turn ends a judge (Claude / Codex / Pi) decides what happens next. If the call fails, another CLI retries the judgment.",
     "progress": "{{done}}/{{total}} done",
     "cost": "judge cost about {{cost}}",
     "running": "Working on: {{title}}",
@@ -333,7 +333,8 @@
     "viaWake": "runner woke up",
     "viaWaitCheck": "wait over, check sent",
     "terminalHint": "Answer in the worker's terminal; the run continues on its own once the worker reports that it has the answer.",
-    "idlePick": "One runner works through the {{count}} remaining prerequisite tasks in order. You pick the runner when you start. Each task gets a new session, and after each turn a judge (claude -p) decides what to do next.",
+    "lastJudge": "Last judge {{cli}}",
+    "idlePick": "One runner works through the {{count}} remaining prerequisite tasks in order. You pick the runner when you start. Each task gets a new session, and after each turn a judge (Claude / Codex / Pi) decides what to do next. If the call fails, another CLI retries the judgment.",
     "runner": "Runner: {{name}}"
   },
   "taskChat": {

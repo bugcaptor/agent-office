@@ -96,7 +96,7 @@ export function assessQueueTask(worker: ForecastProvider | null, now = Date.now(
  */
 export function assessTurn(worker: ForecastProvider | null, now = Date.now()): UsageBlock | null {
   if (!worker) return null;
-  return assessUsage(predictFollowupNeeds(model, worker).filter((need) => need.provider === worker), snapshot(), model, ledger, now);
+  return assessUsage(predictFollowupNeeds(model, worker), snapshot(), model, ledger, now);
 }
 /**
  * 다른 머신 작업자에게 새 태스크(`task`)·후속 지시(`followup`)를 보내도 되는가. 그 머신이 준 사용량으로 본다.
@@ -104,12 +104,12 @@ export function assessTurn(worker: ForecastProvider | null, now = Date.now()): U
  */
 export function assessRemote(stage: "task" | "followup", worker: ForecastProvider | null, remote: UsageSnapshot | null, now = Date.now()): UsageBlock | null {
   if (!worker || !remote) return null;
-  const needs = (stage === "task" ? predictTaskNeeds(model, worker) : predictFollowupNeeds(model, worker)).filter((need) => need.provider === worker);
+  const needs = stage === "task" ? predictTaskNeeds(model, worker, false) : predictFollowupNeeds(model, worker);
   return assessUsage(needs, remote, model, emptyLedger(now), now);
 }
 /** 판단자를 불러도 되는가. */
-export function assessJudge(now = Date.now()): UsageBlock | null {
-  return assessUsage(judgeNeeds(), snapshot(), model, ledger, now);
+export function assessJudge(provider: ForecastProvider, now = Date.now()): UsageBlock | null {
+  return assessUsage(judgeNeeds(provider), snapshot(), model, ledger, now);
 }
 /** 다음 태스크의 창별 예측(화면 표시용). */
 export function taskOutlook(worker: ForecastProvider | null, now = Date.now()): UsageOutlook[] {

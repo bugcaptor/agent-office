@@ -281,36 +281,21 @@ function quantile(values: number[], q: number): number {
   return sorted[low] + (sorted[high] - sorted[low]) * (pos - low);
 }
 
-/**
- * 태스크 하나를 새로 보낼 때 쓸 양. 작업자 구독에는 최근 태스크 비용을, Claude에는
- * 판단자 비용을 더한다(판단자는 늘 claude -p다). `judgedRun`이 false면(작업 큐처럼 판단자가 없다)
- * 작업자 구독만 본다.
- */
+/** 태스크 시작은 작업자 구독만 본다. 비용을 보고하는 Claude 작업에는 판단 비용도 더한다. */
 export function predictTaskNeeds(model: ForecastModel, worker: ForecastProvider | null, judgedRun = true): UsageNeed[] {
+  if (!worker) return [];
   const recent = model.tasks.slice(-RECENT_SAMPLES);
-  const mine = worker ? recent.filter((s) => s.provider === worker) : [];
+  const mine = recent.filter((s) => s.provider === worker);
+  const enough = mine.length >= MIN_SAMPLES;
   const judged = recent.filter((s) => s.judgeCost > 0);
-  const needs = new Map<ForecastProvider, UsageNeed>();
-  if (worker) {
-    const enough = mine.length >= MIN_SAMPLES;
-    needs.set(worker, {
-      provider: worker,
-      cost: enough ? quantile(mine.map((s) => s.cost), QUANTILE) : null,
-      durationMs: enough ? quantile(mine.map((s) => s.durationMs), 0.5) : null,
-      samples: mine.length,
-    });
-  }
-  if (!judgedRun) return [...needs.values()];
-  const judge = judged.length >= MIN_SAMPLES ? quantile(judged.map((s) => s.judgeCost), QUANTILE) : null;
-  const claude = needs.get("claude");
-  if (claude) {
-    // 작업자 비용을 모르면 판단자 몫만으로 예측하지 않는다. 작업자가 훨씬 크다.
-    if (claude.cost !== null && judge !== null) claude.cost += judge;
-  } else {
-    const durations = recent.map((s) => s.durationMs);
-    needs.set("claude", { provider: "claude", cost: judge, durationMs: durations.length >= MIN_SAMPLES ? quantile(durations, 0.5) : null, samples: judged.length });
-  }
-  return [...needs.values()];
+  const extra = judgedRun && worker === "claude" && judged.length >= MIN_SAMPLES
+    ? quantile(judged.map((s) => s.judgeCost), QUANTILE) : 0;
+  return [{
+    provider: worker,
+    cost: enough ? quantile(mine.map((s) => s.cost), QUANTILE) + extra : null,
+    durationMs: enough ? quantile(mine.map((s) => s.durationMs), 0.5) : null,
+    samples: mine.length,
+  }];
 }
 
 /** 같은 세션에 후속 지시 한 턴을 넣을 때 쓸 양. 판단자는 이미 한도를 넘었는지만 본다. */
@@ -326,13 +311,12 @@ export function predictFollowupNeeds(model: ForecastModel, worker: ForecastProvi
       samples: mine.length,
     });
   }
-  if (worker !== "claude") needs.push({ provider: "claude", cost: null, durationMs: null, samples: 0 });
   return needs;
 }
 
 /** 판단자 한 번. 이미 한도를 넘었는지만 본다. */
-export function judgeNeeds(): UsageNeed[] {
-  return [{ provider: "claude", cost: null, durationMs: null, samples: 0 }];
+export function judgeNeeds(provider: ForecastProvider): UsageNeed[] {
+  return [{ provider, cost: null, durationMs: null, samples: 0 }];
 }
 
 /** 막는 창 하나. `addPercent`가 null이면 예측 없이 이미 한도에 닿은 것이다. */

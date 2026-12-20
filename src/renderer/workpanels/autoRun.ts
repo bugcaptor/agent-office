@@ -1,7 +1,7 @@
 // 자동 진행 루프. 루트 업무가 기다리는 선행 작업을 진행자 한 명이
 // 차례로 진행한다. 플랜 루트(`plan`)는 플랜 메모라 실행하지 않고, 아닌 루트는 마지막 단계로 진행한다.
-// 태스크마다 새 세션으로 보내고, 턴이 끝나면 판단자(claude -p 이어지는
-// 세션)에게 next·followup·wait·stop 중 하나를 받아 적용한다. 루프와 상태는 여기만 쥔다.
+// 태스크마다 새 세션으로 보내고, 턴이 끝나면 판단자(Claude·Codex·Pi)에게
+// next·followup·wait·stop 중 하나를 받아 적용한다. 루프와 상태는 여기만 쥔다.
 // wait은 작업자가 별도 작업(백그라운드 명령·CI·다른 에이전트 답·큐 요청)을 기다리는 경우다. 작업자가 먼저
 // 새 턴을 시작하면(끝난 작업이 깨웠다) 그 턴을 판단하고, 정한 시각까지 조용하면 확인 지시를 넣는다.
 // 태스크·후속 지시·판단자를 보내기 전마다 구독 사용량을 예측해(usage/usageForecast.ts),
@@ -9,7 +9,7 @@
 // 사람이 진행자 터미널에 입력해도 멈추지 않는다. 멈출 뜻이면 사람이 실행을 멈춘다.
 // 쓰다 만 입력과 겹치면 잠시 뒤 다시 보낸다. 사람에게 물으며 멈춘 사이 사람이 진행자 터미널에서
 // 답하고 진행자가 답을 받았다고 보고(`answered:`)하면 스스로 이어 가 다시 판단한다. 권한 대기는 승인하면 이어 간다.
-import type { AgentProfile, AutoRun, AutoRunJobWait, AutoRunJudgeResult, AutoRunLogEntry, AutoRunPauseReason, AutoRunUsageWait, WorkItem } from "@shared/types";
+import type { AgentProfile, AutoRun, AutoRunJobWait, AutoRunJudgeResult, AutoRunLogEntry, AutoRunPauseReason, AutoRunUsageWait, JudgeCli, WorkItem } from "@shared/types";
 import { t } from "../i18n";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
@@ -210,13 +210,18 @@ export function judgePrompt(turn: JudgeTurn): string {
     parts.push(`Plan: ${workItemTitle(root)}`);
     if (memo) parts.push(`Plan notes from the human (they may update them later):\n<<<\n${memo}\n>>>`);
     parts.push(`Tasks in order:\n${plan.map((item, n) => `${n + 1}. ${workItemTitle(item)}${item.status === "done" ? " (already done)" : ""}`).join("\n")}`);
+    // 새 판단자는 기존 Claude 대화가 없다. 인계 메모와 현재 태스크의 지시 이력을 복원한다.
+    const history = root.autoRun?.log.filter((e) => e.text?.trim()
+      && (e.kind === "next" || (e.kind === "followup" && e.taskId === task.id))).slice(-MAX_NOTES)
+      .map((e) => `${e.kind} (${plan.find((item) => item.id === e.taskId)?.title ?? "?"}): ${e.text}`).join("\n");
+    if (history) parts.push(`Previous handoffs and instructions:\n<<<\n${clip(history, MAX_MEMO_CHARS)}\n>>>`);
   } else if (turn.memoChanged) {
     parts.push(`The human updated the plan notes:\n<<<\n${memo || "(empty)"}\n>>>`);
   }
   const index = plan.findIndex((item) => item.id === task.id) + 1;
   parts.push(`Task ${index}/${plan.length}: "${workItemTitle(task)}" — the worker's turn ended. Follow-ups sent for this task so far: ${turn.followUps}/${effectiveLimit("maxFollowUps", root, task)}.`
     + (turn.waitedMinutes ? ` Minutes waited for outside work on this task so far: ${turn.waitedMinutes}/${MAX_TASK_WAIT_MINUTES}.` : ""));
-  if (turn.followUps === 0 && task.body.trim()) parts.push(`Task description:\n<<<\n${task.body.trim()}\n>>>`);
+  if ((turn.first || turn.followUps === 0) && task.body.trim()) parts.push(`Task description:\n<<<\n${task.body.trim()}\n>>>`);
   if (turn.humanAnswer) {
     parts.push("The run had stopped for the human. The human then talked with the worker in its terminal, and the worker reported that it has the answer it needed (\"answered\" in its report). Take that as the human's answer to why the run stopped. Do not stop again for the same question unless the answer leaves it open or asks you to wait.");
   }
@@ -502,6 +507,13 @@ async function pickAndSend(rootId: string): Promise<void> {
   }
 }
 
+/** 같은 CLI를 먼저 쓴다. 호출이 실패해도 유효한 판단을 한 번 받으면 더 묻지 않는다. */
+function judgeOrder(cli: string): JudgeCli[] {
+  if (cli === "codex") return ["codex", "pi", "claude"];
+  if (cli === "pi") return ["pi", "codex", "claude"];
+  return ["claude", "codex", "pi"];
+}
+
 async function judge(rootId: string, current: WorkItem): Promise<void> {
   const root = find(rootId)!;
   const runner = stepRunner(root)!;
@@ -513,38 +525,71 @@ async function judge(rootId: string, current: WorkItem): Promise<void> {
   const worker = workerProvider({ cli });
   // 다른 머신이 끊겼으면 응답을 읽을 수 없다. 다시 붙으면 같은 턴을 판단한다.
   if (remote && waitForLink(rootId, runner)) return;
-  // 판단자도 Claude 구독을 쓴다. 이미 한도에 닿았으면 부르지 않고 기다린다.
-  if (waitForUsage(rootId, "judge", worker, () => assessJudge())) return;
   const run = running(rootId)!;
   recordTurnSample(rootId, runner, worker);
   const readReply = remote
     ? remoteLastReply(runner, cli, current.id)
-    : tauriApi.workLastReply(runner, cli, (session ? useSessionSummaryStore.getState().summaries[session]?.cwd : undefined) ?? state.taskLabels[runner]?.cwd ?? state.sessions[runner]?.cwd ?? "");
-  const reply = await readReply.catch((error: unknown) => { console.warn("auto-run: reply read failed", error); return null; });
+    : tauriApi.workLastReply(runner, cli, (session ? useSessionSummaryStore.getState().summaries[session]?.cwd : undefined) ?? state.taskLabels[runner]?.cwd ?? state.sessions[runner]?.cwd ?? "")
+      .then((reply) => ({ reply, cli }));
+  const { reply, cli: workerCli } = await readReply.catch((error: unknown) => {
+    console.warn("auto-run: reply read failed", error);
+    return { reply: null, cli };
+  });
   // 이번 턴을 보낸 뒤에 쓰인 보고만 읽는다. 지난 턴의 보고가 새 턴의 증거로 쓰이지 않게 한다.
   const report = await tauriApi.autoRunReport(current.id, run.sentAt ?? 0).catch((error: unknown) => { console.warn("auto-run: report read failed", error); return null; });
   const plan = runSteps(root, items());
   const memoHash = hash(root.body.trim());
-  const prompt = judgePrompt({
-    root, plan, task: current, followUps: run.followUps, reply, report, first: !run.judgeStarted, memoChanged: run.judgedBodyHash !== memoHash,
-    humanAnswer: !!run.humanAnswer, waitedMinutes: run.waitedMinutes, waitEnded: run.waitEnded,
-  });
   // 판단하는 턴이 끝난 시각. 작업 대기는 이보다 뒤의 신호만 작업자가 깨어난 것으로 본다.
   const turnEndedAt = (session ? useWorkMonitorStore.getState().sessions[session]?.at : undefined) ?? Date.now();
-  const model = root.agent?.cli === "claude" ? root.agent.model : undefined;
-  let result: AutoRunJudgeResult;
-  try {
-    result = await tauriApi.autoRunJudge({ sessionId: run.judgeSessionId, resume: run.judgeStarted, prompt, model });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    // 첫 호출이 실패했으면 그 id로 세션이 생겼는지 알 수 없다. 다음 시도는 새 id로 시작한다.
-    update(rootId, (latest) => latest.judgeStarted ? latest : { ...latest, judgeSessionId: crypto.randomUUID() });
-    if (running(rootId)) pause(rootId, "judge-failed", detail);
+  const sameRun = () => {
+    const latest = find(rootId)?.autoRun;
+    return latest?.startedAt === run.startedAt && latest.currentId === current.id && find(current.id)?.status === "review";
+  };
+  if (!sameRun() || !running(rootId)) return;
+  if (run.usageOverride) update(rootId, (r) => ({ ...r, usageOverride: undefined }));
+  const errors: string[] = [];
+  let blocked: UsageBlock | null = null;
+  let accepted: { cli: JudgeCli; result: AutoRunJudgeResult } | undefined;
+  for (const candidate of judgeOrder(workerCli)) {
+    if (!sameRun() || !running(rootId)) return;
+    if (candidate !== "pi" && run.usageGuard !== false && !run.usageOverride) {
+      const block = assessJudge(candidate);
+      if (block) {
+        if (!blocked || block.until < blocked.until) blocked = block;
+        continue;
+      }
+    }
+    const resume = candidate === "claude" && run.judgeStarted && (run.judgeCli ?? "claude") === "claude";
+    const prompt = judgePrompt({
+      root, plan, task: current, followUps: run.followUps, reply, report, first: !resume, memoChanged: run.judgedBodyHash !== memoHash,
+      humanAnswer: !!run.humanAnswer, waitedMinutes: run.waitedMinutes, waitEnded: run.waitEnded,
+    });
+    const model = root.agent?.cli === candidate ? root.agent.model : undefined;
+    try {
+      const result = await tauriApi.autoRunJudge({ cli: candidate, sessionId: run.judgeSessionId, resume, prompt, model });
+      accepted = { cli: candidate, result };
+      break;
+    } catch (error) {
+      errors.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (!sameRun()) return;
+  if (!accepted) {
+    if (!running(rootId)) return;
+    // 실패한 Claude 세션의 생성 여부는 알 수 없다. 재개 시 전체 맥락으로 새로 시작한다.
+    update(rootId, (latest) => ({ ...latest, judgeStarted: false, judgeSessionId: crypto.randomUUID() }));
+    if (blocked && waitForUsage(rootId, "judge", worker, () => blocked)) return;
+    pause(rootId, "judge-failed", errors.join("\n"));
     return;
   }
-  // 판단자 대화에는 이번 턴이 이미 들어갔다. 멈췄더라도 그 사실과 비용은 남긴다.
-  recordJudgeCost(result.costUsd);
-  update(rootId, (latest) => ({ ...latest, judgeStarted: true, judgedBodyHash: memoHash, humanAnswer: undefined, waitEnded: undefined, costUsd: latest.costUsd + (result.costUsd ?? 0) }));
+  const { cli: judgeCli, result } = accepted;
+  // 비용을 보고하는 Claude만 장부에 더한다. 다른 CLI를 거친 뒤에는 이전 Claude 대화를 재개하지 않는다.
+  const cost = judgeCli === "claude" ? result.costUsd ?? 0 : 0;
+  recordJudgeCost(cost);
+  update(rootId, (latest) => ({
+    ...latest, judgeCli, judgeStarted: true, judgeSessionId: judgeCli === "claude" ? run.judgeSessionId : crypto.randomUUID(),
+    judgedBodyHash: memoHash, humanAnswer: undefined, waitEnded: undefined, costUsd: latest.costUsd + cost,
+  }));
   const latest = running(rootId);
   if (!latest || latest.currentId !== current.id) return;
   if (result.decision === "next") {
@@ -664,7 +709,7 @@ function stillShort(wait: AutoRunUsageWait): boolean {
   // 다른 머신 사용량은 그 머신에 다시 물어야 한다. 다시 볼 시각까지 기다렸다가 이어 간 단계가 다시 묻는다.
   if (wait.remote) return true;
   const worker = wait.worker ?? null;
-  return !!(wait.stage === "task" ? assessTask(worker) : wait.stage === "followup" ? assessFollowup(worker) : assessJudge());
+  return !!(wait.stage === "task" ? assessTask(worker) : wait.stage === "followup" ? assessFollowup(worker) : assessJudge(wait.provider));
 }
 
 /**

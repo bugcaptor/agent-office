@@ -245,6 +245,8 @@ export interface AutoRun {
   /** 판단자 claude 세션 uuid. 첫 호출은 --session-id, 이후는 --resume. */
   judgeSessionId: string;
   judgeStarted: boolean;
+  /** 마지막으로 유효한 결정을 내린 CLI. 옛 실행의 판단자는 Claude다. */
+  judgeCli?: JudgeCli;
   /** 판단자에게 마지막으로 보낸 루트 본문의 해시. 바뀌었을 때만 다시 보낸다. */
   judgedBodyHash?: string;
   /** 지금 진행 중인 태스크. */
@@ -398,7 +400,8 @@ export interface OfficeAgentRequest {
   cols?: number;
   rows?: number;
 }
-export interface AutoRunJudgeRequest { sessionId: string; resume: boolean; prompt: string; model?: string }
+export type JudgeCli = "claude" | "codex" | "pi";
+export interface AutoRunJudgeRequest { cli: JudgeCli; sessionId: string; resume: boolean; prompt: string; model?: string }
 export interface AutoRunJudgeResult {
   decision: "next" | "followup" | "wait" | "stop";
   message: string;

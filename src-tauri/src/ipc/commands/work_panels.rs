@@ -75,7 +75,7 @@ pub async fn deliver_queue_report(agent_id: String, text: String) -> Result<serd
     let peer = crate::peer::current().ok_or("peer-not-ready")?;
     peer.deliver_queue_report(&agent_id, &text).await
 }
-/// 그 캐릭터 세션의 마지막 에이전트 응답. Claude는 훅이 알려 준 전사, Codex는 cwd의 최신 rollout.
+/// 그 캐릭터 세션의 마지막 에이전트 응답. Claude는 훅이 알려 준 전사, Codex·Pi는 cwd의 최신 전사.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn work_last_reply(
     agent_id: String,
@@ -86,10 +86,11 @@ pub async fn work_last_reply(
     let lookup: std::sync::Arc<dyn crate::session_log::agent_transcript::AgentSessionLookup> =
         app_state.claude_resume_store.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        use crate::session_log::agent_transcript::{claude, codex};
+        use crate::session_log::agent_transcript::{claude, codex, pi};
         let mut source = match cli.as_str() {
             "claude" => claude::source(lookup),
             "codex" => codex::source(),
+            "pi" => pi::source(),
             _ => None,
         }?;
         crate::auto_run::last_reply(source.as_mut(), &agent_id, &cwd)
@@ -120,21 +121,26 @@ pub fn discussion_control_reply(request_id: String, error: Option<String>, app_s
     };
     app_state.control_ctx.discussion.reply(&request_id, result)
 }
-/// 자동 진행 판단자 호출 1회. 실행 파일은 요약 설정의 Claude 명령을 따른다.
+/// 판단자는 요청으로 임의 실행 파일을 받지 않는다. Claude·Codex는 요약 설정의 명령을 쓴다.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn auto_run_judge(
     request: AutoRunJudgeRequest,
     app_state: State<'_, AppState>,
 ) -> Result<AutoRunJudgeResult, String> {
-    let program = {
-        let guard = app_state.settings.read().unwrap();
-        let picked = guard
-            .summary_models
-            .for_provider(crate::persistence::settings_store::SummaryProvider::Claude)
-            .command
-            .trim()
-            .to_string();
-        if picked.is_empty() { "claude".to_string() } else { picked }
+    use crate::persistence::settings_store::SummaryProvider;
+    use crate::types::JudgeCli;
+    let program = match request.cli {
+        JudgeCli::Pi => "pi".to_string(),
+        cli => {
+            let (provider, default) = if cli == JudgeCli::Codex {
+                (SummaryProvider::Codex, "codex")
+            } else {
+                (SummaryProvider::Claude, "claude")
+            };
+            let guard = app_state.settings.read().unwrap();
+            let picked = guard.summary_models.for_provider(provider).command.trim();
+            if picked.is_empty() { default.to_string() } else { picked.to_string() }
+        }
     };
     let dir = crate::auto_run::judge_dir(&app_state.app_data_dir);
     crate::auto_run::judge(&program, &dir, request).await

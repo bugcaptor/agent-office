@@ -215,7 +215,7 @@ pub fn build_status(
         }
         out["current"] = v;
     }
-    for (from, to) in [("costUsd", "judgeCostUsd"), ("startedAt", "startedAt"), ("usageWait", "usageWait"), ("jobWait", "jobWait")] {
+    for (from, to) in [("judgeCli", "judgeCli"), ("costUsd", "judgeCostUsd"), ("startedAt", "startedAt"), ("usageWait", "usageWait"), ("jobWait", "jobWait")] {
         if let Some(v) = run.get(from) {
             out[to] = v.clone();
         }

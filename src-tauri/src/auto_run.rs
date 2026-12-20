@@ -1,9 +1,9 @@
 //! 자동 진행의 네이티브 조각: 작업자 세션의 마지막 응답을
-//! 에이전트 전사에서 읽고, 판단자(`claude -p` 이어지는 세션)를 한 번 부른다.
+//! 에이전트 전사에서 읽고, 판단자(Claude·Codex·Pi)를 한 번 부른다.
 //! 루프와 상태는 렌더러가 쥔다.
 
 use crate::session_log::agent_transcript::{ItemKind, ItemRole, TranscriptItem, TranscriptSource};
-use crate::types::{AutoRunDecision, AutoRunJudgeRequest, AutoRunJudgeResult};
+use crate::types::{AutoRunDecision, AutoRunJudgeRequest, AutoRunJudgeResult, JudgeCli};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -128,32 +128,47 @@ pub fn last_reply(source: &mut dyn TranscriptSource, agent_id: &str, cwd: &str) 
 }
 
 fn invalid_model(model: &str) -> bool {
-    model.trim().is_empty() || model.starts_with('-') || model.chars().any(char::is_control)
+    model.trim().is_empty() || model.trim_start().starts_with('-') || model.chars().any(char::is_control)
 }
 
-/// 판단자 명령 인자. 도구·MCP·사용자 설정을 모두 끄고 JSON 스키마로 결정을 강제한다.
+/// 판단자 명령 인자. Claude·Codex는 출력 스키마를 쓰고 Pi는 본문으로 JSON을 요청한다.
 pub fn judge_args(request: &AutoRunJudgeRequest) -> Result<Vec<String>, String> {
     uuid::Uuid::parse_str(&request.session_id).map_err(|_| "auto-run-judge-session-invalid".to_string())?;
-    let mut args: Vec<String> = [
-        "-p",
-        "--safe-mode",
-        "--tools",
-        "",
-        "--strict-mcp-config",
-        "--mcp-config",
-        r#"{"mcpServers":{}}"#,
-        "--output-format",
-        "json",
-        "--json-schema",
-        JUDGE_SCHEMA,
-        if request.resume { "--resume" } else { "--session-id" },
-        &request.session_id,
-    ]
-    .iter()
-    .map(|s| s.to_string())
+    let mut args: Vec<String> = match request.cli {
+        JudgeCli::Codex => vec![
+            "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+            "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
+            "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "hooks",
+            "--disable", "plugins", "--no-subagents", "-c", "web_search=disabled",
+            "--output-schema", "decision.json",
+        ],
+        JudgeCli::Pi => vec![
+            "--print", "--mode", "text", "--no-session", "--no-tools", "--no-extensions",
+            "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-approve",
+        ],
+        JudgeCli::Claude => vec![
+            "-p",
+            "--safe-mode",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--mcp-config",
+            r#"{"mcpServers":{}}"#,
+            "--output-format",
+            "json",
+            "--json-schema",
+            JUDGE_SCHEMA,
+            if request.resume { "--resume" } else { "--session-id" },
+            &request.session_id,
+        ],
+    }
+    .into_iter()
+    .map(str::to_string)
     .collect();
     if let Some(model) = request.model.as_deref().filter(|m| !m.trim().is_empty()) {
-        if invalid_model(model) {
+        // Windows npm .cmd shim에서는 모델명도 셸 메타 문자를 허용하지 않는다.
+        if invalid_model(model) || (cfg!(windows) && request.cli != JudgeCli::Claude
+            && !model.trim().chars().all(|c| c.is_alphanumeric() || "-_./:@+".contains(c))) {
             return Err("work-send-model-invalid".into());
         }
         args.extend(["--model".to_string(), model.trim().to_string()]);
@@ -221,8 +236,8 @@ fn bounded(text: &str) -> String {
     }
 }
 
-/// 판단자 호출 1회. `program`은 claude 실행 파일(설정의 요약 명령 오버라이드를 따른다).
-/// 답을 결정으로 읽지 못하면 같은 세션에 결정만 다시 달라고 한 번 더 묻는다.
+/// Claude는 대화를 이어 가고 Codex·Pi는 도구 사용을 제한한 임시 폴더에서 표준 입력만 받는다.
+/// Claude의 답을 결정으로 읽지 못하면 같은 세션에 결정만 다시 달라고 한 번 더 묻는다.
 pub async fn judge(
     program: &str,
     dir: &Path,
@@ -235,7 +250,21 @@ pub async fn judge(
     std::fs::create_dir_all(dir).map_err(|e| format!("auto-run-judge-dir:{}", bounded(&e.to_string())))?;
     // 번들 앱의 최소 PATH로는 claude를 못 찾는다(요약기와 같은 이유).
     let _ = tokio::task::spawn_blocking(crate::session::env_capture::ensure_captured).await;
-    let stdout = run_judge(program, dir, &args, request.prompt.clone()).await??;
+    if request.cli != JudgeCli::Claude {
+        let temp = tempfile::tempdir_in(dir).map_err(|e| format!("auto-run-judge-dir:{e}"))?;
+        if request.cli == JudgeCli::Codex {
+            std::fs::write(temp.path().join("decision.json"), JUDGE_SCHEMA)
+                .map_err(|e| format!("auto-run-judge-schema:{e}"))?;
+        }
+        let prompt = format!("{}\n\nReturn only one JSON object matching this schema, without any other text or tool calls:\n{JUDGE_SCHEMA}", request.prompt);
+        let stdout = run_judge(request.cli, program, temp.path(), &args, prompt).await??;
+        // 독립 호출의 stdout은 최종 답 자체다. 설명 속 예시나 모델이 쓴 비용은 신뢰하지 않는다.
+        let mut result = serde_json::from_str(stdout.trim().trim_start_matches('\u{feff}')).ok()
+            .as_ref().and_then(decision_from_value).ok_or("auto-run-judge-output")?;
+        result.cost_usd = None;
+        return Ok(result);
+    }
+    let stdout = run_judge(request.cli, program, dir, &args, request.prompt.clone()).await??;
     let first_error = match parse_judge_output(&stdout) {
         Ok(result) => return Ok(result),
         Err(error) => error,
@@ -246,7 +275,7 @@ pub async fn judge(
     // 첫 호출이었어도 세션은 이미 생겼다. 이어서 묻는다.
     let first_cost = serde_json::from_str::<serde_json::Value>(stdout.trim()).ok().as_ref().and_then(output_cost);
     let retry = judge_args(&AutoRunJudgeRequest { resume: true, prompt: String::new(), ..request })?;
-    let stdout = run_judge(program, dir, &retry, JUDGE_REPAIR_PROMPT.to_string()).await??;
+    let stdout = run_judge(request.cli, program, dir, &retry, JUDGE_REPAIR_PROMPT.to_string()).await??;
     let mut result = parse_judge_output(&stdout)?;
     if let Some(cost) = first_cost {
         result.cost_usd = Some(result.cost_usd.unwrap_or(0.0) + cost);
@@ -257,18 +286,47 @@ pub async fn judge(
 /// 결정을 읽지 못했을 때 같은 판단자 세션에 보내는 재요청.
 pub const JUDGE_REPAIR_PROMPT: &str = "Your last answer could not be read as a decision. Answer the same turn again with only the JSON object {\"decision\": \"next\" | \"followup\" | \"wait\" | \"stop\", \"message\": string, \"note\": string, \"waitMinutes\": integer}. A \"followup\" or \"wait\" needs a non-empty \"message\"; \"waitMinutes\" is 0 unless the decision is \"wait\".";
 
-/// claude를 한 번 돌린다. 바깥 `Err`는 실행 자체의 실패, 안쪽은 `is_error`·종료 코드 실패다.
+// Windows의 npm CLI는 .cmd/.ps1으로 설치되기도 한다. 고정 스크립트와 데이터 인자를 분리한다.
+#[cfg(windows)]
+const WINDOWS_JUDGE: &str = r#"$ErrorActionPreference='Stop'
+[Console]::InputEncoding=[Console]::OutputEncoding=[System.Text.Encoding]::UTF8
+$OutputEncoding=New-Object System.Text.UTF8Encoding($false)
+$c = Get-Command $env:AO_PROGRAM -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $c) { $c = Get-Command $env:AO_PROGRAM -CommandType ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1 }
+if (-not $c) { exit 3 }
+[string[]]$aoArgs = ConvertFrom-Json -InputObject $env:AO_JUDGE_ARGS
+$inputText = [Console]::In.ReadToEnd()
+$inputText | & $c.Source @aoArgs
+exit $LASTEXITCODE"#;
+
+fn judge_command(cli: JudgeCli, program: &str, args: &[String]) -> tokio::process::Command {
+    #[cfg(windows)]
+    if cli != JudgeCli::Claude {
+        let mut command = tokio::process::Command::new("powershell.exe");
+        command.args(["-NoProfile", "-NonInteractive", "-Command", WINDOWS_JUDGE])
+            .env("AO_PROGRAM", program)
+            .env("AO_JUDGE_ARGS", serde_json::to_string(args).unwrap());
+        return command;
+    }
+    #[cfg(not(windows))]
+    let _ = cli;
+    let mut command = tokio::process::Command::new(program);
+    command.args(args);
+    command
+}
+
+/// 판단자를 한 번 돌린다. 바깥 `Err`는 실행 자체의 실패, 안쪽은 `is_error`·종료 코드 실패다.
 /// 정상 종료면 stdout을 돌려준다.
 async fn run_judge(
+    cli: JudgeCli,
     program: &str,
     dir: &Path,
     args: &[String],
     prompt: String,
 ) -> Result<Result<String, String>, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut command = tokio::process::Command::new(program);
+    let mut command = judge_command(cli, program, args);
     command
-        .args(args)
         .current_dir(dir)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
@@ -281,7 +339,11 @@ async fn run_judge(
     }
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            "claude-not-found".to_string()
+            match cli {
+                JudgeCli::Claude => "claude-not-found",
+                JudgeCli::Codex => "codex-not-found",
+                JudgeCli::Pi => "pi-not-found",
+            }.to_string()
         } else {
             format!("auto-run-judge-spawn:{}", bounded(&error.to_string()))
         }
@@ -391,6 +453,7 @@ mod tests {
 
     fn request(resume: bool, model: Option<&str>) -> AutoRunJudgeRequest {
         AutoRunJudgeRequest {
+            cli: JudgeCli::Claude,
             session_id: "3a21bfb6-9806-487f-9d37-c2bf8076e849".into(),
             resume,
             prompt: "judge".into(),
@@ -414,6 +477,61 @@ mod tests {
     }
 
 
+    #[test]
+    fn non_claude_judges_are_ephemeral_and_do_not_resume_claude() {
+        for cli in [JudgeCli::Codex, JudgeCli::Pi] {
+            let mut req = request(true, Some("test-model"));
+            req.cli = cli;
+            let args = judge_args(&req).unwrap();
+            assert!(!args.contains(&req.session_id));
+            assert!(!args.contains(&"--resume".into()));
+            assert!(!args.contains(&"--yolo".into()));
+            assert!(args.ends_with(&["--model".to_string(), "test-model".to_string()]));
+            if cli == JudgeCli::Codex {
+                assert!(args.windows(2).any(|w| w == ["--sandbox", "read-only"]));
+                assert!(args.windows(2).any(|w| w == ["--disable", "shell_tool"]));
+                assert!(args.contains(&"--ephemeral".into()));
+            } else {
+                for arg in ["--no-session", "--no-tools", "--no-extensions", "--no-mcp"] {
+                    assert!(args.contains(&arg.to_string()));
+                }
+            }
+            req.model = Some(" --yolo".into());
+            assert!(judge_args(&req).is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn isolated_judges_receive_stdin_and_only_accept_the_final_decision() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let fake = dir.path().join("fake");
+        let work = dir.path().join("judge");
+        for cli in [JudgeCli::Codex, JudgeCli::Pi] {
+            let req = AutoRunJudgeRequest { cli, prompt: "보고 내용".into(), ..request(false, None) };
+            std::fs::write(&fake, r#"#!/bin/sh
+set -e
+if [ "$1" = exec ]; then grep -q waitMinutes decision.json; else test "$1" = --print; fi
+cat > prompt
+grep -q '보고 내용' prompt
+grep -q 'waitMinutes' prompt
+echo '{"decision":"wait","waitMinutes":3,"message":"빌드 확인","note":"","costUsd":10}'
+"#).unwrap();
+            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let result = judge(fake.to_str().unwrap(), &work, req.clone()).await.unwrap();
+            assert_eq!(result.decision, AutoRunDecision::Wait);
+            assert_eq!(result.wait_minutes, Some(3.0));
+            assert_eq!(result.cost_usd, None);
+            assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+            std::fs::write(&fake, r#"#!/bin/sh
+cat >/dev/null
+echo 'Example: {"decision":"next","message":"","note":""}'
+"#).unwrap();
+            assert_eq!(judge(fake.to_str().unwrap(), &work, req).await.unwrap_err(), "auto-run-judge-output");
+        }
+    }
+
     /// 설치된 claude와 계정을 쓴다(작은 비용). `cargo test ... real_claude_judge -- --ignored`
     #[tokio::test]
     #[ignore]
@@ -421,6 +539,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let id = uuid::Uuid::new_v4().to_string();
         let ask = |resume: bool, prompt: &str| AutoRunJudgeRequest {
+            cli: JudgeCli::Claude,
             session_id: id.clone(),
             resume,
             prompt: prompt.into(),

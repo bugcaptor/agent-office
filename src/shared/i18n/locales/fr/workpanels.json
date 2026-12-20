@@ -241,7 +241,7 @@
       "linkWait": "Attente de la machine",
       "jobWait": "Attente d'un travail"
     },
-    "idle": "Exécute une à une les {{count}} tâches préalables restantes dans le terminal de {{name}}. Chaque tâche démarre une nouvelle session et, à la fin de chaque tour, un juge (claude -p) décide de la suite.",
+    "idle": "Exécute une à une les {{count}} tâches préalables restantes dans le terminal de {{name}}. Chaque tâche démarre une nouvelle session et, à la fin de chaque tour, un juge (Claude / Codex / Pi) décide de la suite. En cas d’échec de l’appel, un autre CLI tente de juger le même tour.",
     "progress": "{{done}}/{{total}} terminées",
     "cost": "coût du juge environ {{cost}}",
     "running": "En cours : {{title}}",
@@ -333,7 +333,8 @@
     "viaWake": "l'exécutant s'est réveillé",
     "viaWaitCheck": "attente finie, vérification envoyée",
     "terminalHint": "Répondez dans le terminal de l'agent : l'exécution reprend d'elle-même quand l'agent signale avoir reçu la réponse.",
-    "idlePick": "Un seul exécutant traite dans l’ordre les {{count}} tâches préalables restantes. Vous le choisissez au démarrage. Chaque tâche ouvre une nouvelle session et, à la fin de chaque tour, un juge (claude -p) décide de la suite.",
+    "lastJudge": "Dernier juge {{cli}}",
+    "idlePick": "Un seul exécutant traite dans l’ordre les {{count}} tâches préalables restantes. Vous le choisissez au démarrage. Chaque tâche ouvre une nouvelle session et, à la fin de chaque tour, un juge (Claude / Codex / Pi) décide de la suite. En cas d’échec de l’appel, un autre CLI tente de juger le même tour.",
     "runner": "Exécutant : {{name}}"
   },
   "taskChat": {

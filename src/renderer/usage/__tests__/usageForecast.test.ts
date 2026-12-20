@@ -148,10 +148,10 @@ describe("예측", () => {
     const [claude] = predictTaskNeeds(model, "claude");
     expect(claude.provider).toBe("claude");
     expect(claude.cost).toBeCloseTo(5 + 0.1);
-    // Codex 작업자면 Claude에는 판단자 몫만 남는다.
+    // Codex 작업은 Claude 한도와 무관하다.
     const codex = predictTaskNeeds(model, "codex");
     expect(codex.find((n) => n.provider === "codex")?.cost).toBeNull();
-    expect(codex.find((n) => n.provider === "claude")?.cost).toBeCloseTo(0.1);
+    expect(codex.map((n) => n.provider)).toEqual(["codex"]);
     expect(predictTaskNeeds(emptyModel(), "claude")[0].cost).toBeNull();
     // 판단자 없는 실행(작업 큐)은 작업자 구독만, 판단자 몫 없이 본다.
     expect(predictTaskNeeds(model, "claude", false).map((n) => [n.provider, n.cost])).toEqual([["claude", 5]]);

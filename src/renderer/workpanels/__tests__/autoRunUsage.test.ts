@@ -172,17 +172,32 @@ describe("자동 진행의 사용량 대기", () => {
     expect(get(a).status).toBe("in_progress");
   });
 
-  it("판단자 호출 전에 Claude 한도에 이미 닿았으면 기다린다", async () => {
+  it.each(["codex", "pi"] as const)("%s는 Claude 한도 중에도 시작·판단·후속 지시를 보낸다", async (cli) => {
+    const { a, root } = plan();
+    useWorkItemStore.getState().edit(a, { agent: { cli } });
+    useAppStore.setState({ usage: usage(99, Date.now() + HOUR) });
+    api.autoRunJudge.mockResolvedValueOnce(judged("followup", "Check tests"));
+    startAutoRun(root);
+    await settled(root);
+    turnEnded(a);
+    await settled(root);
+    expect(api.autoRunJudge.mock.calls[0][0].cli).toBe(cli);
+    expect(api.sendWorkFollowUp).toHaveBeenCalledTimes(1);
+    expect(get(root).autoRun?.state).toBe("running");
+  });
+
+  it("Claude 한도에 닿으면 나머지 후보를 먼저 시도하고 모두 실패하면 리셋을 기다린다", async () => {
     const { a, root } = plan();
     useAppStore.setState({ usage: usage(50, Date.now() + HOUR) });
     startAutoRun(root);
     await vi.waitFor(() => expect(api.sendWorkItem).toHaveBeenCalledTimes(1));
     await settled(root);
     useAppStore.setState({ usage: usage(97, Date.now() + HOUR, Date.now() + 1) });
+    api.autoRunJudge.mockRejectedValueOnce("codex-not-found").mockRejectedValueOnce("pi-not-found");
     turnEnded(a);
     await vi.waitFor(() => expect(get(root).autoRun?.pauseReason).toBe("usage-wait"));
     expect(get(root).autoRun!.usageWait).toMatchObject({ stage: "judge", addPercent: null });
-    expect(api.autoRunJudge).not.toHaveBeenCalled();
+    expect(api.autoRunJudge.mock.calls.map(([r]) => r.cli)).toEqual(["codex", "pi"]);
   });
 
   it("사용량 대기를 끄면 모자라도 보내고, 기다리는 중에 끄면 바로 이어 간다", async () => {
