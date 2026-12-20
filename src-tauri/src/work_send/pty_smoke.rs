@@ -42,10 +42,22 @@ impl Drop for Shell {
 #[tokio::test]
 #[ignore = "실제 PTY와 기본 10초 기동 대기를 검증하는 명시적 스모크 검사"]
 async fn work_send_multiline_in_real_pty_with_cli_double() {
+    send_in_pty(WorkCli::Claude, &["--model", "custom/model", "--effort", "high"]).await;
+}
+
+#[tokio::test]
+#[ignore = "실제 PTY에서 Codex 대역이 받는 실행 옵션과 첫 프롬프트 검증"]
+async fn codex_receives_yolo_once_in_real_pty() {
+    send_in_pty(WorkCli::Codex, &[
+        "--yolo", "--model", "custom/model", "-c", r#"model_reasoning_effort="high""#,
+    ]).await;
+}
+
+async fn send_in_pty(provider: WorkCli, expected_args: &[&str]) {
     let root = tempfile::tempdir().unwrap();
     let bin = root.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
-    let cli = bin.join("claude");
+    let cli = bin.join(cli_name(&provider));
     std::fs::write(
         &cli,
         r#"#!/usr/bin/env python3
@@ -132,13 +144,12 @@ finally:
         human_input_revision: 0,
         fresh_session: true,
         agent: WorkAgent {
-            cli: WorkCli::Claude,
+            cli: provider,
             model: Some("custom/model".into()),
             effort: Some("high".into()),
         },
         title: title.into(),
         body: body.into(),
-        unattended: false,
     };
     let started = std::time::Instant::now();
     let result = runtime
@@ -158,10 +169,7 @@ finally:
     let value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(received).unwrap()).unwrap();
     assert_eq!(value["text"], format!("{title}\n\n{body}"));
-    assert_eq!(
-        value["argv"],
-        serde_json::json!(["--model", "custom/model", "--effort", "high"])
-    );
+    assert_eq!(value["argv"], serde_json::json!(expected_args));
     assert!(output.lock().unwrap().contains("WORK_CLI_READY"));
     assert!(runtime.inspect(&gate, "a").unwrap().restart_required);
 }

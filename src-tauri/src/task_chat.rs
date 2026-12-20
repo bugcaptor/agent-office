@@ -494,7 +494,6 @@ pub async fn open(app_state: &crate::state::AppState, request: TaskChatRequest) 
                 agent: request.agent,
                 title: String::new(),
                 body: prompt,
-                unattended: false,
             },
         )
         .await;

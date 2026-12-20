@@ -1253,7 +1253,6 @@ async fn launch_with_prompt(ctx: &Dash, profile: &AgentProfile, cli: Option<&str
         agent,
         title: String::new(),
         body: text.to_string(),
-        unattended: false,
     };
     Some(ctx.ctl.work_send.send(&ctx.ctl.gate, ctx.ctl.app_data_dir.clone(), request).await.map(|_| ()))
 }

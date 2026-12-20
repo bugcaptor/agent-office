@@ -136,7 +136,6 @@ async fn open_inner(
                 agent: request.agent,
                 title: String::new(),
                 body: request.prompt,
-                unattended: false,
             },
         )
         .await;

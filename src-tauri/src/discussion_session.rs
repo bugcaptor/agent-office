@@ -75,13 +75,13 @@ pub fn collection_mode(cli: &WorkCli) -> DiscussionCollection {
 
 /// 토의 세션 셸 래퍼에 붙일 인자(명령별). 권한·도구를 좁히는 플래그는 싣지 않는다. 읽기 전용은
 /// 첫 프롬프트 규칙으로 지킨다. 사람 없이 도는 차례가 승인 대기로 멈추지 않고 제출 명령(앱 데이터 쓰기)이
-/// 막히지 않게, Claude는 `auto`로, Codex는 승인·샌드박스 없이(+웹 조사) 띄운다. agy·kilo·pi는 업무 보내기
-/// 명령(`launch_command_for`)이 이미 자동 승인 플래그를 붙인다.
+/// 막히지 않게, Claude는 `auto`로 띄운다. Codex·agy·kilo·pi의 자동 승인 옵션은
+/// 공통 실행 명령(`launch_command_for`)에 있으므로 Codex에는 웹 조사만 추가한다.
 pub fn session_args() -> Vec<(&'static str, Vec<WrapperArg>)> {
     let lit = |s: &str| WrapperArg::Literal(s.to_string());
     vec![
         ("claude", vec![lit("--permission-mode"), lit("auto")]),
-        ("codex", vec![lit("--search"), lit("--dangerously-bypass-approvals-and-sandbox")]),
+        ("codex", vec![lit("--search")]),
     ]
 }
 
@@ -696,7 +696,6 @@ pub async fn open_session(app_state: &crate::state::AppState, input: OpenInput) 
                 agent: participant.agent.clone(),
                 title: String::new(),
                 body: prompt,
-                unattended: false,
             },
         )
         .await;
@@ -861,19 +860,13 @@ mod tests {
     }
 
     #[test]
-    fn collection_follows_the_cli_and_no_permission_flags_are_added() {
+    fn collection_follows_the_cli() {
         for cli in [WorkCli::Claude, WorkCli::Codex] {
             assert_eq!(collection_mode(&cli), DiscussionCollection::LastReply);
         }
         for cli in [WorkCli::Agy, WorkCli::Kilo, WorkCli::Pi] {
             assert_eq!(collection_mode(&cli), DiscussionCollection::Submit);
         }
-        // 권한·도구를 좁히는 플래그는 제출 명령까지 막는다. 무인 차례가 승인 대기로 멈추지 않게 연다.
-        let lit = |s: &str| WrapperArg::Literal(s.into());
-        assert_eq!(session_args(), vec![
-            ("claude", vec![lit("--permission-mode"), lit("auto")]),
-            ("codex", vec![lit("--search"), lit("--dangerously-bypass-approvals-and-sandbox")]),
-        ]);
     }
 
     #[test]
