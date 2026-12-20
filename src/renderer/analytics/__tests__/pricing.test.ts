@@ -55,6 +55,7 @@ describe("rateFor", () => {
     expect(rateFor("claude-opus-4-6-thinking")).toEqual(rateFor("claude-opus-4-6"));
     expect(rateFor("claude-sonnet-5-5-max")).toEqual(rateFor("claude-sonnet-5-5"));
     expect(rateFor("anthropic/claude-opus-5.5")).toEqual(rateFor("claude-opus-5-5"));
+    expect(rateFor("global.anthropic.claude-fable-5-2")).toEqual(rateFor("claude-fable-5-2"));
     expect(rateFor("us.anthropic.claude-sonnet-5-5")).toEqual(rateFor("claude-sonnet-5-5"));
     expect(rateFor("anthropic.claude-opus-4-6-v1:0")).toEqual(rateFor("claude-opus-4-6"));
     expect(rateFor("anthropic.claude-sonnet-4-5-20250929-v1:0")).toEqual(rateFor("claude-sonnet-4-5"));
@@ -109,6 +110,7 @@ describe("rateFor", () => {
   });
 
   it.each([
+    ["gpt-6.3-astra", { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
     ["gpt-6.2-astra", { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
     ["gpt-6.2-sol", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
     ["gpt-6-sol", { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
@@ -124,6 +126,9 @@ describe("rateFor", () => {
     ["google/gemini-4-carbon-high", 2, 10, 0.1],
     ["gemini-4-argon-medium", 2, 10, 0.1],
     ["models/gemini-4-neon-xhigh", 3, 15, 0.15],
+    ["gemini-helium-xhigh", 1.5, 7.5, 0.075],
+    ["google/gemini-helium-minimal", 1.5, 7.5, 0.075],
+    ["gemini-4-hydrogen-tiered-high", 1.5, 7.5, 0.075],
     ["gemini-4-hydrogen-low", 1.5, 7.5, 0.075],
     ["gemini-pro-orchestrator-neon", 3, 15, 0.15],
     ["gemini-pro-orchestrator", 2, 10, 0.1],
@@ -140,6 +145,8 @@ describe("rateFor", () => {
     ["gemini-2.5-pro", 1.25, 10, 0.125],
     ["gemini-2.0-flash", 0.1, 0.4, 0.025],
     ["deepseek-v4.1-flash", 0.3, 1.2, 0.006],
+    ["opencode-go/deepseek-v4.1-flash-1214", 0.3, 1.2, 0.006],
+    ["deepseek/DeepSeek-V4-Pro-0813", 1.32, 3.96, 0.044],
     ["deepseek/deepseek-v4-pro", 1.32, 3.96, 0.044],
   ])("%s의 텍스트·캐시 요율을 조회한다", (model, input, output, cacheRead) => {
     expect(rateFor(model, Date.UTC(2026, 10, 19))).toEqual({ input, output, cacheRead, cacheWrite: input });
@@ -160,6 +167,14 @@ describe("rateFor", () => {
     }
   });
 
+  it("Gemini 4 캐시 쓰기 할증은 변경 시점부터 쓰기 토큰에만 적용한다", () => {
+    const start = Date.UTC(2027, 0, 12);
+    const tokens = { model: "gemini-pro-orchestrator-neon", input: 1_000_000, cacheWrite: 1_000_000 };
+    expect(estimateCostUsd(tokens, start - 1)).toBe(6);
+    expect(estimateCostUsd(tokens, start)).toBe(6.75);
+    expect(rateFor("gemini-3.8-flash", start)?.cacheWrite).toBe(1.5);
+  });
+
   it("모델 없음/미지 모델은 null", () => {
     expect(rateFor(undefined)).toBeNull();
     expect(rateFor("")).toBeNull();
@@ -169,6 +184,9 @@ describe("rateFor", () => {
     expect(rateFor("gpt-5.4-experimental")).toBeNull();
     expect(rateFor("my-gpt-5.4-wrapper")).toBeNull();
     expect(rateFor("gpt-6.2-terra")).toBeNull();
+    expect(rateFor("gpt-6.3-astra-experimental")).toBeNull();
+    expect(rateFor("global.anthropic.claude-fable-5-10")).toBeNull();
+    expect(rateFor("gemini-helium-preview-high")).toBeNull();
     expect(rateFor("google/gemini-4-unknown-high")).toBeNull();
     expect(rateFor("gemini-3.8-flash-tts")).toBeNull();
     expect(rateFor("gemini-3.1-flash-lite-image")).toBeNull();

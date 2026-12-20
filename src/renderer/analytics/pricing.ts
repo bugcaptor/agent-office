@@ -8,7 +8,7 @@
 // 화면에도 "추정치"라고 못박아 표시한다. 요율이 바뀌면 아래 단가표만 고치면
 // 되고, 집계·표시 코드는 손댈 필요가 없다.
 //
-// 2026-11-19 확인. 표준 텍스트 API의 짧은 컨텍스트를 기준으로 한다.
+// 2026-12-20 확인. 표준 텍스트 API의 짧은 컨텍스트를 기준으로 한다.
 // 캐시 할인율도 버전마다 다르므로 입력·출력·캐시 읽기·쓰기를 각각 기록한다.
 import type { SessionEventTokens, SessionModelTokens } from "@shared/types";
 
@@ -22,7 +22,8 @@ export interface ModelRate {
 
 /**
  * Claude는 계열명만으로 가격이 정해지지 않으므로 알려진 버전만 등록한다.
- * 출처: https://platform.claude.com/docs/en/about-claude/pricing (2026-11-19).
+ * 출처: https://platform.claude.com/docs/en/about-claude/pricing
+ * 공급자별 ID: https://platform.claude.com/docs/en/models/overview
  * 캐시 쓰기는 기존 계약대로 5분 TTL 대표값이며 1시간 TTL은 구분하지 않는다.
  * Haiku 5.5는 프롬프트 100K 토큰 이하 요율이다. 그보다 긴 요청은 $0.50/$2.50이지만
  * 턴 토큰 합계로는 요청별 프롬프트 길이를 알 수 없어 구분하지 않는다.
@@ -57,7 +58,7 @@ function anthropicRateFor(model: string): ModelRate | null {
   // @날짜 및 마켓플레이스의 점 버전(4.5)을 기존 모델 ID와 연결한다.
   const base = model
     .replace(/^anthropic\//, "")
-    .replace(/^(?:[a-z]{2}\.)?anthropic\./, "")
+    .replace(/^(?:(?:global|[a-z]{2})\.)?anthropic\./, "")
     .replace(/-(?:thinking|low|medium|high|max)$/, "")
     .replace(/-v1(?::0)?$/, "")
     .replace(/[-@]\d{8}$/, "")
@@ -65,7 +66,7 @@ function anthropicRateFor(model: string): ModelRate | null {
   return hasOwn(ANTHROPIC_RATES, base) ? ANTHROPIC_RATES[base] : null;
 }
 
-// Gemini 및 DeepSeek는 별도 캐시 쓰기 토큰 단가가 없어 일반 입력으로 환산한다.
+// 별도 캐시 쓰기 단가가 없으면 일반 입력으로 환산한다.
 // 시간당 캐시 저장료는 턴 이벤트에 보관 시간이 없어 계산할 수 없다.
 function tokenRate(input: number, output: number, cacheRead: number): ModelRate {
   return { input, output, cacheRead, cacheWrite: input };
@@ -75,9 +76,10 @@ function tokenRate(input: number, output: number, cacheRead: number): ModelRate 
 // 공지된 변경일은 UTC 자정을 경계로 삼고 이벤트 시각으로 적용한다.
 const GEMINI_DECEMBER_CHANGE = Date.UTC(2026, 11, 1);
 const GEMINI_FLASH_PROMO_END = Date.UTC(2027, 0, 1);
+// https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes
+const GEMINI_4_PAID_WRITES = Date.UTC(2027, 0, 12);
 const GEMINI_RATES: Readonly<Record<string, ModelRate>> = {
-  "gemini-4-neon": tokenRate(3, 15, 0.15),
-  "gemini-4-hydrogen": tokenRate(1.5, 7.5, 0.075),
+  "gemini-helium": tokenRate(1.5, 7.5, 0.075),
   "gemini-3.8-flash-cyber": tokenRate(1.5, 7.5, 0.15), // Google Cloud 글로벌 요율
   "gemini-3.5-flash": tokenRate(1.5, 9, 0.15),
   "gemini-3.5-flash-lite": tokenRate(0.3, 2.5, 0.03),
@@ -103,11 +105,17 @@ const AGY_ORCHESTRATORS: Readonly<Record<string, string>> = {
   "gemini-pro-orchestrator-argon": "gemini-4-argon",
 };
 
+function gemini4Rate(input: number, output: number, at: number): ModelRate {
+  // 명시적으로 쓰기 토큰이 집계된 경우에만 할증한다.
+  return { input, output, cacheRead: input / 20, cacheWrite: at < GEMINI_4_PAID_WRITES ? input : input * 1.25 };
+}
+
 function geminiRateFor(model: string, at: number): ModelRate | null {
   const base = model
     .replace(/^(?:projects\/[^/]+\/locations\/[^/]+\/)?publishers\/google\/models\//, "")
     .replace(/^(?:google\/|models\/)/, "")
-    .replace(/-(?:low|medium|high|xhigh|tiered)$/, "");
+    .replace(/-(?:minimal|low|medium|high|xhigh)$/, "")
+    .replace(/-tiered$/, ""); // agy의 gemini-4-hydrogen-tiered-high 등
   // Antigravity의 Orchestrator는 같은 계열 Gemini 4 모델로 계획·실행한다(`agy models`:
   // "Orchestrator (Neon)"·"(Carbon)"·"(Argon)"). 공개 요율이 따로 없어 그 모델 요율로 셈한다.
   const orchestrated = AGY_ORCHESTRATORS[base] ?? base;
@@ -115,9 +123,13 @@ function geminiRateFor(model: string, at: number): ModelRate | null {
   const billedModel =
     orchestrated === "gemini-2.5-pro" && at >= GEMINI_DECEMBER_CHANGE ? "gemini-3.8-flash" : orchestrated;
   switch (billedModel) {
+    case "gemini-4-neon":
+      return gemini4Rate(3, 15, at);
+    case "gemini-4-hydrogen":
+      return gemini4Rate(1.5, 7.5, at);
     case "gemini-4-carbon":
     case "gemini-4-argon":
-      return at < GEMINI_DECEMBER_CHANGE ? tokenRate(2, 10, 0.1) : tokenRate(4, 20, 0.2);
+      return at < GEMINI_DECEMBER_CHANGE ? gemini4Rate(2, 10, at) : gemini4Rate(4, 20, at);
     case "gemini-3.6-flash":
     case "gemini-3.7-flash":
     case "gemini-3.8-flash":
@@ -129,19 +141,22 @@ function geminiRateFor(model: string, at: number): ModelRate | null {
 
 // https://api-docs.deepseek.com/quick_start/pricing/ — 대표값은 피크 시간대 요율.
 const DEEPSEEK_FLASH_RATE = tokenRate(0.3, 1.2, 0.006);
+const DEEPSEEK_PRO_RATE = tokenRate(1.32, 3.96, 0.044);
 const DEEPSEEK_RATES: Readonly<Record<string, ModelRate>> = {
   "deepseek-flash": DEEPSEEK_FLASH_RATE,
   "deepseek-v4-flash": DEEPSEEK_FLASH_RATE,
   "deepseek-v4.1-flash": DEEPSEEK_FLASH_RATE,
+  "deepseek-v4.1-flash-1214": DEEPSEEK_FLASH_RATE,
   "deepseek-v4.1-flash-1017": DEEPSEEK_FLASH_RATE,
   "deepseek-v4-flash-vision-exp": DEEPSEEK_FLASH_RATE,
-  "deepseek-v4-pro": tokenRate(1.32, 3.96, 0.044),
+  "deepseek-v4-pro": DEEPSEEK_PRO_RATE,
+  "deepseek-v4-pro-0813": DEEPSEEK_PRO_RATE,
 };
 
 /**
  * OpenAI GPT-5·6 계열은 이름만 비슷해도 모델별 단가가 다르다. 따라서 일반
  * `gpt-5` 부분문자열은 쓰지 않고, 공식 모델 ID(및 날짜 스냅샷)만 정확히
- * 허용한다. GPT-6.2는 Standard의 30분 캐시 쓰기 요율을 쓴다. 출처:
+ * 허용한다. GPT-6.2·6.3은 Standard의 30분 캐시 쓰기 요율을 쓴다. 출처:
  * https://developers.openai.com/api/docs/pricing,
  * https://developers.openai.com/api/docs/models/gpt-6-sol,
  * https://developers.openai.com/api/docs/models/gpt-6.1-sol,
@@ -188,6 +203,7 @@ const OPENAI_RATES: Readonly<Record<string, ModelRate>> = {
   "gpt-6.1-sol": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "gpt-6.2-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
   "gpt-6.2-sol": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "gpt-6.3-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
   "gpt-6.1-terra": { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
   "gpt-6-luna": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
@@ -231,7 +247,7 @@ function openAiRateFor(model: string): ModelRate | null {
 export function rateFor(model: string | undefined, at = Date.now()): ModelRate | null {
   if (!model) return null;
   const key = model.toLowerCase().trim();
-  const deepseek = key.replace(/^deepseek\//, "");
+  const deepseek = key.replace(/^(?:deepseek|opencode-go)\//, "");
   return openAiRateFor(key.replace(/^openai\//, ""))
     ?? anthropicRateFor(key)
     ?? geminiRateFor(key, at)
