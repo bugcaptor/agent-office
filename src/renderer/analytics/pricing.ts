@@ -8,7 +8,7 @@
 // 화면에도 "추정치"라고 못박아 표시한다. 요율이 바뀌면 아래 단가표만 고치면
 // 되고, 집계·표시 코드는 손댈 필요가 없다.
 //
-// 2026-12-20 확인. 표준 텍스트 API의 짧은 컨텍스트를 기준으로 한다.
+// 2026-12-22 확인. 표준 텍스트 API의 짧은 컨텍스트를 기준으로 한다.
 // 캐시 할인율도 버전마다 다르므로 입력·출력·캐시 읽기·쓰기를 각각 기록한다.
 import type { SessionEventTokens, SessionModelTokens } from "@shared/types";
 
@@ -35,6 +35,7 @@ const ANTHROPIC_RATES: Readonly<Record<string, ModelRate>> = {
   "claude-mythos-5-1": { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
   "claude-fable-5": { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
   "claude-mythos-5": { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
@@ -43,6 +44,7 @@ const ANTHROPIC_RATES: Readonly<Record<string, ModelRate>> = {
   "claude-opus-4-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   "claude-opus-4-1": { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 },
   "claude-opus-4": { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
   "claude-sonnet-4-6": { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
@@ -59,7 +61,7 @@ function anthropicRateFor(model: string): ModelRate | null {
   const base = model
     .replace(/^anthropic\//, "")
     .replace(/^(?:(?:global|[a-z]{2})\.)?anthropic\./, "")
-    .replace(/-(?:thinking|low|medium|high|max)$/, "")
+    .replace(/-(?:thinking|low|medium|high|xhigh|max)$/, "")
     .replace(/-v1(?::0)?$/, "")
     .replace(/[-@]\d{8}$/, "")
     .replace(/(\d)\.(\d)/g, "$1-$2");
@@ -155,8 +157,8 @@ const DEEPSEEK_RATES: Readonly<Record<string, ModelRate>> = {
 
 /**
  * OpenAI GPT-5·6 계열은 이름만 비슷해도 모델별 단가가 다르다. 따라서 일반
- * `gpt-5` 부분문자열은 쓰지 않고, 공식 모델 ID(및 날짜 스냅샷)만 정확히
- * 허용한다. GPT-6.2·6.3은 Standard의 30분 캐시 쓰기 요율을 쓴다. 출처:
+ * `gpt-5` 부분문자열은 쓰지 않고, 공식 모델 ID·별칭·날짜 스냅샷만 정확히
+ * 허용한다. 캐시 쓰기는 Standard의 30분 요율을 쓴다. 출처:
  * https://developers.openai.com/api/docs/pricing,
  * https://developers.openai.com/api/docs/models/gpt-6-sol,
  * https://developers.openai.com/api/docs/models/gpt-6.1-sol,
@@ -167,11 +169,13 @@ const DEEPSEEK_RATES: Readonly<Record<string, ModelRate>> = {
  * https://developers.openai.com/api/docs/models/gpt-5.5,
  * https://developers.openai.com/api/docs/models/gpt-5.6-sol,
  * https://developers.openai.com/api/docs/models/compare.
- * 캐시 기록은 5.6/6 계열 문서에서 명시한 1.25배만 적용하고(6.1 Terra도 같은 계열 배율), 이전 모델은
- * 별도 단가가 공개되지 않아 입력 단가를 보수적으로 쓴다. Pro는 캐시 할인을
+ * 별도 쓰기 단가가 없는 모델은 입력 단가로 환산한다. Pro는 캐시 할인을
  * 제공하지 않으므로 `cacheRead`도 입력 단가다.
  */
 const OPENAI_RATES: Readonly<Record<string, ModelRate>> = {
+  "chat-latest": tokenRate(5, 30, 0.5),
+  "gpt-4o": tokenRate(2.5, 10, 1.25),
+  "gpt-4o-mini": tokenRate(0.15, 0.6, 0.075),
   "gpt-4.1": tokenRate(2, 8, 0.5),
   "gpt-4.1-mini": tokenRate(0.4, 1.6, 0.1),
   "gpt-4.1-nano": tokenRate(0.1, 0.4, 0.025),
@@ -194,8 +198,7 @@ const OPENAI_RATES: Readonly<Record<string, ModelRate>> = {
   "gpt-5.4-nano": { input: 0.2, output: 1.25, cacheRead: 0.02, cacheWrite: 0.2 },
   "gpt-5.5": { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 5 },
   "gpt-5.5-pro": { input: 30, output: 180, cacheRead: 30, cacheWrite: 30 },
-  "gpt-5.6": { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 },
-  "gpt-5.6-sol": { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 },
+  "gpt-5.6-sol": { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 },
   "gpt-5.6-terra": { input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5 },
   "gpt-5.6-luna": { input: 0.2, output: 1.2, cacheRead: 0.02, cacheWrite: 0.25 },
   "gpt-6-astra": { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
@@ -206,10 +209,37 @@ const OPENAI_RATES: Readonly<Record<string, ModelRate>> = {
   "gpt-6.3-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
   "gpt-6.1-terra": { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
   "gpt-6-luna": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+
+  // https://developers.openai.com/api/docs/pricing#specialized-models
+  // 전용 모델은 기본 모델과 캐시 쓰기 단가가 다르기도 하므로 별도로 등록한다.
+  "gpt-6.3-astra-healthcare": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "gpt-6.2-astra-healthcare": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "gpt-6.2-sol-healthcare": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  "gpt-6.1-sol-healthcare": tokenRate(2, 10, 0.1),
+  "gpt-6.1-terra-healthcare": { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
+  "gpt-6-astra-healthcare": tokenRate(10, 50, 1),
+  "gpt-6-luna-healthcare": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  "gpt-6.3-astra-law": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "gpt-6.2-astra-law": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  "gpt-6-astra-law": tokenRate(10, 50, 1),
+  "gpt-6.2-cyber": { input: 40, output: 200, cacheRead: 2, cacheWrite: 50 },
+  "gpt-6-cyber": { input: 20, output: 100, cacheRead: 2, cacheWrite: 25 },
+  "gpt-5.6-cyber": { input: 12.5, output: 75, cacheRead: 1.25, cacheWrite: 15.625 },
+  "gpt-5.5-cyber-preview": tokenRate(12.5, 75, 1.25),
+  "gpt-6-rosalind": { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+  "gpt-rosalind-research": tokenRate(5, 25, 0.5),
+  "gpt-rosalind-discovery": tokenRate(5, 25, 0.5),
+  "gpt-5-search-api": tokenRate(1.25, 10, 0.125),
 };
 
-/** 공식 문서에 명시된 날짜 스냅샷만 위의 모델 단가에 연결한다. */
-const OPENAI_SNAPSHOT_BASES: Readonly<Record<string, keyof typeof OPENAI_RATES>> = {
+/** 공식 문서에 명시된 별칭·날짜 스냅샷만 위의 모델 단가에 연결한다. */
+const OPENAI_BASES: Readonly<Record<string, keyof typeof OPENAI_RATES>> = {
+  "gpt-5.6": "gpt-5.6-sol",
+  "gpt-daybreak-blue-latest": "gpt-5.6-sol",
+  "gpt-daybreak-red-latest": "gpt-5.6-cyber",
+  "gpt-4o-2024-08-06": "gpt-4o",
+  "gpt-4o-2024-11-20": "gpt-4o",
+  "gpt-4o-mini-2024-07-18": "gpt-4o-mini",
   "gpt-4.1-2025-04-14": "gpt-4.1",
   "gpt-4.1-mini-2025-04-14": "gpt-4.1-mini",
   "gpt-4.1-nano-2025-04-14": "gpt-4.1-nano",
@@ -233,10 +263,17 @@ function hasOwn(object: object, key: PropertyKey): boolean {
   return Object.prototype.hasOwnProperty.call(object, key);
 }
 
-function openAiRateFor(model: string): ModelRate | null {
-  const base = hasOwn(OPENAI_SNAPSHOT_BASES, model)
-    ? OPENAI_SNAPSHOT_BASES[model]
-    : model;
+// 8월 21일 할인 시작, 11월 30일까지 적용(UTC 날짜 기준).
+// https://developers.openai.com/api/docs/changelog/ · https://lmprices.com/openai/gpt-5.6-sol
+const SOL_56_PROMO_START = Date.UTC(2026, 7, 21);
+const SOL_56_PROMO_END = Date.UTC(2026, 11, 1);
+const SOL_56_PROMO_RATE: ModelRate = { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 };
+
+function openAiRateFor(model: string, at: number): ModelRate | null {
+  const base = hasOwn(OPENAI_BASES, model) ? OPENAI_BASES[model] : model;
+  if (base === "gpt-5.6-sol" && at >= SOL_56_PROMO_START && at < SOL_56_PROMO_END) {
+    return SOL_56_PROMO_RATE;
+  }
   return hasOwn(OPENAI_RATES, base) ? OPENAI_RATES[base] : null;
 }
 
@@ -248,7 +285,7 @@ export function rateFor(model: string | undefined, at = Date.now()): ModelRate |
   if (!model) return null;
   const key = model.toLowerCase().trim();
   const deepseek = key.replace(/^(?:deepseek|opencode-go)\//, "");
-  return openAiRateFor(key.replace(/^openai\//, ""))
+  return openAiRateFor(key.replace(/^openai\//, ""), at)
     ?? anthropicRateFor(key)
     ?? geminiRateFor(key, at)
     ?? (hasOwn(DEEPSEEK_RATES, deepseek) ? DEEPSEEK_RATES[deepseek] : null);

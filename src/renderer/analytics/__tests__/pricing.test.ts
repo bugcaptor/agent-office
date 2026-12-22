@@ -28,6 +28,8 @@ describe("rateFor", () => {
   });
 
   it.each([
+    ["claude-opus-5-6", { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
+    ["claude-sonnet-5-6", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
     ["claude-opus-5-5", { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
     ["claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
     ["claude-sonnet-5", { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }],
@@ -74,7 +76,8 @@ describe("rateFor", () => {
       cacheRead: 0.5,
       cacheWrite: 5,
     });
-    expect(rateFor("gpt-5.6")).toEqual(rateFor("gpt-5.6-sol"));
+    expect(rateFor("gpt-4o-2024-11-20")?.cacheRead).toBe(1.25);
+    expect(rateFor("gpt-4o-mini-2024-07-18")?.output).toBe(0.6);
     expect(rateFor("gpt-5.6-terra")).toEqual({
       input: 2,
       output: 12,
@@ -107,6 +110,28 @@ describe("rateFor", () => {
     expect(rateFor("gpt-5.1-codex-mini")?.output).toBe(2);
     expect(rateFor("gpt-5-pro")?.output).toBe(120);
     expect(rateFor("gpt-5.5-pro")?.input).toBe(30);
+  });
+
+  it.each(["gpt-5.6-sol", "openai/gpt-5.6", "gpt-daybreak-blue-latest"])(
+    "%s의 할인 기간에만 GPT-5.6 Sol 할인 단가를 적용한다", (model) => {
+      const start = Date.UTC(2026, 7, 21);
+      const end = Date.UTC(2026, 11, 1);
+      const standard = { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 };
+      const promo = { input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 };
+      expect(rateFor(model, start - 1)).toEqual(standard);
+      expect(rateFor(model, start)).toEqual(promo);
+      expect(rateFor(model, end - 1)).toEqual(promo);
+      expect(rateFor(model, end)).toEqual(standard);
+    },
+  );
+
+  it("OpenAI 전용 모델의 별칭과 캐시 쓰기 단가를 구분한다", () => {
+    expect(rateFor("openai/gpt-daybreak-red-latest")?.cacheWrite).toBe(15.625);
+    expect(rateFor("gpt-6.2-cyber")?.output).toBe(200);
+    expect(rateFor("gpt-6.3-astra-law")?.cacheWrite).toBe(10);
+    expect(rateFor("gpt-6.1-sol-healthcare")?.cacheWrite).toBe(2);
+    expect(rateFor("gpt-6.2-sol-healthcare")?.cacheWrite).toBe(2.5);
+    expect(rateFor("gpt-6.3-sol-healthcare")).toBeNull();
   });
 
   it.each([
@@ -193,7 +218,7 @@ describe("rateFor", () => {
     expect(rateFor("my-gemini-4-neon")).toBeNull();
     expect(rateFor("gpt-6.1-sol-experimental")).toBeNull();
     expect(rateFor("gpt-6-sol-2026-09-01")).toBeNull();
-    expect(rateFor("claude-opus-5-6")).toBeNull();
+    expect(rateFor("claude-opus-5-60")).toBeNull();
     expect(rateFor("claude-sonnet-6")).toBeNull();
     expect(rateFor("claude-fable-5-10")).toBeNull();
     expect(rateFor("claude-opus-5-5-experimental")).toBeNull();
@@ -225,10 +250,11 @@ describe("estimateCostUsd", () => {
 
   it("새 모델과 미지 Claude 버전이 섞이면 알려진 비용만 보존한다", () => {
     const tokens = { byModel: [
-      { model: "gpt-6.1-sol", input: 1_000_000 },
-      { model: "claude-opus-5-6", input: 1_000_000 },
+      { model: "anthropic/claude-opus-5.6-xhigh", input: 1_000_000, cacheRead: 1_000_000 },
+      { model: "global.anthropic.claude-sonnet-5-6", output: 1_000_000, cacheWrite: 1_000_000 },
+      { model: "claude-opus-5-6-experimental", input: 1_000_000 },
     ] };
-    expect(estimateCostBreakdown(tokens)).toEqual({ costUsd: 2, hasUnknown: true });
+    expect(estimateCostBreakdown(tokens)).toEqual({ costUsd: 16.7, hasUnknown: true });
     expect(estimateCostUsd(tokens)).toBeNull();
   });
 
@@ -269,8 +295,9 @@ describe("estimateCostUsd", () => {
         { output: 1_000_000, model: "gpt-5.6-terra" },
       ],
     };
-    expect(estimateCostBreakdown(tokens)).toEqual({ costUsd: 16, hasUnknown: false });
-    expect(estimateCostUsd(tokens)).toBe(16);
+    const end = Date.UTC(2026, 11, 1);
+    expect(estimateCostBreakdown(tokens, end - 1)).toEqual({ costUsd: 16, hasUnknown: false });
+    expect(estimateCostUsd(tokens, end)).toBe(17);
   });
 
   it("알 수 없는 모델이 섞여도 알려진 모델 비용과 불명 상태를 모두 보존한다", () => {
@@ -280,7 +307,7 @@ describe("estimateCostUsd", () => {
         { output: 1_000_000, model: "gpt-5.7" },
       ],
     };
-    expect(estimateCostBreakdown(tokens)).toEqual({ costUsd: 4, hasUnknown: true });
+    expect(estimateCostBreakdown(tokens, Date.UTC(2026, 11, 1))).toEqual({ costUsd: 5, hasUnknown: true });
     expect(estimateCostUsd(tokens)).toBeNull();
   });
 
