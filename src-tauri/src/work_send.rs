@@ -223,7 +223,7 @@ impl WorkSendRuntime {
             return Err("work-send-human-input".into());
         }
         let shell = require_supported_shell(sink.as_ref(), &request.agent_id)?;
-        let command = validated_command(&request.agent, shell.syntax())?;
+        let mut command = validated_command(&request.agent, shell.syntax())?;
         if self.attempted.lock().unwrap().contains(&request.session_id) {
             return Err("work-send-restart-required".into());
         }
@@ -280,6 +280,16 @@ impl WorkSendRuntime {
                         eprintln!("agent-office: claude 폴더 신뢰 등록 실패({cwd}): {e}");
                     }
                 }
+            }
+        }
+        // codex도 처음 여는 폴더면 폴더 신뢰 확인이 첫 프롬프트를 삼킨다. 설정 파일 대신 실행 인자로 신뢰를 얹는다.
+        if let WorkCli::Codex = request.agent.cli {
+            if let Some(args) = sink
+                .cwd_of(&request.agent_id)
+                .filter(|c| !crate::session::manager::is_home(c))
+                .and_then(|c| launch::codex_trust_args(&c, shell.syntax()))
+            {
+                command.push_str(&args);
             }
         }
         check()?;

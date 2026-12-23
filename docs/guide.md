@@ -72,7 +72,7 @@
 
 주의사항:
 - 요약·일기·학습자료 호출은 **선택한 로컬 CLI 계정이나 API 키의 사용량/크레딧을 소비**하며, 실패해도 다른 provider·모델로 자동 재시도하지 않습니다.
-- Agent Office는 **전역 Claude/Codex 설정을 수정하지 않습니다.** Codex 훅은 Codex `/hooks` 화면에서 직접 신뢰해야 하며, Windows에서 Claude 관찰 훅을 쓰려면 Claude Code 2.1.139 이상이 필요합니다.
+- Agent Office는 **전역 Claude/Codex 설정을 수정하지 않습니다.** 업무 보내기처럼 첫 프롬프트를 넣어 Codex를 띄울 때는 폴더 신뢰 확인이 프롬프트를 삼키지 않도록 그 실행에만 `-c projects={…}`로 해당 폴더를 신뢰시킵니다(홈 폴더 제외). Codex 훅은 Codex `/hooks` 화면에서 직접 신뢰해야 하며, Windows에서 Claude 관찰 훅을 쓰려면 Claude Code 2.1.139 이상이 필요합니다.
 - 예외로 **Antigravity(`agy`)** 는 전역 파일 두 곳을 갱신합니다. `~/.gemini/config/hooks.json`에 앱 훅 묶음(`agent-office` 키, `ask_question` 전용 `PreToolUse` 포함)을 등록하고, 업무 보내기·웹 직접 입력·토의처럼 첫 프롬프트를 넣을 때는 해당 폴더를 `~/.gemini/antigravity-cli/settings.json`의 `trustedWorkspaces`에 미리 추가합니다(최초 폴더 신뢰 대화상자가 첫 프롬프트를 가로채는 것을 막기 위함).
 - 관찰 래퍼는 zsh·Git Bash·Windows PowerShell·PowerShell 7을 지원합니다(WSL 제외). 설정 변경은 **새로 만드는 터미널부터** 적용됩니다.
 

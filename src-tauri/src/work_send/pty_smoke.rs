@@ -7,6 +7,7 @@ use std::{
     os::unix::fs::PermissionsExt,
 };
 struct PtySink {
+    cwd: String,
     writer: Mutex<Box<dyn Write + Send>>,
 }
 impl InputSink for PtySink {
@@ -26,6 +27,9 @@ impl InputSink for PtySink {
     }
     fn is_shell_prompt(&self, _: &str) -> Option<bool> {
         Some(true)
+    }
+    fn cwd_of(&self, _: &str) -> Option<String> {
+        Some(self.cwd.clone())
     }
 }
 struct Shell {
@@ -55,6 +59,14 @@ async fn codex_receives_yolo_once_in_real_pty() {
 
 async fn send_in_pty(provider: WorkCli, expected_args: &[&str]) {
     let root = tempfile::tempdir().unwrap();
+    let mut expected_args: Vec<String> = expected_args.iter().map(|a| a.to_string()).collect();
+    // 처음 여는 폴더의 신뢰 확인이 첫 프롬프트를 삼키지 않게 이 폴더를 신뢰시킨다.
+    if matches!(provider, WorkCli::Codex) {
+        expected_args.extend([
+            "-c".into(),
+            format!("projects={{'{}'={{trust_level='trusted'}}}}", root.path().display()),
+        ]);
+    }
     let bin = root.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
     let cli = bin.join(cli_name(&provider));
@@ -106,6 +118,7 @@ finally:
     let child = pair.slave.spawn_command(command).unwrap();
     drop(pair.slave);
     let sink = Arc::new(PtySink {
+        cwd: root.path().to_string_lossy().into_owned(),
         writer: Mutex::new(pair.master.take_writer().unwrap()),
     });
     let mut reader = pair.master.try_clone_reader().unwrap();
