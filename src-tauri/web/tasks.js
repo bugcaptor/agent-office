@@ -1375,13 +1375,19 @@ function renderEditorForm(opts) {
     el("div", null, el("label", { class: "f", text: T.agentOverride }), cliSel));
 
   if (cli) {
-    const modelInput = el("input", { type: "text", list: dlId, value: (agent && agent.model) || "", placeholder: T.cliDefault, oninput: (e) => onChange({ agent: { ...agent, model: e.target.value || undefined } }) });
+    // 모델 입력 중에는 폼을 다시 그리지 않으므로 그릴 때의 agent 대신 최신 초안에 합친다.
+    let latestAgent = agent;
+    const updateAgent = (patch, structural) => {
+      latestAgent = { ...latestAgent, ...patch };
+      onChange({ agent: latestAgent }, structural);
+    };
+    const modelInput = el("input", { type: "text", list: dlId, value: agent.model || "", placeholder: T.cliDefault, oninput: (e) => updateAgent({ model: e.target.value || undefined }) });
     const dl = el("datalist", { id: dlId });
     agentRow.append(el("div", null, el("label", { class: "f", text: T.model }), modelInput, dl, modelStatus));
     if (cli !== "kilo") {
       const effs = EFFORTS[cli] || [];
-      const curEff = (agent && agent.effort) || "";
-      const effSel = el("select", { onchange: (e) => onChange({ agent: { ...agent, effort: e.target.value || undefined } }, true) },
+      const curEff = agent.effort || "";
+      const effSel = el("select", { onchange: (e) => updateAgent({ effort: e.target.value || undefined }, true) },
         el("option", { value: "", text: T.cliDefault, selected: !curEff }),
         curEff && !effs.includes(curEff) && el("option", { value: curEff, text: curEff, selected: true }),
         ...effs.map((ef) => el("option", { value: ef, text: ef, selected: curEff === ef })));

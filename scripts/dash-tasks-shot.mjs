@@ -116,7 +116,7 @@ function apply(b, device, path, body) {
   const all = () => [...b.open, ...b.done];
   if (path === "/api/tasks") {
     const id = `${device ? "s" : "h"}-n${++seq}`;
-    b.open.push(item(id, body.title, { body: body.body, assigneeAgentId: local(device, body.assigneeAgentId || body.agentId) || undefined, order: 99, status: body.send ? "in_progress" : body.status || "todo",
+    b.open.push(item(id, body.title, { body: body.body, agent: body.agent, assigneeAgentId: local(device, body.assigneeAgentId || body.agentId) || undefined, order: 99, status: body.send ? "in_progress" : body.status || "todo",
       ...(device ? (body.repo ? { repo: body.repo, repoRef: stRef(body.repo) } : {}) : { repo: body.repo, repoRef: refOf(body.repo) || NONE }) }));
     return { itemId: id };
   }
@@ -341,28 +341,41 @@ await p.locator(".tb-card", { hasText: "API 테스트 고치기" }).locator(".tb
 assert.ok(reqs.some((r) => r.startsWith(`/api/log/${ST}%3Ar1`)), "미리보기는 원격 캐릭터 로그");
 await p.screenshot({ path: `${outDir}/remote-board.png` });
 
-// 3. 그 머신 보드에 만들기: 담당 후보는 그 머신 캐릭터, 담당은 원격 id로 보낸다.
+// 3. 그 머신 보드에 만들기: 담당은 원격 id로, 모델과 추론 강도는 함께 보낸다.
 await p.getByRole("button", { name: "+ 새 업무" }).click();
 const form = p.locator("#tb-detail .tb-form");
+const modelInput = form.locator("input[list]");
+const effortSel = form.locator('select:has(option[value="high"])');
 await form.waitFor();
 assert.deepEqual(await form.locator("select").first().locator("option").allTextContents(), ["미배정", "Ada", "Bob", "Eve"]);
-await p.locator("#tb-detail .tb-form input[type=text]").first().fill("원격 새 업무");
-await p.locator("#tb-detail .tb-form select").first().selectOption({ label: "Bob" });
+await form.locator("input[type=text]").first().fill("원격 새 업무");
+await form.locator("select").first().selectOption({ label: "Bob" });
+await form.locator('select:has(option[value="codex"])').selectOption("codex");
+await modelInput.fill("gpt-5.4");
+await effortSel.selectOption("high");
+assert.equal(await modelInput.inputValue(), "gpt-5.4", "추론 강도를 골라도 입력한 모델은 그대로");
 await p.locator("#tb-save-btn").click();
 await p.locator("#tb-detail[data-mode=item] h2", { hasText: "원격 새 업무" }).waitFor();
 assert.equal(lastPost().path, "/api/tasks");
 assert.equal(lastPost().machine, ST);
 assert.equal(lastPost().body.assigneeAgentId, `${ST}:r2`);
+assert.deepEqual(lastPost().body.agent, { cli: "codex", model: "gpt-5.4", effort: "high" });
 assert.equal(studio.open.find((t) => t.title === "원격 새 업무").assigneeAgentId, "r2", "그 머신에는 그 머신 id로");
 await p.locator("#tb-edit-btn").click();
-assert.equal(await p.locator("#tb-detail .tb-form select").first().inputValue(), `${ST}:r2`, "받은 사본의 담당은 원격 id로 보인다");
+assert.equal(await form.locator("select").first().inputValue(), `${ST}:r2`, "받은 사본의 담당은 원격 id로 보인다");
 assert.equal(await p.locator(".tb-repo").count(), 0, "다른 머신 보드에는 저장소 칸이 없다");
 
-// 4. 수정·보내기도 그 머신으로.
-await p.locator("#tb-detail .tb-form input[type=text]").first().fill("원격 새 업무 (고침)");
+// 4. 수정·보내기도 그 머신으로. 모델을 지우고 추론 강도를 바꿔도 기존 모델이 돌아오지 않는다.
+assert.equal(await modelInput.inputValue(), "gpt-5.4");
+assert.equal(await effortSel.inputValue(), "high");
+await form.locator("input[type=text]").first().fill("원격 새 업무 (고침)");
+await modelInput.fill("");
+await effortSel.selectOption("medium");
+assert.equal(await modelInput.inputValue(), "");
 await p.locator("#tb-save-btn").click();
 await p.locator("#tb-detail h2", { hasText: "원격 새 업무 (고침)" }).waitFor();
-assert.deepEqual(lastPost(), { path: `/api/tasks/${encodeURIComponent(studio.open.at(-1).id)}/edit`, machine: ST, body: { title: "원격 새 업무 (고침)" } });
+assert.deepEqual(lastPost(), { path: `/api/tasks/${encodeURIComponent(studio.open.at(-1).id)}/edit`, machine: ST,
+  body: { title: "원격 새 업무 (고침)", agent: { cli: "codex", effort: "medium" } } });
 await p.locator("#tb-sendact").getByRole("button", { name: "보내기", exact: true }).click();
 await p.waitForFunction(() => document.querySelector("#tb-detail .tb-pill.st-in_progress"));
 assert.equal(lastPost().path.endsWith("/send"), true);
