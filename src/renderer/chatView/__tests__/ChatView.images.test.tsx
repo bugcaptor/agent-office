@@ -37,3 +37,50 @@ it("renders a linked image inside its reply and opens it in the image viewer", a
     view.unmount();
   }
 });
+
+it("renders video, audio, pdf previews inside replies and notice cards and opens zoom modal", async () => {
+  const videoSrc = "data:video/mp4;base64,AAAA";
+  const audioSrc = "data:audio/mpeg;base64,SUQz";
+  const pdfSrc = "data:application/pdf;base64,JVBERg==";
+  vi.mocked(tauriApi.chatViewImage).mockImplementation(async (_agent, id) => {
+    if (id === "file-1-1-0") return videoSrc;
+    if (id === "file-1-1-1") return audioSrc;
+    if (id === "file-1-2-0") return pdfSrc;
+    return null;
+  });
+  vi.mocked(tauriApi.chatViewLog).mockResolvedValue({
+    epoch: 1, last: 2, attached: true,
+    items: [
+      {
+        seq: 1, role: "assistant", kind: "text", sidechain: false, isError: false,
+        text: "clips/demo.mp4 와 clips/bgm.mp3",
+        files: [
+          { name: "demo.mp4", media: { id: "file-1-1-0", mediaType: "video/mp4", bytes: 4096, source: "clips/demo.mp4" } },
+          { name: "bgm.mp3", media: { id: "file-1-1-1", mediaType: "audio/mpeg", bytes: 2048, source: "clips/bgm.mp3" } },
+        ],
+      },
+      {
+        seq: 2, role: "user", kind: "text", sidechain: false, isError: false,
+        notice: true,
+        text: "<agent-message>clips/spec.pdf</agent-message>",
+        parts: [{ type: "tag", tag: "agent-message", body: "clips/spec.pdf" }],
+        files: [
+          { name: "spec.pdf", media: { id: "file-1-2-0", mediaType: "application/pdf", bytes: 10240, source: "clips/spec.pdf" } },
+        ],
+      },
+    ],
+  });
+  const view = render(<ChatView agentId="agent" active />);
+  try {
+    await waitFor(() => {
+      expect(view.container.querySelector(".chat-msg.assistant video")?.getAttribute("src")).toBe(videoSrc);
+      expect(view.container.querySelector(".chat-msg.assistant audio")?.getAttribute("src")).toBe(audioSrc);
+      expect(view.container.querySelector(".chat-notice .chat-pdf-card")).not.toBeNull();
+    });
+    const pdfCard = view.container.querySelector<HTMLButtonElement>(".chat-notice .chat-pdf-card")!;
+    fireEvent.click(pdfCard);
+    expect(view.container.querySelector(".chat-view-zoom iframe.chat-zoom-pdf")?.getAttribute("src")).toBe(pdfSrc);
+  } finally {
+    view.unmount();
+  }
+});

@@ -87,7 +87,7 @@ fn parse_step(v: &Value, transcript: Option<&Path>) -> Vec<TranscriptItem> {
 }
 
 /// 읽은 이미지는 `logs/media/`, 생성한 이미지는 대화 폴더 바로 아래에 저장된다.
-fn conversation_root(transcript: &Path) -> Option<&Path> {
+pub(crate) fn conversation_root(transcript: &Path) -> Option<&Path> {
     let logs = transcript.parent()?;
     let generated = logs.parent()?;
     if logs.file_name()?.to_str()? != "logs" || generated.file_name()?.to_str()? != ".system_generated" {

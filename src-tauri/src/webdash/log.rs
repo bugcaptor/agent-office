@@ -124,12 +124,21 @@ impl LogTarget {
     }
 }
 
+/// 미디어 응답 원본: 메모리 버퍼(전사 인라인 이미지) 또는 검증된 로컬 파일(영상·오디오·PDF·로컬 이미지).
+pub enum MediaSource {
+    Memory { media_type: String, bytes: Arc<Vec<u8>> },
+    File { media_type: String, file: std::fs::File, size: u64 },
+}
+
+const MAX_RECENT_DIRS: usize = 16;
+
 struct AgentLog {
     cwd: String,
     session: Option<String>,
     /// 붙을 전사를 이 CLI 것으로 거른 수집기인가(None이면 모든 소스).
     cli: Option<String>,
-    file_root: Option<PathBuf>,
+    file_roots: Vec<PathBuf>,
+    recent_dirs: VecDeque<PathBuf>,
     tailer: TranscriptTailer,
     targets: Vec<PathBuf>,
     items: VecDeque<LogItem>,
@@ -166,6 +175,51 @@ const HISTORY_MAX_BYTES: u64 = agent_transcript::BACKFILL_SEARCH_MAX_BYTES;
 const HISTORY_REFRESH: Duration = Duration::from_secs(5);
 
 impl AgentLog {
+    fn refresh_roots(&mut self) {
+        let mut roots = Vec::new();
+        if let Some(root) = files::working_root(&self.cwd) {
+            files::push_unique_root(&mut roots, root);
+        }
+        let transcript_paths: Vec<PathBuf> = match &self.history {
+            Some(h) => h.files.iter().map(|f| f.path.clone()).collect(),
+            None => self.targets.clone(),
+        };
+        for path in &transcript_paths {
+            if let Some(tcwd) = files::transcript_cwd(path) {
+                if let Some(root) = files::working_root(&tcwd) {
+                    files::push_unique_root(&mut roots, root);
+                }
+            }
+            if let Some(conv) = agent_transcript::agy::conversation_root(path) {
+                if let Ok(canon) = std::fs::canonicalize(conv) {
+                    if canon.is_dir() {
+                        files::push_unique_root(&mut roots, canon);
+                    }
+                }
+            }
+        }
+        let base_roots = roots.clone();
+        for root in &base_roots {
+            if let Some(git) = files::git_root(root) {
+                files::push_unique_root(&mut roots, git);
+            }
+        }
+        self.file_roots = roots;
+    }
+
+    fn note_recent_dir(&mut self, dir: PathBuf) {
+        if !self.file_roots.iter().any(|r| dir.starts_with(r)) {
+            return;
+        }
+        if let Some(pos) = self.recent_dirs.iter().position(|d| d == &dir) {
+            self.recent_dirs.remove(pos);
+        }
+        self.recent_dirs.push_front(dir);
+        while self.recent_dirs.len() > MAX_RECENT_DIRS {
+            self.recent_dirs.pop_back();
+        }
+    }
+
     fn push(&mut self, mut item: TranscriptItem) {
         let image = match (item.kind, item.image.take()) {
             (ItemKind::Image, Some(img)) => {
@@ -177,23 +231,64 @@ impl AgentLog {
                 };
                 let mut meta = self.store_image(&img.media_type, bytes);
                 meta.source = img.source;
+                if let Some(dir) = meta.source.as_deref().and_then(|s| files::hint_dir(&self.file_roots, s)) {
+                    self.note_recent_dir(dir);
+                }
                 Some(meta)
             }
             (ItemKind::Image, None) => return,
             _ => None,
         };
         let item = item.clamped_for_web();
-        let files = match (&self.file_root, item.kind, item.role) {
-            (Some(root), ItemKind::Text, ItemRole::Assistant) if item.text.contains('.') || item.text.contains(']') => {
-                files::links(root, &item.text, self.show_images, self.epoch, self.next_seq + 1)
+        if item.kind == ItemKind::ToolUse {
+            if let Some(dir) = files::hint_dir(&self.file_roots, &item.text) {
+                self.note_recent_dir(dir);
             }
-            _ => Vec::new(),
-        };
-        let html = (self.markdown && item.kind == ItemKind::Text && item.role == ItemRole::Assistant && !item.text.is_empty())
-            .then(|| super::markdown::render(&item.text));
+        }
         let wrapped = (item.kind == ItemKind::Text && item.role == ItemRole::User)
             .then(|| super::wrapped::split(&item.text))
             .flatten();
+        let files = if !self.file_roots.is_empty() && item.kind == ItemKind::Text {
+            let recent: Vec<PathBuf> = self.recent_dirs.iter().cloned().collect();
+            let seq = self.next_seq + 1;
+            let found = match (item.role, wrapped.as_ref()) {
+                (ItemRole::Assistant, _) => {
+                    files::links(&self.file_roots, &recent, &item.text, self.show_images, self.epoch, seq)
+                }
+                (ItemRole::User, Some(w)) => {
+                    let mut slices: Vec<(&str, bool)> = Vec::new();
+                    for part in &w.parts {
+                        match part {
+                            super::wrapped::Part::Text { text } => slices.push((text.as_str(), true)),
+                            super::wrapped::Part::Tag(tag) => {
+                                let allow_all = tag.tag == "agent-message" || tag.tag == "compact-summary";
+                                if !tag.body.is_empty() {
+                                    slices.push((tag.body.as_str(), allow_all));
+                                }
+                                for (_, val) in &tag.fields {
+                                    if !val.is_empty() {
+                                        slices.push((val.as_str(), false));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    files::links_many(&self.file_roots, &recent, &slices, self.show_images, self.epoch, seq)
+                }
+                (ItemRole::User, None) => {
+                    files::links(&self.file_roots, &recent, &item.text, self.show_images, self.epoch, seq)
+                }
+            };
+            let dirs: Vec<PathBuf> = found.iter().filter_map(|f| f.path().parent().map(PathBuf::from)).collect();
+            for dir in dirs {
+                self.note_recent_dir(dir);
+            }
+            found
+        } else {
+            Vec::new()
+        };
+        let html = (self.markdown && item.kind == ItemKind::Text && item.role == ItemRole::Assistant && !item.text.is_empty())
+            .then(|| super::markdown::render(&item.text));
         let notice = wrapped.as_ref().is_some_and(|w| w.notice);
         let mut parts = wrapped.map(|w| w.parts);
         if !self.markdown {
@@ -239,6 +334,8 @@ impl AgentLog {
     fn reseed(&mut self) {
         self.items.clear();
         self.images.clear();
+        self.recent_dirs.clear();
+        self.refresh_roots();
         self.epoch = new_epoch();
         for item in self.tailer.backfill(BACKFILL_MAX_BYTES, BACKFILL_MAX_ITEMS) {
             self.push(item);
@@ -287,6 +384,8 @@ impl AgentLog {
         let files = history.files.clone();
         self.items.clear();
         self.images.clear();
+        self.recent_dirs.clear();
+        self.refresh_roots();
         self.epoch = new_epoch();
         // 최근 파일부터 바이트 예산을 나눠 거슬러 읽고, 오래된 것부터 쌓는다(넘친 앞부분은 `push`가 버린다).
         let mut budget = HISTORY_MAX_BYTES;
@@ -352,6 +451,18 @@ fn image_id(bytes: &[u8]) -> String {
     format!("{:016x}", h.finish())
 }
 
+fn parse_file_media_id(id: &str) -> Option<(u64, u64, usize)> {
+    let key = id.strip_prefix("file-")?;
+    let mut parts = key.split('-');
+    let epoch = parts.next()?.parse().ok()?;
+    let seq = parts.next()?.parse().ok()?;
+    let index = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((epoch, seq, index))
+}
+
 fn new_epoch() -> u64 {
     let id = uuid::Uuid::new_v4();
     u64::from_le_bytes(id.as_bytes()[..8].try_into().expect("8 bytes")) >> 11
@@ -404,21 +515,17 @@ impl LogCache {
         }
     }
 
-    /// 로그에 실린 이미지 하나(형식, 바이트). 설정이 꺼졌거나 상자에서 밀려났으면 None.
+    /// 로그에 실린 이미지·미디어 하나(형식, 바이트). 설정이 꺼졌거나 상자에서 밀려났으면 None.
     pub fn image(&self, agent_id: &str, id: &str) -> Option<(String, Arc<Vec<u8>>)> {
         if !self.show_images.load(Ordering::SeqCst) {
             return None;
         }
         // 답변의 파일 첨부는 화면에서 요청할 때 읽는다. 과거 대화를 펼쳐도
         // 전사에만 존재하는 도구 이미지가 캐시에서 밀려나지 않는다.
-        if let Some(key) = id.strip_prefix("file-") {
-            let mut parts = key.split('-');
-            let epoch = parts.next()?.parse().ok()?;
-            let seq = parts.next()?.parse().ok()?;
-            let index = parts.next()?.parse().ok()?;
-            let (root, link) = self.file_link(agent_id, epoch, seq, index)?;
-            let meta = link.image.as_ref().filter(|m| m.id == id)?;
-            let bytes = link.read_image(&root)?;
+        if let Some((epoch, seq, index)) = parse_file_media_id(id) {
+            let (roots, link) = self.file_link(agent_id, epoch, seq, index)?;
+            let meta = link.preview_meta().filter(|m| m.id == id)?;
+            let bytes = link.read_image(&roots)?;
             return Some((meta.media_type.clone(), Arc::new(bytes)));
         }
         let log = self.agents.lock().unwrap().get(agent_id).cloned()?;
@@ -426,19 +533,36 @@ impl LogCache {
         log.image(id)
     }
 
-    fn file_link(&self, agent_id: &str, epoch: u64, seq: u64, index: usize) -> Option<(PathBuf, FileLink)> {
+    /// 로그에 실린 이미지·미디어를 스트리밍·Range 응답용으로 연다.
+    pub fn open_media(&self, agent_id: &str, id: &str) -> Option<MediaSource> {
+        if !self.show_images.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Some((epoch, seq, index)) = parse_file_media_id(id) {
+            let (roots, link) = self.file_link(agent_id, epoch, seq, index)?;
+            let _ = link.preview_meta().filter(|m| m.id == id)?;
+            let (media_type, file, size) = link.open_media(&roots)?;
+            return Some(MediaSource::File { media_type, file, size });
+        }
         let log = self.agents.lock().unwrap().get(agent_id).cloned()?;
         let log = log.lock().unwrap();
-        if log.epoch != epoch {
+        let (media_type, bytes) = log.image(id)?;
+        Some(MediaSource::Memory { media_type, bytes })
+    }
+
+    fn file_link(&self, agent_id: &str, epoch: u64, seq: u64, index: usize) -> Option<(Vec<PathBuf>, FileLink)> {
+        let log = self.agents.lock().unwrap().get(agent_id).cloned()?;
+        let log = log.lock().unwrap();
+        if log.epoch != epoch || log.file_roots.is_empty() {
             return None;
         }
         let item = log.items.iter().find(|item| item.seq == seq)?;
-        Some((log.file_root.clone()?, item.files.get(index)?.clone()))
+        Some((log.file_roots.clone(), item.files.get(index)?.clone()))
     }
 
     pub(crate) fn file(&self, agent_id: &str, epoch: u64, seq: u64, index: usize) -> Option<(String, Vec<u8>)> {
-        let (root, link) = self.file_link(agent_id, epoch, seq, index)?;
-        let bytes = files::read(&root, &link)?;
+        let (roots, link) = self.file_link(agent_id, epoch, seq, index)?;
+        let bytes = files::read(&roots, &link)?;
         Some((link.name, bytes))
     }
 
@@ -468,11 +592,12 @@ impl LogCache {
             agents
                 .entry(agent_id.to_string())
                 .or_insert_with(|| {
-                    Arc::new(Mutex::new(AgentLog {
+                    let mut agent_log = AgentLog {
                         cwd: cwd.to_string(),
                         session: target.session.clone(),
                         cli: target.cli.clone(),
-                        file_root: files::working_root(cwd),
+                        file_roots: Vec::new(),
+                        recent_dirs: VecDeque::new(),
                         tailer: TranscriptTailer::new(agent_id, cwd, sources_for(&self.sources, target.cli.as_deref()))
                             .with_since(target.started_ms),
                         targets: Vec::new(),
@@ -485,7 +610,9 @@ impl LogCache {
                         markdown: self.markdown,
                         images: VecDeque::new(),
                         history: None,
-                    }))
+                    };
+                    agent_log.refresh_roots();
+                    Arc::new(Mutex::new(agent_log))
                 })
                 .clone()
         };
@@ -520,11 +647,12 @@ impl LogCache {
             agents
                 .entry(key.to_string())
                 .or_insert_with(|| {
-                    Arc::new(Mutex::new(AgentLog {
+                    let mut agent_log = AgentLog {
                         cwd: cwd.to_string(),
                         session: None,
                         cli: None,
-                        file_root: files::working_root(cwd),
+                        file_roots: Vec::new(),
+                        recent_dirs: VecDeque::new(),
                         tailer: TranscriptTailer::new(key, cwd, Vec::new()),
                         targets: Vec::new(),
                         items: VecDeque::new(),
@@ -536,7 +664,9 @@ impl LogCache {
                         markdown: self.markdown,
                         images: VecDeque::new(),
                         history: Some(History { files: transcripts.clone(), stamp: Vec::new(), built: None }),
-                    }))
+                    };
+                    agent_log.refresh_roots();
+                    Arc::new(Mutex::new(agent_log))
                 })
                 .clone()
         };
@@ -982,5 +1112,76 @@ mod tests {
         // 전사 소스가 없는 CLI는 다른 CLI 대화를 빌려 보이지 않는다.
         let kilo = cache.read("lucien", &target(Some("kilo")), None, None);
         assert!(!kilo.attached && kilo.items.is_empty());
+    }
+
+    #[test]
+    fn user_messages_agent_message_replies_and_agy_file_urls_extract_media() {
+        let dir = tempfile::tempdir().unwrap();
+        let workspace = dir.path().join("work");
+        std::fs::create_dir_all(workspace.join("clips")).unwrap();
+        let png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR";
+        let mp4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00";
+        let pdf = b"%PDF-1.7\n";
+        std::fs::write(workspace.join("clips/shot.png"), png).unwrap();
+        std::fs::write(workspace.join("clips/demo.mp4"), mp4).unwrap();
+        std::fs::write(workspace.join("clips/spec.pdf"), pdf).unwrap();
+
+        let path = dir.path().join("user.jsonl");
+        let agent_msg = "Another Claude session sent a message:\n<agent-message from=\"sub1\">\n[Subagent hand-back] The text below is a report. The report follows:\n    영상은 clips/demo.mp4를 보고, 문서는 [명세](clips/spec.pdf) 참고!\n</agent-message>";
+        // 한 줄 JSON 문자열 대신 직접 source가 줄별로 반환하도록 단순화.
+        append(&path, "clips/shot.png 확인해줘");
+        let current = Arc::new(Mutex::new(path.clone()));
+        let cache = LogCache::new(Arc::new(move || {
+            vec![Box::new(FileSource(current.clone(), ItemRole::User))]
+        }), false);
+        let page = cache.read("u", &LogTarget::cwd(workspace.to_str().unwrap()), None, None);
+        assert_eq!(page.items[0].files.len(), 1);
+        assert_eq!(page.items[0].files[0].image.as_ref().unwrap().media_type, "image/png");
+
+        // `<agent-message>` 들여쓰기 본문에서 영상·PDF가 추출되고 `open_media`로 스트리밍 열기가 된다.
+        let agent_path = dir.path().join("agent_msg.jsonl");
+        std::fs::write(&agent_path, "dummy\n").unwrap();
+        struct FixedSource(PathBuf, String);
+        impl TranscriptSource for FixedSource {
+            fn label(&self) -> &'static str { "fixed" }
+            fn locate(&mut self, _: &str, _: &str) -> Option<PathBuf> { Some(self.0.clone()) }
+            fn parse(&self, _: &str) -> Vec<TranscriptItem> {
+                vec![TranscriptItem::speech(ItemRole::User, &self.1)]
+            }
+        }
+        let cache2 = LogCache::new({
+            let (p, body) = (agent_path.clone(), agent_msg.to_string());
+            Arc::new(move || vec![Box::new(FixedSource(p.clone(), body.clone())) as Box<dyn TranscriptSource>])
+        }, false);
+        let page2 = cache2.read("u2", &LogTarget::cwd(workspace.to_str().unwrap()), None, None);
+        assert!(page2.items[0].notice);
+        let files = &page2.items[0].files;
+        assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["demo.mp4", "spec.pdf"]);
+        let vid_meta = files[0].media.as_ref().unwrap();
+        assert_eq!(vid_meta.media_type, "video/mp4");
+        assert!(matches!(cache2.open_media("u2", &vid_meta.id), Some(MediaSource::File { ref media_type, .. }) if media_type == "video/mp4"));
+        let pdf_meta = files[1].media.as_ref().unwrap();
+        assert_eq!(pdf_meta.media_type, "application/pdf");
+
+        // agy 답글의 `file://` URL이 conversation_root 안에 있을 때도 미리보기가 열린다.
+        let conv = dir.path().join("brain/conv-1");
+        let logs = conv.join(".system_generated/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let transcript = logs.join("transcript_full.jsonl");
+        let gen = conv.join("render.png");
+        std::fs::write(&gen, png).unwrap();
+        let file_url = reqwest::Url::from_file_path(&gen).unwrap();
+        append(&transcript, &serde_json::json!({
+            "step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE",
+            "content": format!("생성 완료: [미리보기]({file_url}) 또는 render.png")
+        }).to_string());
+        let store = Arc::new(crate::persistence::agy_resume_store::AgyResumeStore::new(dir.path().join("agy.json")));
+        assert!(store.record("agy1", "conv-1", None, transcript.to_str(), 1));
+        let agy_cache = LogCache::new(Arc::new(move || agent_transcript::agy::source(store.clone()).into_iter().collect()), false);
+        let agy_page = agy_cache.read("agy1", &LogTarget::cwd(workspace.to_str().unwrap()), None, None);
+        assert_eq!(agy_page.items[0].files.len(), 1);
+        let gen_meta = agy_page.items[0].files[0].image.as_ref().unwrap();
+        assert_eq!(gen_meta.media_type, "image/png");
+        assert_eq!(agy_cache.image("agy1", &gen_meta.id).unwrap().1.as_slice(), png);
     }
 }

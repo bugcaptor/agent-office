@@ -421,7 +421,7 @@ async fn page() -> Response {
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
+        HeaderValue::from_static("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
     );
     res
 }
@@ -739,31 +739,160 @@ async fn character_png(ctx: &Dash, agent: &str, kind: &'static str) -> Response 
     png_response(bytes, true)
 }
 
-/// 대화 로그에 실린 이미지. `<img>`도 기기 쿠키로 인증된다.
-async fn image(State(ctx): Ctx, Path((agent, id)): Path<(String, String)>) -> Response {
-    let found = if let Some((remote, device, agent)) = remote_of(&ctx, &agent) {
-        remote_image(&remote, &device, &agent, &id, "web").await.map(|(t, b)| (t, Arc::new(b)))
+/// 대화 로그에 실린 이미지·영상·오디오·PDF. `<img>`/`<video>`/`<audio>`/`<iframe>`도 기기 쿠키로 인증된다.
+async fn image(State(ctx): Ctx, headers: HeaderMap, Path((agent, id)): Path<(String, String)>) -> Response {
+    let source = if let Some((remote, device, agent)) = remote_of(&ctx, &agent) {
+        remote_image(&remote, &device, &agent, &id, "web")
+            .await
+            .map(|(media_type, bytes)| super::log::MediaSource::Memory { media_type, bytes: Arc::new(bytes) })
     } else {
         // 로그 수집기 잠금은 파일을 읽는 동안 잡혀 있을 수 있다 — 블로킹 스레드에서 기다린다.
         let dash = ctx.dash.clone();
-        tokio::task::spawn_blocking(move || dash.logs.image(&agent, &id)).await.ok().flatten()
+        tokio::task::spawn_blocking(move || dash.logs.open_media(&agent, &id)).await.ok().flatten()
     };
-    let Some((media_type, bytes)) = found else {
+    let Some(source) = source else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    image_response(&media_type, bytes.as_ref().clone())
+    let range_hdr = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).map(str::to_string);
+    tokio::task::spawn_blocking(move || media_source_response(source, range_hdr.as_deref()))
+        .await
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-fn image_response(media_type: &str, bytes: Vec<u8>) -> Response {
+fn media_csp(media_type: &str) -> HeaderValue {
+    if media_type == "application/pdf" {
+        // 내장 PDF 뷰어(iframe)가 동작하되 스크립트·외부 출처는 차단한다.
+        HeaderValue::from_static("default-src 'none'; object-src 'self'; frame-ancestors 'self'")
+    } else {
+        HeaderValue::from_static("default-src 'none'; sandbox")
+    }
+}
+
+fn apply_media_headers(res: &mut Response, media_type: &str) -> bool {
     let Ok(content_type) = HeaderValue::from_str(media_type) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return false;
     };
-    let mut res = Response::new(Body::from(bytes));
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, content_type);
+    h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
-    res
+    h.insert(header::CONTENT_SECURITY_POLICY, media_csp(media_type));
+    if media_type == "application/pdf" {
+        h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("inline"));
+    }
+    true
+}
+
+fn media_source_response(source: super::log::MediaSource, range_hdr: Option<&str>) -> Response {
+    use super::files::{parse_http_range, read_file_slice, HttpRange};
+    use std::io::Read as _;
+
+    match source {
+        super::log::MediaSource::Memory { media_type, bytes } => {
+            let total = bytes.len() as u64;
+            if let Some(range) = range_hdr.and_then(|h| parse_http_range(h, total)) {
+                match range {
+                    HttpRange::Unsatisfiable => {
+                        let mut res = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+                        if let Ok(v) = HeaderValue::from_str(&format!("bytes */{total}")) {
+                            res.headers_mut().insert(header::CONTENT_RANGE, v);
+                        }
+                        return res;
+                    }
+                    HttpRange::Range(start, end) => {
+                        let slice = bytes[start as usize..=end as usize].to_vec();
+                        let len = slice.len();
+                        let mut res = Response::new(Body::from(slice));
+                        *res.status_mut() = StatusCode::PARTIAL_CONTENT;
+                        if !apply_media_headers(&mut res, &media_type) {
+                            return StatusCode::NOT_FOUND.into_response();
+                        }
+                        if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{total}")) {
+                            res.headers_mut().insert(header::CONTENT_RANGE, v);
+                        }
+                        if let Ok(v) = HeaderValue::from_str(&len.to_string()) {
+                            res.headers_mut().insert(header::CONTENT_LENGTH, v);
+                        }
+                        return res;
+                    }
+                }
+            }
+            let mut res = Response::new(Body::from(bytes.as_ref().clone()));
+            if !apply_media_headers(&mut res, &media_type) {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            if let Ok(v) = HeaderValue::from_str(&total.to_string()) {
+                res.headers_mut().insert(header::CONTENT_LENGTH, v);
+            }
+            res
+        }
+        super::log::MediaSource::File { media_type, mut file, size } => {
+            if let Some(range) = range_hdr.and_then(|h| parse_http_range(h, size)) {
+                match range {
+                    HttpRange::Unsatisfiable => {
+                        let mut res = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+                        if let Ok(v) = HeaderValue::from_str(&format!("bytes */{size}")) {
+                            res.headers_mut().insert(header::CONTENT_RANGE, v);
+                        }
+                        return res;
+                    }
+                    HttpRange::Range(start, end) => {
+                        let Ok(slice) = read_file_slice(&mut file, start, end) else {
+                            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                        };
+                        let len = slice.len();
+                        let actual_end = start + len.saturating_sub(1) as u64;
+                        let mut res = Response::new(Body::from(slice));
+                        *res.status_mut() = StatusCode::PARTIAL_CONTENT;
+                        if !apply_media_headers(&mut res, &media_type) {
+                            return StatusCode::NOT_FOUND.into_response();
+                        }
+                        if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{actual_end}/{size}")) {
+                            res.headers_mut().insert(header::CONTENT_RANGE, v);
+                        }
+                        if let Ok(v) = HeaderValue::from_str(&len.to_string()) {
+                            res.headers_mut().insert(header::CONTENT_LENGTH, v);
+                        }
+                        return res;
+                    }
+                }
+            }
+            // Range 없이 전체 요청: 작은 파일은 바로 응답, 큰 파일은 64 KiB 청크 스트림.
+            let body = if size <= super::files::MEDIA_RANGE_CHUNK {
+                let mut buf = Vec::with_capacity(size as usize);
+                if file.read_to_end(&mut buf).is_err() {
+                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                }
+                Body::from(buf)
+            } else {
+                let stream = futures_util::stream::unfold(Some(file), |state| async move {
+                    let mut f = state?;
+                    let mut buf = vec![0u8; 64 * 1024];
+                    match tokio::task::spawn_blocking(move || {
+                        let n = f.read(&mut buf)?;
+                        buf.truncate(n);
+                        Ok::<_, std::io::Error>((f, buf))
+                    })
+                    .await
+                    {
+                        Ok(Ok((f, buf))) if !buf.is_empty() => Some((Ok::<_, std::io::Error>(buf), Some(f))),
+                        Ok(Ok(_)) => None,
+                        Ok(Err(e)) => Some((Err(e), None)),
+                        Err(_) => None,
+                    }
+                });
+                Body::from_stream(stream)
+            };
+            let mut res = Response::new(body);
+            if !apply_media_headers(&mut res, &media_type) {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            if let Ok(v) = HeaderValue::from_str(&size.to_string()) {
+                res.headers_mut().insert(header::CONTENT_LENGTH, v);
+            }
+            res
+        }
+    }
 }
 
 async fn download_file(
@@ -860,7 +989,7 @@ async fn discussion(State(ctx): Ctx, Path(id): Path<String>) -> Json<Value> {
     if let Some(h) = found.as_ref().and_then(|d| d.human.as_ref()) {
         names.insert(crate::types::HUMAN_PARTICIPANT_ID.to_string(), h.name.clone());
     }
-    let root = found.as_ref().and_then(super::discussion_images::root);
+    let roots = found.as_ref().map(super::discussion_images::roots).unwrap_or_default();
     let transcript = found.map(|d| d.transcript).unwrap_or_default();
     let skip = transcript.len().saturating_sub(TRANSCRIPT_ITEMS);
     let rows: Vec<Value> = transcript
@@ -869,7 +998,11 @@ async fn discussion(State(ctx): Ctx, Path(id): Path<String>) -> Json<Value> {
         .skip(skip)
         .map(|(index, u)| {
             let text = clip(&u.text, BODY_CHARS);
-            let images = root.as_deref().map(|r| super::discussion_images::list(r, &u.text)).unwrap_or_default();
+            let images = if roots.is_empty() {
+                Vec::new()
+            } else {
+                super::discussion_images::list(&roots, &u.text)
+            };
             json!({
                 "index": index,
                 "at": u.at,
@@ -887,20 +1020,19 @@ async fn discussion(State(ctx): Ctx, Path(id): Path<String>) -> Json<Value> {
     ok(json!({ "status": status, "transcript": rows }))
 }
 
-/// 토의 발언에 적힌 작업 폴더 그림(`/discussions/:id/image/:index/:n`, 순번은 위 `images[].n`).
-async fn discussion_image(State(ctx): Ctx, Path((id, index, n)): Path<(String, usize, usize)>) -> Response {
+/// 토의 발언에 적힌 작업 폴더 미디어(`/discussions/:id/image/:index/:n`, 순번은 위 `images[].n`).
+async fn discussion_image(State(ctx): Ctx, headers: HeaderMap, Path((id, index, n)): Path<(String, usize, usize)>) -> Response {
+    let range_hdr = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).map(str::to_string);
     let found = tokio::task::spawn_blocking(move || {
         let d = crate::control::discussion::find(&ctx.ctl, &id)?;
-        let root = super::discussion_images::root(&d)?;
-        super::discussion_images::read(&root, &d.transcript.get(index)?.text, n)
+        let roots = super::discussion_images::roots(&d);
+        let (media_type, file, size) = super::discussion_images::open_media(&roots, &d.transcript.get(index)?.text, n)?;
+        Some(media_source_response(super::log::MediaSource::File { media_type, file, size }, range_hdr.as_deref()))
     })
     .await
     .ok()
     .flatten();
-    let Some((media_type, bytes)) = found else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    image_response(&media_type, bytes)
+    found.unwrap_or_else(|| StatusCode::NOT_FOUND.into_response())
 }
 
 // ── 쓰기(간접 명령) ───────────────────────────────────────────────────

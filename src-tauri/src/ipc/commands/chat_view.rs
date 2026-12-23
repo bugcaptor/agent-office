@@ -150,14 +150,17 @@ pub async fn chat_view_download(
 }
 
 fn image_name(image_id: &str, media: &str) -> String {
-    let ext = match media {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        _ => "bin",
+    let ext = crate::webdash::files::extension_for_media_type(media);
+    let prefix = if media.starts_with("video/") {
+        "video"
+    } else if media.starts_with("audio/") {
+        "audio"
+    } else if media == "application/pdf" {
+        "document"
+    } else {
+        "image"
     };
-    format!("image-{image_id}.{ext}")
+    format!("{prefix}-{image_id}.{ext}")
 }
 
 /// 다른 머신 대화에 실린 원본(그 머신에 묻는다).
@@ -189,10 +192,17 @@ async fn local_download(
 ) -> Result<(String, std::sync::Arc<Vec<u8>>), String> {
     let dash = app_state.web_dash.clone();
     tokio::task::spawn_blocking(move || match source {
-        ChatDownload::Image { image_id } => {
-            let (media, bytes) = dash.app_logs.image(&agent_id, &image_id).ok_or("image-gone")?;
-            Ok((image_name(&image_id, &media), bytes))
-        }
+        ChatDownload::Image { image_id } => match dash.app_logs.open_media(&agent_id, &image_id).ok_or("image-gone")? {
+            crate::webdash::log::MediaSource::Memory { media_type, bytes } => {
+                Ok((image_name(&image_id, &media_type), bytes))
+            }
+            crate::webdash::log::MediaSource::File { media_type, mut file, size } => {
+                use std::io::Read as _;
+                let mut buf = Vec::with_capacity((size as usize).min(crate::webdash::files::MAX_FILE_BYTES as usize));
+                file.read_to_end(&mut buf).map_err(|_| "image-gone")?;
+                Ok((image_name(&image_id, &media_type), std::sync::Arc::new(buf)))
+            }
+        },
         ChatDownload::File { epoch, seq, index } => dash
             .app_logs
             .file(&agent_id, epoch, seq, index)

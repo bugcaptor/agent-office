@@ -52,11 +52,11 @@ const S = {
     askNote: "터미널에도 같은 대화상자가 떠 있습니다. 먼저 답한 쪽이 반영되고, 터미널에서 답하면 이 카드는 잠시 뒤 사라집니다.",
     allow: "허용", allowAlways: "허용하고 다시 묻지 않기", deny: "거부", dismiss: "웹에서 닫기", denyPh: "거부 사유(선택, 에이전트에게 전함)",
     askOther: "직접 입력", askSend: "답 보내기", askPick: "모든 질문에 답을 고르거나 입력하세요", askContent: "내용 보기",
-    askGone: "이미 답했거나 사라진 요청입니다", askCount: (n) => `답을 기다리는 요청 ${n}건`, imageGone: "🖼 이미지를 더 볼 수 없습니다(오래되어 비웠음)",
+    askGone: "이미 답했거나 사라진 요청입니다", askCount: (n) => `답을 기다리는 요청 ${n}건`, imageGone: "🖼 이미지를 더 볼 수 없습니다(오래되어 비웠음)", mediaGone: "📎 미디어를 더 볼 수 없습니다",
     copyMessage: "메시지 복사", copyText: "텍스트 복사", copyImage: "이미지 복사", copied: "클립보드에 복사했습니다",
     copyFailed: "복사하지 못했습니다. 텍스트를 선택해 복사해 주세요.",
     imageCopyHelp: "이미지를 길게 누르거나 마우스 오른쪽 버튼을 눌러 복사해 주세요.",
-    viewImage: "이미지 확대", download: "다운로드", downloadImage: "이미지 다운로드", downloadFailed: "파일을 다운로드할 수 없습니다",
+    viewImage: "이미지 확대", viewMedia: "크게 보기", previewMedia: "미리보기", openNewTab: "새 탭에서 열기", download: "다운로드", downloadImage: "이미지 다운로드", downloadMedia: "미디어 다운로드", downloadFailed: "파일을 다운로드할 수 없습니다",
     cliRunning: (n) => `${n} 실행 중`, cliBusy: "터미널에서 명령이 실행 중입니다", restartNeeded: "이 터미널은 재시작해야 업무를 보낼 수 있습니다",
     restartWarn: (what) => `${what}. 보내면 터미널을 재시작하므로 지금 세션은 끊깁니다.`,
     cancel: "취소",
@@ -149,11 +149,11 @@ const S = {
     askNote: "The same dialog is open in the terminal. Whichever answers first wins; if you answer in the terminal, this card goes away shortly.",
     allow: "Allow", allowAlways: "Allow and don't ask again", deny: "Deny", dismiss: "Close here", denyPh: "Reason (optional, sent to the agent)",
     askOther: "Type an answer", askSend: "Send answer", askPick: "Pick or type an answer for every question", askContent: "Show content",
-    askGone: "Already answered or gone", askCount: (n) => `${n} request(s) waiting`, imageGone: "🖼 Image no longer available (cleared)",
+    askGone: "Already answered or gone", askCount: (n) => `${n} request(s) waiting`, imageGone: "🖼 Image no longer available (cleared)", mediaGone: "📎 Media no longer available",
     copyMessage: "Copy message", copyText: "Copy text", copyImage: "Copy image", copied: "Copied to clipboard",
     copyFailed: "Could not copy. Select the text and copy it manually.",
     imageCopyHelp: "Touch and hold the image or right-click it to copy.",
-    viewImage: "Enlarge image", download: "Download", downloadImage: "Download image", downloadFailed: "Could not download this file",
+    viewImage: "Enlarge image", viewMedia: "View larger", previewMedia: "Preview", openNewTab: "Open in new tab", download: "Download", downloadImage: "Download image", downloadMedia: "Download media", downloadFailed: "Could not download this file",
     cliRunning: (n) => `${n} running`, cliBusy: "A command is running in the terminal", restartNeeded: "This terminal must restart to receive the task",
     restartWarn: (what) => `${what}. Sending restarts the terminal, so the current session ends.`,
     cancel: "Cancel",
@@ -2025,7 +2025,26 @@ function imageActions(img, url, name) {
     el("button", { class: "b", type: "button", text: S.copyImage, onclick: () => copyImage(img) }),
     downloadButton(S.downloadImage, url, name, S.imageGone));
 }
-const IMAGE_EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+const MEDIA_EXTENSIONS = {
+  "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
+  "image/bmp": "bmp", "image/x-icon": "ico", "image/avif": "avif", "image/svg+xml": "svg",
+  "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "video/ogg": "ogv",
+  "audio/mpeg": "mp3", "audio/wav": "wav", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/aac": "aac", "audio/flac": "flac",
+  "application/pdf": "pdf",
+};
+function mediaKindOf(mediaType) {
+  if (!mediaType) return "image";
+  if (mediaType.startsWith("video/")) return "video";
+  if (mediaType.startsWith("audio/")) return "audio";
+  if (mediaType === "application/pdf") return "pdf";
+  return "image";
+}
+function fmtBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
 function markdownBody(html) {
   const box = el("div", { class: "md" });
   box.innerHTML = html;
@@ -2094,13 +2113,53 @@ function speakerAvatar(role, agentId) {
   img.onerror = () => img.replaceWith(initial());
   return img;
 }
-function renderImage(image, agent, role, side) {
-  const source = () => image.source && el("div", { class: "imgsrc", text: image.source });
-  const url = `/api/image/${agent}/${encodeURIComponent(image.id)}`;
-  const name = `image-${image.id}.${IMAGE_EXTENSIONS[image.mediaType] || "bin"}`;
+function renderMedia(media, agent, role, side, fileName) {
+  const kind = mediaKindOf(media.mediaType);
+  const source = () => media.source && el("div", { class: "imgsrc", text: media.source });
+  const url = `/api/image/${agent}/${encodeURIComponent(media.id)}`;
+  const ext = MEDIA_EXTENSIONS[media.mediaType] || "bin";
+  const name = fileName || `${kind === "pdf" ? "document" : kind}-${media.id}.${ext}`;
+  if (kind === "video") {
+    const vid = el("video", { class: "shot-video" + side, controls: true, preload: "metadata", playsInline: true, src: url });
+    const expand = el("button", { class: "b", type: "button", text: S.viewMedia, onclick: () => {
+      const startTime = vid.currentTime;
+      vid.pause();
+      openLightbox({ kind: "video", src: url, url, name, source: media.source, startTime, opener: expand });
+    } });
+    const wrap = el("div", { class: "imgwrap " + role },
+      vid, source(),
+      el("div", { class: "content-actions" }, expand, downloadButton(S.downloadMedia, url, name, S.mediaGone)));
+    vid.onerror = () => wrap.replaceWith(el("div", { class: "tool" }, S.mediaGone, source()));
+    return wrap;
+  }
+  if (kind === "audio") {
+    const audio = el("audio", { class: "shot-audio", controls: true, preload: "metadata", src: url });
+    const wrap = el("div", { class: "imgwrap " + role },
+      el("div", { class: "media-audio-card" },
+        el("div", { class: "media-title", text: `🔊 ${fileName || leaf(media.source || name)}` }),
+        audio),
+      source(),
+      el("div", { class: "content-actions" }, downloadButton(S.downloadMedia, url, name, S.mediaGone)));
+    audio.onerror = () => wrap.replaceWith(el("div", { class: "tool" }, S.mediaGone, source()));
+    return wrap;
+  }
+  if (kind === "pdf") {
+    const sizeText = media.bytes ? fmtBytes(media.bytes) : "";
+    const card = el("button", { type: "button", class: "media-pdf-card", "aria-label": S.previewMedia,
+      onclick: () => openLightbox({ kind: "pdf", src: url, url, name, source: media.source, opener: card }) },
+      el("span", { class: "media-pdf-icon", "aria-hidden": "true", text: "📄" }),
+      el("span", { class: "media-pdf-meta" },
+        el("span", { class: "media-title", text: fileName || leaf(media.source || name) }),
+        sizeText && el("span", { class: "media-sub", text: `PDF · ${sizeText}` })),
+      el("span", { class: "media-pdf-cta", text: S.previewMedia }));
+    const openLink = el("a", { class: "b", href: url, target: "_blank", rel: "noopener noreferrer", text: S.openNewTab });
+    return el("div", { class: "imgwrap " + role },
+      card, source(),
+      el("div", { class: "content-actions" }, openLink, downloadButton(S.downloadMedia, url, name, S.mediaGone)));
+  }
   const img = el("img", { class: "shot" + side, loading: "lazy", alt: "", src: url });
   const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage,
-    onclick: () => openLightbox(url, url, name, opener) }, img);
+    onclick: () => openLightbox({ kind: "image", src: url, url, name, source: media.source, opener }) }, img);
   const wrap = el("div", { class: "imgwrap " + role }, opener, source(), imageActions(img, url, name));
   img.onerror = () => wrap.replaceWith(el("div", { class: "tool" }, S.imageGone, source()));
   return wrap;
@@ -2110,18 +2169,27 @@ function renderItem(it, agentId) {
   const agent = encodeURIComponent(agentId);
   if (it.kind === "image") {
     if (!it.image) return el("div", { class: "tool", text: S.imageGone });
-    return renderImage(it.image, agent, it.role, side);
+    return renderMedia(it.image, agent, it.role, side);
   }
   if (it.kind === "text") {
     const epoch = logs.get(agentId).epoch;
+    const mediaNodes = (it.files || []).flatMap((file) => {
+      const m = file.image || file.media;
+      return m ? [renderMedia(m, agent, it.role, side, file.name)] : [];
+    });
     const actions = (it.files || []).map((file, index) =>
       downloadButton(`${S.download} · ${file.name}`, `/api/file/${agent}/${epoch}/${it.seq}/${index}`, file.name));
+    if (it.notice && it.parts) {
+      return el("div", { class: "notice" + side },
+        tagParts(it.parts),
+        mediaNodes,
+        actions.length > 0 && el("div", { class: "content-actions" }, actions));
+    }
     const commandOnly = it.parts && it.parts.every((p) => p.tag === "command" || p.tag === "bash-input");
     if (it.text && !commandOnly) actions.unshift(copyButton(it.text, S.copyMessage));
-    if (it.notice && it.parts) return el("div", { class: "notice" + side }, tagParts(it.parts));
     const body = it.html ? markdownBody(it.html) : it.parts ? tagParts(it.parts) : messageBody(it.text);
     const msg = el("div", { class: "msg " + it.role + side }, body,
-      (it.files || []).filter((file) => file.image).map((file) => renderImage(file.image, agent, it.role, side)),
+      mediaNodes,
       actions.length > 0 && el("div", { class: "content-actions" }, actions));
     return el("div", { class: "msgrow " + it.role + side }, speakerAvatar(it.role, agentId), msg);
   }
@@ -2134,20 +2202,45 @@ function renderItem(it, agentId) {
   return el("details", { class: "tool" + (it.isError ? " err" : "") + side },
     el("summary", { text: `↳ ${S.result} · ${n}${L === "ko" ? "" : " "}${S.lines} · ${firstLine(it.text, 60)}` }), textBlock(it.text));
 }
-function openLightbox(src, url, name, opener) {
-  const img = el("img", { src, alt: "" });
-  const actions = imageActions(img, url, name);
-  const box = el("div", { class: "lb", onclick: () => close() },
-    el("div", { class: "lb-content" }, img, actions));
+function openLightbox(opts) {
+  const { kind = "image", src, url, name, source, startTime, opener } = opts;
+  let videoEl = null;
+  let mediaEl;
+  let actions;
+  if (kind === "video") {
+    videoEl = el("video", { class: "lb-video", src, controls: true, autoplay: true, playsInline: true });
+    if (startTime && Number.isFinite(startTime)) {
+      videoEl.addEventListener("loadedmetadata", () => { videoEl.currentTime = startTime; }, { once: true });
+    }
+    mediaEl = videoEl;
+    actions = el("div", { class: "content-actions", onclick: (e) => e.stopPropagation() },
+      downloadButton(S.downloadMedia, url, name, S.mediaGone),
+      el("button", { class: "b", type: "button", text: S.close, onclick: () => close() }));
+  } else if (kind === "pdf") {
+    mediaEl = el("iframe", { class: "lb-pdf", src, title: name || source || "PDF" });
+    actions = el("div", { class: "content-actions", onclick: (e) => e.stopPropagation() },
+      el("a", { class: "b", href: url, target: "_blank", rel: "noopener noreferrer", text: S.openNewTab }),
+      downloadButton(S.downloadMedia, url, name, S.mediaGone),
+      el("button", { class: "b", type: "button", text: S.close, onclick: () => close() }));
+  } else {
+    mediaEl = el("img", { src, alt: "" });
+    actions = imageActions(mediaEl, url, name);
+  }
+  const content = el("div", { class: "lb-content", onclick: (e) => { if (kind !== "image") e.stopPropagation(); } },
+    mediaEl,
+    source && kind !== "image" && el("div", { class: "lb-source", text: source }),
+    actions);
+  const box = el("div", { class: "lb", onclick: () => close() }, content);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
+    if (videoEl) videoEl.pause();
     box.remove();
     document.removeEventListener("keydown", onKey);
-    opener.focus({ preventScroll: true });
+    if (opener && opener.focus) opener.focus({ preventScroll: true });
   };
   document.addEventListener("keydown", onKey);
   document.body.append(box);
-  actions.firstElementChild.focus({ preventScroll: true });
+  if (actions.firstElementChild && actions.firstElementChild.focus) actions.firstElementChild.focus({ preventScroll: true });
 }
 
 function renderTalks() {
@@ -2249,11 +2342,42 @@ function talkUtterance(u, byId, talkId) {
     talkAvatar(u.agentId, name),
     el("div", { class: "talk-bubble" }, headRow, body, shots, u.clipped && el("div", { class: "talk-clipped", text: S.talkClipped })));
 }
-// 발언에 적힌 작업 폴더 그림. 누르면 크게 본다(복사·다운로드는 크게 보기에서).
+// 발언에 적힌 작업 폴더 미디어(그림·영상·오디오·PDF). 누르면 크게 본다.
 function talkImage(talkId, index, im) {
   const url = `/api/discussions/${talkId}/image/${index}/${im.n}`;
+  const kind = mediaKindOf(im.mediaType);
+  const name = leaf(im.source);
+  if (kind === "video") {
+    const vid = el("video", { class: "shot-video", controls: true, preload: "metadata", playsInline: true, src: url });
+    const expand = el("button", { class: "b", type: "button", text: S.viewMedia, onclick: () => {
+      const startTime = vid.currentTime;
+      vid.pause();
+      openLightbox({ kind: "video", src: url, url, name, source: im.source, startTime, opener: expand });
+    } });
+    const wrap = el("figure", { class: "talk-shot talk-media" }, vid, el("figcaption", { class: "imgsrc", text: im.source }),
+      el("div", { class: "content-actions" }, expand, downloadButton(S.downloadMedia, url, name, S.mediaGone)));
+    vid.onerror = () => wrap.replaceWith(el("div", { class: "tool", text: `${S.mediaGone} · ${im.source}` }));
+    return wrap;
+  }
+  if (kind === "audio") {
+    const audio = el("audio", { class: "shot-audio", controls: true, preload: "metadata", src: url });
+    const wrap = el("figure", { class: "talk-shot talk-media" },
+      el("div", { class: "media-audio-card" }, el("div", { class: "media-title", text: `🔊 ${name}` }), audio),
+      el("figcaption", { class: "imgsrc", text: im.source }));
+    audio.onerror = () => wrap.replaceWith(el("div", { class: "tool", text: `${S.mediaGone} · ${im.source}` }));
+    return wrap;
+  }
+  if (kind === "pdf") {
+    const card = el("button", { type: "button", class: "media-pdf-card", "aria-label": S.previewMedia,
+      onclick: () => openLightbox({ kind: "pdf", src: url, url, name, source: im.source, opener: card }) },
+      el("span", { class: "media-pdf-icon", "aria-hidden": "true", text: "📄" }),
+      el("span", { class: "media-pdf-meta" }, el("span", { class: "media-title", text: name }), el("span", { class: "media-sub", text: "PDF" })),
+      el("span", { class: "media-pdf-cta", text: S.previewMedia }));
+    return el("figure", { class: "talk-shot talk-media" }, card, el("figcaption", { class: "imgsrc", text: im.source }));
+  }
   const img = el("img", { class: "shot", loading: "lazy", alt: "", src: url });
-  const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage, onclick: () => openLightbox(url, url, leaf(im.source), opener) }, img);
+  const opener = el("button", { type: "button", class: "shot-open", "aria-label": S.viewImage,
+    onclick: () => openLightbox({ kind: "image", src: url, url, name, source: im.source, opener }) }, img);
   const wrap = el("figure", { class: "talk-shot" }, opener, el("figcaption", { class: "imgsrc", text: im.source }));
   img.onerror = () => wrap.replaceWith(el("div", { class: "tool", text: `${S.imageGone} · ${im.source}` }));
   return wrap;

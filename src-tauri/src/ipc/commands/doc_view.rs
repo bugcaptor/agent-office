@@ -71,12 +71,15 @@ pub async fn open_discussion_transcript(app: AppHandle, id: String, markdown: St
 fn discussion_image_list(store: &crate::persistence::discussion_store::DiscussionStore, id: &str) -> Vec<serde_json::Value> {
     use crate::webdash::discussion_images;
     let Some(d) = store.load().ok().and_then(|all| all.into_iter().find(|d| d.id == id)) else { return Vec::new() };
-    let Some(root) = discussion_images::root(&d) else { return Vec::new() };
+    let roots = discussion_images::roots(&d);
+    if roots.is_empty() {
+        return Vec::new();
+    }
     d.transcript
         .iter()
         .enumerate()
         .filter_map(|(index, u)| {
-            let images = discussion_images::list(&root, &u.text);
+            let images = discussion_images::list(&roots, &u.text);
             (!images.is_empty()).then(|| serde_json::json!({ "index": index, "images": images }))
         })
         .collect()
@@ -98,8 +101,8 @@ pub async fn discussion_image(app_state: tauri::State<'_, crate::state::AppState
     let found = tokio::task::spawn_blocking(move || {
         let store = crate::persistence::discussion_store::DiscussionStore::new(dir);
         let d = store.load().ok()?.into_iter().find(|d| d.id == id)?;
-        let root = crate::webdash::discussion_images::root(&d)?;
-        crate::webdash::discussion_images::read(&root, &d.transcript.get(index)?.text, n)
+        let roots = crate::webdash::discussion_images::roots(&d);
+        crate::webdash::discussion_images::read(&roots, &d.transcript.get(index)?.text, n)
     })
     .await
     .map_err(|e| e.to_string())?;

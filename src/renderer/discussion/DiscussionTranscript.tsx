@@ -19,6 +19,7 @@ import { useNow } from "../workpanels/AutoRunUsage";
 import { useRoleStore } from "./roleStore";
 import { humanTurnOf, participantsModeratorFirst } from "./discussionModel";
 import { speakingSince } from "./officeStage";
+import { appMediaUrl, isTauriRuntime, mediaKindOf, type ChatMediaKind } from "../chatView/chatViewModel";
 import {
   TRANSCRIPT_GROUPS, clockTime, composeTranscriptMarkdown, isLongUtterance, openingProgress, speakerName, speakerRole,
   transcriptGroup, transcriptRows, type TranscriptGroup,
@@ -27,14 +28,14 @@ import {
 /** 맨 아래에서 이 거리(px) 안이면 새 발언을 따라 내려간다. */
 const STICK_PX = 48;
 const FOCUS_FLASH_MS = 2000;
-/** 새 발언이 붙은 뒤 그림 목록을 다시 묻기까지(앱이 토의 파일을 저장할 틈). */
+/** 새 발언이 붙은 뒤 미디어 목록을 다시 묻기까지(앱이 토의 파일을 저장할 틈). */
 const IMAGE_SCAN_DELAY_MS = 400;
-/** 그림 경로처럼 보이는 글이 하나도 없으면 묻지 않는다. */
-const IMAGE_HINT = /\.(png|jpe?g|gif|webp)\b/i;
+/** 미디어 경로처럼 보이는 글이 하나도 없으면 묻지 않는다. */
+const IMAGE_HINT = /\.(png|jpe?g|gif|webp|bmp|ico|avif|svg|mp4|m4v|webm|mov|ogv|mp3|wav|ogg|opus|m4a|aac|flac|pdf)\b/i;
 /** 받은 그림(`data:` URL, 없으면 null). 키는 `토의:위치:순번`. */
 const imageCache = new Map<string, string | null>();
 
-interface ZoomImage { src: string; source: string }
+interface ZoomImage { kind: ChatMediaKind; src: string; source: string; startTime?: number }
 
 /** 발언 위치 → 그 발언에 적힌 그림. 이 머신 토의만 채워진다. */
 function useTranscriptImages(d: Discussion): ReadonlyMap<number, DiscussionImageRef[]> {
@@ -212,29 +213,63 @@ export function withoutInlineImages(html: string): string {
   return DOMPurify.sanitize(box.innerHTML);
 }
 
-/** 발언에 적힌 그림 하나의 미리보기. 처음 보일 때 받아 두고 다시 쓴다. */
+/** 발언에 적힌 미디어 하나의 미리보기. 처음 보일 때 받아 두고 다시 쓴다. */
 function TranscriptImage({ discussionId, index, image, onZoom }: {
   discussionId: string; index: number; image: DiscussionImageRef; onZoom: (image: ZoomImage) => void;
 }) {
   const { t } = useTranslation("discussion");
+  const kind = mediaKindOf(image.mediaType);
+  const streamUrl = kind !== "image" && isTauriRuntime()
+    ? appMediaUrl(`/discussion/${encodeURIComponent(discussionId)}/${index}/${image.n}`)
+    : undefined;
   const key = `${discussionId}:${index}:${image.n}`;
-  const [src, setSrc] = useState<string | null | undefined>(() => imageCache.get(key));
+  const [src, setSrc] = useState<string | null | undefined>(() => streamUrl ?? imageCache.get(key));
+  const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
+    if (streamUrl) { setSrc(streamUrl); return; }
     if (imageCache.has(key)) { setSrc(imageCache.get(key)); return; }
     let live = true;
     tauriApi.discussionImage(discussionId, index, image.n).then(
-      (url) => { imageCache.set(key, url); if (live) setSrc(url); },
+      (url) => { if (kind === "image") imageCache.set(key, url); if (live) setSrc(url); },
       (error: unknown) => { console.warn("discussion: transcript image failed", error); if (live) setSrc(null); },
     );
     return () => { live = false; };
-  }, [discussionId, index, image.n, key]);
+  }, [discussionId, index, image.n, key, kind, streamUrl]);
   const caption = <span className="transcript-image-source" title={image.source}>{image.source}</span>;
   if (src === null) return <figure className="transcript-image gone"><span>{t("transcript.imageGone")}</span>{caption}</figure>;
+  if (src === undefined) return <figure className="transcript-image"><span className="transcript-image-loading" />{caption}</figure>;
+  if (kind === "video") {
+    return <figure className="transcript-image transcript-media">
+      <video ref={videoRef} className="transcript-video" src={src} controls preload="metadata" playsInline onError={() => setSrc(null)} />
+      <div className="transcript-media-row">
+        {caption}
+        <button type="button" className="pixel-btn transcript-media-btn" onClick={() => {
+          const startTime = videoRef.current?.currentTime;
+          videoRef.current?.pause();
+          onZoom({ kind: "video", src, source: image.source, startTime });
+        }}>{t("transcript.imageZoom", { source: image.source })}</button>
+      </div>
+    </figure>;
+  }
+  if (kind === "audio") {
+    return <figure className="transcript-image transcript-media">
+      <audio className="transcript-audio" src={src} controls preload="metadata" onError={() => setSrc(null)} />
+      {caption}
+    </figure>;
+  }
+  if (kind === "pdf") {
+    return <figure className="transcript-image transcript-media">
+      <button type="button" className="transcript-pdf-btn" aria-label={t("transcript.imageZoom", { source: image.source })}
+        onClick={() => onZoom({ kind: "pdf", src, source: image.source })}>
+        <span aria-hidden="true">📄</span>
+        <span className="transcript-pdf-name">{image.source.split(/[\\/]/).pop() ?? image.source}</span>
+      </button>
+      {caption}
+    </figure>;
+  }
   return <figure className="transcript-image">
-    {src === undefined
-      ? <span className="transcript-image-loading" />
-      : <button type="button" className="transcript-image-open" aria-label={t("transcript.imageZoom", { source: image.source })}
-          onClick={() => onZoom({ src, source: image.source })}><img src={src} alt="" /></button>}
+    <button type="button" className="transcript-image-open" aria-label={t("transcript.imageZoom", { source: image.source })}
+      onClick={() => onZoom({ kind: "image", src, source: image.source })}><img src={src} alt="" /></button>
     {caption}
   </figure>;
 }
@@ -243,11 +278,24 @@ function TranscriptImage({ discussionId, index, image, onZoom }: {
 function TranscriptZoom({ image, onClose }: { image: ZoomImage; onClose: () => void }) {
   const { t } = useTranslation("discussion");
   const ref = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
+  const close = () => {
+    videoRef.current?.pause();
+    onClose();
+  };
   return createPortal(<div ref={ref} className="transcript-zoom" role="dialog" aria-modal="true" aria-label={t("transcript.imageZoom", { source: image.source })}
-    tabIndex={-1} onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
-    <img src={image.src} alt="" />
-    <div className="transcript-zoom-source">{image.source}</div>
+    tabIndex={-1} onClick={close} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}>
+    {image.kind === "video" ? (
+      <video ref={videoRef} className="transcript-zoom-video" src={image.src} controls autoPlay playsInline
+        onClick={(e) => e.stopPropagation()}
+        onLoadedMetadata={(e) => { if (image.startTime && Number.isFinite(image.startTime)) e.currentTarget.currentTime = image.startTime; }} />
+    ) : image.kind === "pdf" ? (
+      <iframe className="transcript-zoom-pdf" src={image.src} title={image.source} onClick={(e) => e.stopPropagation()} />
+    ) : (
+      <img src={image.src} alt="" />
+    )}
+    <div className="transcript-zoom-source" onClick={(e) => e.stopPropagation()}>{image.source}</div>
   </div>, document.body);
 }
 

@@ -149,6 +149,43 @@
   cursor: zoom-in;
 }
 .chat-image img { display: block; max-width: 100%; max-height: 360px; object-fit: contain; }
+.chat-video {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  max-height: 360px;
+  border: 2px solid var(--border-dark);
+  background: #000;
+}
+.chat-audio-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 2px solid var(--border-dark);
+  background: var(--bg-panel-hi);
+}
+.chat-audio { width: 100%; max-width: 420px; height: 34px; }
+.chat-pdf-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel-hi);
+  border: 2px solid var(--border-dark);
+  cursor: pointer;
+}
+.chat-pdf-card:hover { border-color: var(--accent); }
+.chat-pdf-icon { font-size: 20px; line-height: 1; flex: none; }
+.chat-pdf-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-media-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-media-sub { font-size: 11px; color: var(--text-dim); }
+.chat-pdf-cta { flex: none; font-size: 12px; color: var(--accent); font-weight: 600; }
 .chat-image-source { margin-top: 3px; font-family: ui-monospace, Menlo, monospace; font-size: 11px; opacity: 0.75; overflow-wrap: anywhere; user-select: text; }
 .chat-image.loading { width: 160px; height: 100px; border: 2px solid var(--border-dark); background: var(--bg-panel-hi); }
 
@@ -163,8 +200,11 @@
   background: rgba(0, 0, 0, 0.86);
   cursor: zoom-out;
 }
-.chat-view-zoom-content { display: flex; flex-direction: column; align-items: center; max-width: 100%; max-height: 100%; }
+.chat-view-zoom-content { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; max-height: 100%; }
 .chat-view-zoom img { max-width: 100%; min-height: 0; object-fit: contain; }
+.chat-zoom-video { max-width: min(92vw, 1080px); max-height: 80vh; background: #000; cursor: default; }
+.chat-zoom-pdf { width: min(90vw, 960px); height: 78vh; border: 2px solid var(--border-dark); background: #fff; cursor: default; }
+.chat-zoom-source { color: #e2e8f0; font-family: ui-monospace, Menlo, monospace; font-size: 11px; max-width: 90vw; overflow-wrap: anywhere; text-align: center; cursor: text; }
 .chat-view-zoom .chat-actions { flex: none; justify-content: center; cursor: default; }
 
 .chat-ask {

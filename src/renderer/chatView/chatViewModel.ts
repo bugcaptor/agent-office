@@ -154,3 +154,33 @@ export function minSec(ms: number): [number, number] {
   const s = Math.floor(ms / 1000);
   return [Math.floor(s / 60), s % 60];
 }
+
+export type ChatMediaKind = "image" | "video" | "audio" | "pdf";
+
+/** MIME 형식으로 미리보기 종류를 나눈다. */
+export function mediaKindOf(mediaType?: string): ChatMediaKind {
+  if (!mediaType) return "image";
+  if (mediaType.startsWith("video/")) return "video";
+  if (mediaType.startsWith("audio/")) return "audio";
+  if (mediaType === "application/pdf") return "pdf";
+  return "image";
+}
+
+/** Tauri 웹뷰 안에서 돌고 있는지(단위 테스트·브라우저 하네스는 false). */
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/** Tauri 커스텀 프로토콜 `aomedia` 주소(Range/206 스트리밍). Windows WebView2는 `http://<scheme>.localhost`. */
+export function appMediaUrl(path: string): string {
+  const isWin = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+  return `${isWin ? "http://aomedia.localhost" : "aomedia://localhost"}${path}`;
+}
+
+/** 파일 크기 표시(예: `1.4 MB`). */
+export function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

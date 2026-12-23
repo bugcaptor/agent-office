@@ -17,15 +17,20 @@ import type { AskAction, ChatImageMeta, ChatLiveStatus, ChatLogItem, ChatLogPage
 import { tauriApi } from "../ipc/tauriApi";
 import { ChatMarkdown, ChatPlainText, CopyableText, CopyButton, DownloadButton, ImageActions, type ShowNotice } from "./ChatLogActions";
 import {
+  appMediaUrl,
   askQuestions,
+  formatByteSize,
   groupChatItems,
+  isTauriRuntime,
   joinAnswers,
   liveState,
+  mediaKindOf,
   mergeChatPage,
   minSec,
   permissionSummary,
   runningTool,
   type ChatBlock,
+  type ChatMediaKind,
   type LiveState,
 } from "./chatViewModel";
 import { useAgentThumb } from "../portrait/agentThumb";
@@ -50,10 +55,14 @@ function Speaker({ role }: { role: ChatLogItem["role"] }) {
 /** 이미지 data URL 캐시(탭을 오가도 다시 받지 않는다). null은 비워진 이미지. */
 const imageCache = new Map<string, string | null>();
 
-interface ImagePreview {
+interface MediaPreview {
   id: string;
+  kind: ChatMediaKind;
   src: string;
-  opener: HTMLButtonElement;
+  source?: string;
+  name?: string;
+  startTime?: number;
+  opener: HTMLElement;
 }
 
 function errorCode(err: unknown): string {
@@ -95,8 +104,9 @@ export function ChatView({ agentId, active, onShowTerminal, remote, history, ban
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState("");
-  const [zoom, setZoom] = useState<ImagePreview | null>(null);
+  const [zoom, setZoom] = useState<MediaPreview | null>(null);
   const zoomImage = useRef<HTMLImageElement>(null);
+  const zoomVideo = useRef<HTMLVideoElement>(null);
   const zoomDialog = useRef<HTMLDivElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -124,6 +134,7 @@ export function ChatView({ agentId, active, onShowTerminal, remote, history, ban
   }, [zoom]);
 
   const closeZoom = () => {
+    zoomVideo.current?.pause();
     setZoom(null);
     zoom?.opener.focus({ preventScroll: true });
   };
@@ -337,9 +348,40 @@ export function ChatView({ agentId, active, onShowTerminal, remote, history, ban
             closeZoom();
           }}
         >
-          <div className="chat-view-zoom-content">
-            <img ref={zoomImage} src={zoom.src} alt="" />
-            <ImageActions imageRef={zoomImage} agentId={agentId} imageId={zoom.id} onNotice={showActionNotice} />
+          <div className="chat-view-zoom-content" onClick={(event) => { if (zoom.kind !== "image") event.stopPropagation(); }}>
+            {zoom.kind === "video" ? (
+              <video
+                ref={zoomVideo}
+                className="chat-zoom-video"
+                src={zoom.src}
+                controls
+                autoPlay
+                playsInline
+                onLoadedMetadata={(event) => {
+                  if (zoom.startTime && Number.isFinite(zoom.startTime)) {
+                    event.currentTarget.currentTime = zoom.startTime;
+                  }
+                }}
+              />
+            ) : zoom.kind === "pdf" ? (
+              <iframe className="chat-zoom-pdf" src={zoom.src} title={zoom.name ?? zoom.source ?? "PDF"} />
+            ) : (
+              <img ref={zoomImage} src={zoom.src} alt="" />
+            )}
+            {zoom.source && zoom.kind !== "image" && <div className="chat-zoom-source">{zoom.source}</div>}
+            {zoom.kind === "image" ? (
+              <ImageActions imageRef={zoomImage} agentId={agentId} imageId={zoom.id} onNotice={showActionNotice} />
+            ) : (
+              <div className="chat-actions" onClick={(event) => event.stopPropagation()}>
+                <DownloadButton
+                  agentId={agentId}
+                  source={{ kind: "image", imageId: zoom.id }}
+                  label={t("chatView.downloadMedia")}
+                  onNotice={showActionNotice}
+                />
+                <button type="button" className="pixel-btn chat-action" onClick={closeZoom}>{t("chatView.close")}</button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -384,7 +426,7 @@ function LiveRow({ live }: { live: LiveState }) {
 interface ItemActions {
   agentId: string;
   epoch: number;
-  onZoom: (image: ImagePreview) => void;
+  onZoom: (preview: MediaPreview) => void;
   onNotice: ShowNotice;
 }
 
@@ -401,10 +443,32 @@ const Block = memo(function Block({ block, ...actions }: ItemActions & { block: 
 
 const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested = false }: ItemActions & { item: ChatLogItem; nested?: boolean }) {
   const { t } = useTranslation("terminal");
-  if (item.kind === "image") return <ChatImage image={item.image} role={item.role} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />;
+  if (item.kind === "image") return <ChatMedia media={item.image} role={item.role} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />;
   if (item.kind === "text") {
+    const mediaNodes = item.files?.map((file) => {
+      const m = file.image ?? file.media;
+      return m && <ChatMedia key={m.id} linked media={m} name={file.name} role={item.role} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />;
+    });
     if (item.notice && item.parts) {
-      return <div className={`chat-notice${item.sidechain ? " side" : ""}`}><ChatTagParts parts={item.parts} onNotice={onNotice} /></div>;
+      return (
+        <div className={`chat-notice${item.sidechain ? " side" : ""}`}>
+          <ChatTagParts parts={item.parts} onNotice={onNotice} />
+          {mediaNodes}
+          {!!item.files?.length && (
+            <div className="chat-actions">
+              {item.files.map((file, index) => (
+                <DownloadButton
+                  key={index}
+                  agentId={agentId}
+                  source={{ kind: "file", epoch, seq: item.seq, index }}
+                  filename={file.name}
+                  onNotice={onNotice}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      );
     }
     const copyMessage = !!item.text && !isCommandOnly(item);
     return (
@@ -416,9 +480,7 @@ const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested
             : item.parts
               ? <ChatTagParts parts={item.parts} onNotice={onNotice} />
               : <ChatPlainText text={item.text} onNotice={onNotice} />}
-          {item.files?.map((file) => file.image && (
-            <ChatImage key={file.image.id} linked image={file.image} role={item.role} agentId={agentId} onZoom={onZoom} onNotice={onNotice} />
-          ))}
+          {mediaNodes}
           {(copyMessage || !!item.files?.length) && (
             <div className="chat-actions">
               {copyMessage && <CopyButton text={item.text} message onNotice={onNotice} />}
@@ -457,22 +519,34 @@ const Item = memo(function Item({ item, agentId, epoch, onZoom, onNotice, nested
   );
 });
 
-function ChatImage({ image, role, linked = false, agentId, onZoom, onNotice }: Omit<ItemActions, "epoch"> & {
-  image?: ChatImageMeta; role: ChatLogItem["role"]; linked?: boolean;
+function ChatMedia({ media, name, role, linked = false, agentId, onZoom, onNotice }: Omit<ItemActions, "epoch"> & {
+  media?: ChatImageMeta; name?: string; role: ChatLogItem["role"]; linked?: boolean;
 }) {
   const { t } = useTranslation("terminal");
   const imageRef = useRef<HTMLImageElement>(null);
-  const id = image?.id;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const id = media?.id;
+  const kind = mediaKindOf(media?.mediaType);
+  const useStreamUrl = kind !== "image" && !!id && isTauriRuntime();
+  const streamUrl = useStreamUrl ? appMediaUrl(`/chat/${encodeURIComponent(agentId)}/${encodeURIComponent(id)}`) : undefined;
   const key = `${agentId}/${id}`;
-  const [src, setSrc] = useState<string | null | undefined>(() => (id ? imageCache.get(key) : null));
+  const [src, setSrc] = useState<string | null | undefined>(() => {
+    if (!id) return null;
+    if (streamUrl) return streamUrl;
+    return imageCache.get(key);
+  });
   const placeholder = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!id || imageCache.has(key)) return;
+    if (!id || streamUrl) return;
+    if (imageCache.has(key)) {
+      setSrc(imageCache.get(key));
+      return;
+    }
     let alive = true;
     const load = () => {
       tauriApi.chatViewImage(agentId, id).then(
         (url) => {
-          if (!linked) imageCache.set(key, url);
+          if (!linked && kind === "image") imageCache.set(key, url);
           if (alive) setSrc(url);
         },
         () => { if (alive) setSrc(null); },
@@ -491,15 +565,88 @@ function ChatImage({ image, role, linked = false, agentId, onZoom, onNotice }: O
     }
     load();
     return () => { alive = false; };
-  }, [agentId, id, key, linked]);
-  // 그림이 온 경로·URL은 그림과 함께 늘 보인다(그림을 더 볼 수 없어도).
-  const source = image?.source;
+  }, [agentId, id, key, linked, kind, streamUrl]);
+  // 파일이 온 경로·URL은 미리보기와 함께 늘 보인다(미리보기를 더 볼 수 없어도).
+  const source = media?.source;
   const sourceLine = source && <div className="chat-image-source" title={source}>{source}</div>;
-  if (!id || src === null) return <div className="chat-tool plain">{t("chatView.imageGone")}{sourceLine}</div>;
+  const goneKey = kind === "image" ? "chatView.imageGone" : "chatView.mediaGone";
+  if (!id || src === null) return <div className="chat-tool plain">{t(goneKey)}{sourceLine}</div>;
   if (src === undefined) return <div ref={placeholder} className="chat-image loading" />;
+
+  if (kind === "video") {
+    return (
+      <div className={`chat-image chat-media-video ${role}`}>
+        <video
+          ref={videoRef}
+          className="chat-video"
+          src={src}
+          controls
+          preload="metadata"
+          playsInline
+          onError={() => setSrc(null)}
+        />
+        {sourceLine}
+        <div className="chat-actions">
+          <button
+            type="button"
+            className="pixel-btn chat-action"
+            onClick={(event) => {
+              const startTime = videoRef.current?.currentTime;
+              videoRef.current?.pause();
+              onZoom({ id, kind: "video", src, source, name, startTime, opener: event.currentTarget });
+            }}
+          >
+            {t("chatView.zoom")}
+          </button>
+          <DownloadButton agentId={agentId} source={{ kind: "image", imageId: id }} label={t("chatView.downloadMedia")} onNotice={onNotice} />
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "audio") {
+    return (
+      <div className={`chat-image chat-media-audio ${role}`}>
+        <div className="chat-audio-card">
+          <div className="chat-media-title">🔊 {name ?? source ?? id}</div>
+          <audio className="chat-audio" src={src} controls preload="metadata" onError={() => setSrc(null)} />
+        </div>
+        {sourceLine}
+        <div className="chat-actions">
+          <DownloadButton agentId={agentId} source={{ kind: "image", imageId: id }} label={t("chatView.downloadMedia")} onNotice={onNotice} />
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === "pdf") {
+    const sizeText = media ? formatByteSize(media.bytes) : "";
+    return (
+      <div className={`chat-image chat-media-pdf ${role}`}>
+        <button
+          type="button"
+          className="chat-pdf-card"
+          onClick={(event) => onZoom({ id, kind: "pdf", src, source, name, opener: event.currentTarget })}
+          aria-label={t("chatView.previewMedia")}
+        >
+          <span className="chat-pdf-icon" aria-hidden="true">📄</span>
+          <span className="chat-pdf-meta">
+            <span className="chat-media-title">{name ?? source ?? "PDF"}</span>
+            {sizeText && <span className="chat-media-sub">PDF · {sizeText}</span>}
+          </span>
+          <span className="chat-pdf-cta">{t("chatView.previewMedia")}</span>
+        </button>
+        {sourceLine}
+        <div className="chat-actions">
+          <DownloadButton agentId={agentId} source={{ kind: "image", imageId: id }} label={t("chatView.downloadMedia")} onNotice={onNotice} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`chat-image ${role}`}>
-      <button type="button" className="chat-image-open" onClick={(event) => onZoom({ id, src, opener: event.currentTarget })} aria-label={t("chatView.zoom")}>
+      <button type="button" className="chat-image-open" onClick={(event) => onZoom({ id, kind: "image", src, source, name, opener: event.currentTarget })} aria-label={t("chatView.zoom")}>
         <img ref={imageRef} src={src} alt="" onError={() => setSrc(null)} />
       </button>
       {sourceLine}

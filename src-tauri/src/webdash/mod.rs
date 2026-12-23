@@ -28,7 +28,7 @@ pub mod access;
 pub mod audit;
 mod board;
 pub(crate) mod discussion_images;
-mod files;
+pub(crate) mod files;
 pub(crate) mod lan_tls;
 pub mod log;
 mod markdown;

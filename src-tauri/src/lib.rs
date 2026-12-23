@@ -402,6 +402,16 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // Markdown 미리보기의 외부 URL과 로컬 미디어는 OS 기본 앱에 위임한다.
         .plugin(tauri_plugin_opener::init())
+        // 챗뷰·토의 속기록의 영상·오디오·PDF 스트리밍(Range/206 지원). Base64 IPC 대신 직접 바이트를 내준다.
+        .register_asynchronous_uri_scheme_protocol("aomedia", |ctx, req, responder| {
+            let handle = ctx.app_handle().clone();
+            let path = req.uri().path().to_string();
+            let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(str::to_string);
+            tauri::async_runtime::spawn(async move {
+                let res = serve_aomedia(&handle, &path, range.as_deref()).await;
+                responder.respond(res);
+            });
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
@@ -1294,6 +1304,134 @@ pub fn run() {
                 // wait 스레드가 Disposed 확정 후 OS가 자식 reap. 프로세스 종료는 정상 진행.
             }
         });
+}
+
+/// Tauri 커스텀 프로토콜 `aomedia://localhost/...` 응답기.
+/// - `/chat/<agentId>/<mediaId>`: 앱 챗뷰의 영상·오디오·PDF·이미지(원격 머신 포함)
+/// - `/discussion/<id>/<index>/<n>`: 토의 속기록의 영상·오디오·PDF·이미지
+async fn serve_aomedia(app: &tauri::AppHandle, raw_path: &str, range_hdr: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+    use percent_encoding::percent_decode_str;
+    use webdash::files::{parse_http_range, read_file_slice, HttpRange};
+    use webdash::log::MediaSource;
+
+    let not_found = || {
+        tauri::http::Response::builder()
+            .status(404)
+            .header("content-type", "text/plain")
+            .body(Vec::new())
+            .unwrap()
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return not_found();
+    };
+    let segs: Vec<String> = raw_path
+        .trim_matches('/')
+        .split('/')
+        .filter_map(|s| percent_decode_str(s).decode_utf8().ok().map(|v| v.into_owned()))
+        .collect();
+    let source = match segs.as_slice() {
+        [kind, agent, id] if kind == "chat" => {
+            let remote = state.link.remote.clone();
+            if let Some((device, remote_agent)) = remote.resolve(agent) {
+                webdash::remote_image(&remote, &device, &remote_agent, id, "app")
+                    .await
+                    .map(|(media_type, bytes)| MediaSource::Memory { media_type, bytes: Arc::new(bytes) })
+            } else {
+                let dash = state.web_dash.clone();
+                let (agent, id) = (agent.clone(), id.clone());
+                tokio::task::spawn_blocking(move || dash.app_logs.open_media(&agent, &id)).await.ok().flatten()
+            }
+        }
+        [kind, id, idx_s, n_s] if kind == "discussion" => {
+            let (Ok(index), Ok(n)) = (idx_s.parse::<usize>(), n_s.parse::<usize>()) else {
+                return not_found();
+            };
+            let dir = state.app_data_dir.clone();
+            let id = id.clone();
+            tokio::task::spawn_blocking(move || {
+                let store = crate::persistence::discussion_store::DiscussionStore::new(dir);
+                let d = store.load().ok()?.into_iter().find(|d| d.id == id)?;
+                let roots = webdash::discussion_images::roots(&d);
+                let (media_type, file, size) =
+                    webdash::discussion_images::open_media(&roots, &d.transcript.get(index)?.text, n)?;
+                Some(MediaSource::File { media_type, file, size })
+            })
+            .await
+            .ok()
+            .flatten()
+        }
+        _ => None,
+    };
+    let Some(source) = source else {
+        return not_found();
+    };
+    let range_owned = range_hdr.map(str::to_string);
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read as _;
+        let build = |status: u16, media_type: &str, body: Vec<u8>, content_range: Option<String>| {
+            let mut b = tauri::http::Response::builder()
+                .status(status)
+                .header("content-type", media_type)
+                .header("accept-ranges", "bytes")
+                .header("content-length", body.len().to_string())
+                .header("x-content-type-options", "nosniff")
+                .header("cache-control", "no-store");
+            if media_type == "application/pdf" {
+                b = b.header("content-disposition", "inline");
+            }
+            if let Some(cr) = content_range {
+                b = b.header("content-range", cr);
+            }
+            b.body(body).unwrap_or_else(|_| not_found())
+        };
+        let unsatisfiable = |total: u64| {
+            tauri::http::Response::builder()
+                .status(416)
+                .header("content-range", format!("bytes */{total}"))
+                .body(Vec::new())
+                .unwrap()
+        };
+        match source {
+            MediaSource::Memory { media_type, bytes } => {
+                let total = bytes.len() as u64;
+                if let Some(r) = range_owned.as_deref().and_then(|h| parse_http_range(h, total)) {
+                    match r {
+                        HttpRange::Unsatisfiable => unsatisfiable(total),
+                        HttpRange::Range(start, end) => {
+                            let slice = bytes[start as usize..=end as usize].to_vec();
+                            build(206, &media_type, slice, Some(format!("bytes {start}-{end}/{total}")))
+                        }
+                    }
+                } else {
+                    build(200, &media_type, bytes.as_ref().clone(), None)
+                }
+            }
+            MediaSource::File { media_type, mut file, size } => {
+                if let Some(r) = range_owned.as_deref().and_then(|h| parse_http_range(h, size)) {
+                    match r {
+                        HttpRange::Unsatisfiable => unsatisfiable(size),
+                        HttpRange::Range(start, end) => match read_file_slice(&mut file, start, end) {
+                            Ok(slice) => {
+                                let actual_end = start + slice.len().saturating_sub(1) as u64;
+                                build(206, &media_type, slice, Some(format!("bytes {start}-{actual_end}/{size}")))
+                            }
+                            Err(_) => not_found(),
+                        },
+                    }
+                } else {
+                    // Range 없이 통째로 요청된 경우(PDF·작은 영상 등): 상한 내에서 읽는다.
+                    let cap = (size as usize).min(webdash::files::MAX_FILE_BYTES as usize);
+                    let mut buf = Vec::with_capacity(cap);
+                    if file.take(webdash::files::MAX_VIDEO_BYTES).read_to_end(&mut buf).is_err() {
+                        return not_found();
+                    }
+                    build(200, &media_type, buf, None)
+                }
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| not_found())
 }
 
 #[cfg(test)]

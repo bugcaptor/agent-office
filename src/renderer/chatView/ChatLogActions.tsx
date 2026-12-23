@@ -81,10 +81,11 @@ export function CopyableText({ text, onNotice, className }: { text: string; onNo
   );
 }
 
-export function DownloadButton({ agentId, source, filename, onNotice }: {
+export function DownloadButton({ agentId, source, filename, label, onNotice }: {
   agentId: string;
   source: ChatDownload;
   filename?: string;
+  label?: string;
   onNotice: ShowNotice;
 }) {
   const { t } = useTranslation("terminal");
@@ -102,7 +103,7 @@ export function DownloadButton({ agentId, source, filename, onNotice }: {
   };
   return (
     <button type="button" className="pixel-btn chat-action" disabled={saving} onClick={() => void save()}>
-      {filename === undefined ? t("chatView.downloadImage") : t("chatView.downloadFile", { name: filename })}
+      {label ?? (filename === undefined ? t("chatView.downloadImage") : t("chatView.downloadFile", { name: filename }))}
     </button>
   );
 }
@@ -137,10 +138,15 @@ export function ChatMarkdown({ text, onNotice }: { text: string; onNotice: ShowN
   const html = useMemo(() => {
     const template = document.createElement("template");
     template.innerHTML = renderMarkdown(text);
-    // 로컬 그림은 로그에 딸린 이미지 뷰어가 연다. 웹뷰 자체 주소로 요청하지 않는다.
+    // 로컬 그림·미디어는 로그에 딸린 미리보기 뷰어가 연다. 웹뷰 자체 주소로 요청하지 않는다.
     for (const img of template.content.querySelectorAll("img")) {
       if (!/^(?:https?:|data:|blob:|\/\/)/i.test(img.getAttribute("src") ?? "")) {
         img.replaceWith(img.alt);
+      }
+    }
+    for (const media of template.content.querySelectorAll("video, audio")) {
+      if (!/^(?:https?:|data:|blob:|\/\/)/i.test(media.getAttribute("src") ?? "")) {
+        media.remove();
       }
     }
     for (const code of template.content.querySelectorAll("pre > code")) {
