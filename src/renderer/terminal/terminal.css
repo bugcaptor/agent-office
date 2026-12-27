@@ -326,13 +326,15 @@
   color: var(--text-dim);
 }
 
-/* 현재 세션 토큰·비용(이슈 #44 2단계).
- * margin-left:auto가 우측 정렬을 만든다 — line1/line2가 짧아도 항상 오른쪽 끝. */
+/* 현재 세션 토큰·비용·컨텍스트. 라벨이 짧아도 오른쪽 끝에 붙인다. */
 .terminal-summary-usage {
   margin-left: auto;
   flex: none;
+  max-width: 100%;
   padding-left: 10px;
-  color: var(--text-dim);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 추적 브랜치(origin) 대비 앞섬·뒤처짐. 사용량과 함께 오른쪽 끝에 붙는다. */

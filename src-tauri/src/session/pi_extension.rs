@@ -11,7 +11,7 @@
 //
 // 매핑(pi v0.84.2 실측 재확정 — 최초 설계는 v0.80.3 기준):
 //   before_agent_start  → source=prompt {"prompt": ..., "cwd": ...}
-//   tool_execution_start→ source=tool   {"tool_name": ..., "tool_input": {...}}
+//   tool_execution_start→ source=tool   {"tool_name": ..., "tool_input": {...}, "tokens":{…}}
 //   message_end(assistant, 5s 스로틀)
 //                       → source=tool   {"assistant": "..."}
 //   agent_settled       → source=stop   {"message":"Pi finished a task","tokens":{…}}
@@ -21,7 +21,8 @@
 //   - 질문 도구 `ask_user_question`(Claude AskUserQuestion 모양)과 다른 확장의
 //     `ctx.ui.select/confirm/input` 감싸기 → `/permission?agent=pi` 장기 대기로 웹·대화
 //     보기의 답을 받고, 터미널 대화상자와 경주해 진 쪽은 AbortSignal로 거둔다.
-//   - 턴 사용량: assistant `message_end`의 usage를 모델별로 모아 stop의 `tokens`로.
+//
+// 턴 사용량: assistant `message_end`의 usage를 모델별로 모아 도구 시작과 stop에 델타로 전송.
 //
 // v1 대비 바뀐 것(1·2는 v0.84.2 코드/실측 근거, 3은 앱 재시작 회귀):
 //
@@ -347,35 +348,55 @@ export default function agentOffice(pi: any) {
     });
   } catch { /* 도구를 달 수 없는 pi — 관찰은 그대로 */ }
 
-  // 턴 사용량: assistant 메시지 usage를 모델별로 모아 stop에 싣는다(SessionEventTokens 모양 —
-  // input은 캐시 뺀 입력, pi usage와 같은 뜻).
+  // message_end는 전사에 쓰기 전이다. 도구 시작/정산에서 델타를 보내면 Pi의
+  // 컨텍스트 추정치에도 그 응답이 반영되고, 오래 걸리는 도구 뒤까지 기다리지 않는다.
   type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
-  let usage = new Map<string, Usage>();
+  type UsageRow = Usage & { model?: string; estimatedCostNanoUsd?: number };
+  const usage = new Map<string, UsageRow>();
+  let lastUsageModel: string | undefined;
+  let sentPartial = false;
+  const tokenCount = (v: unknown): number =>
+    typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0;
   const addUsage = (message: any) => {
     const u = message?.usage;
     if (!u) return;
-    const n = (v: any) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
-    const model = String(message?.model ?? "");
-    const row = usage.get(model) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    row.input += n(u.input);
-    row.output += n(u.output);
-    row.cacheRead += n(u.cacheRead);
-    row.cacheWrite += n(u.cacheWrite);
-    usage.set(model, row);
+    const input = tokenCount(u.input), output = tokenCount(u.output);
+    const cacheRead = tokenCount(u.cacheRead), cacheWrite = tokenCount(u.cacheWrite);
+    const cost = tokenCount(Math.round(u.cost?.total * 1e9));
+    if (!input && !output && !cacheRead && !cacheWrite && !cost) return;
+    const model = typeof message.model === "string" ? message.model : undefined;
+    lastUsageModel = model;
+    // Pi가 가격을 모르면 cost.total도 0이다. 같은 모델이어도 이 경우는
+    // 별도 행으로 두어 앱의 요율표로 그 몫만 계산할 수 있게 한다.
+    const key = JSON.stringify([model, cost > 0]);
+    const row: UsageRow = usage.get(key) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, model };
+    row.input += input;
+    row.output += output;
+    row.cacheRead += cacheRead;
+    row.cacheWrite += cacheWrite;
+    if (cost) row.estimatedCostNanoUsd = (row.estimatedCostNanoUsd ?? 0) + cost;
+    usage.set(key, row);
   };
-  const takeUsage = () => {
-    const rows = [...usage].map(([model, r]) => ({ ...r, ...(model ? { model } : {}) }));
-    usage = new Map();
+
+  const contextUsage = (ctx: any) => {
+    try {
+      const snapshot = ctx?.getContextUsage?.();
+      const window = tokenCount(snapshot?.contextWindow);
+      if (!window) return undefined;
+      const used = snapshot.tokens;
+      // 압축 직후 Pi는 사용 토큰을 모를 수 있다(null). 0으로 표시하지 않는다.
+      return { window, ...(typeof used === "number" && Number.isSafeInteger(used) && used >= 0 ? { tokens: used } : {}) };
+    } catch { return undefined; } // 이전 Pi 버전/이미 교체된 ctx에서도 토큰은 전송한다.
+  };
+
+  const takeUsage = (ctx: any, final = false) => {
+    if (!usage.size && !(final && sentPartial)) return undefined;
+    const rows = [...usage.values()];
+    usage.clear();
     const sum = (k: keyof Usage) => rows.reduce((a, r) => a + r[k], 0);
-    if (!rows.length || !rows.some((r) => r.input || r.output || r.cacheRead || r.cacheWrite)) return undefined;
-    const top = rows.reduce((a, r) => (r.input + r.output + r.cacheRead > a.input + a.output + a.cacheRead ? r : a));
     return {
-      input: sum("input"),
-      output: sum("output"),
-      cacheRead: sum("cacheRead"),
-      cacheWrite: sum("cacheWrite"),
-      ...(top.model ? { model: top.model } : {}),
-      byModel: rows,
+      input: sum("input"), output: sum("output"), cacheRead: sum("cacheRead"), cacheWrite: sum("cacheWrite"),
+      model: lastUsageModel, byModel: rows, context: contextUsage(ctx),
     };
   };
 
@@ -401,25 +422,28 @@ export default function agentOffice(pi: any) {
   let endFallback: any;
   let lastNarrationAt = 0;
 
-  const finishRun = (message: string) => {
+  const finishRun = (message: string, ctx: any) => {
     if (endFallback) { clearTimeout(endFallback); endFallback = undefined; }
     if (!runOpen) return; // 이미 정산됨 — 중복 완료 알림 금지
     runOpen = false;
-    const tokens = takeUsage();
-    post("stop", { message, ...(tokens ? { tokens } : {}) });
+    post("stop", { message, tokens: takeUsage(ctx, true) });
   };
 
   on("before_agent_start", (e, ctx) => {
     patchUI(ctx);
     runOpen = true;
     lastNarrationAt = 0;
-    usage = new Map();
+    sentPartial = false;
+    lastUsageModel = undefined;
+    usage.clear();
     post("prompt", { prompt: e?.prompt ?? "", cwd: process.cwd() });
   });
 
   on("tool_execution_start", (e, ctx) => {
     patchUI(ctx);
-    post("tool", { tool_name: e?.toolName ?? "", tool_input: e?.args ?? {} });
+    const tokens = runOpen ? takeUsage(ctx) : undefined;
+    if (tokens) sentPartial = true;
+    post("tool", { tool_name: e?.toolName ?? "", tool_input: e?.args ?? {}, tokens });
   });
 
   on("message_end", (e) => {
@@ -437,24 +461,24 @@ export default function agentOffice(pi: any) {
 
   // agent_end는 한 요청 안에서도 여러 번(재시도/압축/큐 소진) 나온다 — 완료 신호가
   // 아니다. agent_settled가 없는 pi 버전에서만 지연 폴백으로 쓴다.
-  on("agent_end", () => {
+  on("agent_end", (_e, ctx) => {
     if (sawSettled || !runOpen) return;
     if (endFallback) clearTimeout(endFallback);
     endFallback = setTimeout(() => {
       endFallback = undefined;
-      if (!sawSettled) finishRun("Pi finished a task");
+      if (!sawSettled) finishRun("Pi finished a task", ctx);
     }, AGENT_END_FALLBACK_MS);
     endFallback?.unref?.();
   });
 
-  on("agent_settled", () => {
+  on("agent_settled", (_e, ctx) => {
     sawSettled = true;
-    finishRun("Pi finished a task");
+    finishRun("Pi finished a task", ctx);
   });
 
   // 안전망: 열린 턴을 남긴 채 pi가 내려가면(quit/reload/new/resume/fork) 정산한다.
   // 이미 정산됐으면 finishRun이 무시하므로 평범한 종료에서 헛알림이 뜨지 않는다.
-  on("session_shutdown", () => finishRun("Pi session ended"));
+  on("session_shutdown", (_e, ctx) => finishRun("Pi session ended", ctx));
 }
 "#;
 
@@ -596,7 +620,7 @@ mod tests {
         assert!(PI_EXTENSION_TS.contains("sawSettled"));
         assert!(PI_EXTENSION_TS.contains("AGENT_END_FALLBACK_MS"));
         assert!(
-            PI_EXTENSION_TS.contains("on(\"agent_settled\", () => {"),
+            PI_EXTENSION_TS.contains("on(\"agent_settled\", "),
             "agent_settled must be the settle path",
         );
         assert!(
@@ -633,14 +657,6 @@ mod tests {
         }
         assert!(PI_EXTENSION_TS.contains("term.abort()"));
         assert!(PI_EXTENSION_TS.contains("web.abort()"));
-    }
-
-    /// 턴 사용량: assistant usage를 모아 stop body의 `tokens`(kilo와 같은 모양)로 보낸다.
-    #[test]
-    fn extension_source_reports_turn_tokens_on_stop() {
-        assert!(PI_EXTENSION_TS.contains("addUsage(message)"));
-        assert!(PI_EXTENSION_TS.contains("post(\"stop\", { message, ...(tokens ? { tokens } : {}) })"));
-        assert!(PI_EXTENSION_TS.contains("byModel: rows"));
     }
 
     #[test]

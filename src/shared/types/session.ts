@@ -227,9 +227,16 @@ export interface SessionModelTokens {
   model?: string;
 }
 
+/** 현재 컨텍스트 관측치(누계가 아니다). 압축 직후 등에는 사용 토큰을 모를 수 있다. */
+export interface SessionContextUsage {
+  tokens?: number;
+  window: number;
+}
+
 export interface SessionEventTokens extends SessionModelTokens {
   /** 동일 구간의 모델별 사용량 전체. 있으면 비용은 이 구성으로만 계산한다. */
-  byModel?: SessionModelTokens[];
+  byModel?: (SessionModelTokens & { estimatedCostNanoUsd?: number })[];
+  context?: SessionContextUsage;
 }
 
 /**

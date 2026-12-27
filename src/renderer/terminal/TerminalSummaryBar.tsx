@@ -22,6 +22,7 @@ import { useRepoTerminalStore } from "../repoTerminal/repoTerminalState";
 import { formatTokens } from "../analytics/pricing";
 import {
   currentSessionTotals,
+  formatSessionContext,
   formatSessionCost,
   formatSessionTokens,
   grossTokens,
@@ -42,7 +43,7 @@ const SUMMARY_CURRENT_MAX = 90;
  * 한 줄 더 얹고, 마지막 줄에 추정치 각주. analytics 패널의 tokenBreakdown·
  * costUnknownHint와 같은 결.
  */
-function usageTooltip(totals: SessionUsageTotals, t: Translate): string {
+function usageTooltip(totals: SessionUsageTotals, t: Translate, context?: string): string {
   const parts: string[] = [];
   if (totals.input > 0) parts.push(t("summary.usage.tokenIn", { value: formatTokens(totals.input) }));
   if (totals.output > 0) parts.push(t("summary.usage.tokenOut", { value: formatTokens(totals.output) }));
@@ -53,6 +54,7 @@ function usageTooltip(totals: SessionUsageTotals, t: Translate): string {
   parts.push(t("summary.usage.turns", { count: totals.turns }));
   if (totals.model) parts.push(t("summary.usage.model", { model: totals.model }));
   const lines = [parts.join(" · ")];
+  if (context) lines.push(context);
   // 셀에 괄호가 붙었으면(캐시가 있는 세션) 그 괄호의 뜻을 한 줄로 밝힌다 —
   // 내역이 아래 줄에 다 있어도 "11.7K(1.7M)"의 두 숫자가 뭔지가 안 닫힌다.
   if (grossTokens(totals) !== netTokens(totals)) {
@@ -138,7 +140,9 @@ export function TerminalSummaryBar() {
   // 사용량: 실시간 누계(sessionUsage) + 과거 시드(sessionUsageSeed, 같은
   // sessionId일 때만)를 합친다. 첫 턴 도중이어도 토큰이 있으면 표시한다.
   const totals = currentSessionTotals(sessionUsage, sessionUsageSeed, activeId)?.totals;
-  const hasUsage = sessionCostEnabled && !!totals && (totals.turns > 0 || grossTokens(totals) > 0);
+  const hasUsage = sessionCostEnabled && !!totals && (totals.turns > 0 || grossTokens(totals) > 0 || totals.costUsd > 0);
+  const context = formatSessionContext(totals?.context);
+  const contextLabel = context ? t("summary.usage.context", { value: context }) : undefined;
 
   // 표시할 게 없어도(라벨·사용량 둘 다 없음) 바를 *자리만* 남긴 채 숨긴다 —
   // 예전에는 null을 반환했는데, 그러면 첫 프롬프트로 라벨이 생기는 순간 패널
@@ -172,8 +176,8 @@ export function TerminalSummaryBar() {
         </span>
       )}
       {hasUsage && (
-        <span className="terminal-summary-usage" title={usageTooltip(totals!, t)}>
-          {`${formatSessionTokens(totals!)} · ${formatSessionCost(totals!)}`}
+        <span className="terminal-summary-usage" title={usageTooltip(totals!, t, contextLabel)}>
+          {[formatSessionTokens(totals!), formatSessionCost(totals!), contextLabel].filter(Boolean).join(" · ")}
         </span>
       )}
     </div>

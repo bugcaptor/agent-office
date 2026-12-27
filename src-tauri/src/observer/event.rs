@@ -401,17 +401,32 @@ pub fn kilo_running_subagents(body: &[u8]) -> Option<u32> {
     Some(running as u32)
 }
 
-/// Kilo 플러그인(`tool`·`stop`)·Pi 확장(`stop`)이 body에 실어 보낸 top-level
+/// Kilo 플러그인·Pi 확장(`tool`·`stop`)이 body에 실어 보낸 top-level
 /// `tokens`를 읽는다. 확장·플러그인이 이미 `SessionEventTokens` 와이어 모양
 /// (camelCase, 순수 입력·output+reasoning·byModel)으로 정규화해 보내므로 그대로
 /// 역직렬화하고, 유효 카운트가 하나도 없으면 None으로 접는다. 부재/파손이면 None —
 /// 관찰은 계속되고 사용량만 빠진다.
 pub fn turn_tokens(body: &[u8]) -> Option<SessionEventTokens> {
-    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let tokens = value.get("tokens")?.clone();
-    serde_json::from_value::<SessionEventTokens>(tokens)
-        .ok()?
-        .non_empty()
+    parse_turn_tokens(body)?.non_empty()
+}
+
+fn parse_turn_tokens(body: &[u8]) -> Option<SessionEventTokens> {
+    #[derive(serde::Deserialize)]
+    struct Body {
+        tokens: Option<SessionEventTokens>,
+    }
+    serde_json::from_slice::<Body>(body).ok()?.tokens
+}
+
+/// Pi는 도중에 사용량을 모두 내보냈어도 Stop에서 0 델타를 명시해 턴을 마감한다.
+pub fn pi_stop_tokens(body: &[u8]) -> Option<SessionEventTokens> {
+    let tokens = parse_turn_tokens(body)?;
+    if [tokens.input, tokens.output, tokens.cache_read, tokens.cache_write] == [Some(0); 4]
+        && tokens.by_model.as_ref().is_some_and(Vec::is_empty)
+    {
+        return Some(tokens);
+    }
+    tokens.non_empty()
 }
 
 // ── Antigravity CLI(agy) ─────────────────────────────────────────────────

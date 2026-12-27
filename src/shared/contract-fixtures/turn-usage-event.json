@@ -14,7 +14,8 @@
         "output": 3000,
         "cacheRead": 90000,
         "cacheWrite": 2500,
-        "model": "claude-opus-5"
+        "model": "claude-opus-5",
+        "estimatedCostNanoUsd": 12500000
       },
       {
         "input": 200,
@@ -22,7 +23,8 @@
         "cacheRead": 8000,
         "model": "gpt-5.6-sol"
       }
-    ]
+    ],
+    "context": { "tokens": 98000, "window": 200000 }
   },
   "partial": false,
   "subagentsRunning": false

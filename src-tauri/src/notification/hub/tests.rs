@@ -228,6 +228,7 @@
             cache_write: Some(10),
             model: Some("claude-opus-5".into()),
             by_model: None,
+            context: None,
         }
     }
 

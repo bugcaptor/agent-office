@@ -70,6 +70,7 @@
   },
   "summary": {
     "usage": {
+      "context": "コンテキスト {{value}}",
       "tokenIn": "入力 {{value}}",
       "tokenOut": "出力 {{value}}",
       "tokenCacheRead": "キャッシュ読取 {{value}}",

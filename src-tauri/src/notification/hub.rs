@@ -338,8 +338,7 @@ impl NotificationHub {
                 assistant,
                 tokens,
             } => {
-                // 턴 중간 갱신(claude 어댑터 한정, PostToolUse의 5초 스로틀 통과
-                // 시에만 tokens가 Some): Stop과 같은 독립 채널로 즉시
+                // 도구 입력에 사용량 델타가 실리면 Stop과 같은 독립 채널로 즉시
                 // turn_usage를 낸다 — 알림 게이트·dedup과 무관하고, 요약 바가
                 // Stop까지 안 기다리고 도구마다 갱신되게 하려는 것이다.
                 // `partial: true`로 표시해 소비자가 이 턴이 아직 안 끝났음을

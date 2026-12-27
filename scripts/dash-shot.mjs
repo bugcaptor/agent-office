@@ -41,7 +41,7 @@ const characters = [
     ] } }],
     work: { id: "w2", title: "토큰 갱신 버튼 문구 바꾸기", plan: null },
     label: { goal: "웹 상태판 대화 로그 정리", cwd: "/Volumes/ssd4tb/dev/very/long/path/to/agent-office", branch: "main", upstream: { name: "origin/main", ahead: 2, behind: 1 },
-      model: { sessionId: "s1", name: "claude-sonnet-4-6" }, usage: { sessionId: "s1", tokens: "11.7K CH(1.7M)", cost: "~$3.45", turns: 12 } },
+      model: { sessionId: "s1", name: "claude-sonnet-4-6" }, usage: { sessionId: "s1", tokens: "11.7K CH(1.7M)", cost: "~$3.45", turns: 12, context: "25.0K/200.0K (12.5%)" } },
   },
   {
     agentId: "b", name: "보리", role: "리뷰", cwd: "/Users/me/work/backend-service",
@@ -361,6 +361,7 @@ await p.waitForFunction(() => !document.querySelector("#asks .card"));
 await p.locator("#live.thinking .live-dots").waitFor();
 assert.match(await p.locator("#live").textContent(), /^생각 중… \d+분 \d+초$/);
 assert.equal(await p.locator("#cost").textContent(), "이 세션 추정 사용량 · 토큰 11.7K CH(1.7M) · ~$3.45 · 12턴");
+assert.equal(await p.locator("#session-context").textContent(), "컨텍스트 25.0K/200.0K (12.5%)");
 assert.match(await p.locator("#session-model").textContent(), /claude-sonnet-4-6/);
 await p.screenshot({ path: `${outDir}/agent-cost.png` });
 // 머리 카드가 스크롤로 가려지면 이름·위치·상태·추정 비용만 담은 한 줄 바가 상단 바 밑에 붙고, 누르면 맨 위로 간다.
@@ -384,12 +385,14 @@ aLabel.model.name = "claude-opus-4-6";
 rev++;
 await p.locator("#session-model").filter({ hasText: "claude-opus-4-6" }).waitFor();
 assert.equal(await p.locator("#cost").count(), 0);
-aLabel.usage = aUsage;
+assert.equal(await p.locator("#session-context").count(), 0);
+aLabel.usage = { ...aUsage, context: "—/200.0K" };
 aLabel.model.sessionId = "previous-session";
 rev++;
-await p.locator("#cost").waitFor();
+await p.locator("#session-context", { hasText: "—/200.0K" }).waitFor();
 assert.equal(await p.locator("#session-model").count(), 0);
 aLabel.model.sessionId = "s1";
+aLabel.usage = aUsage;
 rev++;
 // 직접 입력: 작업 중이라 대기열에 쌓이고, 뺄 수 있다.
 await p.fill("#msgtext", "다음엔 테스트도 돌려 줘");
@@ -538,6 +541,7 @@ assert.equal(await p.locator('#panes .pane[data-agent="a"] .pane-head .work-t').
 assert.equal(await p.locator('#panes .pane[data-agent="a"] .pane-cost').count(), 0);
 characters[0].label.usage = { ...characters[0].label.usage, sessionId: "s1b" }; rev++;
 await p.locator('#panes .pane[data-agent="a"] .pane-cost', { hasText: "추정 사용량 ~$3.45 · 12턴" }).waitFor();
+await p.locator('#panes .pane[data-agent="a"] .pane-cost div', { hasText: "컨텍스트 25.0K/200.0K (12.5%)" }).waitFor();
 assert.match(await p.locator('#panes .pane[data-agent="a"] .pane-cost').getAttribute("title"), /토큰 11\.7K CH\(1\.7M\)[\s\S]*공개 API 요율/);
 assert.equal(await p.locator('#panes .pane[data-agent="e"] .pane-cost').count(), 0);
 // 칸마다 로그 바로 위에 마지막 입출력 시각.

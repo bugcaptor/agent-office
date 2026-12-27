@@ -9,7 +9,7 @@ import { OFFICE_AGENT_ID } from "@shared/types";
 import type { WebDashActivity, WebDashLabel, WebDashStatus } from "@shared/types";
 import { tauriApi } from "../ipc/tauriApi";
 import { useAppStore } from "../store/appStore";
-import { currentSessionTotals, formatSessionCost, formatSessionTokens, grossTokens } from "../usage/sessionCost";
+import { currentSessionTotals, formatSessionContext, formatSessionCost, formatSessionTokens, grossTokens } from "../usage/sessionCost";
 
 interface WebDashNotice extends WebDashActivity {
   id: number;
@@ -49,8 +49,9 @@ function webDashSessionLabel(agentId: string): Pick<WebDashLabel, "model" | "usa
   const name = totals.model?.trim();
   const out: Pick<WebDashLabel, "model" | "usage"> = {};
   if (name && name !== "<synthetic>") out.model = { sessionId, name };
-  if (appSettings.sessionCostEnabled && (totals.turns > 0 || grossTokens(totals) > 0)) {
-    out.usage = { sessionId, tokens: formatSessionTokens(totals), cost: formatSessionCost(totals), turns: totals.turns };
+  if (appSettings.sessionCostEnabled && (totals.turns > 0 || grossTokens(totals) > 0 || totals.costUsd > 0)) {
+    const context = formatSessionContext(totals.context);
+    out.usage = { sessionId, tokens: formatSessionTokens(totals), cost: formatSessionCost(totals), turns: totals.turns, ...(context ? { context } : {}) };
   }
   return out;
 }

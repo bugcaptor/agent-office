@@ -5,7 +5,7 @@
 // at<=maxAt 3중 필터.
 import { describe, expect, it } from "vitest";
 import type { SessionEventRecord } from "@shared/types";
-import { addTurn, aggregateSeed, currentSessionTotals, emptyTotals, formatSessionCost, mergeTotals } from "../sessionCost";
+import { addTurn, aggregateSeed, currentSessionTotals, emptyTotals, formatSessionContext, formatSessionCost, mergeTotals } from "../sessionCost";
 
 function record(overrides: Partial<SessionEventRecord>): SessionEventRecord {
   return {
@@ -58,6 +58,25 @@ describe("addTurn", () => {
     expect(t1.costUsd).toBe(0);
     expect(t1.costUnknownTurns).toBe(1);
     expect(t1.turns).toBe(1);
+  });
+
+  it("uses Pi's estimate where available, prices the other model, and replaces rather than accumulates context", () => {
+    const partial = addTurn(emptyTotals(), {
+      input: 1100, output: 10, model: "custom", context: { tokens: 25_000, window: 200_000 },
+      byModel: [
+        { model: "custom", input: 1000, output: 10, estimatedCostNanoUsd: 12_500_000 },
+        { model: "gpt-6.2-sol", input: 100 },
+      ],
+    }, true);
+    expect(partial.costUsd).toBeCloseTo(0.0127, 10);
+    expect(partial.turns).toBe(0);
+    expect(formatSessionContext(partial.context)).toBe("25.0K/200.0K (12.5%)");
+
+    const finalDelta = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, model: "custom", byModel: [], context: { window: 200_000 } };
+    const final = addTurn(partial, finalDelta);
+    expect(final).toMatchObject({ input: partial.input, costUsd: partial.costUsd, costUnknownTurns: 0, turns: 1 });
+    expect(formatSessionContext(final.context)).toBe("—/200.0K");
+    expect(mergeTotals(partial, addTurn(emptyTotals(), finalDelta))).toEqual(final);
   });
 
   it("model이 없는 턴은 이전 model을 유지하고, 있으면 최신 값으로 갱신한다", () => {

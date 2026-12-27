@@ -315,6 +315,7 @@ mod tests {
             cache_write: Some(50),
             model: Some("claude-opus-5".into()),
             by_model: None,
+            context: None,
         };
         let usage_event = TurnUsageEvent {
             agent_id: "a1".into(),

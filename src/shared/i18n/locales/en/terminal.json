@@ -70,6 +70,7 @@
   },
   "summary": {
     "usage": {
+      "context": "Context {{value}}",
       "tokenIn": "in {{value}}",
       "tokenOut": "out {{value}}",
       "tokenCacheRead": "cache read {{value}}",

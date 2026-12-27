@@ -145,6 +145,18 @@ pub struct SessionModelTokens {
     /// 그 턴의 대표 모델 ID(예: "claude-opus-5", "gpt-5.4"). 비용 환산 키.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// CLI가 계산한 추정 비용(10⁻⁹ USD 단위), 없으면 앱의 요율표로 환산.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimated_cost_nano_usd: Option<u64>,
+}
+
+/// 컨텍스트는 누적 사용량과 달리 최신 관측치만 쓰며 압축 등으로 줄어들 수 있다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionContextUsage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+    pub window: u64,
 }
 
 /// 표시용 전체 토큰과 비용 계산용 모델별 구성. by_model 부재는 과거 계약이다.
@@ -164,6 +176,8 @@ pub struct SessionEventTokens {
     /// 동일 구간의 모든 모델별 구성. 전체 토큰에 다시 더하지 않는다.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_model: Option<Vec<SessionModelTokens>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<SessionContextUsage>,
 }
 
 impl From<&SessionEventTokens> for SessionModelTokens {
@@ -174,6 +188,7 @@ impl From<&SessionEventTokens> for SessionModelTokens {
             cache_read: tokens.cache_read,
             cache_write: tokens.cache_write,
             model: tokens.model.clone(),
+            estimated_cost_nano_usd: None,
         }
     }
 }
@@ -189,6 +204,7 @@ impl SessionEventTokens {
             || self.by_model.iter().flatten().any(|part| {
                 [part.input, part.output, part.cache_read, part.cache_write]
                     .into_iter().flatten().any(|v| v > 0)
+                    || part.estimated_cost_nano_usd.unwrap_or(0) > 0
             });
         counted.then_some(self)
     }
@@ -231,6 +247,7 @@ impl SessionEventTokens {
             cache_write: add(self.cache_write, other.cache_write),
             model: self.model.or(other.model),
             by_model,
+            context: self.context.or(other.context),
         }
     }
 }

@@ -325,14 +325,12 @@ impl ObserverRuntime {
             "tool" => ObserverEvent::Tool {
                 text: event::pi_tool_activity_text(body),
                 assistant: event::pi_assistant_text(body),
-                // pi 확장은 tool 단계 중간 사용량을 보내지 않고 stop에서 턴 전체를 합산한다.
-                tokens: None,
+                tokens: event::turn_tokens(body),
             },
             "stop" => ObserverEvent::Stop {
                 message: event::message(body),
                 running: None,
-                // 확장이 턴 안 assistant 메시지 usage를 모델별로 모아 `tokens`로 싣는다.
-                tokens: event::turn_tokens(body),
+                tokens: event::pi_stop_tokens(body),
             },
             _ => return,
         };
@@ -1272,6 +1270,34 @@ mod tests {
         assert_eq!(usages[0].tokens.output, Some(111));
         assert_eq!(usages[0].tokens.cache_write, Some(8477));
         assert_eq!(usages[0].tokens.model.as_deref(), Some("claude-haiku-5-5"));
+    }
+
+    #[test]
+    fn ingest_pi_tool_reports_usage_without_finishing_turn_and_stop_accepts_zero_delta() {
+        let (runtime, recorded) = agy_runtime();
+        runtime.ingest_pi_source("s1", "prompt", br#"{"prompt":"hi"}"#);
+        runtime.ingest_pi_source(
+            "s1",
+            "tool",
+            br#"{"tool_name":"read","tokens":{"input":10,"output":4,"context":{"tokens":12000,"window":200000},"byModel":[{"input":10,"output":4,"model":"custom","estimatedCostNanoUsd":12000000}]}}"#,
+        );
+        let running = recorded.usages();
+        assert_eq!(running.len(), 1);
+        assert!(running[0].partial);
+        assert_eq!(running[0].tokens.context.unwrap().tokens, Some(12_000));
+        assert_eq!(running[0].tokens.by_model.as_ref().unwrap()[0].estimated_cost_nano_usd, Some(12_000_000));
+        assert!(recorded.notifications().is_empty());
+
+        runtime.ingest_pi_source(
+            "s1",
+            "stop",
+            br#"{"tokens":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"context":{"window":200000},"byModel":[]}}"#,
+        );
+        let completed = recorded.usages();
+        assert_eq!(completed.len(), 2);
+        assert!(completed[1].ends_turn());
+        assert_eq!(completed[1].tokens.input, Some(0));
+        assert_eq!(completed[1].tokens.context.unwrap().tokens, None);
     }
 
     /// 스파이크 실측 1: invocationNum이 0일 때만 턴을 연다 — 같은 턴 안의

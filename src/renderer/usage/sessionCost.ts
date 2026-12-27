@@ -11,8 +11,8 @@
 // `addTurn`으로 들어오는 실시간 알림만 더한다. 이 파일은 그 셋(누계 상태·
 // 실시간 누적·과거 시딩)의 순수 함수만 갖고, 세션 경계 판정·이중 계산 방지
 // (`at > seedAt`)는 스토어(`appStore.ts`) 몫이다.
-import type { SessionEventRecord, SessionEventTokens, SessionId } from "@shared/types";
-import { estimateCostBreakdown, formatTokenPair, formatUsd } from "../analytics/pricing";
+import type { SessionContextUsage, SessionEventRecord, SessionEventTokens, SessionId } from "@shared/types";
+import { estimateCostBreakdown, formatTokenPair, formatTokens, formatUsd } from "../analytics/pricing";
 
 /** 세션 하나의 토큰·비용 누계. 전부 불변값 — 갱신은 항상 새 객체를 만든다. */
 export interface SessionUsageTotals {
@@ -28,6 +28,8 @@ export interface SessionUsageTotals {
   turns: number;
   /** 가장 최근 턴의 대표 모델(툴팁용). */
   model?: string;
+  /** 마지막 컨텍스트 스냅샷. 토큰 누계에 더하지 않는다. */
+  context?: SessionContextUsage;
 }
 
 /** 빈 누계(세션이 새로 열렸을 때의 초기값). */
@@ -56,6 +58,7 @@ export function addTurn(
   at = Date.now(),
 ): SessionUsageTotals {
   const cost = estimateCostBreakdown(tokens, at);
+  const context = tokens.context ?? totals.context;
   return {
     input: totals.input + (tokens.input ?? 0),
     output: totals.output + (tokens.output ?? 0),
@@ -65,6 +68,7 @@ export function addTurn(
     costUnknownTurns: totals.costUnknownTurns + (cost === null || cost.hasUnknown ? 1 : 0),
     turns: totals.turns + (partial ? 0 : 1),
     model: tokens.model ?? totals.model,
+    ...(context ? { context } : {}),
   };
 }
 
@@ -73,6 +77,7 @@ export function addTurn(
  * 더 최근 쪽)가 있으면 그것을 우선한다.
  */
 export function mergeTotals(a: SessionUsageTotals, b: SessionUsageTotals): SessionUsageTotals {
+  const context = b.context ?? a.context;
   return {
     input: a.input + b.input,
     output: a.output + b.output,
@@ -82,6 +87,7 @@ export function mergeTotals(a: SessionUsageTotals, b: SessionUsageTotals): Sessi
     costUnknownTurns: a.costUnknownTurns + b.costUnknownTurns,
     turns: a.turns + b.turns,
     model: b.model ?? a.model,
+    ...(context ? { context } : {}),
   };
 }
 
@@ -118,6 +124,13 @@ export function aggregateSeed(
 export function formatSessionCost(totals: SessionUsageTotals): string {
   if (totals.costUnknownTurns > 0 && totals.costUsd === 0) return "—";
   return `${totals.costUnknownTurns > 0 ? "~" : ""}${formatUsd(totals.costUsd)}`;
+}
+
+export function formatSessionContext(context: SessionContextUsage | undefined): string | undefined {
+  if (!context || context.window <= 0) return undefined;
+  const limit = formatTokens(context.window);
+  if (context.tokens === undefined) return `—/${limit}`;
+  return `${formatTokens(context.tokens)}/${limit} (${(context.tokens / context.window * 100).toFixed(1)}%)`;
 }
 
 /** 캐시 읽기·쓰기까지 포함한 전체 토큰(= 비용이 실제로 환산하는 대상). */

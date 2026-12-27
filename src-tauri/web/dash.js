@@ -37,6 +37,7 @@ const S = {
     noActive: "진행 중인 캐릭터가 없습니다. 작업을 시작하거나 답을 기다리는 캐릭터가 여기 칸으로 나옵니다.",
     others: (n) => `다른 캐릭터 ${n}`, close: "닫기", sideHide: "◀ 접기",
     sessionModel: (name) => `모델 · ${name}`, sessionModelHint: "이 세션의 사용량에서 마지막으로 확인한 모델입니다.",
+    contextUsage: (value) => `컨텍스트 ${value}`,
     cost: (tokens, cost, turns) => `이 세션 추정 사용량 · 토큰 ${tokens} · ${cost} · ${turns}턴`, costHint: "공개 API 요율로 환산한 추정치입니다. 구독제 실제 청구액과 다릅니다. CH(…)는 캐시 포함 전체 토큰.",
     live: { thinking: (t) => `생각 중… ${t}`, tool: (tool, t) => `${tool} 실행 중… ${t}`, stalled: (t) => `작업 중이지만 ${t}째 화면 출력이 없습니다 — 멈췄을 수 있습니다`, human: "답을 기다리는 중 — 멈춘 게 아닙니다", idle: "턴이 끝났습니다 · 입력을 기다림", off: "CLI가 돌고 있지 않습니다", sec: (s) => `${s}초`, minSec: (m, s) => `${m}분 ${s}초` },
     lastIo: (at, ago) => `마지막 입출력 · ${at} · ${ago}`, lastIoHint: "대화 전사 파일이 마지막으로 쓰인 시각입니다.",
@@ -134,6 +135,7 @@ const S = {
     noActive: "No character is active. Characters that start working or wait for an answer show up here.",
     others: (n) => `Other characters ${n}`, close: "Close", sideHide: "◀ Hide",
     sessionModel: (name) => `Model · ${name}`, sessionModelHint: "The last model reported in this session's usage data.",
+    contextUsage: (value) => `Context ${value}`,
     cost: (tokens, cost, turns) => `Estimated session usage · ${tokens} tokens · ${cost} · ${turns} ${turns === 1 ? "turn" : "turns"}`, costHint: "Estimated at public API rates; not your subscription bill. CH(…) is the total including cache.",
     live: { thinking: (t) => `Thinking… ${t}`, tool: (tool, t) => `Running ${tool}… ${t}`, stalled: (t) => `Working, but no terminal output for ${t} — it may be stuck`, human: "Waiting for an answer — not stuck", idle: "Turn finished · waiting for input", off: "No CLI is running", sec: (s) => `${s}s`, minSec: (m, s) => `${m}m ${s}s` },
     lastIo: (at, ago) => `Last I/O · ${at} · ${ago}`, lastIoHint: "When the conversation transcript was last written.",
@@ -1151,7 +1153,9 @@ function paneCost(c) {
   const full = costText(c);
   if (!full) return null;
   const u = c.label.usage;
-  return el("div", { class: "pane-cost", title: full + "\n" + S.costHint, text: S.paneCost(u.cost, u.turns) });
+  const context = u.context && S.contextUsage(u.context);
+  return el("div", { class: "pane-cost", title: [full, context, S.costHint].filter(Boolean).join("\n") },
+    S.paneCost(u.cost, u.turns), context && el("div", { text: context }));
 }
 function renderPaneHead(c) {
   const [cls] = phaseOf(c);
@@ -1535,12 +1539,14 @@ function sessionModelOf(c) {
 function fillSessionMeta(box, c) {
   const model = sessionModelOf(c);
   const cost = costText(c);
-  const key = JSON.stringify([model, cost]);
+  const context = cost && c.label.usage.context;
+  const key = JSON.stringify([model, cost, context]);
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.replaceChildren(...[
     model && el("span", { id: "session-model", class: "session-model", title: S.sessionModelHint, text: S.sessionModel(model) }),
     cost && el("span", { id: "cost", class: "cost", title: S.costHint, text: cost }),
+    context && el("span", { id: "session-context", class: "cost", text: S.contextUsage(context) }),
   ].filter(Boolean));
 }
 function renderSessionMeta(c) {

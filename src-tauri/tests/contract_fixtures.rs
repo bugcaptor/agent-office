@@ -139,6 +139,7 @@ fn turn_usage_event_matches_fixture() {
                     cache_read: Some(90000),
                     cache_write: Some(2500),
                     model: Some("claude-opus-5".into()),
+                    estimated_cost_nano_usd: Some(12_500_000),
                 },
                 agent_office_lib::types::SessionModelTokens {
                     input: Some(200),
@@ -146,8 +147,10 @@ fn turn_usage_event_matches_fixture() {
                     cache_read: Some(8000),
                     cache_write: None,
                     model: Some("gpt-5.6-sol".into()),
+                    estimated_cost_nano_usd: None,
                 },
             ]),
+            context: Some(agent_office_lib::types::SessionContextUsage { tokens: Some(98_000), window: 200_000 }),
         },
         partial: false,
         subagents_running: false,

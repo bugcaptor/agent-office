@@ -323,13 +323,17 @@ export function estimateCostBreakdown(
     let costUsd = 0;
     let hasUnknown = false;
     for (const component of byModel) {
-      const cost = costForSingleModel(component, at);
+      const reported = component.estimatedCostNanoUsd;
+      const cost = reported !== undefined && Number.isSafeInteger(reported) && reported > 0
+        ? reported / 1e9 : costForSingleModel(component, at);
       if (cost === null) hasUnknown = true;
       else costUsd += cost;
     }
     return { costUsd, hasUnknown };
   }
-  const costUsd = costForSingleModel(tokens, at);
+  // 도중에 다 낸 사용량의 0 델타 마감은 단가를 몰라도 비용이 없다.
+  const noDelta = tokens.input === 0 && tokens.output === 0 && tokens.cacheRead === 0 && tokens.cacheWrite === 0;
+  const costUsd = noDelta ? 0 : costForSingleModel(tokens, at);
   return costUsd === null ? { costUsd: 0, hasUnknown: true } : { costUsd, hasUnknown: false };
 }
 

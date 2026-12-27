@@ -456,6 +456,8 @@ export interface WebDashUsage {
   /** 비용 표기(`formatSessionCost`, 예 `~$3.45`, 모르면 `—`). */
   cost: string;
   turns: number;
+  /** 현재 컨텍스트 사용량/한도 표기(누적 tokens와 별도). */
+  context?: string;
 }
 
 /** `control_status` 응답(이슈 #55) — CLI 제어의 2단계 승인 상태. */

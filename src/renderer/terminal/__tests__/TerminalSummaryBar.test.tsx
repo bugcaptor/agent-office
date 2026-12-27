@@ -146,6 +146,20 @@ describe("TerminalSummaryBar 사용량 스팬 (이슈 #44 2단계)", () => {
       .toBe(`${formatTokens(1000)} · ${formatUsd(0.005)}`);
   });
 
+  it("shows Pi's current context separately from raw and cached session totals during a turn", () => {
+    seed({ sessionCostEnabled: true, noDir: true });
+    useAppStore.getState().applyTurnUsage({
+      agentId: "a1", sessionId: "s1", at: 100, partial: true,
+      tokens: { input: 100, output: 10, cacheRead: 50_000, model: "custom",
+        byModel: [{ model: "custom", estimatedCostNanoUsd: 12_500_000 }],
+        context: { tokens: 25_000, window: 200_000 } },
+    });
+    const { container } = render(<TerminalSummaryBar />);
+    const usage = container.querySelector(".terminal-summary-usage");
+    expect(usage?.textContent).toContain("110 CH(50.1K) · $0.013");
+    expect(usage?.textContent).toContain("25.0K/200.0K (12.5%)");
+  });
+
   it("한 턴에 알려진 모델과 미지 모델이 섞여도 알려진 비용은 숨기지 않는다", () => {
     seed({ sessionCostEnabled: true });
     useAppStore.setState({ sessionUsage: {
@@ -160,7 +174,7 @@ describe("TerminalSummaryBar 사용량 스팬 (이슈 #44 2단계)", () => {
     seed({ label: { goal: "버그 수정" }, sessionCostEnabled: false });
     useAppStore.setState({
       sessionUsage: {
-        a1: { sessionId: "s1", totals: mkTotals({ input: 1000, output: 500, turns: 2, model: "claude-opus-5" }) },
+        a1: { sessionId: "s1", totals: mkTotals({ input: 1000, output: 500, turns: 2, model: "claude-opus-5", context: { tokens: 25_000, window: 200_000 } }) },
       },
     });
     const { container } = render(<TerminalSummaryBar />);

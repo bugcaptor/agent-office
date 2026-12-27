@@ -703,6 +703,7 @@ fn tokens_from_deltas(deltas: Vec<ModelDelta>) -> Option<SessionEventTokens> {
             cache_read: Some(c.cached_input),
             cache_write: Some(c.cache_write),
             model,
+            estimated_cost_nano_usd: None,
         })
         .collect();
     Some(SessionEventTokens {
@@ -717,6 +718,7 @@ fn tokens_from_deltas(deltas: Vec<ModelDelta>) -> Option<SessionEventTokens> {
         cache_write: Some(total.cache_write),
         model: representative,
         by_model: Some(by_model),
+        context: None,
     })
 }
 
@@ -728,6 +730,7 @@ fn zero_tokens(model: Option<String>) -> SessionEventTokens {
         cache_write: Some(0),
         model,
         by_model: Some(vec![]),
+        context: None,
     }
 }
 
